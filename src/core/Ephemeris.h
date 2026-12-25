@@ -22,8 +22,13 @@ inline constexpr double kGameEpoch = 2461400.125;
 
 double julianDate(int year, int month, int day, double hourUT);
 Vec3 jupiterHeliocentric(double jd);    // ecliptic J2000, m
-double ioLongitude(double jd);          // Io's mean longitude about Jupiter, rad
-Vec3 ioJovicentric(double jd);          // Io relative to Jupiter, ecliptic, m (orbit in the ecliptic plane)
+// Moons take days since the moon epoch (JD 2443000.5), not a Julian date: a JD near 2.46e6 only
+// resolves ~47 us in a double, which would make moons (and their surfaces) jitter by up to a metre.
+inline constexpr double kMoonEpochJD = 2443000.5;
+double moonLongitude(int body, double daysSinceMoonEpoch);   // mean longitude about Jupiter, rad (core/Bodies.h)
+Vec3 moonJovicentric(int body, double daysSinceMoonEpoch);   // relative to Jupiter, ecliptic, m (orbit in the ecliptic plane)
+double ioLongitude(double jd);          // Io's mean longitude about Jupiter, rad (from a JD; coarse)
+Vec3 ioJovicentric(double jd);          // Io relative to Jupiter, ecliptic, m (from a JD; coarse)
 double jupiterRotation(double jd);      // Jupiter's prime meridian angle (IAU System III), rad
 
 inline Vec3 eclipticToWorld(const Vec3& e) { return {e.x, e.z, -e.y}; }

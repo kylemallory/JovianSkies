@@ -4,6 +4,25 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-25: Europa, Ganymede and Callisto; Jupiter's atmosphere**
+
+- **All four Galilean moons and Jupiter are bodies** (`core/Bodies.h`). The moons run on circular orbits in Jupiter's equatorial plane, with mean longitudes from Meeus.
+  - **Gravity** in Io's frame is now the exact sum over all five bodies, minus Io's own acceleration.
+  - **Precision:** moon positions are computed from days since a nearby epoch, not from the Julian date. A Julian date in a double only resolves ~47 µs, enough to make a moon jitter by up to a metre.
+- **Collisions with every body** are never kills; each has its own shooter id.
+- **The dominant body** (the moon whose sphere of influence you're in, else Jupiter) drives the HUD's altitude and orbit readouts, the altitude warning, and the "orbit" and "body" reference frames. The ship-bus `nav` topic follows it and lists every body.
+- **Rendering:**
+  - every body is drawn farthest first, each with its own depth range;
+  - each can be shadowed by the other four, so moon shadows cross Jupiter and Jupiter eclipses the moons;
+  - USGS greyscale maps for the three new moons, normalised and given their real albedo and a tint;
+  - the ship is lit by the nearest moon.
+- **Jupiter's atmosphere isn't an instant death** (the user's call).
+  - **The model:** an exponential atmosphere (0.16 kg/m³ at 1 bar, 27 km scale height) that rotates with Jupiter. Drag slows you, so the drives must work harder; entry heating fills the heat sink.
+  - **Burning up:** past a full sink, the hull burns through, and after 2 GJ more you burn up ("burned up in Jupiter's atmosphere").
+  - **The window:** a straight dive at 55 km/s gives ~4.6 s of serious heating and ends ~175 km above the cloud tops. Grazing entries give much longer.
+  - The HUD shows heating, drag and burn-through. The 1-bar level stays an instant end.
+- **`ship.teleport <body> [km]`:** solo-only, for testing travel.
+
 **2026-12-25: The ship bus (phase 2 of the command layer)**
 
 - **A local socket for companion apps and automation (`src/bus`).** It carries the same commands as the console, plus subscriptions to streams about the player and their ship, like a car's CAN bus.

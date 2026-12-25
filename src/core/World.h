@@ -16,6 +16,8 @@
 // Factions: pilots of the same faction are allies (friendly fire does no damage). Drones are
 // their own hostile faction.
 
+#include "core/Bodies.h"
+#include "core/Ephemeris.h"
 #include "core/Ship.h"
 
 #include <array>
@@ -28,7 +30,7 @@ namespace sj {
 inline constexpr int kNoTarget = -999;
 inline constexpr int kEnvironmentId = -2;   // shooter id for impacts with Io
 inline constexpr int kJupiterId = -3;       // shooter id for falling into Jupiter's atmosphere
-inline bool isEnvironment(int id) { return id == kEnvironmentId || id == kJupiterId; }
+inline bool isEnvironment(int id) { return bodyOfShooter(id) >= 0; }   // any body (core/Bodies.h)
 inline constexpr int kDroneIdBase = 1000;    // drone ids start here (assigned by the host)
 inline bool isDroneId(int id) { return id >= kDroneIdBase; }
 
@@ -113,7 +115,18 @@ struct DroneAI {
     int coilTrigger = 0;
     bool retreated = false;
 };
-struct Drone { int id; int level; Ship ship; DroneAI ai; };
+struct Drone { int id; int level; Ship ship; DroneAI ai; double burn = 0; };
+
+// Jupiter's atmosphere acting on a ship this step (telemetry for the HUD and the ship bus).
+struct Atmosphere {
+    bool inside = false;      // within the modelled atmosphere (below ~1,500 km)
+    double altitude = 0;      // above the 1-bar cloud tops, m
+    double density = 0;       // kg/m^3
+    double speed = 0;         // relative to the rotating atmosphere, m/s
+    double heatW = 0;         // entry heating into the heat sink
+    double dragG = 0;         // deceleration, in g
+    double burn = 0;          // 0..1: hull burned through once the heat sink is full (1 = destroyed)
+};
 
 // A damage report. fromVictim distinguishes "I hit X" (shooter) from "X hit me" (victim).
 // shot identifies the projectile (with shooter), so both sides' reports match exactly.
@@ -142,11 +155,20 @@ public:
 
     // Sun, Jupiter and Io follow the ephemeris (core/Ephemeris.h) from epochJD + time.
     double jd() const { return epochJD + time / 86400.0; }
-    Vec3 jupiterPos() const;                   // Jupiter's centre, Io-centred world frame
+    double moonDays() const { return (epochJD - ephem::kMoonEpochJD) + time / 86400.0; }   // precise (see Ephemeris.h)
+    Vec3 jupiterPos() const { return bodyPos(kJupiter); }   // Jupiter's centre, Io-centred world frame
     bool insideJupiter(const Vec3& p) const;   // below Jupiter's 1-bar cloud tops (an oblate spheroid, axis +Y)
+    // Jupiter and the Galilean moons (core/Bodies.h), in the Io-centred world frame, now.
+    Vec3 bodyPos(int b) const;
+    Vec3 bodyVel(int b) const;
+    double bodyRotation(int b) const;          // spin about +Y; moons are tidally locked (longitude 0 faces Jupiter)
+    int insideBody(const Vec3& p) const;       // the body p is inside, or -1
+    int dominantBody(const Vec3& p) const;     // the moon whose sphere of influence holds p, else Jupiter
+    struct OrbitInfo { int body = kIo; double altitude = 0, speed = 0, periAlt = 0, apoAlt = 0, ecc = 0; bool escaping = false; };
+    OrbitInfo orbitAbout(const Vec3& p, const Vec3& v) const;   // two-body orbit about the dominant body
     Vec3 gravity(const Vec3& p) const;
-    double ioRotation() const;                 // Io's spin angle about +Y (tidally locked: longitude 0 faces Jupiter)
-    double jupiterRotation() const;
+    double ioRotation() const { return bodyRotation(kIo); }
+    double jupiterRotation() const { return bodyRotation(kJupiter); }
     Vec3 relativeVelocity(RefFrame f) const;   // RefFrame::Target uses the focused target
     void integratePoint(Vec3& p, Vec3& v, double dt) const;
 
@@ -213,10 +235,14 @@ public:
     // Counters for sound / alerts
     int shotsFired = 0, slugsFired = 0, hits = 0, nearMisses = 0, spawns = 0, friendlyHits = 0;
     Vec3 sunDir;                               // unit vector from Io toward the Sun (updated every step)
+    Atmosphere atmosphere;                     // Jupiter's atmosphere on our ship, last step
+    // Drag and entry heating from Jupiter's atmosphere on one ship; burn accumulates hull burn-through.
+    Atmosphere applyAtmosphere(Ship& s, double& burn, double dt) const;
     double epochJD = 0;                        // Julian date at time 0 (ephem::kGameEpoch by default)
 
 private:
     void updateSun();
+    double shipBurn_ = 0;
     struct Claim { HitReport h; double t; bool matched; };
     struct PendingShot { Shot s; Weapon kind; int owner; Vec3 originVel; };
     std::vector<Claim> claims_;

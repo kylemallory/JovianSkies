@@ -562,14 +562,15 @@ void GameWindow::updateAlerts(double dt) {
     }
     if (s.tel.dry && !dryLogged_) { dryLogged_ = true; qInfo("NO PROPELLANT: tank dry %.0f s after spawn", world_.time - me.spawnedAt); }
     // Altitude: periapsis under 30 km while descending
-    {
-        const double r = norm(s.pos), v = norm(s.vel), mu = env::kMuIo;
-        const double eps = v * v / 2 - mu / r;
-        const double e = norm(cross(s.vel, cross(s.pos, s.vel)) / mu - s.pos / r);
-        const double peri = eps < 0 ? -mu / (2 * eps) * (1 - e) - env::kRIo : 1e9;
-        if (peri < 30e3 && dot(s.pos, s.vel) < 0 && !altitudeWarned_) { altitudeWarned_ = true; say(VoiceLine::AltitudeWarning, true, "ALTITUDE"); }
-        if (peri > 50e3) altitudeWarned_ = false;
+    {   // about whichever body dominates here
+        const World::OrbitInfo o = world_.orbitAbout(s.pos, s.vel);
+        const Vec3 rel = s.pos - world_.bodyPos(o.body), relV = s.vel - world_.bodyVel(o.body);
+        if (o.periAlt < 30e3 && dot(rel, relV) < 0 && !altitudeWarned_) { altitudeWarned_ = true; say(VoiceLine::AltitudeWarning, true, "ALTITUDE"); }
+        if (o.periAlt > 50e3) altitudeWarned_ = false;
     }
+    // Jupiter's atmosphere: heating, then burning through
+    if (world_.atmosphere.heatW > 50e6 && !atmoWarned_) { atmoWarned_ = true; say(VoiceLine::HeatCritical, true, "Atmospheric entry: climb out"); }
+    if (world_.atmosphere.heatW < 1e6) atmoWarned_ = false;
     // Incoming fire
     if (world_.nearMisses > seenNearMisses_ && incomingCooldown_ <= 0) { incomingCooldown_ = 6; say(VoiceLine::IncomingFire, false); }
     seenNearMisses_ = world_.nearMisses;

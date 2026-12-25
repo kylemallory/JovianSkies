@@ -103,16 +103,21 @@ void GameWindow::startBus() {
     }});
     bus_->addTopic({"nav", "Orbit around Io, the Sun and Jupiter, the drone zone and wave.", 1, 10, [this] {
         const Ship& s = world_.ship;
-        const double r = norm(s.pos), v = norm(s.vel), mu = env::kMuIo;
-        const double a = 1.0 / (2.0 / r - v * v / mu);
-        const Vec3 h = cross(s.pos, s.vel);
-        const Vec3 ev = cross(s.vel, h) / mu - s.pos / r;
-        const double e = norm(ev);
+        const World::OrbitInfo ob = world_.orbitAbout(s.pos, s.vel);
+        const double rb = norm(s.pos - world_.bodyPos(ob.body));
         const Vec3 toJ = world_.jupiterPos() - s.pos;
+        QJsonArray bodies;
+        for (int b = 0; b < kBodyCount; ++b) {
+            const Vec3 d = world_.bodyPos(b) - s.pos;
+            bodies.append(QJsonObject{{"name", QString(kBodyInfo[b].name).toLower()}, {"dir", arr3(d / norm(d))},
+                                      {"range_m", round3(norm(d))}, {"altitude_m", round3(norm(d) - kBodyInfo[b].radius)},
+                                      {"rel_vel_ms", arr3(s.vel - world_.bodyVel(b))}});
+        }
         QJsonObject o{
-            {"orbit_body", "io"}, {"eccentricity", round3(e)}, {"periapsis_alt_m", round3(a * (1 - e) - env::kRIo)},
-            {"apoapsis_alt_m", a > 0 && e < 1 ? round3(a * (1 + e) - env::kRIo) : QJsonValue()}, {"escaping", a <= 0 || e >= 1},
-            {"orbital_speed_ms", round3(v)}, {"circular_speed_ms", round3(std::sqrt(mu / r))},
+            {"orbit_body", QString(kBodyInfo[ob.body].name).toLower()}, {"altitude_m", round3(ob.altitude)}, {"eccentricity", round3(ob.ecc)},
+            {"periapsis_alt_m", round3(ob.periAlt)}, {"apoapsis_alt_m", ob.escaping ? QJsonValue() : QJsonValue(round3(ob.apoAlt))},
+            {"escaping", ob.escaping}, {"orbital_speed_ms", round3(ob.speed)}, {"circular_speed_ms", round3(std::sqrt(kBodyInfo[ob.body].mu / rb))},
+            {"bodies", bodies},
             {"sun_dir", arr3(world_.sunDir)}, {"jupiter_dir", arr3(toJ / norm(toJ))}, {"jupiter_dist_m", round3(norm(toJ))},
             {"julian_date", world_.jd()}, {"wave", world_.wave + 1}, {"drone_level", world_.droneLevel},
         };

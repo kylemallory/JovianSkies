@@ -108,19 +108,11 @@ void bar(QPainter& p, const QRectF& r, double frac, const QColor& col) {
 }
 
 // --- Shared data ----------------------------------------------------------------------------------
-struct Orbit { double alt, speed; QString peri, apo; bool periLow; };
-Orbit orbitOf(const Ship& s) {
-    const double r = norm(s.pos), v = norm(s.vel), mu = env::kMuIo;
-    const double eps = v * v / 2 - mu / r;
-    const Vec3 h = cross(s.pos, s.vel);
-    const double e = norm(cross(s.vel, h) / mu - s.pos / r);
-    Orbit o{(r - env::kRIo) / 1000, v / 1000, "—", "escape", false};
-    if (eps < 0) {
-        const double a = -mu / (2 * eps);
-        o.peri = fmt((a * (1 - e) - env::kRIo) / 1000, 1) + " km";
-        o.apo = fmt((a * (1 + e) - env::kRIo) / 1000, 1) + " km";
-        o.periLow = a * (1 - e) < env::kRIo;
-    }
+struct Orbit { QString body; double alt, speed; QString peri, apo; bool periLow; };
+Orbit orbitOf(const World& w) {   // about the dominant body (the moon whose sphere of influence we're in, else Jupiter)
+    const World::OrbitInfo i = w.orbitAbout(w.ship.pos, w.ship.vel);
+    auto km = [](double m) { return std::fabs(m) >= 1e6 ? fmt(m / 1000, 0) + " km" : fmt(m / 1000, 1) + " km"; };
+    Orbit o{kBodyInfo[i.body].name, i.altitude / 1000, i.speed / 1000, km(i.periAlt), i.escaping ? QString("escape") : km(i.apoAlt), i.periAlt < 0};
     return o;
 }
 
@@ -162,13 +154,13 @@ QString focusName(const World& w) {
 
 std::vector<Row> navRows(const World& w, RefFrame ref) {
     const Ship& s = w.ship;
-    const Orbit o = orbitOf(s);
+    const Orbit o = orbitOf(w);
     return {
         {"Hull", QString("%1 %").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText},
         {"Target", focusName(w), kRed},
         {"Reference [V]", refFrameName(ref), kCyan},
         {"Rel. velocity", fmt(norm(w.relativeVelocity(ref)), 1) + " m/s"},
-        {"Altitude", fmt(o.alt, 2) + " km"},
+        {"Altitude (" + o.body + ")", std::fabs(o.alt) >= 1000 ? fmt(o.alt, 0) + " km" : fmt(o.alt, 2) + " km"},
         {"Orbital speed", fmt(o.speed, 3) + " km/s"},
         {"Periapsis", o.peri, o.periLow ? kWarn : kText},
         {"Apoapsis", o.apo},
@@ -667,7 +659,7 @@ void drawHud(QPainter& p, const HudContext& c) {
         p.drawText(QPointF(14, H - 14), QString("COCKPIT [Tab]  FOV %1° [+/-, wheel]   %2   %3 fps")
                    .arg(fmt(c.fov, 0)).arg(!c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]").arg(fmt(c.fps, 0)));
     } else {
-        panel(p, QPointF(14, 48), 250, "FLIGHT (vs. Io)", navRows(w, c.ref));
+        panel(p, QPointF(14, 48), 250, QString("FLIGHT (vs. %1)").arg(kBodyInfo[w.dominantBody(w.ship.pos)].name), navRows(w, c.ref));
         panel(p, QPointF(W - 14 - 270, 48), 270, "SHIP", systemsRows(s));
         const QRectF box(W / 2.0 - 150, H - 232, 300, 220);
         p.setPen(QColor(39, 48, 58));
@@ -696,7 +688,12 @@ void drawHud(QPainter& p, const HudContext& c) {
             if (w.self.health < 30) warn << QString("HULL CRITICAL (%1%)").arg(fmt(w.self.health, 0));
             if (s.heat > 0.75 * metis::kHeatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / metis::kHeatMax, 0));
             if (s.radExt < 0.02) warn << QString("RADIATORS STOWED — battle timer %1").arg(fmtTime(battleTimer(s)));
-            if (orbitOf(s).periLow) warn << "PERIAPSIS BELOW SURFACE";
+            if (orbitOf(w).periLow) warn << "PERIAPSIS BELOW SURFACE";
+            if (w.atmosphere.inside && w.atmosphere.heatW > 1e5) {
+                const Atmosphere& a = w.atmosphere;
+                if (a.burn > 0) warn << QString("BURNING UP — HULL %1% THROUGH — CLIMB OUT").arg(fmt(100 * a.burn, 0));
+                else warn << QString("JUPITER ATMOSPHERE: heating %1 MW, drag %2 g").arg(fmt(a.heatW / 1e6, 0), fmt(a.dragG, 2));
+            }
             if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
         }
         const double y0 = 42 + c.toasts.size() * 24 + 4;

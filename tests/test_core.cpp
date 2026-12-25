@@ -457,29 +457,108 @@ static void testEphemeris() {
     CHECK(cross(p0, p1).y > 0);
 }
 
-// Falling into Jupiter ends the flight (it used to fall through the centre); it is not a kill.
-static void testJupiterIsFatal() {
+// Jupiter's atmosphere: high up nothing; skimming heats the ship and slows it; diving in burns it up
+// over a few seconds (a window to climb out), well before the cloud tops. Never a kill.
+static void testJupiterAtmosphere() {
     QuietWorld w;
     const Vec3 j = w.jupiterPos();
     CHECK(w.insideJupiter(j + Vec3{env::kRJupiter * 0.99, 0, 0}));
     CHECK(!w.insideJupiter(j + Vec3{0, env::kRJupiterPolar * 1.01, 0}));   // oblate: the pole is lower
     CHECK(w.insideJupiter(j + Vec3{0, env::kRJupiterPolar * 0.99, 0}));
-    CHECK(!w.insideJupiter({0, env::kRIo + 300e3, 0}));
-    // Put the ship 50 km above the cloud tops, falling in at 55 km/s.
-    const Vec3 out = normalized(-j);
-    w.ship.reset(j + out * (env::kRJupiter + 50e3), w.ship.vel * 0 - out * 55000, Quat{});
+    const Vec3 out = normalized(-j);                    // the equator side facing Io
+    const double wJ = 2 * kPi / env::kJupiterDay;
+    auto airAt = [&](const Vec3& p) { const Vec3 d = p - j; return w.bodyVel(kJupiter) + Vec3{wJ * d.z, 0, -wJ * d.x}; };
+    // 2,000 km up: no atmosphere
+    {
+        Ship s = w.ship; s.pos = j + out * (env::kRJupiter + 2000e3); s.vel = airAt(s.pos) + Vec3{0, 0, 30000}; s.heat = 0;
+        double burn = 0;
+        CHECK(!w.applyAtmosphere(s, burn, 0.1).inside && s.heat == 0);
+    }
+    // Skimming at 250 km, 40 km/s through the air: noticeable heating and drag, survivable for a while
+    {
+        Ship s = w.ship; s.pos = j + out * (env::kRJupiter + 250e3); s.heat = 0;
+        const Vec3 along = normalized(cross(Vec3{0, 1, 0}, out));
+        s.vel = airAt(s.pos) + along * 40000;
+        double burn = 0;
+        const Vec3 v0 = s.vel;
+        const Atmosphere a = w.applyAtmosphere(s, burn, 1.0);
+        CHECK(a.inside && a.heatW > 1e6 && a.heatW < 5e9);
+        CHECK(a.dragG > 0.01 && norm(s.vel - airAt(s.pos)) < norm(v0 - airAt(s.pos)));
+        CHECK(burn == 0);
+    }
+    // Diving straight in at 55 km/s from 600 km: destroyed by burning, not by reaching the cloud tops,
+    // and not instantly
+    w.ship.reset(j + out * (env::kRJupiter + 600e3), airAt(j + out * (env::kRJupiter + 600e3)) - out * 55000, Quat{});
     const int kills = w.self.kills;
-    for (int i = 0; i < 240 * 3 && w.self.alive; ++i) w.step(1.0 / 240, holdAttitude(w.ship));
-    CHECK(!w.self.alive);
+    double firstHeat = -1, diedAt = -1, minAlt = 1e12;
+    for (int i = 0; i < 240 * 30 && w.self.alive; ++i) {
+        w.step(1.0 / 240, holdAttitude(w.ship));
+        if (firstHeat < 0 && w.atmosphere.heatW > 1e6) firstHeat = w.time;
+        minAlt = std::min(minAlt, w.atmosphere.altitude);
+        if (!w.self.alive) diedAt = w.time;
+    }
+    CHECK(!w.self.alive && diedAt > firstHeat + 1.0);   // at least a second between serious heating and death
+    CHECK(minAlt > 0);                                   // burned up above the cloud tops
     bool jupiter = false;
     for (const GameEvent& e : w.events) jupiter |= e.type == EventType::Kill && e.shooter == kJupiterId && e.victim == w.localId;
-    CHECK(jupiter);
-    CHECK(w.self.kills == kills);
+    CHECK(jupiter && w.self.kills == kills);
+    std::printf("  Jupiter dive at 55 km/s: serious heating %.1f s before burning up; lowest %.0f km above the cloud tops\n",
+                diedAt - firstHeat, minAlt / 1000);
+}
+
+// The Galilean moons: orbits, velocities, gravity, spheres of influence, collisions.
+static void testMoons() {
+    QuietWorld w;
+    for (int b : {kEuropa, kGanymede, kCallisto}) {
+        const Vec3 rj = w.bodyPos(b) - w.jupiterPos();   // about Jupiter
+        CHECK_NEAR(norm(rj), kBodyInfo[b].orbitRadius, 1.0);
+        CHECK_NEAR(rj.y, 0.0, 1e-3);
+        // Analytic velocity matches the change in position (central difference: Io's frame accelerates)
+        w.time -= 5.0;
+        const Vec3 p0 = w.bodyPos(b);
+        w.time += 10.0;
+        const Vec3 p1 = w.bodyPos(b);
+        w.time -= 5.0;
+        CHECK(norm((p1 - p0) / 10.0 - w.bodyVel(b)) < 0.002);
+    }
+    CHECK_NEAR(norm(w.bodyVel(kIo)), 0.0, 1e-9);
+    // Europa's period: 3.551 days
+    const double d0 = ephem::kGameEpoch - ephem::kMoonEpochJD;
+    const double l0 = ephem::moonLongitude(kEuropa, d0), l1 = ephem::moonLongitude(kEuropa, d0 + 3.551181);
+    CHECK_NEAR(std::remainder(l1 - l0, 2 * kPi), 0.0, 2e-3);
+    // Near Europa, Europa dominates. Sampling equal heights on opposite sides cancels the frame's own
+    // acceleration and the tide, leaving twice Europa's pull: 1.31 m/s^2 at the surface.
+    const Vec3 e = w.bodyPos(kEuropa), up = normalized(e - w.jupiterPos());
+    const double rs = kBodyInfo[kEuropa].radius + 1000;
+    const Vec3 surface = e + up * rs;
+    const double pull = dot(w.gravity(surface) - w.gravity(e - up * rs), -up) / 2;
+    CHECK_NEAR(pull, kBodyInfo[kEuropa].mu / (rs * rs), 0.01);
+    CHECK(w.dominantBody(surface) == kEuropa);
+    CHECK(w.dominantBody({0, env::kRIo + 300e3, 0}) == kIo);
+    CHECK(w.dominantBody((w.bodyPos(kIo) + w.bodyPos(kEuropa)) * 0.5) == kJupiter);   // between the moons
+    // A circular orbit 100 km above Europa reads as such
+    const double r = kBodyInfo[kEuropa].radius + 100e3, vc = std::sqrt(kBodyInfo[kEuropa].mu / r);
+    const Vec3 side = normalized(cross(up, Vec3{0, 1, 0}));
+    const World::OrbitInfo o = w.orbitAbout(e + up * r, w.bodyVel(kEuropa) + side * vc);
+    CHECK(o.body == kEuropa && !o.escaping);
+    CHECK_NEAR(o.altitude, 100e3, 1.0);
+    CHECK_NEAR(o.periAlt, 100e3, 500.0);
+    CHECK_NEAR(o.apoAlt, 100e3, 500.0);
+    // Crashing into Europa ends the flight (shooter id -4), never a kill
+    CHECK(w.insideBody(e + up * (kBodyInfo[kEuropa].radius - 10)) == kEuropa);
+    w.ship.reset(e + up * (kBodyInfo[kEuropa].radius + 200), w.bodyVel(kEuropa) - up * 300, Quat{});
+    for (int i = 0; i < 240 * 3 && w.self.alive; ++i) w.step(1.0 / 240, holdAttitude(w.ship));
+    CHECK(!w.self.alive);
+    bool europa = false;
+    for (const GameEvent& ev : w.events) europa |= ev.type == EventType::Kill && ev.shooter == bodyShooterId(kEuropa);
+    CHECK(europa);
+    CHECK(isEnvironment(bodyShooterId(kCallisto)) && !isEnvironment(5));
 }
 
 int main() {
     testQuaternions();
-    testJupiterIsFatal();
+    testMoons();
+    testJupiterAtmosphere();
     testEphemeris();
     testMassModel();
     testAllocatorPureTorque();

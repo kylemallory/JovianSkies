@@ -1,5 +1,6 @@
 #include "core/Ephemeris.h"
 
+#include "core/Bodies.h"
 #include "core/Constants.h"
 
 #include <cmath>
@@ -32,14 +33,19 @@ Vec3 jupiterHeliocentric(double jd) {
     return au * kAU;
 }
 
-double ioLongitude(double jd) {
-    return std::remainder((106.07719 + 203.488955790 * (jd - 2443000.5)) * kDeg, 2 * kPi);
+double moonLongitude(int b, double d) {
+    const BodyInfo& m = kBodyInfo[b];
+    return std::remainder((m.lon0Deg + std::fmod(m.rateDegDay * d, 360.0)) * kDeg, 2 * kPi);
 }
 
-Vec3 ioJovicentric(double jd) {
-    const double l = ioLongitude(jd);
-    return Vec3{std::cos(l), std::sin(l), 0} * env::kIoOrbitRadius;
+Vec3 moonJovicentric(int b, double d) {
+    if (b == kJupiter) return {};
+    const double l = moonLongitude(b, d);
+    return Vec3{std::cos(l), std::sin(l), 0} * kBodyInfo[b].orbitRadius;
 }
+
+double ioLongitude(double jd) { return moonLongitude(kIo, jd - kMoonEpochJD); }
+Vec3 ioJovicentric(double jd) { return moonJovicentric(kIo, jd - kMoonEpochJD); }
 
 double jupiterRotation(double jd) {
     return std::remainder((284.95 + 870.5360000 * (jd - kJ2000)) * kDeg, 2 * kPi);

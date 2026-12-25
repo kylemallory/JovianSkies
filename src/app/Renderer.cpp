@@ -1,6 +1,7 @@
 #include "app/Renderer.h"
 
 #include "app/Textures.h"
+#include "core/Bodies.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
 
@@ -90,22 +91,26 @@ void main() {
 
 const char* kPlanetFS = R"(#version 330 core
 in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
-uniform sampler2D uTex; uniform int uSrgb; uniform float uAlbedoScale; uniform float uMinnaert;
+uniform sampler2D uTex; uniform int uSrgb; uniform float uAlbedoScale; uniform vec3 uTint; uniform float uMinnaert;
 uniform vec3 uSunDir; uniform vec3 uSunE;
-uniform vec3 uOccPos; uniform float uOccR;      // another body that can shadow this one (km, camera-relative; 0 = none)
+uniform vec3 uOccPos[4]; uniform float uOccR[4]; uniform int uOccN;   // bodies that can shadow this one (km, camera-relative)
 uniform vec3 uShinePos; uniform vec3 uShineE;   // light reflected from a nearby body (Jupiter-shine on Io)
 uniform vec3 uHaze;                             // limb haze (Jupiter's upper atmosphere)
-float sunVis(vec3 P) {   // shadow of the occluder, with a penumbra from the Sun's 0.05 deg radius
-    if (uOccR <= 0.0) return 1.0;
-    vec3 d = uOccPos - P; float t = dot(d, uSunDir);
-    if (t <= 0.0) return 1.0;
-    float pen = t * 0.00093 + 1.0;
-    return smoothstep(uOccR - pen, uOccR + pen, length(d - uSunDir * t));
+float sunVis(vec3 P) {   // shadows of the other bodies, each with a penumbra from the Sun's 0.05 deg radius
+    float v = 1.0;
+    for (int i = 0; i < 4; ++i) {
+        if (i >= uOccN) break;
+        vec3 d = uOccPos[i] - P; float t = dot(d, uSunDir);
+        if (t <= 0.0) continue;
+        float pen = t * 0.00093 + 1.0;
+        v *= smoothstep(uOccR[i] - pen, uOccR[i] + pen, length(d - uSunDir * t));
+    }
+    return v;
 }
 void main() {
     vec3 N = normalize(vN); vec3 V = normalize(-vPos);
     vec3 t = texture(uTex, vUv).rgb;
-    vec3 albedo = (uSrgb == 1 ? pow(t, vec3(2.2)) : t) * uAlbedoScale;
+    vec3 albedo = (uSrgb == 1 ? pow(t, vec3(2.2)) : t) * uAlbedoScale * uTint;
     float mu0 = max(dot(N, uSunDir), 0.0), mu = max(dot(N, V), 0.02);
     float minn = pow(mu0, uMinnaert) * pow(mu, uMinnaert - 1.0);   // Minnaert law (k = 1: Lambert)
     vec3 c = albedo * uSunE * minn * sunVis(vPos);
@@ -559,6 +564,11 @@ void Renderer::buildPlanets() {
         const QImage io = load(":/assets/textures/io.jpg");
         texIo_ = upload(io.isNull() ? tex::io() : io);
         ioLinear_ = !io.isNull();   // the USGS mosaic stores linear reflectance
+        const char* moons[3] = {":/assets/textures/europa.jpg", ":/assets/textures/ganymede.jpg", ":/assets/textures/callisto.jpg"};
+        for (int i = 0; i < 3; ++i) {
+            const QImage m = load(moons[i]);
+            texMoon_[i] = upload(m.isNull() ? tex::io() : m.convertToFormat(QImage::Format_RGB888));
+        }
         const QImage sky = load(":/assets/textures/milkyway.jpg");
         if (!sky.isNull()) texSky_ = upload(sky);
     }
@@ -595,21 +605,29 @@ double Renderer::sunVisibility(const World& w, const Vec3& p) const {
         const double t = std::clamp((sep - (body - kSunAngR)) / (2 * kSunAngR), 0.0, 1.0);
         vis *= t * t * (3 - 2 * t);
     };
-    occlude({0, 0, 0}, env::kRIo);
-    occlude(w.jupiterPos(), env::kRJupiter);
+    for (int b = 0; b < kBodyCount; ++b) occlude(w.bodyPos(b), kBodyInfo[b].radius);
     return vis;
 }
 
 Renderer::Lighting Renderer::lightingAt(const World& w, const Vec3& p) const {
     Lighting L;
     L.sunE = kSunColour * kSunE * float(sunVisibility(w, p));
-    // Io's day side below: a big Lambert sphere (Io fills ~60 deg of sky at 300 km). Dark when Io is eclipsed.
-    const double h = std::max(norm(p), env::kRIo + 1.0);
-    L.up = qv(p / h);
-    const double sinRho = env::kRIo / h;
-    const double aIo = std::acos(std::clamp(dot(p / h, w.sunDir), -1.0, 1.0));   // phase angle at Io
-    const double ioLit = sunVisibility(w, w.sunDir * (env::kRIo * 1.01));          // Io's sunward face in Jupiter's shadow?
-    L.ioE = kIoTint * float(kSunE * kIoAlbedo * sinRho * sinRho * phaseLambert(aIo) * ioLit);
+    // The nearest moon's day side below: a big Lambert sphere (Io fills ~60 deg of sky at 300 km).
+    // Dark when that moon is eclipsed.
+    int moon = kIo;
+    double best = -1;
+    for (int b : {kIo, kEuropa, kGanymede, kCallisto}) {
+        const double sr = kBodyInfo[b].radius / std::max(norm(p - w.bodyPos(b)), kBodyInfo[b].radius + 1.0);
+        if (sr * sr * kBodyInfo[b].albedo > best) { best = sr * sr * kBodyInfo[b].albedo; moon = b; }
+    }
+    const Vec3 mp = w.bodyPos(moon), off = p - mp;
+    const double h = std::max(norm(off), kBodyInfo[moon].radius + 1.0);
+    L.up = qv(off / h);
+    const double sinRho = kBodyInfo[moon].radius / h;
+    const double aM = std::acos(std::clamp(dot(off / h, w.sunDir), -1.0, 1.0));    // phase angle at the moon
+    const double lit = sunVisibility(w, mp + w.sunDir * (kBodyInfo[moon].radius * 1.01));   // its sunward face eclipsed?
+    const QVector3D tint = moon == kIo ? kIoTint : QVector3D(0.95f, 0.92f, 0.88f);
+    L.ioE = tint * float(kSunE * kBodyInfo[moon].albedo * sinRho * sinRho * phaseLambert(aM) * lit);
     // Jupiter-shine
     const Vec3 dj = w.jupiterPos() - p;
     const double dist = norm(dj), sinJ = env::kRJupiter / dist;
@@ -955,47 +973,67 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         glDrawArrays(GL_TRIANGLES, 0, 3);
         presentVao_.release();
 
-        QMatrix4x4 proj; proj.perspective(in.cam.fovDeg, in.cam.aspect, 1.0f, 2.0e6f);
-        const QMatrix4x4 bvp = proj * viewRot;
+        // Jupiter and the four moons, farthest first, each with its own depth range (Callisto can be
+        // 2.3 million km away while Io's surface is a few hundred km below us).
         planetProg_.bind();
-        planetProg_.setUniformValue("uViewProj", bvp);
         planetProg_.setUniformValue("uSunDir", qv(w.sunDir));
         planetProg_.setUniformValue("uSunE", kSunColour * kSunE);
         planetProg_.setUniformValue("uTex", 0);
-        const Vec3 jRel = (w.jupiterPos() - cam) / 1000.0, ioRel = (Vec3{0, 0, 0} - cam) / 1000.0;
-        auto drawPlanet = [&](const Vec3& rel, double radius, double flatten, double spin, GLuint texId) {
-            QMatrix4x4 m = T(rel);
-            m.rotate(float(spin / kDeg), 0, 1, 0);
-            m.scale(float(radius / 1000), float(radius * flatten / 1000), float(radius / 1000));
+        std::array<Vec3, kBodyCount> rel;   // camera-relative, km
+        for (int b = 0; b < kBodyCount; ++b) rel[size_t(b)] = (w.bodyPos(b) - cam) / 1000.0;
+        std::array<int, kBodyCount> order{kJupiter, kIo, kEuropa, kGanymede, kCallisto};
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return norm(rel[size_t(a)]) > norm(rel[size_t(b)]); });
+        const Vec3 jw = w.jupiterPos();
+        for (int b : order) {
+            const BodyInfo& info = kBodyInfo[b];
+            const Vec3 r = rel[size_t(b)];
+            const double dist = norm(r), R = info.radius / 1000;
+            if (dist - R > 4.0e6) continue;   // too far to matter
+            QMatrix4x4 proj;
+            proj.perspective(in.cam.fovDeg, in.cam.aspect, float(std::max(0.5, dist - R * 1.2)), float(dist + R * 1.2));
+            planetProg_.setUniformValue("uViewProj", proj * viewRot);
+            // Shadows from every other body that could pass between this one and the Sun
+            QVector3D occP[4]; GLfloat occR[4]; int n = 0;
+            for (int o = 0; o < kBodyCount && n < 4; ++o)
+                if (o != b) { occP[n] = qv(rel[size_t(o)]); occR[n] = GLfloat(kBodyInfo[o].radius / 1000); ++n; }
+            planetProg_.setUniformValueArray("uOccPos", occP, n);
+            planetProg_.setUniformValueArray("uOccR", occR, n, 1);
+            planetProg_.setUniformValue("uOccN", n);
+            GLuint tex = texIo_;
+            float albedoScale = 1, minnaert = 0.8f;
+            bool srgb = false;
+            QVector3D tint(1, 1, 1), haze, shine;
+            if (b == kJupiter) { tex = texJupiter_; srgb = !jupiterLinear_; albedoScale = 0.85f; minnaert = 0.95f; haze = QVector3D(0.05f, 0.07f, 0.11f); }
+            else if (b == kIo) { srgb = !ioLinear_; albedoScale = ioLinear_ ? 1.2f : 1.0f; }   // USGS mosaic: DN x 0.0047 = reflectance
+            else {
+                tex = texMoon_[b - kEuropa];
+                albedoScale = float(info.albedo / 0.5);   // maps are normalised to a mean of 0.5
+                tint = b == kEuropa ? QVector3D(1.0f, 0.94f, 0.84f) : b == kGanymede ? QVector3D(0.96f, 0.92f, 0.86f) : QVector3D(0.86f, 0.80f, 0.74f);
+                minnaert = b == kEuropa ? 0.7f : 0.85f;
+            }
+            if (b != kJupiter) {   // Jupiter-shine on the moon's night side
+                const Vec3 dj = jw - w.bodyPos(b);
+                const double aJ = std::acos(std::clamp(dot(-dj / norm(dj), w.sunDir), -1.0, 1.0));
+                const double sJ = env::kRJupiter / norm(dj);
+                shine = kJupiterTint * float(kSunE * kJupiterAlbedo * sJ * sJ * phaseLambert(aJ));
+            }
+            planetProg_.setUniformValue("uSrgb", srgb ? 1 : 0);
+            planetProg_.setUniformValue("uAlbedoScale", albedoScale);
+            planetProg_.setUniformValue("uTint", tint);
+            planetProg_.setUniformValue("uMinnaert", minnaert);
+            planetProg_.setUniformValue("uShinePos", qv(rel[kJupiter]));
+            planetProg_.setUniformValue("uShineE", shine);
+            planetProg_.setUniformValue("uHaze", haze);
+            QMatrix4x4 m = T(r);
+            m.rotate(float(w.bodyRotation(b) / kDeg), 0, 1, 0);
+            m.scale(float(R), float(info.polarRadius / 1000), float(R));
             planetProg_.setUniformValue("uModel", m);
             planetProg_.setUniformValue("uNormalMat", m.normalMatrix());
-            glBindTexture(GL_TEXTURE_2D, texId);
+            glBindTexture(GL_TEXTURE_2D, tex);
             glClear(GL_DEPTH_BUFFER_BIT);
             glEnable(GL_DEPTH_TEST);
             planet_.draw(this);
-        };
-        // Jupiter: Io's shadow can cross it; faint blue haze at the limb.
-        planetProg_.setUniformValue("uSrgb", jupiterLinear_ ? 0 : 1);
-        planetProg_.setUniformValue("uAlbedoScale", 0.85f);   // map is display-bright; Jupiter's geometric albedo is ~0.52
-        planetProg_.setUniformValue("uMinnaert", 0.95f);
-        planetProg_.setUniformValue("uOccPos", qv(ioRel));
-        planetProg_.setUniformValue("uOccR", float(env::kRIo / 1000));
-        planetProg_.setUniformValue("uShineE", QVector3D());
-        planetProg_.setUniformValue("uHaze", QVector3D(0.05f, 0.07f, 0.11f));
-        drawPlanet(jRel, env::kRJupiter, 0.935, w.jupiterRotation(), texJupiter_);
-        // Io: in Jupiter's shadow once an orbit; its night side glows faintly in Jupiter-shine.
-        const Vec3 dj = w.jupiterPos();
-        const double aJ = std::acos(std::clamp(dot(-dj / norm(dj), w.sunDir), -1.0, 1.0));
-        const double sJ = env::kRJupiter / norm(dj);
-        planetProg_.setUniformValue("uSrgb", ioLinear_ ? 0 : 1);
-        planetProg_.setUniformValue("uAlbedoScale", ioLinear_ ? 1.2f : 1.0f);   // USGS mosaic: DN x 0.0047 = reflectance
-        planetProg_.setUniformValue("uMinnaert", 0.8f);
-        planetProg_.setUniformValue("uOccPos", qv(jRel));
-        planetProg_.setUniformValue("uOccR", float(env::kRJupiter / 1000));
-        planetProg_.setUniformValue("uShinePos", qv(jRel));
-        planetProg_.setUniformValue("uShineE", kJupiterTint * float(kSunE * kJupiterAlbedo * sJ * sJ * phaseLambert(aJ)));
-        planetProg_.setUniformValue("uHaze", QVector3D());
-        drawPlanet(ioRel, env::kRIo, 1.0, w.ioRotation(), texIo_);
+        }
     }
 
     // ---------------- Ship pass (metres, camera-relative) ----------------

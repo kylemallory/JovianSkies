@@ -3,6 +3,7 @@
 
 #include "app/GameWindow.h"
 
+#include "core/Bodies.h"
 #include "core/Constants.h"
 
 #include <QDir>
@@ -288,6 +289,26 @@ void GameWindow::registerCommands() {
         saveSettings();
         return "saved " + configDir() + "/config.cfg";
     });
+    c.addCommand("ship.teleport", "<body> [altitude_km]", "Solo testing: put your ship in a circular orbit around a body (io, europa, ganymede, callisto, jupiter).",
+                 [this](const QStringList& a) -> QString {
+        if (sharedGame()) return "error: teleporting is for solo games";
+        if (a.isEmpty()) return "error: usage: ship.teleport <body> [altitude_km]";
+        int b = -1;
+        for (int i = 0; i < kBodyCount; ++i) if (QString(kBodyInfo[i].name).compare(a[0], Qt::CaseInsensitive) == 0) b = i;
+        if (b < 0) return "error: no body called " + a[0];
+        const double alt = a.size() > 1 ? a[1].toDouble() * 1000 : (b == kJupiter ? 5000e3 : 300e3);
+        const Vec3 c0 = world_.bodyPos(b);
+        // Over the body's day side, on an orbit in the plane holding the Sun direction and +Y
+        const Vec3 out = normalized(world_.sunDir - Vec3{0, world_.sunDir.y, 0} + Vec3{0, 0.3, 0});
+        const double r = kBodyInfo[b].radius + alt;
+        const Vec3 pos = c0 + out * r;
+        const Vec3 along = normalized(cross(Vec3{0, 1, 0}, out));
+        world_.ship.reset(pos, world_.bodyVel(b) + along * std::sqrt(kBodyInfo[b].mu / r), world_.ship.q);
+        world_.ship.qPod = world_.ship.q;
+        aimAt(-out);
+        world_.ship.qPod = podTarget_;
+        return QString("in orbit %1 km above %2").arg(alt / 1000, 0, 'f', 0).arg(kBodyInfo[b].name);
+    }).flags = sj::cmd::Flight;
     c.addCommand("ship.status", "", "Your ship's state as JSON (altitude, speed, hull, propellant, heat, weapons).", [this](const QStringList&) {
         const Ship& s = world_.ship;
         const QJsonObject o{{"alive", world_.self.alive}, {"hull", world_.self.health}, {"altitude_km", (norm(s.pos) - env::kRIo) / 1000},

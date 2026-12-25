@@ -129,7 +129,7 @@ private:
     std::map<QString, GLuint> textures_;
     std::vector<QMatrix4x4> poses_;
     GpuMesh plume_[3], puff_, sheet_[2], flash_, planet_, ring_;
-    GLuint texJupiter_ = 0, texIo_ = 0;
+    GLuint texJupiter_ = 0, texIo_ = 0, texMoon_[3] = {0, 0, 0};   // Europa, Ganymede, Callisto
     QOpenGLVertexArrayObject dynVao_;
     QOpenGLBuffer dynVbo_{QOpenGLBuffer::VertexBuffer};
     QMatrix4x4 viewProj_;

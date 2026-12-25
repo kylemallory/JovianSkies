@@ -2,6 +2,7 @@
 
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
+#include "core/ShipDesign.h"
 
 namespace sj {
 
@@ -30,6 +31,8 @@ void World::reset() {
     zoneActive = false;
     focusId = kNoTarget;
     if (epochJD == 0) epochJD = ephem::kGameEpoch;
+    shipBurn_ = 0;
+    atmosphere = {};
     updateSun();
     self = PlayerStatus{};
     // Ship: 300 km circular polar orbit, starting over Io's north pole, heading +Z.
@@ -66,8 +69,7 @@ Drone* World::drone(int id) {
 
 std::string World::nameOf(int id) const {
     if (id == localId) return localName;
-    if (id == kEnvironmentId) return "Io";
-    if (id == kJupiterId) return "Jupiter";
+    if (const int b = bodyOfShooter(id); b >= 0) return kBodyInfo[b].name;
     const RemoteShip* r = remote(id);
     if (r) return r->name;
     return isDroneId(id) ? "a drone" : "player " + std::to_string(id);
@@ -191,6 +193,8 @@ void World::startWave() {
 }
 
 void World::spawnLocal() {
+    shipBurn_ = 0;
+    atmosphere = {};
     // Respawn outside the fight: at least kSpawnClear from the drone zone and every hostile, as close
     // to our allies as that allows.
     std::vector<Vec3> avoid;
@@ -264,7 +268,97 @@ void World::explode(const Vec3& pos, const Vec3& vel) {
     }
 }
 
-Vec3 World::jupiterPos() const { return -ephem::eclipticToWorld(ephem::ioJovicentric(jd())); }
+Vec3 World::bodyPos(int b) const {
+    const double d = moonDays();
+    return ephem::eclipticToWorld(ephem::moonJovicentric(b, d) - ephem::moonJovicentric(kIo, d));
+}
+
+Vec3 World::bodyVel(int b) const {   // circular orbits: omega x r, relative to Io
+    auto vel = [this](int m) {
+        if (m == kJupiter) return Vec3{};
+        const double w = kBodyInfo[m].rateDegDay * kDeg / 86400.0;
+        const Vec3 r = ephem::eclipticToWorld(ephem::moonJovicentric(m, moonDays()));
+        return Vec3{-r.z, 0, r.x} * -w;   // +Y-axis rotation, counterclockwise seen from +Y
+    };
+    return vel(b) - vel(kIo);
+}
+
+double World::bodyRotation(int b) const {
+    if (b == kJupiter) return ephem::jupiterRotation(jd());
+    return ephem::moonLongitude(b, moonDays()) + kPi;
+}
+
+int World::insideBody(const Vec3& p) const {
+    if (norm(p) < env::kRIo) return kIo;
+    if (insideJupiter(p)) return kJupiter;
+    for (int b : {kEuropa, kGanymede, kCallisto})
+        if (norm(p - bodyPos(b)) < kBodyInfo[b].radius) return b;
+    return -1;
+}
+
+int World::dominantBody(const Vec3& p) const {
+    for (int b : {kIo, kEuropa, kGanymede, kCallisto})
+        if (norm(p - bodyPos(b)) < soiRadius(b)) return b;
+    return kJupiter;
+}
+
+World::OrbitInfo World::orbitAbout(const Vec3& p, const Vec3& v) const {
+    OrbitInfo o;
+    o.body = dominantBody(p);
+    const Vec3 r = p - bodyPos(o.body), u = v - bodyVel(o.body);
+    const double mu = kBodyInfo[o.body].mu, R = kBodyInfo[o.body].radius;
+    const double rn = norm(r), vn = norm(u);
+    o.altitude = rn - R;
+    o.speed = vn;
+    const double eps = vn * vn / 2 - mu / rn;
+    o.ecc = norm(cross(u, cross(r, u)) / mu - r / rn);
+    o.escaping = eps >= 0;
+    if (!o.escaping) {
+        const double a = -mu / (2 * eps);
+        o.periAlt = a * (1 - o.ecc) - R;
+        o.apoAlt = a * (1 + o.ecc) - R;
+    } else {
+        const double h = norm(cross(r, u));
+        o.periAlt = h * h / (mu * (1 + o.ecc)) - R;
+        o.apoAlt = INFINITY;
+    }
+    return o;
+}
+
+namespace {
+// Jupiter's upper atmosphere: exponential from the 1-bar level (H2 at ~165 K), rotating with the planet.
+constexpr double kAtmRho0 = 0.16, kAtmScaleH = 27e3, kAtmTop = 1500e3;
+constexpr double kShipCdA = 45;          // drag coefficient x frontal area, m^2 (Metis, roughly broadside)
+constexpr double kHeatArea = 30, kHeatFraction = 0.02;   // share of the oncoming kinetic-energy flux absorbed
+constexpr double kBurnThrough = 2e9;     // J beyond a full heat sink before the hull fails
+}
+
+Atmosphere World::applyAtmosphere(Ship& s, double& burn, double dt) const {
+    Atmosphere a;
+    const Vec3 d = s.pos - jupiterPos();
+    const double re = env::kRJupiter, rp = env::kRJupiterPolar;
+    const double f = (d.x * d.x + d.z * d.z) / (re * re) + d.y * d.y / (rp * rp);
+    const double dist = norm(d);
+    a.altitude = dist - dist / std::sqrt(f);   // above the oblate 1-bar surface, along the radius
+    a.burn = burn / kBurnThrough;
+    if (a.altitude > kAtmTop) return a;
+    a.inside = true;
+    a.density = kAtmRho0 * std::exp(-a.altitude / kAtmScaleH);
+    const double w = 2 * kPi / env::kJupiterDay;   // the atmosphere co-rotates (12.6 km/s at the equator)
+    const Vec3 air = bodyVel(kJupiter) + Vec3{w * d.z, 0, -w * d.x};
+    const Vec3 vr = s.vel - air;
+    a.speed = norm(vr);
+    const double q = 0.5 * a.density * a.speed * a.speed;        // dynamic pressure
+    const Vec3 acc = a.speed > 0 ? vr * (-q * kShipCdA / (s.mp.mass * a.speed)) : Vec3{};
+    s.vel += acc * dt;
+    a.dragG = norm(acc) / env::kG0;
+    a.heatW = kHeatFraction * q * a.speed * kHeatArea;
+    const double heat = s.heat + a.heatW * dt;
+    if (heat > metis::kHeatMax) { burn += heat - metis::kHeatMax; s.heat = metis::kHeatMax; }
+    else s.heat = heat;
+    a.burn = burn / kBurnThrough;
+    return a;
+}
 
 bool World::insideJupiter(const Vec3& p) const {
     const Vec3 d = p - jupiterPos();
@@ -274,35 +368,38 @@ bool World::insideJupiter(const Vec3& p) const {
 
 void World::updateSun() {
     const double t = jd();
-    sunDir = normalized(-ephem::eclipticToWorld(ephem::jupiterHeliocentric(t) + ephem::ioJovicentric(t)));
+    sunDir = normalized(-ephem::eclipticToWorld(ephem::jupiterHeliocentric(t) + ephem::moonJovicentric(kIo, moonDays())));
 }
 
 Vec3 World::gravity(const Vec3& p) const {
+    // Io-centred, non-rotating frame: every body pulls on p, and the frame itself accelerates with Io
+    // (Io's own acceleration toward the others is subtracted). Exact for the bodies' positions.
     const double r = norm(p);
     Vec3 g = p * (-env::kMuIo / (r * r * r));
     if (!tides) return g;
-    const Vec3 rJ = jupiterPos();
-    const Vec3 d = rJ - p;
-    const double dn = norm(d), rn = norm(rJ);
-    g += d * (env::kMuJupiter / (dn * dn * dn)) - rJ * (env::kMuJupiter / (rn * rn * rn));   // tidal term
+    for (int b : {kJupiter, kEuropa, kGanymede, kCallisto}) {
+        const Vec3 rb = bodyPos(b), d = rb - p;
+        const double dn = norm(d), rn = norm(rb), mu = kBodyInfo[b].mu;
+        g += d * (mu / (dn * dn * dn)) - rb * (mu / (rn * rn * rn));
+    }
     return g;
 }
 
-double World::ioRotation() const { return ephem::ioLongitude(jd()) + kPi; }
-double World::jupiterRotation() const { return ephem::jupiterRotation(jd()); }
+
 
 Vec3 World::relativeVelocity(RefFrame f) const {
     switch (f) {
     case RefFrame::Target: return ship.vel - focusVel();
-    case RefFrame::CircularOrbit: {
-        const Vec3 r = ship.pos;
-        const Vec3 h = cross(r, ship.vel);
+    case RefFrame::CircularOrbit: {   // a circular orbit about the dominant body, through our position
+        const int b = dominantBody(ship.pos);
+        const Vec3 r = ship.pos - bodyPos(b), u = ship.vel - bodyVel(b);
+        const Vec3 h = cross(r, u);
         const Vec3 along = normalized(cross(h, r));
-        return ship.vel - along * std::sqrt(env::kMuIo / norm(r));
+        return u - along * std::sqrt(kBodyInfo[b].mu / norm(r));
     }
-    case RefFrame::IoCentered: break;
+    case RefFrame::IoCentered: break;   // the dominant body's frame (Io near Io)
     }
-    return ship.vel;
+    return ship.vel - bodyVel(dominantBody(ship.pos));
 }
 
 void World::integratePoint(Vec3& p, Vec3& v, double dt) const {
@@ -638,8 +735,9 @@ void World::stepDrones(double dt) {
         r->q = d.ship.q;
         r->qPod = d.ship.qPod;
         r->vis = visualOf(d.ship, true, c.convergeRange);
-        if (insideJupiter(d.ship.pos))
-            applyHit({kJupiterId, d.id, Weapon::Impact, r->pos, normalized(r->vel), false});
+        const bool burnedUp = applyAtmosphere(d.ship, d.burn, dt).burn >= 1;
+        if (const int body = insideBody(d.ship.pos); (body >= 0 && body != kIo) || burnedUp)
+            applyHit({burnedUp ? kJupiterId : bodyShooterId(body), d.id, Weapon::Impact, r->pos, normalized(r->vel), false});
         else if (norm(d.ship.pos) < env::kRIo || d.ship.tel.dry)   // crashed, or out of propellant: scuttled
             applyHit({kEnvironmentId, d.id, Weapon::Impact, r->pos, normalized(r->vel), false});
         ++i;
@@ -665,8 +763,10 @@ void World::step(double dt, const Controls& c, const Vec3&) {
         // has been advanced (otherwise they would start one step, ~7 m at orbital speed, ahead of the gun).
         for (const Shot& s : ship.shots) { newShots_.push_back({s, Weapon::Plasma, localId, ship.vel}); ++shotsFired; }
         for (const Shot& s : ship.slugs) { newShots_.push_back({s, Weapon::Slug, localId, ship.vel}); ++slugsFired; }
-        const int crash = norm(ship.pos) < env::kRIo ? kEnvironmentId : insideJupiter(ship.pos) ? kJupiterId : 0;
-        if (crash) {   // hit Io, or fell into Jupiter's atmosphere
+        atmosphere = applyAtmosphere(ship, shipBurn_, dt);
+        const int body = insideBody(ship.pos);
+        const int crash = body >= 0 ? bodyShooterId(body) : atmosphere.burn >= 1 ? kJupiterId : 0;
+        if (crash) {   // hit a moon, burned up in Jupiter's atmosphere, or reached its cloud tops
             report({crash, localId, Weapon::Impact, ship.pos, normalized(ship.vel), true});
             if (!authority) { self.alive = false; explode(ship.bodyOrigin(), {}); }   // the host confirms
         }
