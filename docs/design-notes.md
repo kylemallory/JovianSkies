@@ -249,7 +249,7 @@ Ships are built from **parts** (components) declared in data files. At startup e
 
 ## Parked ideas
 
-### Command console, scripting and the ship bus (proposed 2026-12-25, still being thought through)
+### Command console, scripting and the ship bus (proposed 2026-12-25; phases 1-2 built, see "Console and commands" and "The ship bus" above)
 
 The idea: every action in the game is a named **command**, as in Quake and Doom's console.
 
@@ -277,10 +277,10 @@ The idea: every action in the game is a named **command**, as in Quake and Doom'
 - **Video capture.** Frames to disk, or piped to ffmpeg when it's installed.
 
 **Possible phases:**
-1. A command registry, binds and a console, with the existing keys and menus moved onto commands.
-2. The local socket: commands plus event subscriptions.
-3. Ship-bus topics and their schemas.
-4. A sample external app (e.g. radar), and video capture.
+1. A command registry, binds and a console, with the existing keys and menus moved onto commands. **Done.**
+2. The local socket: commands plus event subscriptions. **Done.**
+3. Ship-bus topics and their schemas. **Done** (`docs/ship-bus.md`).
+4. A sample external app (e.g. radar), and video capture. **Open.**
 
 ### Travel between Io, the other moons and Jupiter, with navigation aids (requested 2026-12-25)
 
