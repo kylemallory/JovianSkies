@@ -27,6 +27,8 @@ namespace sj {
 
 inline constexpr int kNoTarget = -999;
 inline constexpr int kEnvironmentId = -2;   // shooter id for impacts with Io
+inline constexpr int kJupiterId = -3;       // shooter id for falling into Jupiter's atmosphere
+inline bool isEnvironment(int id) { return id == kEnvironmentId || id == kJupiterId; }
 inline constexpr int kDroneIdBase = 1000;    // drone ids start here (assigned by the host)
 inline bool isDroneId(int id) { return id >= kDroneIdBase; }
 
@@ -141,6 +143,7 @@ public:
     // Sun, Jupiter and Io follow the ephemeris (core/Ephemeris.h) from epochJD + time.
     double jd() const { return epochJD + time / 86400.0; }
     Vec3 jupiterPos() const;                   // Jupiter's centre, Io-centred world frame
+    bool insideJupiter(const Vec3& p) const;   // below Jupiter's 1-bar cloud tops (an oblate spheroid, axis +Y)
     Vec3 gravity(const Vec3& p) const;
     double ioRotation() const;                 // Io's spin angle about +Y (tidally locked: longitude 0 faces Jupiter)
     double jupiterRotation() const;

@@ -67,6 +67,7 @@ Drone* World::drone(int id) {
 std::string World::nameOf(int id) const {
     if (id == localId) return localName;
     if (id == kEnvironmentId) return "Io";
+    if (id == kJupiterId) return "Jupiter";
     const RemoteShip* r = remote(id);
     if (r) return r->name;
     return isDroneId(id) ? "a drone" : "player " + std::to_string(id);
@@ -265,6 +266,12 @@ void World::explode(const Vec3& pos, const Vec3& vel) {
 
 Vec3 World::jupiterPos() const { return -ephem::eclipticToWorld(ephem::ioJovicentric(jd())); }
 
+bool World::insideJupiter(const Vec3& p) const {
+    const Vec3 d = p - jupiterPos();
+    const double a = env::kRJupiter, c = env::kRJupiterPolar;
+    return (d.x * d.x + d.z * d.z) / (a * a) + d.y * d.y / (c * c) < 1.0;
+}
+
 void World::updateSun() {
     const double t = jd();
     sunDir = normalized(-ephem::eclipticToWorld(ephem::jupiterHeliocentric(t) + ephem::ioJovicentric(t)));
@@ -372,7 +379,7 @@ void World::report(const HitReport& h) {
 // (immediate feedback); discrepancies are counted and logged for review. Only hits between two
 // human pilots can be cross-checked (drones and the environment have no second witness).
 void World::receiveReport(const HitReport& h) {
-    const bool checkable = h.shooter != kEnvironmentId && h.kind != Weapon::Impact && !isDroneId(h.shooter) && !isDroneId(h.victim);
+    const bool checkable = !isEnvironment(h.shooter) && h.kind != Weapon::Impact && !isDroneId(h.shooter) && !isDroneId(h.victim);
     if (!h.fromVictim) {
         applyHit(h);
         if (!checkable) return;
@@ -439,7 +446,7 @@ void World::applyHit(const HitReport& h) {
         }
     } else if (RemoteShip* r = remote(h.victim)) {
         if (!r->st.alive) return;
-        if (r->drone && h.shooter != kEnvironmentId && h.shooter != h.victim)
+        if (r->drone && !isEnvironment(h.shooter) && h.shooter != h.victim)
             if (Drone* d = drone(r->id)) { d->ai.aggroId = h.shooter; d->ai.aggroUntil = time + kAggroTime; }
         addEvent(EventType::Hit, h);
         r->st.health -= dmg;
@@ -449,7 +456,7 @@ void World::applyHit(const HitReport& h) {
             r->st.respawnIn = kShipRespawnDelay;
             ++r->st.deaths;
             if (h.shooter != h.victim) creditKill(h.shooter);
-            if (r->drone && h.shooter != kEnvironmentId && h.shooter != h.victim) ++dronesDestroyed;   // crashes don't count
+            if (r->drone && !isEnvironment(h.shooter) && h.shooter != h.victim) ++dronesDestroyed;   // crashes don't count
             explode(r->pos, r->vel);
             addEvent(EventType::Kill, h);
         }
@@ -631,7 +638,9 @@ void World::stepDrones(double dt) {
         r->q = d.ship.q;
         r->qPod = d.ship.qPod;
         r->vis = visualOf(d.ship, true, c.convergeRange);
-        if (norm(d.ship.pos) < env::kRIo || d.ship.tel.dry)   // crashed, or out of propellant: scuttled
+        if (insideJupiter(d.ship.pos))
+            applyHit({kJupiterId, d.id, Weapon::Impact, r->pos, normalized(r->vel), false});
+        else if (norm(d.ship.pos) < env::kRIo || d.ship.tel.dry)   // crashed, or out of propellant: scuttled
             applyHit({kEnvironmentId, d.id, Weapon::Impact, r->pos, normalized(r->vel), false});
         ++i;
     }
@@ -656,8 +665,9 @@ void World::step(double dt, const Controls& c, const Vec3&) {
         // has been advanced (otherwise they would start one step, ~7 m at orbital speed, ahead of the gun).
         for (const Shot& s : ship.shots) { newShots_.push_back({s, Weapon::Plasma, localId, ship.vel}); ++shotsFired; }
         for (const Shot& s : ship.slugs) { newShots_.push_back({s, Weapon::Slug, localId, ship.vel}); ++slugsFired; }
-        if (norm(ship.pos) < env::kRIo) {   // hit Io
-            report({kEnvironmentId, localId, Weapon::Impact, ship.pos, normalized(ship.vel), true});
+        const int crash = norm(ship.pos) < env::kRIo ? kEnvironmentId : insideJupiter(ship.pos) ? kJupiterId : 0;
+        if (crash) {   // hit Io, or fell into Jupiter's atmosphere
+            report({crash, localId, Weapon::Impact, ship.pos, normalized(ship.vel), true});
             if (!authority) { self.alive = false; explode(ship.bodyOrigin(), {}); }   // the host confirms
         }
     } else if (authority) {

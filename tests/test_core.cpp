@@ -457,8 +457,29 @@ static void testEphemeris() {
     CHECK(cross(p0, p1).y > 0);
 }
 
+// Falling into Jupiter ends the flight (it used to fall through the centre); it is not a kill.
+static void testJupiterIsFatal() {
+    QuietWorld w;
+    const Vec3 j = w.jupiterPos();
+    CHECK(w.insideJupiter(j + Vec3{env::kRJupiter * 0.99, 0, 0}));
+    CHECK(!w.insideJupiter(j + Vec3{0, env::kRJupiterPolar * 1.01, 0}));   // oblate: the pole is lower
+    CHECK(w.insideJupiter(j + Vec3{0, env::kRJupiterPolar * 0.99, 0}));
+    CHECK(!w.insideJupiter({0, env::kRIo + 300e3, 0}));
+    // Put the ship 50 km above the cloud tops, falling in at 55 km/s.
+    const Vec3 out = normalized(-j);
+    w.ship.reset(j + out * (env::kRJupiter + 50e3), w.ship.vel * 0 - out * 55000, Quat{});
+    const int kills = w.self.kills;
+    for (int i = 0; i < 240 * 3 && w.self.alive; ++i) w.step(1.0 / 240, holdAttitude(w.ship));
+    CHECK(!w.self.alive);
+    bool jupiter = false;
+    for (const GameEvent& e : w.events) jupiter |= e.type == EventType::Kill && e.shooter == kJupiterId && e.victim == w.localId;
+    CHECK(jupiter);
+    CHECK(w.self.kills == kills);
+}
+
 int main() {
     testQuaternions();
+    testJupiterIsFatal();
     testEphemeris();
     testMassModel();
     testAllocatorPureTorque();

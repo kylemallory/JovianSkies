@@ -480,6 +480,7 @@ void GameWindow::processEvents() {
     auto nameOf = [this](int id) -> QString {
         if (id == world_.localId) return "You";
         if (id == kEnvironmentId) return "Io";
+        if (id == kJupiterId) return "Jupiter";
         const RemoteShip* r = world_.remote(id);
         return r ? QString::fromStdString(r->name) : isDroneId(id) ? QString("a drone") : QString("pilot %1").arg(id);
     };
@@ -497,7 +498,7 @@ void GameWindow::processEvents() {
             const bool slug = e.kind == Weapon::Slug;
             trauma_ = std::min(1.0, trauma_ + (slug ? 0.9 : 0.3));
             audio_.impact(slug);
-            if (e.shooter != kEnvironmentId && e.shooter != world_.localId) hitBy_[e.shooter] = world_.time;
+            if (!isEnvironment(e.shooter) && e.shooter != world_.localId) hitBy_[e.shooter] = world_.time;
             headOffVel_ += Vec3{0, 0, slug ? -1.2 : -0.25};
         }
         if (e.type == EventType::Hit) {
@@ -513,6 +514,7 @@ void GameWindow::processEvents() {
             if (e.victim == world_.localId) say(VoiceLine::ShipDestroyed, true);
             QString msg;
             if (e.shooter == kEnvironmentId) msg = QString("%1 crashed into Io").arg(nameOf(e.victim));
+            else if (e.shooter == kJupiterId) msg = QString("%1 burned up in Jupiter's atmosphere").arg(nameOf(e.victim));
             else if (e.shooter == e.victim) msg = e.victim == world_.localId ? QString("You ejected") : QString("%1 ejected").arg(nameOf(e.victim));
             else msg = QString("%1 destroyed %2").arg(nameOf(e.shooter), nameOf(e.victim));
             toast(msg);
