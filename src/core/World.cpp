@@ -123,16 +123,34 @@ void World::startWave() {
     if (L > droneLevel) ++levelUps;
     droneLevel = L;
     ++waveUps;
-    // The zone: kZoneOffset from the pilots' centre, at their altitude. It keeps the previous zone's
-    // velocity (the frame the pilots have been fighting in) and sits ahead along their motion in that
-    // frame, so reaching it costs little propellant (no braking and turning around).
+    // The zone: kZoneOffset from the pilots' centre, at their altitude, keeping the previous zone's
+    // velocity (the frame the pilots have been fighting in). Of 24 directions, it takes the one where
+    // the pilots' combined propellant to get there is least: each must turn its drift into an approach
+    // (|u - s*dir|) and then stop (s). It is bound to no single pilot.
     Vec3 cv;
     const Vec3 c = actionCentre(true, &cv, true);
     const Vec3 up = normalized(c, {0, 1, 0});
     const Vec3 frameVel = zoneActive ? zoneVel : cv;
-    Vec3 drift = cv - frameVel;
-    drift -= up * dot(drift, up);
-    const Vec3 d = norm(drift) > 3.0 ? normalized(drift) : normalized(cross(up, randDir()), {1, 0, 0});   // horizontal
+    struct Pilot { Vec3 p, u; };
+    std::vector<Pilot> pilots;
+    pilots.push_back({ship.bodyOrigin(), ship.vel - frameVel});
+    for (const RemoteShip& r : remotes) if (!r.drone && r.st.alive) pilots.push_back({r.pos, r.vel - frameVel});
+    const Vec3 e1 = normalized(cross(up, Vec3{0, 0, 1}), normalized(cross(up, Vec3{1, 0, 0}))), e2 = cross(up, e1);
+    const double phase = rand01() * 2 * kPi;
+    Vec3 d = e1;
+    double bestCost = 1e18;
+    for (int k = 0; k < 24; ++k) {
+        const double a = phase + k * 2 * kPi / 24;
+        const Vec3 dir = e1 * std::cos(a) + e2 * std::sin(a);
+        const Vec3 z = c + dir * kZoneOffset;
+        double cost = 0;
+        for (const Pilot& pl : pilots) {
+            const Vec3 to = normalized(z - pl.p, dir);
+            const double s = std::max(20.0, norm(pl.u));   // approach at least as fast as we already drift
+            cost += norm(pl.u - to * s) + s;
+        }
+        if (cost < bestCost - 1e-6) { bestCost = cost; d = dir; }
+    }
     zonePos = c + d * kZoneOffset;
     if (norm(zonePos) < env::kRIo + 150e3) zonePos = normalized(zonePos, {0, 1, 0}) * (env::kRIo + 300e3);
     zoneVel = frameVel;
@@ -196,19 +214,23 @@ void World::spawnLocal() {
         vel = threatV;
     } else { anchor = {0, rOrbit, 0}; vel = {0, 0, std::sqrt(env::kMuIo / rOrbit)}; }
     auto clearance = [&](const Vec3& p) { double m = 1e18; for (const Vec3& a : avoid) m = std::min(m, norm(p - a)); return m; };
+    auto nearestShip = [&](const Vec3& p) { double m = 1e18; for (const RemoteShip& r : remotes) if (r.st.alive) m = std::min(m, norm(p - r.pos)); return m; };
+    const double kAllyGap = 1000, kMinGap = 500;   // next to our allies, not on top of them
     Vec3 pos = anchor;
     double bestScore = -1e18;
     for (int i = 0; i < 64; ++i) {
         Vec3 p;
         if (i == 0) p = anchor;
-        else if (i % 2 == 1 || !haveThreat) p = anchor + randDir() * (nAllies ? 2000 + 3000 * rand01() : 500 + 3000 * rand01());
+        else if (i % 2 == 1 || !haveThreat) p = anchor + randDir() * (nAllies ? kAllyGap * (0.8 + 0.6 * rand01()) + 1500 * rand01() * (i > 32) : 500 + 3000 * rand01());
         else {   // a ring around the fight, leaning toward the anchor
             const Vec3 toA = normalized(anchor - threat, {1, 0, 0});
             p = threat + normalized(toA + randDir() * 0.7, toA) * (kSpawnClear + 1000 + 2000 * rand01());
         }
         if (norm(p) < env::kRIo + 100e3) continue;
+        if (nearestShip(p) < kMinGap) continue;
         const double cl = clearance(p);
-        const double score = cl >= kSpawnClear ? 1e9 - norm(p - anchor) : cl;   // any clear spot first, then nearest the anchor
+        const double want = nAllies ? kAllyGap : 0.0;
+        const double score = cl >= kSpawnClear ? 1e9 - std::fabs(norm(p - anchor) - want) : cl;   // any clear spot first, then nearest the wanted spot
         if (score > bestScore) { bestScore = score; pos = p; }
     }
     if (bestScore == -1e18) { pos = {0, rOrbit, 0}; vel = {0, 0, std::sqrt(env::kMuIo / rOrbit)}; }

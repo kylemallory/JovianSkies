@@ -220,6 +220,41 @@ static void testZoneAheadOfMotion() {
     CHECK(dot(toZone, normalized(drift)) > 0.9);
 }
 
+// Respawning next to an ally: close, but never on top of it.
+static void testRespawnBesideAlly() {
+    QuietWorld w;
+    RemoteShip a; a.id = 2; a.name = "wing"; a.faction = w.localFaction;
+    a.pos = w.ship.pos + Vec3{0, 0, 30000}; a.vel = w.ship.vel;
+    w.remotes.push_back(a);
+    for (int k = 0; k < 5; ++k) {
+        w.eject();
+        run(w, kShipRespawnDelay + 0.2, holdAttitude(w.ship));
+        const double d = norm(w.ship.bodyOrigin() - w.remote(2)->pos);
+        CHECK(d >= 500 && d < 3000);
+    }
+}
+
+// Two pilots, one drifting and one at rest in the zone frame: the zone goes where the drifting one
+// is already heading (the one at rest pays the same either way).
+static void testZoneCheapestForGroup() {
+    World w;
+    w.dronesPassive = true;
+    w.reset();
+    w.startWave();
+    RemoteShip b; b.id = 2; b.name = "wing"; b.faction = w.localFaction;
+    b.pos = w.ship.bodyOrigin() + Vec3{300, 0, 0}; b.vel = w.zoneVel;
+    w.remotes.push_back(b);
+    const Vec3 up = normalized(w.ship.pos);
+    const Vec3 drift = normalized(cross(up, Vec3{1, 0, 0}), {0, 0, 1}) * 40.0;
+    w.ship.vel = w.zoneVel + drift;
+    for (const Drone& d : w.drones) killDrone(w, d.id);
+    // Keep the wingman at rest relative to the zone while we wait.
+    for (int i = 0; i < int(240 * (kWaveDelay + 0.5)); ++i) { w.step(1.0 / 240, holdAttitude(w.ship)); w.remote(2)->vel = w.zoneVel; }
+    CHECK(w.wave == 1);
+    const Vec3 c = (w.ship.bodyOrigin() + w.remote(2)->pos) * 0.5;
+    CHECK(dot(normalized(w.zonePos - c), normalized(drift)) > 0.9);
+}
+
 // Respawns land clear of the zone and of hostiles.
 static void testRespawnClearOfThreats() {
     QuietWorld w;
@@ -395,6 +430,8 @@ int main() {
     testDroneAvoidsIo();
     testRespawnClearOfThreats();
     testZoneAheadOfMotion();
+    testRespawnBesideAlly();
+    testZoneCheapestForGroup();
     testFactions();
     testCoilgunRecoilAndAmmo();
     testDualReportReconciliation();
