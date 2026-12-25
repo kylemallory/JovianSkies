@@ -496,9 +496,8 @@ void World::stepDrones(double dt) {
     for (size_t i = 0; i < drones.size();) {
         Drone& d = drones[i];
         RemoteShip* r = remote(d.id);
-        if (!r || !r->st.alive) {   // destroyed (explosion already started by applyHit)
-            for (size_t k = 0; k < remotes.size(); ++k) if (remotes[k].id == d.id) { remotes.erase(remotes.begin() + long(k)); break; }
-            drones.erase(drones.begin() + long(i));
+        if (!r || !r->st.alive) {   // destroyed (explosion already started by applyHit); the wreck's
+            drones.erase(drones.begin() + long(i));   // entry lingers in remotes so names and guests catch up
             ++dronesDestroyed;
             if (dronesDestroyed % kDronesPerLevel == 0) { ++droneLevel; ++levelUps; }
             continue;
@@ -517,6 +516,12 @@ void World::stepDrones(double dt) {
         if (norm(d.ship.pos) < env::kRIo || d.ship.tel.dry)   // crashed, or out of propellant: scuttled
             applyHit({kEnvironmentId, d.id, Weapon::Impact, r->pos, normalized(r->vel), false});
         ++i;
+    }
+    // Destroyed drones' entries are dropped 2 s after death.
+    for (size_t k = 0; k < remotes.size();) {
+        RemoteShip& r = remotes[k];
+        if (r.drone && !r.st.alive && (r.st.respawnIn -= dt) <= kShipRespawnDelay - 2.0) remotes.erase(remotes.begin() + long(k));
+        else ++k;
     }
     // Director: roughly one drone per human pilot, more as the level rises.
     if (!dronesEnabled) return;

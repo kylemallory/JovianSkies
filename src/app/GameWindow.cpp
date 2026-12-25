@@ -386,7 +386,7 @@ void GameWindow::processEvents() {
         if (id == world_.localId) return "You";
         if (id == kEnvironmentId) return "Io";
         const RemoteShip* r = world_.remote(id);
-        return r ? QString::fromStdString(r->name) : QString("pilot %1").arg(id);
+        return r ? QString::fromStdString(r->name) : isDroneId(id) ? QString("a drone") : QString("pilot %1").arg(id);
     };
     for (const GameEvent& e : world_.events) {
         if (e.id <= seenEvent_) continue;
