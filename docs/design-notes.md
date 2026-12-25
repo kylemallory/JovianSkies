@@ -102,7 +102,9 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
   - So the pilots choose when to start a fight.
   - The zone shows on the HUD (amber dashed circle) and on the radar.
   - We considered detecting zones dynamically (hostile factions near each other plus recent fire). That's for later, when factions fight each other.
-- **Drones avoid Io:** they pull up whenever their path would take them below 100 km.
+- **Drones avoid Io:** if a drone's path would dip below 100 km within a minute, climbing overrides everything else, including chasing a target downward. (A level-6 drone crashed in testing with the gentler version.)
+- **Zone placement saves propellant.** In a 47-minute co-op test, players ran their tanks dry every 5–9 minutes, mostly braking and turning around to reach zones placed behind them. Each new zone now keeps the previous zone's velocity frame and sits ahead along the pilots' drift in that frame.
+- **Drones answer snipers.** Coilgun slugs reach about 24 km, so a level-10 drone was destroyed in transit 17 s after it appeared. Shot drones now return fire out to 15 km, charge the sniper, fly in faster, and use the coilgun out to 5 km plus 3 km per level above 2 (max 15 km).
 - **Situational awareness:**
   - Radar scope: you at the centre, your aim up, square-root range scale out to 20 km, and height shown as stems.
   - When you take a hit, the attacker is flagged: a red wedge around the centre of view points at it, plus "HIT BY" brackets (or an edge arrow when it's off screen) and a flashing radar blip.

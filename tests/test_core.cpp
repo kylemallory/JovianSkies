@@ -195,11 +195,29 @@ static void testDroneAvoidsIo() {
     Drone& d = w.drones[0];
     const double r = env::kRIo + 60e3;
     const Vec3 pos{r, 0, 0};
-    d.ship.reset(pos, Vec3{0, 0, std::sqrt(env::kMuIo / r)} + Vec3{-60, 0, 0}, d.ship.q);
+    d.ship.reset(pos, Vec3{0, 0, std::sqrt(env::kMuIo / r)} + Vec3{-200, 0, 0}, d.ship.q);   // diving hard
     run(w, 90, holdAttitude(w.ship));
     const RemoteShip* rs = w.remote(d.id);
     CHECK(rs && rs->st.alive);
     if (rs) CHECK(norm(rs->pos) - env::kRIo > 20e3);
+}
+
+// A new wave's zone sits ahead of where the pilots are drifting in the old zone's frame.
+static void testZoneAheadOfMotion() {
+    World w;
+    w.dronesPassive = true;
+    w.reset();
+    w.startWave();
+    const Vec3 frame = w.zoneVel;
+    const Vec3 up = normalized(w.ship.pos);
+    Vec3 drift = normalized(cross(up, Vec3{1, 0, 0}), {0, 0, 1}) * 40.0;
+    w.ship.vel = frame + drift;
+    for (const Drone& d : w.drones) killDrone(w, d.id);
+    run(w, kWaveDelay + 0.5, holdAttitude(w.ship));
+    CHECK(w.wave == 1);
+    CHECK(norm(w.ship.vel - w.zoneVel - drift) < 3.0);   // same frame as before: our drift relative to the zone is kept
+    const Vec3 toZone = normalized(w.zonePos - w.ship.bodyOrigin());
+    CHECK(dot(toZone, normalized(drift)) > 0.9);
 }
 
 // Respawns land clear of the zone and of hostiles.
@@ -376,6 +394,7 @@ int main() {
     testDroneLoitersThenEngages();
     testDroneAvoidsIo();
     testRespawnClearOfThreats();
+    testZoneAheadOfMotion();
     testFactions();
     testCoilgunRecoilAndAmmo();
     testDualReportReconciliation();

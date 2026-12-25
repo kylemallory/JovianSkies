@@ -431,7 +431,7 @@ void GameWindow::updateAlerts(double dt) {
         podTarget_ = s.qPod;
         headYaw_ = headPitch_ = 0;
         headReturning_ = false;
-        heatWarned_ = heatCritWarned_ = propLowWarned_ = propCritWarned_ = hullCritWarned_ = altitudeWarned_ = false;
+        heatWarned_ = heatCritWarned_ = propLowWarned_ = propCritWarned_ = hullCritWarned_ = altitudeWarned_ = dryLogged_ = false;
         lastHealth_ = me.health;
         seenCoilDry_ = s.coilDry;
         detected_.clear();
@@ -451,8 +451,14 @@ void GameWindow::updateAlerts(double dt) {
     if (heat < 0.65) heatWarned_ = false;
     // Propellant
     const double prop = s.prop / metis::kPropMax;
-    if (prop < 0.05 && !propCritWarned_) { propCritWarned_ = true; say(VoiceLine::PropellantCritical, true, "PROPELLANT CRITICAL"); }
-    else if (prop < 0.15 && !propLowWarned_) { propLowWarned_ = true; say(VoiceLine::PropellantLow, false, "Propellant low"); }
+    if (prop < 0.05 && !propCritWarned_) {
+        propCritWarned_ = true; say(VoiceLine::PropellantCritical, true, "PROPELLANT CRITICAL");
+        qInfo("propellant critical: %.0f kg left (%.0f s since spawn)", s.prop, world_.time - me.spawnedAt);
+    } else if (prop < 0.15 && !propLowWarned_) {
+        propLowWarned_ = true; say(VoiceLine::PropellantLow, false, "Propellant low");
+        qInfo("propellant low: %.0f kg left (%.0f s since spawn)", s.prop, world_.time - me.spawnedAt);
+    }
+    if (s.tel.dry && !dryLogged_) { dryLogged_ = true; qInfo("NO PROPELLANT: tank dry %.0f s after spawn", world_.time - me.spawnedAt); }
     // Altitude: periapsis under 30 km while descending
     {
         const double r = norm(s.pos), v = norm(s.vel), mu = env::kMuIo;
@@ -607,7 +613,8 @@ void GameWindow::paintGL() {
     if (keys_.contains(Qt::Key_Backspace) && world_.self.alive) {
         ejectHold_ += dt;
         if (ejectHold_ >= 1.5) {
-            qInfo("eject (propellant %.0f kg)", world_.ship.prop);
+            qInfo("eject: %s (propellant %.0f kg, hull %.0f%%)",
+                  world_.ship.tel.dry ? "NO PROPELLANT" : "pilot choice", world_.ship.prop, world_.self.health);
             world_.eject();
             ejectHold_ = 0;
             keys_.remove(Qt::Key_Backspace);

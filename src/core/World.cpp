@@ -123,14 +123,19 @@ void World::startWave() {
     if (L > droneLevel) ++levelUps;
     droneLevel = L;
     ++waveUps;
-    // The zone: kZoneOffset from the pilots' centre, at their altitude, falling along with them.
+    // The zone: kZoneOffset from the pilots' centre, at their altitude. It keeps the previous zone's
+    // velocity (the frame the pilots have been fighting in) and sits ahead along their motion in that
+    // frame, so reaching it costs little propellant (no braking and turning around).
     Vec3 cv;
     const Vec3 c = actionCentre(true, &cv, true);
     const Vec3 up = normalized(c, {0, 1, 0});
-    const Vec3 d = normalized(cross(up, randDir()), {1, 0, 0});   // horizontal
+    const Vec3 frameVel = zoneActive ? zoneVel : cv;
+    Vec3 drift = cv - frameVel;
+    drift -= up * dot(drift, up);
+    const Vec3 d = norm(drift) > 3.0 ? normalized(drift) : normalized(cross(up, randDir()), {1, 0, 0});   // horizontal
     zonePos = c + d * kZoneOffset;
     if (norm(zonePos) < env::kRIo + 150e3) zonePos = normalized(zonePos, {0, 1, 0}) * (env::kRIo + 300e3);
-    zoneVel = cv;
+    zoneVel = frameVel;
     zoneActive = true;
     // Drones arrive from beyond the zone, at least kSpawnClear from every pilot.
     const std::vector<Vec3> humans = humanPositions();
@@ -488,7 +493,8 @@ Controls World::droneControls(Drone& d, const RemoteShip& me, double dt) {
         const Vec3 dhat = p / std::max(dist, 1e-6);
         if (hitNow) { ai.evade = 1.2 + 1.8 * rand01(); ai.jink = normalized(cross(dhat, randDir()), {1, 0, 0}) * (25.0 + 12.0 * L); }
         const double range = std::clamp(2200.0 - 300.0 * (L - 1), 900.0, 2200.0);
-        double vr = std::clamp((dist - range) * 0.05, -60.0, 80.0 + 20.0 * L);   // + closes
+        const bool sniped0 = ai.target == ai.aggroId && time < ai.aggroUntil && dist > 7000;   // charge a sniper
+        double vr = std::clamp((dist - range) * 0.05, -60.0, 80.0 + 20.0 * L + (sniped0 ? 100.0 : 0.0));   // + closes
         if (ai.retreat > 0) vr = -70;
         refVel = tVel;
         uDes = dhat * vr;
@@ -515,7 +521,10 @@ Controls World::droneControls(Drone& d, const RemoteShip& me, double dt) {
         c.convergeRange = std::clamp(dist, 200.0, 20000.0);
         // Fire in bursts when the guns are near the lead and the target is in range.
         const double angErr = std::acos(std::clamp(dot(s.podForward(), lead), -1.0, 1.0));
-        const bool solution = dist < 7000 && angErr * dist < 25.0 + 30.0 / L && s.heat < 0.8 * metis::kHeatMax && ai.retreat <= 0;
+        // Fire range: 7 km normally; out to 15 km at someone sniping us.
+        const bool sniped = ai.target == ai.aggroId && time < ai.aggroUntil;
+        const double fireRange = sniped ? 15000.0 : 7000.0;
+        const bool solution = dist < fireRange && angErr * dist < 25.0 + 30.0 / L && s.heat < 0.8 * metis::kHeatMax && ai.retreat <= 0;
         if (ai.pause > 0) ai.pause -= dt;
         else if (solution) {
             c.fire = true;
@@ -523,7 +532,8 @@ Controls World::droneControls(Drone& d, const RemoteShip& me, double dt) {
             if (ai.burst > 1.0 + 0.4 * L) { ai.burst = 0; ai.pause = std::max(0.3, 1.3 - 0.2 * L); }
         }
         ai.coilCD -= dt;
-        if (L >= 2 && dist < 3500 && angErr * dist < 12.0 && ai.coilCD <= 0 && ai.evade <= 0 && ai.retreat <= 0 && s.ammo[0] + s.ammo[1] > 0) {
+        // Coilgun (level 2+): out to 5 km, 3 km further per level up to 15 km, when the aim is steady.
+        if (L >= 2 && dist < std::min(15000.0, 5000.0 + 3000.0 * (L - 2)) && angErr * dist < 12.0 && ai.coilCD <= 0 && ai.evade <= 0 && ai.retreat <= 0 && s.ammo[0] + s.ammo[1] > 0) {
             ++ai.coilTrigger;
             ai.coilCD = 8.0 / L + 2.0 * rand01();
         }
@@ -536,7 +546,7 @@ Controls World::droneControls(Drone& d, const RemoteShip& me, double dt) {
         refVel = zv;
         if (dz > 1500) {
             ai.mode = DroneMode::Transit;
-            uDes = toZ / dz * std::clamp(dz * 0.06, 40.0, 150.0 + 20.0 * L);
+            uDes = toZ / dz * std::clamp(dz * 0.06, 40.0, 200.0 + 25.0 * L);
             look = toZ / dz;
         } else {
             ai.mode = DroneMode::Loiter;
@@ -557,7 +567,12 @@ Controls World::droneControls(Drone& d, const RemoteShip& me, double dt) {
     Vec3 dv = uDes - (s.vel - refVel);
     const Vec3 up = normalized(pos);
     const double alt = norm(pos) - env::kRIo, vrad = dot(s.vel, up);
-    if (alt + std::min(0.0, vrad) * 40.0 < 100e3) dv += up * std::max(0.0, 15.0 - vrad);
+    // Io comes first: if the path dips below 100 km within a minute, drop any downward command and climb.
+    if (alt + std::min(0.0, vrad) * 60.0 < 100e3) {
+        const double down = dot(dv, up);
+        if (down < 0) dv -= up * down;
+        dv += up * std::max(0.0, 30.0 - vrad);
+    }
     if (norm(dv) > 1.5) {
         c.useWorldThrust = true;
         c.thrustWorld = dv;
