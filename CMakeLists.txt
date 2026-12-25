@@ -43,6 +43,13 @@ if(SJ_BUILD_APP)
     src/app/Textures.cpp
   )
   target_link_libraries(skies PRIVATE sj_core Qt6::Core Qt6::Gui Qt6::OpenGL Qt6::Network)
+  # Build id (git commit) so games refuse to join a different build.
+  execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                  OUTPUT_VARIABLE SJ_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(NOT SJ_BUILD_ID)
+    set(SJ_BUILD_ID "dev")
+  endif()
+  set_source_files_properties(src/app/Net.cpp PROPERTIES COMPILE_DEFINITIONS "SJ_BUILD_ID=\"${SJ_BUILD_ID}\"")
   # Sound is optional: built when Qt Multimedia is available, silent otherwise.
   find_package(Qt6 6.5 QUIET OPTIONAL_COMPONENTS Multimedia)
   if(TARGET Qt6::Multimedia)

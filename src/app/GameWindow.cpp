@@ -500,8 +500,8 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
         hc.netStatus += QString("   UDP %1").arg(net_->port());
         int i = 1;
         for (const NetSession::Found& f : net_->found())
-            hc.netGames << QString("[%1] %2  (%3 pilot%4)  %5:%6").arg(i++).arg(f.name).arg(f.players).arg(f.players == 1 ? "" : "s")
-                               .arg(f.addr.toString()).arg(f.port);
+            hc.netGames << QString("[%1] %2  (%3 pilot%4)  %5:%6  build %7").arg(i++).arg(f.name).arg(f.players).arg(f.players == 1 ? "" : "s")
+                               .arg(f.addr.toString()).arg(f.port).arg(f.build);
         const auto start = integrity_.size() > 6 ? integrity_.end() - 6 : integrity_.begin();
         for (auto it = start; it != integrity_.end(); ++it) hc.netLog << QString::fromStdString(*it);
         if (world_.authority)
@@ -608,6 +608,11 @@ void GameWindow::paintGL() {
         }
     }
 
+    if (qEnvironmentVariableIsSet("SJ_DEBUG_INTERP") && !world_.remotes.empty()) {
+        const RemoteShip& r = world_.remotes.front();
+        const Vec3 d = r.pos - world_.ship.pos;   // relative position, metres
+        qInfo("interp t=%.4f rel=%.3f %.3f %.3f", world_.time, d.x, d.y, d.z);
+    }
     const qreal dpr = devicePixelRatio();
     renderer_.render(in, int(width() * dpr), int(height() * dpr));
     if (hud_) {

@@ -36,6 +36,7 @@ public:
         int players = 0;
         qint64 started = 0;
         double lastSeen = 0;
+        QString build;
     };
     struct Notice { QString text; int voice = -1; };   // voice: VoiceLine as int, or -1
 

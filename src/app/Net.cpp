@@ -21,10 +21,16 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3033;   // "SJ03"
+constexpr quint32 kMagic = 0x534A3034;   // "SJ04"
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
-constexpr double kAnnounceInterval = 5.0, kSendInterval = 1.0 / 30, kTimeout = 5.0, kInterpDelay = 0.1;
+// Remote ships are drawn kInterpDelay behind the shared (host-synchronised) game clock, using the
+// sender's own timestamps, so uneven packet arrival does not show up as jitter.
+constexpr double kAnnounceInterval = 5.0, kSendInterval = 1.0 / 30, kTimeout = 5.0, kInterpDelay = 0.12;
+#ifndef SJ_BUILD_ID
+#define SJ_BUILD_ID "dev"
+#endif
+const QString kBuild = QStringLiteral(SJ_BUILD_ID);
 constexpr double kAutoJoinWindow = 4.0, kRemoteExpiry = 1.5;
 constexpr int kPlayersPerChunk = 8;
 
@@ -98,7 +104,7 @@ void NetSession::start() {
         if (game_.bind(QHostAddress::AnyIPv4, p)) { port_ = p; break; }
     disco_.bind(QHostAddress::AnyIPv4, kDiscoveryPort, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
     if (!port_) notices_.push_back({"Network unavailable: no free UDP port", -1});
-    else qInfo("net: pilot \"%s\" hosting on UDP port %d", qPrintable(name_), port_);
+    else qInfo("net: pilot \"%s\" hosting on UDP port %d (build %s)", qPrintable(name_), port_, qPrintable(kBuild));
 }
 
 QByteArray NetSession::header(quint8 type) const {
@@ -121,7 +127,7 @@ void NetSession::announce() {
     QByteArray d = header(Announce);
     QDataStream s(&d, QIODevice::Append);
     prepare(s);
-    s << name_ << port_ << quint8(1 + guests_.size()) << started_ << true;
+    s << name_ << port_ << quint8(1 + guests_.size()) << started_ << true << kBuild;
     game_.writeDatagram(d, QHostAddress::Broadcast, kDiscoveryPort);
     game_.writeDatagram(d, QHostAddress::LocalHost, kDiscoveryPort);   // other games on this machine
     for (const QNetworkInterface& ni : QNetworkInterface::allInterfaces()) {
@@ -198,7 +204,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         Found f;
         bool hosting;
         quint8 players;
-        s >> f.name >> f.port >> players >> f.started >> hosting;
+        s >> f.name >> f.port >> players >> f.started >> hosting >> f.build;
         if (s.status() != QDataStream::Ok || !hosting) return;
         f.players = players;
         f.instance = inst;
@@ -207,13 +213,13 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         found_[inst] = f;
         // First to host stays host: early on, join a host that started before us.
         const bool earlier = f.started < started_ || (f.started == started_ && inst < instance_);
-        if (autoJoin_ && role_ == Role::Host && guests_.empty() && startT_ >= 0 && now - startT_ < kAutoJoinWindow && earlier)
+        if (autoJoin_ && f.build == kBuild && role_ == Role::Host && guests_.empty() && startT_ >= 0 && now - startT_ < kAutoJoinWindow && earlier)
             join(f.addr, f.port);
         break;
     }
     case JoinReq: {
-        QString name;
-        s >> name;
+        QString name, build;
+        s >> name >> build;
         auto deny = [&](const QString& why) {
             QByteArray r = header(JoinDeny);
             QDataStream o(&r, QIODevice::Append); prepare(o);
@@ -221,6 +227,11 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             send(r, from, fromPort);
         };
         if (role_ != Role::Host) { deny("that game is not hosting"); return; }
+        if (build != kBuild) {
+            deny(QString("different game versions (host %1, you %2): both players need the same build").arg(kBuild, build));
+            notices_.push_back({QString("Refused %1: they run build %2, you run %3").arg(name, build, kBuild), -1});
+            return;
+        }
         int id = 0;
         for (auto& [gid, g] : guests_) if (g.instance == inst) id = gid;
         if (!id) {
@@ -281,6 +292,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         if (role_ != Role::Host) return;
         qint32 id; quint32 seq; Sample smp; bool alive;
         s >> id >> seq;
+        smp.t = readTime(s);   // the guest's (host-synchronised) game time when it sent this
         smp.pos = readAbs(s);
         smp.vel = readVec(s);
         smp.q = readQuat(s);
@@ -307,8 +319,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             r->st.alive = true; r->st.respawnIn = 0;
             r->pos = smp.pos; r->vel = smp.vel; r->q = smp.q; r->qPod = smp.qPod;
         }
-        smp.t = now;
         auto& buf = interp_[id].s;
+        if (!buf.empty() && smp.t <= buf.back().t) break;   // late or duplicate: keep samples in time order
         buf.push_back(smp);
         while (buf.size() > 32) buf.pop_front();
         break;
@@ -385,8 +397,9 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             r->vis = vis;
             if (r->st.alive && !alive) w_.explode(r->pos, r->vel);
             r->st.health = health; r->st.alive = alive; r->st.kills = kills; r->st.deaths = deaths;
-            smp.t = now;
+            smp.t = hostTime;
             auto& buf = interp_[id].s;
+            if (!buf.empty() && smp.t <= buf.back().t) continue;
             buf.push_back(smp);
             while (buf.size() > 32) buf.pop_front();
         }
@@ -403,10 +416,10 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             if (th < w_.target.health && talive) w_.target.flash = 0.35;
             w_.target.health = th;
             w_.target.alive = talive;
-            t.t = now;
+            t.t = hostTime;
             if (interp_[kTargetId].s.empty()) { w_.target.pos = t.pos; w_.target.vel = t.vel; w_.target.q = t.q; }
             auto& tb = interp_[kTargetId].s;
-            tb.push_back(t);
+            if (tb.empty() || t.t > tb.back().t) tb.push_back(t);
             while (tb.size() > 32) tb.pop_front();
             // Events (the last few, repeated every snapshot so losses do not drop them)
             quint8 ne;
@@ -530,6 +543,7 @@ void NetSession::sendShipState() {
     prepare(s);
     const Ship& me = w_.ship;
     s << qint32(w_.localId) << ++stateSeq_;
+    writeTime(s, w_.time);
     writeAbs(s, me.bodyOrigin());
     writeVec(s, me.vel);
     writeQuat(s, me.q);
@@ -585,7 +599,7 @@ bool NetSession::sample(const Interp& in, double t, Sample& out) {
 }
 
 void NetSession::applyInterpolation(double now) {
-    const double t = now - kInterpDelay;
+    const double t = w_.time - kInterpDelay;   // shared game clock, not packet arrival time
     for (RemoteShip& r : w_.remotes) {
         Sample smp;
         auto it = interp_.find(r.id);
@@ -650,7 +664,7 @@ void NetSession::update(double now, double convergeRange) {
             joinSentAt_ = now;
             QByteArray d = header(JoinReq);
             QDataStream s(&d, QIODevice::Append); prepare(s);
-            s << name_;
+            s << name_ << kBuild;
             send(d, hostAddr_, hostPort_);
         }
         break;
