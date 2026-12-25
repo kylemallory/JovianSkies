@@ -21,14 +21,15 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3032;   // "SJ02"
+constexpr quint32 kMagic = 0x534A3033;   // "SJ03"
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 constexpr double kAnnounceInterval = 5.0, kSendInterval = 1.0 / 30, kTimeout = 5.0, kInterpDelay = 0.1;
 constexpr double kAutoJoinWindow = 4.0, kRemoteExpiry = 1.5;
 constexpr int kPlayersPerChunk = 8;
 
-enum Msg : quint8 { Announce = 1, JoinReq = 2, JoinAck = 3, JoinDeny = 4, ShipState = 5, Snapshot = 6, Report = 7, Leave = 8 };
+enum Msg : quint8 { Announce = 1, JoinReq = 2, JoinAck = 3, JoinDeny = 4, ShipState = 5, Snapshot = 6, Report = 7, Leave = 8, Shots = 9 };
+constexpr int kShotsPerPacket = 16;
 
 void writeAbs(QDataStream& s, const Vec3& v) { s << qint64(std::llround(v.x * 1000)) << qint64(std::llround(v.y * 1000)) << qint64(std::llround(v.z * 1000)); }
 Vec3 readAbs(QDataStream& s) { qint64 x, y, z; s >> x >> y >> z; return {x / 1000.0, y / 1000.0, z / 1000.0}; }
@@ -40,16 +41,34 @@ void writeTime(QDataStream& s, double t) { s << qint64(std::llround(t * 1e6)); }
 double readTime(QDataStream& s) { qint64 us; s >> us; return us / 1e6; }
 void writeVis(QDataStream& s, const ShipVisual& v) {
     s << quint8((v.burning ? 1 : 0) | (v.firing ? 2 : 0) | (v.coilAligning ? 4 : 0))
-      << v.throttle << v.radExt << v.exhaustVel << v.convergeRange << v.coilShots;
+      << v.throttle << v.radExt << v.exhaustVel << v.convergeRange;
     for (unsigned char c : v.rcs) s << quint8(c);
 }
 ShipVisual readVis(QDataStream& s) {
     ShipVisual v;
     quint8 f;
-    s >> f >> v.throttle >> v.radExt >> v.exhaustVel >> v.convergeRange >> v.coilShots;
+    s >> f >> v.throttle >> v.radExt >> v.exhaustVel >> v.convergeRange;
     v.burning = f & 1; v.firing = f & 2; v.coilAligning = f & 4;
     for (unsigned char& c : v.rcs) { quint8 b; s >> b; c = b; }
     return v;
+}
+void writeShot(QDataStream& s, const ShotEvent& e) {
+    s << qint32(e.owner) << quint32(e.seq) << quint8(e.kind);
+    writeTime(s, e.time);
+    writeAbs(s, e.origin);
+    writeVec(s, e.vel);
+    writeVec(s, e.originVel);
+}
+ShotEvent readShot(QDataStream& s) {
+    ShotEvent e;
+    qint32 owner; quint32 seq; quint8 kind;
+    s >> owner >> seq >> kind;
+    e.owner = owner; e.seq = seq; e.kind = Weapon(kind);
+    e.time = readTime(s);
+    e.origin = readAbs(s);
+    e.vel = readVec(s);
+    e.originVel = readVec(s);
+    return e;
 }
 void prepare(QDataStream& s) {
     s.setVersion(QDataStream::Qt_6_5);
@@ -143,6 +162,8 @@ void NetSession::becomeHost(const QString& why, int voice) {
     remoteSeen_.clear();
     guests_.clear();
     outReports_.clear();
+    myShots_.clear();
+    relay_.clear();
     hostName_.clear();
     if (!w_.self.alive) w_.spawnLocal();
     w_.spawnTarget();
@@ -266,9 +287,19 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         smp.qPod = readQuat(s);
         const ShipVisual vis = readVis(s);
         s >> alive;
+        quint8 nShots;
+        s >> nShots;
+        std::vector<ShotEvent> shots;
+        for (int i = 0; i < nShots; ++i) shots.push_back(readShot(s));
         auto it = guests_.find(id);
         if (s.status() != QDataStream::Ok || it == guests_.end() || it->second.instance != inst) return;
         it->second.lastHeard = now;
+        for (const ShotEvent& e : shots) {
+            if (e.owner != id) continue;   // a client may only fire its own shots
+            const size_t before = w_.bolts.size();
+            w_.addRemoteShot(e);
+            if (w_.bolts.size() > before) relay_.push_back({e, 2});   // new to us: relay to the others
+        }
         RemoteShip* r = w_.remote(id);
         if (!r) return;
         r->vis = vis;
@@ -285,10 +316,12 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
     case Report: {
         if (role_ != Role::Host) return;
         qint32 sender; quint32 seq; qint32 shooter, victim; quint8 kind; HitReport h; bool fromVictim;
-        s >> sender >> seq >> shooter >> victim >> kind;
+        quint32 shot;
+        s >> sender >> seq >> shooter >> victim >> kind >> shot;
         h.point = readAbs(s);
         h.dir = readVec(s);
         s >> fromVictim;
+        h.shot = shot;
         auto it = guests_.find(sender);
         if (s.status() != QDataStream::Ok || it == guests_.end() || it->second.instance != inst) return;
         auto& seen = seenReports_[sender];
@@ -394,6 +427,17 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         }
         break;
     }
+    case Shots: {
+        if (role_ != Role::Guest || from != hostAddr_) return;
+        quint8 n;
+        s >> n;
+        for (int i = 0; i < n; ++i) {
+            const ShotEvent e = readShot(s);
+            if (s.status() != QDataStream::Ok) break;
+            w_.addRemoteShot(e);
+        }
+        break;
+    }
     case Leave: {
         if (role_ == Role::Host) {
             for (auto it = guests_.begin(); it != guests_.end(); ++it)
@@ -466,6 +510,20 @@ void NetSession::sendSnapshot() {
     }
 }
 
+void NetSession::sendShots() {
+    if (relay_.empty()) return;
+    for (size_t b = 0; b < relay_.size(); b += kShotsPerPacket) {
+        const size_t e = std::min(relay_.size(), b + kShotsPerPacket);
+        QByteArray d = header(Shots);
+        QDataStream s(&d, QIODevice::Append);
+        prepare(s);
+        s << quint8(e - b);
+        for (size_t i = b; i < e; ++i) { writeShot(s, relay_[i].e); --relay_[i].sendsLeft; }
+        for (const auto& [id, g] : guests_) send(d, g.addr, g.port);
+    }
+    relay_.erase(std::remove_if(relay_.begin(), relay_.end(), [](const OutShot& o) { return o.sendsLeft <= 0; }), relay_.end());
+}
+
 void NetSession::sendShipState() {
     QByteArray d = header(ShipState);
     QDataStream s(&d, QIODevice::Append);
@@ -478,12 +536,16 @@ void NetSession::sendShipState() {
     writeQuat(s, me.qPod);
     writeVis(s, w_.localVisual(convergeRange_));
     s << w_.self.alive;
+    const size_t n = std::min<size_t>(myShots_.size(), 24);
+    s << quint8(n);
+    for (size_t i = 0; i < n; ++i) { writeShot(s, myShots_[i].e); --myShots_[i].sendsLeft; }
+    myShots_.erase(std::remove_if(myShots_.begin(), myShots_.end(), [](const OutShot& o) { return o.sendsLeft <= 0; }), myShots_.end());
     send(d, hostAddr_, hostPort_);
     for (OutReport& o : outReports_) {
         QByteArray r = header(Report);
         QDataStream rs(&r, QIODevice::Append);
         prepare(rs);
-        rs << qint32(w_.localId) << o.seq << qint32(o.h.shooter) << qint32(o.h.victim) << quint8(o.h.kind);
+        rs << qint32(w_.localId) << o.seq << qint32(o.h.shooter) << qint32(o.h.victim) << quint8(o.h.kind) << quint32(o.h.shot);
         writeAbs(rs, o.h.point);
         writeVec(rs, o.h.dir);
         rs << o.h.fromVictim;
@@ -553,6 +615,14 @@ void NetSession::update(double now, double convergeRange) {
     if (!online()) return;
     if (startT_ < 0) startT_ = now;
 
+    // Drain our new shots: guests send them to the host, the host relays them to everyone.
+    for (const ShotEvent& e : w_.outShots) {
+        if (role_ == Role::Guest) myShots_.push_back({e, 2});
+        else if (role_ == Role::Host && !guests_.empty()) relay_.push_back({e, 2});
+    }
+    w_.outShots.clear();
+    if (myShots_.size() > 64) myShots_.erase(myShots_.begin(), myShots_.begin() + long(myShots_.size() - 64));
+    if (relay_.size() > 512) relay_.erase(relay_.begin(), relay_.begin() + long(relay_.size() - 512));
     // Drain locally detected damage reports
     if (!w_.outReports.empty()) {
         for (const HitReport& h : w_.outReports) if (role_ == Role::Guest) outReports_.push_back({h, ++reportSeq_, 3});
@@ -572,7 +642,7 @@ void NetSession::update(double now, double convergeRange) {
                 ++it;
             }
         }
-        if (now - lastSend_ >= kSendInterval) { lastSend_ = now; if (!guests_.empty()) sendSnapshot(); }
+        if (now - lastSend_ >= kSendInterval) { lastSend_ = now; if (!guests_.empty()) { sendSnapshot(); sendShots(); } else relay_.clear(); }
         break;
     case Role::Joining:
         if (now - joinSentAt_ > 0.5) {

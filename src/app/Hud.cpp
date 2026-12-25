@@ -336,6 +336,29 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         }
     };
     if (w.target.alive) hostile(kTargetId, w.target.pos, w.target.vel, w.target.health, kTargetHealth, "DRONE");
+    // Lead markers for the focused hostile: where to aim so each weapon's projectile meets it.
+    if (w.focusAlive()) {
+        const Vec3 rp = w.focusPos() - pod, rv = w.focusVel() - s.vel;
+        auto lead = [&](double speed, double life, const QColor& col, const QString& tag) {
+            const double a = dot(rv, rv) - speed * speed, b = 2 * dot(rp, rv), cc = dot(rp, rp);
+            const double disc = b * b - 4 * a * cc;
+            if (disc < 0 || std::fabs(a) < 1e-9) return;
+            const double r1 = (-b - std::sqrt(disc)) / (2 * a), r2 = (-b + std::sqrt(disc)) / (2 * a);
+            const double t = (r1 > 0 && (r2 <= 0 || r1 < r2)) ? r1 : r2;
+            if (t <= 0 || t > life) return;   // out of range
+            QPointF lp;
+            if (!pr.toScreen(pod + rp + rv * t, lp)) return;
+            p.setPen(QPen(col, 1.6));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(lp, 6, 6);
+            p.drawLine(lp + QPointF(-10, 0), lp + QPointF(-6, 0));
+            p.drawLine(lp + QPointF(6, 0), lp + QPointF(10, 0));
+            label(p, lp + QPointF(-4, -10), tag, col, 10, true);
+            label(p, lp + QPointF(9, 14), QString("%1 s").arg(fmt(t, 2)), col, 9);
+        };
+        lead(metis::kBoltSpeed, metis::kBoltLife, kCyan, "P");
+        lead(metis::kSlugSpeed, metis::kSlugLife, kAmber, "C");
+    }
     for (const RemoteShip& r : w.remotes)
         if (r.st.alive) hostile(r.id, r.pos, r.vel, r.st.health, kShipHealth, QString::fromStdString(r.name).toUpper());
 }
@@ -353,7 +376,7 @@ void drawStatusLine(QPainter& p, const HudContext& c) {
 
 void drawHelp(QPainter& p, const HudContext& c) {
     const int W = c.size.width(), H = c.size.height();
-    const QRectF r(W / 2.0 - 400, H / 2.0 - 310, 800, 625);
+    const QRectF r(W / 2.0 - 400, H / 2.0 - 320, 800, 650);
     p.setPen(QColor(60, 72, 86));
     p.setBrush(QColor(6, 9, 12, 235));
     p.drawRoundedRect(r, 8, 8);
@@ -372,6 +395,7 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "B (hold)        match velocity with reference",
         "Space / LMB     fire repeaters",
         "C / RMB         coilgun (body swings onto aim)",
+        "T               cycle targets (locks the one picked)",
         "G               deploy / stow radiators",
         "PgUp / PgDn     exhaust velocity (thrust vs. economy)",
         "Tab             cockpit / chase view",
@@ -392,6 +416,7 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "                 to the reference frame (V).",
         "Green X          retrograde. Thrust here to slow.",
         "Red box          target, range, closing rate, health.",
+        "P / C circles    lead: aim here for plasma / coilgun.",
         "Cockpit screens  left: systems   centre: your ship",
         "                 vs. your aim   right: navigation",
         "Dust             at rest in the reference frame:",

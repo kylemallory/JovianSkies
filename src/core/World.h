@@ -27,7 +27,7 @@ inline constexpr double kTargetHealth = 100, kShipHealth = 100;
 inline constexpr double kBoltDamage = 4, kSlugDamage = 34;
 inline constexpr double kRespawnDelay = 4, kShipRespawnDelay = 5;
 inline constexpr double kImpactLife = 0.9;
-inline constexpr double kReconcileWindow = 1.5;   // s to match shooter and victim reports
+inline constexpr double kReconcileWindow = 2.0;   // s to match shooter and victim reports
 
 enum class Weapon : unsigned char { Plasma = 0, Slug = 1, Impact = 2 };
 
@@ -38,7 +38,13 @@ struct Bolt {
     Weapon kind;
     bool live;           // our own projectile: registers hits we inflict
     bool nearMissed = false;
+    Vec3 origin, originVel;   // muzzle position and shooter velocity at firing (for drawing)
+    double age = 0;
+    unsigned seq = 0;         // shot number, unique per owner
 };
+
+// A projectile as replicated over the network: everyone simulates the same shot exactly.
+struct ShotEvent { int owner; unsigned seq; Weapon kind; double time; Vec3 origin, vel, originVel; };
 
 // The practice target is an unpiloted Metis: pos is its pod (body origin), q its attitude.
 struct Target {
@@ -62,7 +68,6 @@ struct PlayerStatus {
 struct ShipVisual {
     bool burning = false, firing = false, coilAligning = false;
     float throttle = 0, radExt = 1, exhaustVel = 50e3f, convergeRange = 1500;
-    unsigned short coilShots = 0;          // running count: new values spawn slugs
     std::array<unsigned char, 20> rcs{};   // RCS nozzle levels, 0..255
 };
 
@@ -73,14 +78,11 @@ struct RemoteShip {
     Quat q, qPod;
     ShipVisual vis;
     PlayerStatus st;
-    double fireCD = 0;
-    int nextMuzzle = 0, nextCoil = 0;
-    unsigned short coilSeen = 0;
-    bool coilSeenInit = false;
 };
 
 // A damage report. fromVictim distinguishes "I hit X" (shooter) from "X hit me" (victim).
-struct HitReport { int shooter, victim; Weapon kind; Vec3 point, dir; bool fromVictim = false; };
+// shot identifies the projectile (with shooter), so both sides' reports match exactly.
+struct HitReport { int shooter, victim; Weapon kind; Vec3 point, dir; bool fromVictim = false; unsigned shot = 0; };
 
 enum class EventType : unsigned char { Hit = 0, Kill = 1 };
 struct GameEvent { unsigned id; EventType type; int shooter, victim; Weapon kind; Vec3 point, dir; };
@@ -109,6 +111,9 @@ public:
 
     // Authority: take a report from any source (local or network).
     void receiveReport(const HitReport& h);
+    // Another player's projectile (from the network): simulated exactly, advanced to the present.
+    void addRemoteShot(const ShotEvent& e);
+    static double plasmaBloom(double age);   // m: proximity radius of an expanding plasmoid
     void spawnTarget();
     // Place the local ship near the action (other players / the drone) and restore it.
     void spawnLocal();
@@ -141,6 +146,8 @@ public:
     std::vector<Impact> impacts;
     std::vector<Explosion> explosions;
     std::vector<HitReport> outReports;         // guest: reports for the host (net layer drains)
+    std::vector<ShotEvent> outShots;           // our projectiles fired since the net layer last drained
+    unsigned nextShotSeq = 1;
     std::vector<GameEvent> events;             // replicated log (host appends; guests mirror)
     unsigned nextEventId = 1;
     std::map<int, Integrity> integrity;        // host: per-player report reconciliation
@@ -153,10 +160,11 @@ public:
 private:
     struct Claim { HitReport h; double t; bool matched; };
     std::vector<Claim> claims_;
+    std::map<int, std::vector<unsigned>> seenShots_;
     unsigned rng_ = 12345;
     double rand01();
     Vec3 randDir();
-    bool hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Quat& q, Vec3& hit) const;
+    bool hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Quat& q, double inflate, Vec3& hit) const;
     void applyHit(const HitReport& h);
     void report(const HitReport& h);           // route a locally detected report
     void addEvent(EventType t, const HitReport& h);

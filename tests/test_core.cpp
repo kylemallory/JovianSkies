@@ -182,13 +182,13 @@ static void testDualReportReconciliation() {
     r.pos = w.ship.pos + Vec3{0, 0, 400}; r.vel = w.ship.vel;
     w.remotes.push_back(r);
     // Shooter claim with matching victim report: confirmed.
-    w.receiveReport({0, 7, Weapon::Plasma, r.pos, {0, 0, 1}, false});
-    w.receiveReport({0, 7, Weapon::Plasma, r.pos, {0, 0, 1}, true});
+    w.receiveReport({0, 7, Weapon::Plasma, r.pos, {0, 0, 1}, false, 11});
+    w.receiveReport({0, 7, Weapon::Plasma, r.pos, {0, 0, 1}, true, 11});
     // A claim the victim never reports, and damage nobody claims.
-    w.receiveReport({0, 7, Weapon::Slug, r.pos, {0, 0, 1}, false});
-    w.receiveReport({7, 0, Weapon::Plasma, w.ship.pos, {0, 0, -1}, true});
+    w.receiveReport({0, 7, Weapon::Slug, r.pos, {0, 0, 1}, false, 12});
+    w.receiveReport({7, 0, Weapon::Plasma, w.ship.pos, {0, 0, -1}, true, 3});
     Controls c = holdAttitude(w.ship);
-    for (int i = 0; i < 240 * 2; ++i) w.step(1.0 / 240, c);
+    for (int i = 0; i < int(240 * (kReconcileWindow + 0.5)); ++i) w.step(1.0 / 240, c);
     CHECK(w.integrity[0].confirmed == 1);
     CHECK(w.integrity[0].unconfirmed == 1);
     CHECK(w.integrity[0].unclaimed == 1);   // local player (id 0) reported damage nobody claimed
@@ -212,6 +212,22 @@ static void testPlayerKillAndRespawn() {
     CHECK(w.remote(3)->st.alive);
 }
 
+static void testRemoteShotsHitVictimExactly() {
+    // Guest's view: a remote shooter's replicated shot must register on our own ship.
+    World w;
+    w.authority = false;
+    w.localId = 5;
+    RemoteShip r; r.id = 2; r.pos = w.ship.pos + Vec3{0, 0, 3000}; r.vel = w.ship.vel;
+    w.remotes.push_back(r);
+    const Vec3 dir = normalized(w.ship.bodyOrigin() - r.pos);
+    w.addRemoteShot({2, 77, Weapon::Plasma, w.time, r.pos, r.vel + dir * metis::kBoltSpeed, r.vel});
+    w.addRemoteShot({2, 77, Weapon::Plasma, w.time, r.pos, r.vel + dir * metis::kBoltSpeed, r.vel});   // duplicate ignored
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < 120; ++i) w.step(1.0 / 240, c);
+    CHECK(w.outReports.size() == 1);
+    CHECK(!w.outReports.empty() && w.outReports[0].fromVictim && w.outReports[0].shooter == 2 && w.outReports[0].shot == 77);
+}
+
 int main() {
     testQuaternions();
     testMassModel();
@@ -226,6 +242,7 @@ int main() {
     testCoilgunRecoilAndAmmo();
     testDualReportReconciliation();
     testPlayerKillAndRespawn();
+    testRemoteShotsHitVictimExactly();
     if (g_failures == 0) std::printf("All core tests passed.\n");
     return g_failures == 0 ? 0 : 1;
 }

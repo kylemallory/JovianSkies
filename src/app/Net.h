@@ -72,6 +72,7 @@ private:
         double lastHeard = 0;
     };
     struct OutReport { sj::HitReport h; quint32 seq; int sendsLeft; };
+    struct OutShot { sj::ShotEvent e; int sendsLeft; };
 
     void handle(const QByteArray& d, const QHostAddress& from, quint16 fromPort, double now);
     void send(const QByteArray& d, const QHostAddress& to, quint16 port);
@@ -79,6 +80,7 @@ private:
     void becomeHost(const QString& why, int voice);
     void sendSnapshot();
     void sendShipState();
+    void sendShots();
     void applyInterpolation(double now);
     static bool sample(const Interp& in, double t, Sample& out);
     QByteArray header(quint8 type) const;
@@ -110,6 +112,8 @@ private:
     unsigned lastEventId_ = 0;
     quint32 stateSeq_ = 0, reportSeq_ = 0;
     std::vector<OutReport> outReports_;
+    std::vector<OutShot> myShots_;   // guest: our shots, each sent in two state packets
+    std::vector<OutShot> relay_;     // host: everyone's shots, each relayed twice
 
     // Both
     std::map<int, Interp> interp_;   // remote ships (and the drone, for guests: key kTargetId)

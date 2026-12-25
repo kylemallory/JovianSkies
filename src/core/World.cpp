@@ -13,6 +13,8 @@ void World::reset() {
     impacts.clear();
     explosions.clear();
     outReports.clear();
+    outShots.clear();
+    seenShots_.clear();
     events.clear();
     claims_.clear();
     nextEventId = 1;
@@ -82,7 +84,6 @@ ShipVisual World::localVisual(double convergeRange) const {
     v.radExt = float(ship.radExt);
     v.exhaustVel = float(ship.exhaustVel);
     v.convergeRange = float(convergeRange);
-    v.coilShots = static_cast<unsigned short>(slugsFired);
     for (size_t i = 0; i < v.rcs.size() && i < ship.tel.rcsLevel.size(); ++i)
         v.rcs[i] = static_cast<unsigned char>(std::clamp(ship.tel.rcsLevel[i], 0.0, 1.0) * 255);
     return v;
@@ -192,9 +193,13 @@ void World::integratePoint(Vec3& p, Vec3& v, double dt) const {
     v += gravity(p) * (0.5 * dt);
 }
 
-// Segment against a Metis hull (and its pod), sampled every 0.2 m inside its bounding sphere.
-bool World::hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Quat& q, Vec3& hit) const {
-    constexpr double kBound = 10.5;
+// Plasmoids expand as they fly: a near miss within this radius of the hull still counts.
+double World::plasmaBloom(double age) { return std::min(2.5, 0.3 + 0.5 * metis::kBoltSpeed * age / 1000.0); }
+
+// Segment against a Metis hull (pod and gimbal rings count as solid), sampled every 0.2 m inside
+// its bounding sphere. `inflate` grows the hull by that radius (plasma bloom).
+bool World::hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Quat& q, double inflate, Vec3& hit) const {
+    const double kBound = 10.5 + inflate;
     const Vec3 seg = p1 - p0;
     const double len2 = std::max(norm2(seg), 1e-9);
     const double tc = std::clamp(dot(centre - p0, seg) / len2, 0.0, 1.0);
@@ -207,9 +212,27 @@ bool World::hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Q
     for (double t = t0; t <= t1; t += 0.2 / len) {
         const Vec3 p = p0 + seg * t;
         const Vec3 local = qi.rotate(p - centre);
-        if (norm(local) < metis::kPodR || metis::pointInHull(local, 1.0)) { hit = p; return true; }
+        bool in = norm(local) < metis::kRingOuter + 0.1 + inflate || metis::pointInHull(local, 1.0);
+        if (!in && inflate > 0) {
+            const Vec3 offs[6] = {{inflate, 0, 0}, {-inflate, 0, 0}, {0, inflate, 0}, {0, -inflate, 0}, {0, 0, inflate}, {0, 0, -inflate}};
+            for (const Vec3& o : offs) if (metis::pointInHull(local + o, 1.0)) { in = true; break; }
+        }
+        if (in) { hit = p; return true; }
     }
     return false;
+}
+
+void World::addRemoteShot(const ShotEvent& e) {
+    if (e.owner == localId) return;
+    auto& seen = seenShots_[e.owner];
+    for (unsigned s : seen) if (s == e.seq) return;   // duplicate (shots are sent twice)
+    seen.push_back(e.seq);
+    if (seen.size() > 128) seen.erase(seen.begin(), seen.begin() + 64);
+    const double life0 = e.kind == Weapon::Slug ? metis::kSlugLife : metis::kBoltLife;
+    const double age = std::max(0.0, time - e.time);
+    if (age >= life0) return;
+    Bolt b{e.origin + e.vel * age, e.vel, life0 - age, e.owner, e.kind, false, false, e.origin, e.originVel, age, e.seq};
+    bolts.push_back(b);
 }
 
 void World::addEvent(EventType t, const HitReport& h) {
@@ -235,7 +258,7 @@ void World::receiveReport(const HitReport& h) {
         if (!checkable) return;
         ++integrity[h.shooter].claims;
         for (Claim& c : claims_)
-            if (!c.matched && c.h.fromVictim && c.h.shooter == h.shooter && c.h.victim == h.victim && c.h.kind == h.kind) {
+            if (!c.matched && c.h.fromVictim && c.h.shooter == h.shooter && c.h.victim == h.victim && c.h.kind == h.kind && c.h.shot == h.shot) {
                 c.matched = true; ++integrity[h.shooter].confirmed; return;
             }
         claims_.push_back({h, time, false});
@@ -243,7 +266,7 @@ void World::receiveReport(const HitReport& h) {
         if (!checkable) { applyHit(h); return; }
         ++integrity[h.victim].victimReports;
         for (Claim& c : claims_)
-            if (!c.matched && !c.h.fromVictim && c.h.shooter == h.shooter && c.h.victim == h.victim && c.h.kind == h.kind) {
+            if (!c.matched && !c.h.fromVictim && c.h.shooter == h.shooter && c.h.victim == h.victim && c.h.kind == h.kind && c.h.shot == h.shot) {
                 c.matched = true; ++integrity[h.shooter].confirmed; return;
             }
         claims_.push_back({h, time, false});
@@ -322,8 +345,15 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     // --- Own ship --------------------------------------------------------------------------------
     if (self.alive) {
         ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
-        for (const Shot& s : ship.shots) { bolts.push_back({s.pos, s.vel, metis::kBoltLife, localId, Weapon::Plasma, true}); ++shotsFired; }
-        for (const Shot& s : ship.slugs) { bolts.push_back({s.pos, s.vel, metis::kSlugLife, localId, Weapon::Slug, true}); ++slugsFired; }
+        auto fire = [&](const Shot& s, Weapon kind) {
+            const unsigned seq = nextShotSeq++;
+            bolts.push_back({s.pos, s.vel, kind == Weapon::Slug ? metis::kSlugLife : metis::kBoltLife, localId, kind, true, false,
+                             s.pos, ship.vel, 0.0, seq});
+            outShots.push_back({localId, seq, kind, time, s.pos, s.vel, ship.vel});
+            if (outShots.size() > 256) outShots.erase(outShots.begin(), outShots.begin() + 128);
+        };
+        for (const Shot& s : ship.shots) { fire(s, Weapon::Plasma); ++shotsFired; }
+        for (const Shot& s : ship.slugs) { fire(s, Weapon::Slug); ++slugsFired; }
         if (norm(ship.pos) < env::kRIo) {   // hit Io
             report({kEnvironmentId, localId, Weapon::Impact, ship.pos, normalized(ship.vel), true});
             if (!authority) { self.alive = false; explode(ship.bodyOrigin(), {}); }   // the host confirms
@@ -350,30 +380,6 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     }
     target.flash = std::max(0.0, target.flash - dt);
 
-    // --- Other players' weapons: reproduced from their visual state ------------------------------
-    for (RemoteShip& r : remotes) {
-        if (!r.coilSeenInit) { r.coilSeen = r.vis.coilShots; r.coilSeenInit = true; }
-        if (!r.st.alive) { r.coilSeen = r.vis.coilShots; continue; }
-        const Vec3 fwd = r.qPod.rotate({0, 0, 1});
-        const Vec3 aimPoint = r.pos + fwd * double(r.vis.convergeRange);
-        r.fireCD -= dt;
-        if (r.vis.firing && r.fireCD <= 0) {
-            r.fireCD += 1.0 / metis::kRepRate;
-            if (r.fireCD < 0) r.fireCD = 0;
-            const Vec3 m = r.pos + r.qPod.rotate(metis::kMuzzle[r.nextMuzzle]);
-            r.nextMuzzle ^= 1;
-            bolts.push_back({m, r.vel + normalized(aimPoint - m) * metis::kBoltSpeed, metis::kBoltLife, r.id, Weapon::Plasma, false});
-        } else if (!r.vis.firing && r.fireCD < 0) {
-            r.fireCD = 0;
-        }
-        while (r.coilSeen != r.vis.coilShots) {
-            ++r.coilSeen;
-            const Vec3 m = r.pos + r.q.rotate(metis::kCoilMuzzle[r.nextCoil]);
-            r.nextCoil ^= 1;
-            bolts.push_back({m, r.vel + normalized(aimPoint - m) * metis::kSlugSpeed, metis::kSlugLife, r.id, Weapon::Slug, false});
-        }
-    }
-
     // --- Projectiles -----------------------------------------------------------------------------
     const Vec3 myPos = ship.bodyOrigin();
     for (size_t i = 0; i < bolts.size();) {
@@ -381,15 +387,17 @@ void World::step(double dt, const Controls& c, const Vec3&) {
         const Vec3 p0 = b.pos;
         b.pos += b.vel * dt;
         b.life -= dt;
+        b.age += dt;
         const Vec3 seg = b.pos - p0;
+        const double inflate = b.kind == Weapon::Plasma ? plasmaBloom(b.age) : 0.0;
         Vec3 hit;
         if (b.live) {
             // Hits we inflict
-            HitReport h{localId, 0, b.kind, {}, {}, false};
+            HitReport h{localId, 0, b.kind, {}, {}, false, b.seq};
             bool any = false;
-            if (target.alive && hitsShip(p0, b.pos, target.pos, target.q, hit)) { h.victim = kTargetId; any = true; }
+            if (target.alive && hitsShip(p0, b.pos, target.pos, target.q, inflate, hit)) { h.victim = kTargetId; any = true; }
             else for (const RemoteShip& r : remotes)
-                if (r.st.alive && hitsShip(p0, b.pos, r.pos, r.q, hit)) { h.victim = r.id; any = true; break; }
+                if (r.st.alive && hitsShip(p0, b.pos, r.pos, r.q, inflate, hit)) { h.victim = r.id; any = true; break; }
             if (any) {
                 const Vec3 vv = h.victim == kTargetId ? target.vel : remote(h.victim)->vel;
                 h.point = hit;
@@ -401,8 +409,8 @@ void World::step(double dt, const Controls& c, const Vec3&) {
             }
         } else if (b.owner != localId && self.alive) {
             // Damage we take, from another player's projectile (reported independently)
-            if (hitsShip(p0, b.pos, myPos, ship.q, hit)) {
-                report({b.owner, localId, b.kind, hit, normalized(b.vel - ship.vel), true});
+            if (hitsShip(p0, b.pos, myPos, ship.q, inflate, hit)) {
+                report({b.owner, localId, b.kind, hit, normalized(b.vel - ship.vel), true, b.seq});
                 b.life = 0;
             } else if (!b.nearMissed) {
                 const double t = std::clamp(dot(myPos - p0, seg) / std::max(norm2(seg), 1e-9), 0.0, 1.0);

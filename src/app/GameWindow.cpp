@@ -224,7 +224,10 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
         const Vec3 dir = speed > 1e-6 ? rv / speed : Vec3{0, 0, 1};
         const bool slug = b.kind == Weapon::Slug;
         const double len = std::clamp(speed * fdt, slug ? 25.0 : 40.0, slug ? 500.0 : 700.0);
-        const auto h = rel(b.pos), t = rel(b.pos - dir * len);
+        // Never draw the streak behind the muzzle it left (the firing point, carried along with the shooter).
+        const Vec3 muzzleNow = b.origin + b.originVel * b.age;
+        const Vec3 tailPt = norm(b.pos - muzzleNow) < len ? muzzleNow : b.pos - dir * len;
+        const auto h = rel(b.pos), t = rel(tailPt);
         if (slug) in.beams.push_back({t[0], t[1], t[2], h[0], h[1], h[2], 1.0f, 0.72f, 0.4f, 1.0f, 0.25f, 2.5f});
         else in.beams.push_back({t[0], t[1], t[2], h[0], h[1], h[2], 0.5f, 0.82f, 1.0f, 1.0f, 0.6f, 3.5f});
     }
@@ -285,7 +288,26 @@ void GameWindow::updateAudio(double) {
 
 // Focus: the hostile nearest the aim (within 15 degrees); otherwise keep the current one while it lives,
 // else the nearest hostile.
+void GameWindow::cycleTarget() {
+    // Live hostiles, nearest first; T steps to the next one and locks it.
+    const Vec3 pod = world_.ship.bodyOrigin();
+    std::vector<std::pair<double, int>> list;
+    if (world_.target.alive) list.push_back({norm(world_.target.pos - pod), kTargetId});
+    for (const RemoteShip& r : world_.remotes) if (r.st.alive) list.push_back({norm(r.pos - pod), r.id});
+    if (list.empty()) return;
+    std::sort(list.begin(), list.end());
+    size_t next = 0;
+    for (size_t i = 0; i < list.size(); ++i)
+        if (list[i].second == world_.focusId && focusLocked_) { next = (i + 1) % list.size(); break; }
+    world_.focusId = list[next].second;
+    focusLocked_ = true;
+    const RemoteShip* r = world_.remote(world_.focusId);
+    toast(QString("Target: %1").arg(r ? QString::fromStdString(r->name) : QString("drone")), 2.0);
+}
+
 void GameWindow::updateFocus() {
+    if (focusLocked_ && world_.focusAlive()) return;
+    focusLocked_ = false;
     const Ship& s = world_.ship;
     const Vec3 pod = s.bodyOrigin(), F = s.podForward();
     std::vector<std::pair<int, Vec3>> hostiles;
@@ -555,6 +577,7 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
     case Qt::Key_P: paused_ = !paused_; break;
     case Qt::Key_M: audio_.setMuted(!audio_.muted()); break;
     case Qt::Key_C: ++coilTrigger_; break;
+    case Qt::Key_T: cycleTarget(); break;
     case Qt::Key_G:
         radDeploy_ = !radDeploy_;
         say(radDeploy_ ? VoiceLine::RadiatorsDeployed : VoiceLine::RadiatorsStowed);

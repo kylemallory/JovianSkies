@@ -59,6 +59,7 @@ private:
     void updateAudio(double dt);
     void updateHeadMotion(double dt);
     void updateFocus();
+    void cycleTarget();
     void processEvents();
     void updateAlerts(double dt);
     void toast(const QString& text, double seconds = 4.0);
@@ -77,6 +78,7 @@ private:
     double fovCockpit_ = 80, fovChase_ = 60, chaseDist_ = 26, orbitYaw_ = 0, orbitPitch_ = 0;
     double exhaustKms_ = 50, convergeRange_ = 1500;
     int coilTrigger_ = 0;
+    bool focusLocked_ = false;   // T picked a target: keep it until it dies or T is pressed again
     // Head free-look (Alt) and head motion under acceleration
     double headYaw_ = 0, headPitch_ = 0;
     bool headReturning_ = false;

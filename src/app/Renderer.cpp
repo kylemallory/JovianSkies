@@ -685,9 +685,11 @@ void Renderer::render(const RenderInput& in, int fbW, int fbH) {
                 pm.scale(wid, wid, len);
                 for (int i = 0; i < 3; ++i)
                     drawFx(plume_[i], pm, 1, i == 0 ? core : col, 1.5f * k[i] * flick * (0.45f + 0.55f * plumeI));
+                // Nozzle glow: a fixed-size sprite would look like a sun at long range, so it shrinks with distance.
                 const QVector3D p = m.bodyM.map(qv(dp + Vec3{0, 0, -0.35}));
-                flares.push_back({p.x(), p.y(), p.z(), col.x(), col.y(), col.z(), 0.7f * plumeI, 40.0f});
-                flares.push_back({p.x(), p.y(), p.z(), 1.0f, 1.0f, 1.0f, 0.9f * plumeI, 12.0f});
+                const float k = std::clamp(30.0f / std::max(1.0f, p.length()), 0.05f, 1.0f);
+                flares.push_back({p.x(), p.y(), p.z(), col.x(), col.y(), col.z(), 0.7f * plumeI * std::sqrt(k), std::max(2.0f, 40.0f * k)});
+                flares.push_back({p.x(), p.y(), p.z(), 1.0f, 1.0f, 1.0f, 0.9f * plumeI * std::sqrt(k), std::max(1.5f, 12.0f * k)});
             }
         }
         for (size_t i = 0; i < th.size() && i < m.rcs.size(); ++i) {
