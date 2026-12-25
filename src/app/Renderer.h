@@ -64,6 +64,7 @@ public:
     void render(const RenderInput& in, int winW, int winH, GLuint target, int renderHeight = 0, int samples = 4);
     static QSize renderSize(int winW, int winH, int renderHeight);
     int maxSamples() const { return maxSamples_; }
+    QString gpuName() const { return gpuName_; }
     void setQuality(const RenderQuality& q);   // call with a current GL context
     // Cockpit display contents (0 = left, 1 = centre, 2 = right). Images are kScreenW x kScreenH.
     void setScreen(int i, const QImage& img);
@@ -118,6 +119,7 @@ private:
     bool ioLinear_ = false, jupiterLinear_ = false;   // texture stores linear reflectance (not sRGB)
     QOpenGLVertexArrayObject presentVao_;
     GLint maxSamples_ = 4;
+    QString gpuName_;
     int targetSamples_ = -1, nativeH_ = 0;
     GLuint screenTex_[3] = {0, 0, 0};
     const sj::asset::Library* lib_ = nullptr;

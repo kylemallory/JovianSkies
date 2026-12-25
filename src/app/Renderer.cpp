@@ -380,6 +380,8 @@ QMatrix4x4 Renderer::shipProjection(float fovDeg, float aspect) {
 void Renderer::init(const asset::Library* lib) {
     lib_ = lib;
     initializeOpenGLFunctions();
+    gpuName_ = QString::fromLatin1(reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+    qInfo("renderer: %s, OpenGL %s", qPrintable(gpuName_), reinterpret_cast<const char*>(glGetString(GL_VERSION)));
     compile(meshProg_, kMeshVS, kMeshFS);
     compile(planetProg_, kMeshVS, kPlanetFS);
     compile(fxProg_, kMeshVS, kFxFS);

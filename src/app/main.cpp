@@ -6,6 +6,8 @@
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
+#include <QDir>
+#include <QFile>
 #include <QSurfaceFormat>
 
 #include <cstdio>
@@ -16,25 +18,58 @@ int main(int argc, char** argv) {
         !qEnvironmentVariableIsEmpty("DISPLAY"))
         qputenv("QT_QPA_PLATFORM", "xcb");
 
-    QSurfaceFormat fmt;
-    Settings saved;   // vsync must be set before the window exists
+    // Settings that must be known before any window exists: the GPU and vsync (from config.cfg).
+    bool shotRun = false;
+    for (int i = 1; i < argc; ++i) shotRun |= QByteArray(argv[i]).startsWith("--screenshot");
+    QCoreApplication::setOrganizationName("JovianSkies");   // so Settings::path() resolves before the app object
+    const QString gpu = qEnvironmentVariable("SJ_GPU", Settings::peekConfig("video.gpu", "auto"));
+    const bool vsync = shotRun || Settings::peekConfig("video.vsync", "1") != "0";
+    // Hybrid laptops: render on the discrete GPU (NVIDIA, AMD or Intel Arc next to an integrated chip).
+    // The kernel lists the GPUs; the one the machine booted on (boot_vga) is normally the integrated one.
+    // NVIDIA's own driver is chosen by PRIME render offload; Mesa drivers (AMD, Intel, nouveau) by DRI_PRIME.
+    // A machine with one GPU needs nothing. Both must be set before the GL library loads.
+    QString gpuNote = "one GPU";
     {
-        bool shotRun = false;
-        for (int i = 1; i < argc; ++i) shotRun |= QByteArray(argv[i]).startsWith("--screenshot");
-        if (!shotRun) saved.load();
+        struct Gpu { QString vendor; bool boot; };
+        std::vector<Gpu> gpus;
+        for (const QString& card : QDir("/sys/class/drm").entryList({"card*"}, QDir::Dirs | QDir::System)) {
+            if (card.contains('-')) continue;   // connectors (card0-DP-1...)
+            QFile v("/sys/class/drm/" + card + "/device/vendor"), b("/sys/class/drm/" + card + "/device/boot_vga");
+            if (!v.open(QIODevice::ReadOnly)) continue;
+            gpus.push_back({QString::fromLatin1(v.readAll()).trimmed(), b.open(QIODevice::ReadOnly) && b.readAll().trimmed() == "1"});
+        }
+        const Gpu* discrete = nullptr;
+        for (const Gpu& g : gpus) if (!g.boot && gpus.size() > 1) discrete = &g;
+        const bool envSet = !qEnvironmentVariableIsEmpty("__GLX_VENDOR_LIBRARY_NAME") || !qEnvironmentVariableIsEmpty("DRI_PRIME");
+        if (gpu == "integrated") gpuNote = "integrated (video.gpu)";
+        else if (envSet) gpuNote = "chosen by the environment";
+        else if (discrete) {
+            const bool nvidiaDriver = discrete->vendor == "0x10de" && QFile::exists("/proc/driver/nvidia/version");
+            if (nvidiaDriver) {
+                qputenv("__NV_PRIME_RENDER_OFFLOAD", "1");
+                qputenv("__GLX_VENDOR_LIBRARY_NAME", "nvidia");
+                gpuNote = "discrete NVIDIA (PRIME render offload)";
+            } else {
+                qputenv("DRI_PRIME", "1");
+                gpuNote = QString("discrete %1 (DRI_PRIME)").arg(discrete->vendor == "0x1002" ? "AMD" : discrete->vendor == "0x10de" ? "NVIDIA" : "GPU");
+            }
+        }
     }
+
+    QSurfaceFormat fmt;
     fmt.setRenderableType(QSurfaceFormat::OpenGL);
     fmt.setVersion(3, 3);
     fmt.setProfile(QSurfaceFormat::CoreProfile);
     fmt.setDepthBufferSize(24);
     fmt.setStencilBufferSize(8);   // QPainter's GL engine needs it to fill and stroke paths
     fmt.setSamples(4);
-    fmt.setSwapInterval(saved.vsync ? 1 : 0);
+    fmt.setSwapInterval(vsync ? 1 : 0);
     QSurfaceFormat::setDefaultFormat(fmt);
 
     // Timestamp every log line.
     qSetMessagePattern("%{time yyyy-MM-dd hh:mm:ss.zzz} %{if-warning}WARNING %{endif}%{if-critical}CRITICAL %{endif}%{message}");
     QGuiApplication app(argc, argv);
+    qInfo("gpu: %s", qPrintable(gpuNote));
     QGuiApplication::setApplicationName("Jovian Skies");
 
     QCommandLineParser parser;

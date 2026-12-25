@@ -110,6 +110,9 @@ void GameWindow::registerCommands() {
                 [] { return QVector<Option>{{"0", "Off"}, {"2", "2×"}, {"4", "4×"}, {"8", "8×"}}; },
                 [this] { return QString::number(settings_.msaa >= 8 ? 8 : settings_.msaa >= 4 ? 4 : settings_.msaa >= 2 ? 2 : 0); },
                 [this, changed](const QString& v) { settings_.msaa = std::min(v.toInt(), std::max(0, renderer_.maxSamples())); changed(); }, A);
+    c.addChoice("video.gpu", "Which graphics chip renders the game: auto prefers the discrete GPU (NVIDIA, AMD or Intel Arc) on hybrid laptops.",
+                [] { return QVector<Option>{{"auto", "Automatic"}, {"discrete", "Discrete"}, {"integrated", "Integrated"}}; },
+                [this] { return settings_.gpu; }, [this, changed](const QString& v) { settings_.gpu = v; changed(); }, A | sj::cmd::Restart);
     c.addBool("video.vsync", "Lock the frame rate to the display.", [this] { return settings_.vsync; },
               [this, changed](bool b) { settings_.vsync = b; changed(); }, A | sj::cmd::Restart);
     c.addNumber("video.fov_chase", "Chase view field of view. Also: + / - or Ctrl+wheel in flight.", Type::Float, 30, 110, 5,
@@ -384,9 +387,10 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
         v.push_back(var("video.lens_flare", "Lens flare"));
         v.push_back(var("video.eye_adaptation", "Eye adaptation"));
         v.push_back(var("video.vsync", "Vertical sync", "Locks the frame rate to the display. Takes effect the next time the game starts."));
+        v.push_back(var("video.gpu", "Graphics chip", "Automatic picks the faster discrete GPU on hybrid laptops. Takes effect the next time the game starts."));
         v.push_back(var("video.fov_chase", "Chase view field of view"));
         v.push_back(var("video.fov_cockpit", "Cockpit field of view"));
-        v.push_back(Item::info("", [this] { return QString("%1 frames per second").arg(fps_, 0, 'f', 0); }));
+        v.push_back(Item::info("", [this] { return QString("%1 frames per second on %2").arg(fps_, 0, 'f', 0).arg(renderer_.gpuName()); }));
         page.lists.push_back(v);
     }
     {

@@ -1,5 +1,7 @@
 #include "app/Settings.h"
 
+#include <QFile>
+#include <QFileInfo>
 #include <QSettings>
 
 #include <algorithm>
@@ -80,6 +82,18 @@ void Settings::save() const {
     s.setValue("audio/voice", voice);
     s.setValue("controls/mouseSensitivity", mouseSens);
     s.setValue("controls/invertY", invertY);
+}
+
+QString Settings::peekConfig(const QString& name, const QString& def) {
+    QFile f(QFileInfo(path()).absolutePath() + "/config.cfg");
+    if (!f.open(QIODevice::ReadOnly)) return def;
+    QString value = def;
+    for (const QByteArray& raw : f.readAll().split('\n')) {
+        const QStringList t = QString::fromUtf8(raw).trimmed().split(' ', Qt::SkipEmptyParts);
+        if (t.size() >= 3 && t[0] == "set" && t[1] == name) value = t[2];
+    }
+    if (value.startsWith('"') && value.endsWith('"') && value.size() >= 2) value = value.mid(1, value.size() - 2);
+    return value;
 }
 
 QString Settings::path() {

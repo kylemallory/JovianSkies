@@ -13,6 +13,7 @@ struct Settings {
     double fovChase = 60, fovCockpit = 80;
     int shadows = 2048;          // sun shadow map size; 0 = off
     bool glare = true, lensFlare = true, eyeAdaptation = true;
+    QString gpu = "auto";        // auto (prefer a discrete NVIDIA GPU), integrated, discrete; applied at startup
     // Audio
     bool muted = false;
     double master = 0.8, effects = 1.0, voice = 1.0;   // 0..1
@@ -28,5 +29,7 @@ struct Settings {
 
     void load();
     void save() const;
-    static QString path();       // where the file lives (for the menu)
+    static QString path();       // the old .ini (its folder holds config.cfg)
+    // A value from config.cfg ("set <name> <value>") before the game starts (GPU, vsync); def if absent.
+    static QString peekConfig(const QString& name, const QString& def);
 };
