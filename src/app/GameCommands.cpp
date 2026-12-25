@@ -380,7 +380,7 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
         return page;
     }
     page.title = "Settings";
-    page.tabs = {"Video", "Audio", "Controls", "Pilot"};
+    page.tabs = {"Video", "Audio", "Controls", "Keys", "Pilot"};
     {
         std::vector<Item> v;
         v.push_back(var("video.preset", "Quality preset", "Sets render resolution, anti-aliasing, shadows, glare and lens flare together."));
@@ -414,8 +414,53 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
         std::vector<Item> v;
         v.push_back(var("controls.mouse_sensitivity", "Mouse sensitivity"));
         v.push_back(var("controls.invert_y", "Invert mouse Y"));
-        v.push_back(Item::info("Keys are binds: in the console, 'binds' lists them and 'bind F6 \"cycle video.preset\"' adds one."));
+        v.push_back(Item::info("Keys: the Keys tab, or the console ('binds', 'bind F6 \"cycle video.preset\"')."));
         v.push_back(Item::info("", [this] { return "Settings file: " + configDir() + "/config.cfg (your own commands: autoexec.cfg)"; }));
+        page.lists.push_back(v);
+    }
+    {   // Keys: every action, its keys, and rebinding by pressing the new one
+        std::vector<Item> v;
+        static const std::pair<const char*, const char*> kActions[] = {
+            {"Thrust forward", "+thrust.forward"}, {"Thrust back", "+thrust.back"}, {"Thrust left", "+thrust.left"},
+            {"Thrust right", "+thrust.right"}, {"Thrust up", "+thrust.up"}, {"Thrust down", "+thrust.down"},
+            {"Aim left", "+aim.left"}, {"Aim right", "+aim.right"}, {"Aim up", "+aim.up"}, {"Aim down", "+aim.down"},
+            {"Roll left", "+roll.left"}, {"Roll right", "+roll.right"}, {"Match velocity (hold)", "+match"},
+            {"Fire repeaters", "+fire"}, {"Fire coilgun", "coilgun.fire"}, {"Look around (hold)", "+freelook"},
+            {"Eject (hold)", "+eject"}, {"Cycle target", "target.cycle"}, {"Lock gimbal forward", "toggle ship.gimbal_lock"},
+            {"Radiators", "toggle ship.radiators"}, {"Velocity reference", "cycle view.ref"}, {"Cockpit / chase view", "toggle view.cockpit"},
+            {"Zoom in", "view.zoom -5"}, {"Zoom out", "view.zoom 5"}, {"Exhaust velocity up", "inc ship.exhaust_kms 10"},
+            {"Exhaust velocity down", "inc ship.exhaust_kms -10"}, {"Reset camera", "view.home"}, {"Help", "toggle ui.help"},
+            {"HUD", "toggle ui.hud"}, {"Scoreboard", "toggle ui.scores"}, {"Network panel", "toggle ui.net"},
+            {"Mute", "toggle audio.mute"}, {"Pause (solo)", "toggle game.paused"}, {"Change faction", "cycle player.faction"},
+            {"Restart (solo)", "game.restart"},
+        };
+        auto pretty = [](QString k) {
+            if (k == "MOUSE1") return QStringLiteral("Left mouse");
+            if (k == "MOUSE2") return QStringLiteral("Right mouse");
+            if (k == "MOUSE3") return QStringLiteral("Middle mouse");
+            return k.at(0) + k.mid(1).toLower();
+        };
+        for (const auto& [label, command] : kActions) {
+            const QString cmdText = command, name = label;
+            v.push_back(Item::keyBind(name,
+                [this, cmdText, pretty] {
+                    QStringList k;
+                    for (const QString& key : cmd_.keysFor(cmdText)) k << pretty(key);
+                    return k.isEmpty() ? QStringLiteral("—") : k.join(" / ");
+                },
+                [this, cmdText, name](const QString& key) {
+                    // The key moves here from whatever had it. A keyboard key replaces this action's other
+                    // keyboard keys; mouse buttons are added alongside (fire on Space and the left button).
+                    const QString was = cmd_.bindingFor(key);
+                    if (!key.startsWith("MOUSE"))
+                        for (const QString& k : cmd_.keysFor(cmdText)) if (!k.startsWith("MOUSE")) cmd_.unbind(k);
+                    cmd_.bind(key, cmdText);
+                    if (!was.isEmpty() && was != cmdText) toast(QString("%1 now: %2 (it was: %3)").arg(key, name, was), 4.0);
+                    saveSettings();
+                },
+                QString("Enter or click, then press the new key. Console: bind <key> \"%1\"").arg(cmdText)));
+        }
+        v.push_back(Item::button("Restore default keys", [this] { cmd_.execute("unbindall default"); saveSettings(); toast("Keys restored to the defaults", 3.0); }));
         page.lists.push_back(v);
     }
     {

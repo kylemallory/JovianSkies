@@ -18,7 +18,7 @@ class QPainter;
 class Menu {
 public:
     struct Item {
-        enum Kind { Button, Toggle, Choice, Slider, Info } kind = Button;
+        enum Kind { Button, Toggle, Choice, Slider, Info, KeyBind } kind = Button;
         QString label, hint;
         std::function<bool()> enabled;                                   // optional; default enabled
         std::function<void()> activate;                                  // Button
@@ -28,7 +28,8 @@ public:
         double min = 0, max = 1, step = 0.05;                            // Slider
         std::function<double()> getValue; std::function<void(double)> setValue;
         std::function<QString(double)> format;
-        std::function<QString()> text;                                   // Info (live text; label used if empty)
+        std::function<QString()> text;                                   // Info (live text; label used if empty); KeyBind: the keys
+        std::function<void(const QString& key)> setKey;                  // KeyBind: a key name ("W", "F6", "MOUSE2")
 
         static Item button(const QString& label, std::function<void()> f, const QString& hint = {});
         static Item toggle(const QString& label, std::function<bool()> get, std::function<void(bool)> set, const QString& hint = {});
@@ -37,6 +38,9 @@ public:
         static Item slider(const QString& label, double min, double max, double step, std::function<double()> get,
                            std::function<void(double)> set, std::function<QString(double)> fmt, const QString& hint = {});
         static Item info(const QString& label, std::function<QString()> text = {});
+        // A row that shows an action's keys; Enter or a click waits for the next key or mouse button.
+        static Item keyBind(const QString& label, std::function<QString()> keys, std::function<void(const QString&)> set,
+                            const QString& hint = {});
         // A row for a console variable: its type picks the control (bool: toggle, choice: options, number:
         // slider with its limits and step), and every change is issued as a "set" command. Messages from
         // the command (errors, "takes effect next start") go to report.
@@ -67,7 +71,7 @@ public:
     void draw(QPainter& p, const QSize& size);
     bool key(int key, bool shift);   // true if consumed
     void mouseMove(const QPointF& pos);
-    void mousePress(const QPointF& pos);
+    void mousePress(const QPointF& pos, int button = 1);   // Qt::MouseButton
     void mouseRelease();
     void wheel(double steps);
 
@@ -83,6 +87,9 @@ private:
     Page page_;
     int tab_ = 0, focus_ = -1, hover_ = -1, drag_ = -1;
     bool overlay_ = false;
+    int capture_ = -1;     // KeyBind row waiting for a key
+    double scroll_ = 0;    // list scroll, pixels
+    QRectF listArea_;
     // Hit areas from the last draw
     std::vector<QRectF> rows_, controls_, tabRects_;
     QRectF panel_;

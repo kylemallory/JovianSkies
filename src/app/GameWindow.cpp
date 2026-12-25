@@ -885,7 +885,7 @@ void GameWindow::keyReleaseEvent(QKeyEvent* e) {
 
 void GameWindow::mousePressEvent(QMouseEvent* e) {
     if (menu_.isOpen()) {
-        if (e->button() == Qt::LeftButton) menu_.mousePress(e->position());
+        menu_.mousePress(e->position(), int(e->button()));
         if (!menu_.isOpen()) closeMenu();
         return;
     }

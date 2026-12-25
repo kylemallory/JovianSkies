@@ -73,6 +73,11 @@ Menu::Item Menu::Item::var(sj::cmd::System& s, const QString& name, const QStrin
     return info(label);
 }
 
+Menu::Item Menu::Item::keyBind(const QString& label, std::function<QString()> keys, std::function<void(const QString&)> set,
+                               const QString& hint) {
+    Item i; i.kind = KeyBind; i.label = label; i.text = std::move(keys); i.setKey = std::move(set); i.hint = hint; return i;
+}
+
 void Menu::open(const QString& id) {
     stack_.push_back(id);
     tab_ = 0;
@@ -93,14 +98,16 @@ void Menu::rebuild() {
     if (page_.lists.empty()) page_.lists.emplace_back();
     tab_ = std::clamp(tab_, 0, int(page_.lists.size()) - 1);
     focus_ = -1;
-    hover_ = drag_ = -1;
+    hover_ = drag_ = capture_ = -1;
+    scroll_ = 0;
     moveFocus(+1);
 }
 
 void Menu::setTab(int t) {
     if (page_.lists.empty()) return;
     tab_ = std::clamp(t, 0, int(page_.lists.size()) - 1);
-    focus_ = hover_ = -1;
+    focus_ = hover_ = capture_ = -1;
+    scroll_ = 0;
     moveFocus(+1);
 }
 
@@ -130,6 +137,7 @@ void Menu::change(Item& it, int dir) {
     }
     case Item::Slider: it.setValue(std::clamp(it.getValue() + dir * it.step, it.min, it.max)); break;
     case Item::Button: if (dir > 0) { auto f = it.activate; f(); } break;   // a copy: the page may be rebuilt inside
+    case Item::KeyBind: if (dir > 0) capture_ = focus_; break;
     case Item::Info: break;
     }
 }
@@ -145,6 +153,15 @@ void Menu::sliderAt(Item& it, double x) {
 
 bool Menu::key(int k, bool shift) {
     if (!isOpen()) return false;
+    if (capture_ >= 0) {   // waiting for a key for a KeyBind row
+        auto& v = items();
+        const int row = capture_;
+        capture_ = -1;
+        if (k == Qt::Key_Escape) return true;
+        const QString name = sj::cmd::keyName(k);
+        if (!name.isEmpty() && name != "`" && size_t(row) < v.size() && v[size_t(row)].setKey) v[size_t(row)].setKey(name);
+        return true;
+    }
     auto& v = items();
     Item* f = focus_ >= 0 && size_t(focus_) < v.size() ? &v[size_t(focus_)] : nullptr;
     if (overlay_ && (k == Qt::Key_W || k == Qt::Key_S || k == Qt::Key_A || k == Qt::Key_D || k == Qt::Key_Space || k == Qt::Key_Backspace))
@@ -162,7 +179,7 @@ bool Menu::key(int k, bool shift) {
         if (page_.lists.size() > 1) {
             const int dir = (k == Qt::Key_Backtab || k == Qt::Key_PageUp || shift) ? -1 : 1;
             tab_ = (tab_ + dir + int(page_.lists.size())) % int(page_.lists.size());
-            focus_ = -1; hover_ = -1;
+            focus_ = -1; hover_ = -1; capture_ = -1; scroll_ = 0;
             moveFocus(+1);
         }
         return true;
@@ -178,10 +195,19 @@ void Menu::mouseMove(const QPointF& pos) {
         if (rows_[i].contains(pos) && usable(items()[i])) { hover_ = int(i); focus_ = int(i); }
 }
 
-void Menu::mousePress(const QPointF& pos) {
+void Menu::mousePress(const QPointF& pos, int button) {
     if (!isOpen()) return;
+    if (capture_ >= 0) {   // a mouse button for a KeyBind row
+        auto& v = items();
+        const int row = capture_;
+        capture_ = -1;
+        const QString name = button == Qt::LeftButton ? "MOUSE1" : button == Qt::RightButton ? "MOUSE2" : button == Qt::MiddleButton ? "MOUSE3" : QString();
+        if (!name.isEmpty() && size_t(row) < v.size() && v[size_t(row)].setKey) v[size_t(row)].setKey(name);
+        return;
+    }
+    if (button != Qt::LeftButton) return;
     for (size_t t = 0; t < tabRects_.size(); ++t)
-        if (tabRects_[t].contains(pos)) { tab_ = int(t); focus_ = hover_ = -1; moveFocus(+1); return; }
+        if (tabRects_[t].contains(pos)) { tab_ = int(t); focus_ = hover_ = capture_ = -1; scroll_ = 0; moveFocus(+1); return; }
     for (size_t i = 0; i < rows_.size() && i < items().size(); ++i) {
         Item& it = items()[i];
         if (!rows_[i].contains(pos) || !usable(it)) continue;
@@ -194,6 +220,7 @@ void Menu::mousePress(const QPointF& pos) {
         case Item::Slider:
             if (c.adjusted(-8, -10, 8, 10).contains(pos)) { drag_ = int(i); sliderAt(it, pos.x()); }
             return;
+        case Item::KeyBind: capture_ = int(i); return;
         case Item::Info: return;
         }
     }
@@ -202,9 +229,12 @@ void Menu::mousePress(const QPointF& pos) {
 void Menu::mouseRelease() { drag_ = -1; }
 
 void Menu::wheel(double steps) {
-    if (!isOpen() || hover_ < 0 || size_t(hover_) >= items().size()) return;
-    Item& it = items()[size_t(hover_)];
-    if (it.kind == Item::Slider || it.kind == Item::Choice) change(it, steps > 0 ? +1 : -1);
+    if (!isOpen()) return;
+    if (hover_ >= 0 && size_t(hover_) < items().size()) {
+        Item& it = items()[size_t(hover_)];
+        if (it.kind == Item::Slider || it.kind == Item::Choice) { change(it, steps > 0 ? +1 : -1); return; }
+    }
+    scroll_ = std::max(0.0, scroll_ - steps * kRowH * 2);   // clamped when drawn
 }
 
 void Menu::draw(QPainter& p, const QSize& size) {
@@ -248,9 +278,26 @@ void Menu::draw(QPainter& p, const QSize& size) {
     rows_.assign(v.size(), QRectF());
     controls_.assign(v.size(), QRectF());
     const double left = panel_.left() + kPad, right = panel_.right() - kPad, ctlW = std::min(300.0, W * 0.45);
+    // Scrolling: a list taller than the panel scrolls, keeping the focused row in view.
+    listArea_ = QRectF(panel_.left(), y, panel_.width(), panel_.bottom() - 86 - y);
+    const double maxScroll = std::max(0.0, contentH - listArea_.height());
+    if (focus_ >= 0 && size_t(focus_) < v.size()) {
+        double fy = 0;
+        for (int i = 0; i < focus_; ++i) fy += v[size_t(i)].kind == Item::Info ? 30 : kRowH;
+        if (fy < scroll_) scroll_ = fy;
+        if (fy + kRowH > scroll_ + listArea_.height()) scroll_ = fy + kRowH - listArea_.height();
+    }
+    scroll_ = std::clamp(scroll_, 0.0, maxScroll);
+    y -= scroll_;
+    p.save();
+    p.setClipRect(listArea_);
     for (size_t i = 0; i < v.size(); ++i) {
         const Item& it = v[i];
         const bool on = usable(it);
+        if (y + kRowH < listArea_.top() || y > listArea_.bottom()) {   // scrolled out of view: no hit area
+            y += it.kind == Item::Info ? 30 : kRowH;
+            continue;
+        }
         if (it.kind == Item::Info) {
             p.setFont(font(13));
             p.setPen(kDim);
@@ -311,9 +358,24 @@ void Menu::draw(QPainter& p, const QSize& size) {
                        it.format ? it.format(val) : QString::number(val, 'f', 2));
             break;
         }
+        case Item::KeyBind: {
+            const bool waiting = int(i) == capture_;
+            p.setPen(waiting ? kAccent : (on ? kCyan : kDim));
+            p.drawText(ctl, Qt::AlignRight | Qt::AlignVCenter,
+                       waiting ? QStringLiteral("Press a key or button… (Esc cancels)")
+                               : p.fontMetrics().elidedText(it.text ? it.text() : QString(), Qt::ElideLeft, int(ctl.width())));
+            break;
+        }
         case Item::Info: break;
         }
         y += kRowH;
+    }
+    p.restore();
+    if (maxScroll > 0) {   // scroll bar
+        const QRectF track(panel_.right() - 8, listArea_.top(), 3, listArea_.height());
+        const double h = track.height() * listArea_.height() / contentH;
+        p.fillRect(track, kTrack);
+        p.fillRect(QRectF(track.left(), track.top() + (track.height() - h) * scroll_ / maxScroll, 3, h), kAccent);
     }
     // Hint for the focused item, then key help
     const Item* f = focus_ >= 0 && size_t(focus_) < v.size() ? &v[size_t(focus_)] : nullptr;
