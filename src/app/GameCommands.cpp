@@ -1,0 +1,418 @@
+// GameWindow's console variables, commands, actions and default binds, plus the menus built on them.
+// Everything a player can configure or do is reachable as a command (see src/cmd/Commands.h).
+
+#include "app/GameWindow.h"
+
+#include "core/Constants.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHostInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QScreen>
+
+using namespace sj;
+using sj::cmd::Option;
+using sj::cmd::Type;
+
+namespace {
+
+const char* kDefaultBinds = R"(
+bind W +thrust.forward; bind S +thrust.back; bind A +thrust.left; bind D +thrust.right; bind R +thrust.up; bind F +thrust.down
+bind LEFT +aim.left; bind RIGHT +aim.right; bind UP +aim.up; bind DOWN +aim.down; bind Q +roll.left; bind E +roll.right
+bind B +match; bind SPACE +fire; bind MOUSE1 +fire; bind C coilgun.fire; bind MOUSE2 coilgun.fire
+bind ALT +freelook; bind BACKSPACE +eject
+bind T target.cycle; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
+bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
+bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
+bind HOME view.home; bind PGUP "inc ship.exhaust_kms 10"; bind PGDN "inc ship.exhaust_kms -10"
+bind = "view.zoom -5"; bind + "view.zoom -5"; bind - "view.zoom 5"
+bind hangar:RIGHT hangar.next; bind hangar:D hangar.next; bind hangar:] hangar.next
+bind hangar:LEFT hangar.prev; bind hangar:A hangar.prev; bind hangar:[ hangar.prev
+bind hangar:S hangar.skin.next; bind hangar:J "toggle hangar.animate"; bind hangar:SPACE "toggle hangar.spin"
+bind hangar:HOME view.home; bind hangar:H "toggle ui.hud"; bind hangar:F1 "toggle ui.help"
+)";
+
+QString lc(const char* s) { return QString(s).toLower(); }
+
+} // namespace
+
+QString GameWindow::configDir() const { return QFileInfo(Settings::path()).absolutePath(); }
+
+void GameWindow::registerCommands() {
+    auto changed = [this] { applySettings(); if (!loadingConfig_) saveSettings(); };
+    auto nativeH = [this] { return int(height() * devicePixelRatio()); };
+    auto& c = cmd_;
+    const int A = sj::cmd::Archive;
+
+    // ---------------- Video ----------------
+    c.addChoice("video.preset", "Quality preset: render resolution, anti-aliasing, shadows, glare and lens flare together.",
+                [] {
+                    QVector<Option> o;
+                    for (int p = 0; p < Settings::kPresets; ++p) o << Option{lc(Settings::presetName(p)), Settings::presetName(p)};
+                    o << Option{"custom", "Custom"};
+                    return o;
+                },
+                [this, nativeH] { const int p = settings_.preset(nativeH()); return p < 0 ? QString("custom") : lc(Settings::presetName(p)); },
+                [this, nativeH, changed](const QString& v) {
+                    for (int p = 0; p < Settings::kPresets; ++p) if (lc(Settings::presetName(p)) == v) settings_.applyPreset(p, nativeH());
+                    changed();
+                });
+    c.addChoice("video.display", "Window, or borderless fullscreen at the desktop resolution.",
+                [] { return QVector<Option>{{"window", "Window"}, {"fullscreen", "Fullscreen"}}; },
+                [this] { return settings_.fullscreen ? QString("fullscreen") : QString("window"); },
+                [this, changed](const QString& v) { settings_.fullscreen = v == "fullscreen"; changed(); }, A);
+    {
+        auto sizes = [this] {
+            const QSize avail = screen() ? screen()->availableGeometry().size() : QSize(1920, 1080);
+            QVector<Option> o;
+            QSet<QString> seen;
+            for (QSize s : {QSize(1280, 720), QSize(1366, 768), QSize(1600, 900), QSize(1920, 1080), QSize(2560, 1440), QSize(3840, 2160)})
+                if (s.width() <= avail.width() && s.height() <= avail.height()) {
+                    o << Option{QString("%1x%2").arg(s.width()).arg(s.height()), QString("%1 × %2").arg(s.width()).arg(s.height())};
+                    seen.insert(o.back().value);
+                }
+            const QString cur = QString("%1x%2").arg(settings_.windowW).arg(settings_.windowH);
+            if (!seen.contains(cur)) o << Option{cur, QString("%1 × %2").arg(settings_.windowW).arg(settings_.windowH)};
+            return o;
+        };
+        auto& v = c.addChoice("video.window", "Window size, WxH (any size: video.window 1700x950). Ignored in fullscreen.", sizes,
+                              [this] { return QString("%1x%2").arg(settings_.windowW).arg(settings_.windowH); },
+                              [this, changed](const QString& v) {
+                                  const QStringList wh = v.split('x');
+                                  settings_.windowW = std::clamp(wh.value(0).toInt(), 640, 7680);
+                                  settings_.windowH = std::clamp(wh.value(1).toInt(), 360, 4320);
+                                  changed();
+                              }, A);
+        v.accept = [](const QString& t) { return QRegularExpression("^\\d{3,4}x\\d{3,4}$").match(t).hasMatch(); };
+    }
+    {
+        auto heights = [this, nativeH] {
+            const int w = int(width() * devicePixelRatio()), h = nativeH();
+            QVector<Option> o;
+            const QSize n = Renderer::renderSize(w, h, 0);
+            o << Option{"native", QString("Native (%1 × %2)").arg(n.width()).arg(n.height())};
+            QList<int> hs{2160, 1440, 1080, 900, 720, 540, 360};
+            if (settings_.renderHeight > 0 && !hs.contains(settings_.renderHeight)) hs << settings_.renderHeight;
+            for (int rh : hs)
+                if (rh < h) { const QSize s = Renderer::renderSize(w, h, rh); o << Option{QString::number(rh), QString("%1p (%2 × %3)").arg(rh).arg(s.width()).arg(s.height())}; }
+            return o;
+        };
+        auto& v = c.addChoice("video.render", "3D scene resolution as a height (the width follows the window). Lower is faster; the HUD stays sharp.",
+                              heights, [this] { return settings_.renderHeight <= 0 ? QString("native") : QString::number(settings_.renderHeight); },
+                              [this, changed](const QString& v) { settings_.renderHeight = v == "native" ? 0 : std::clamp(v.toInt(), 240, 4320); changed(); }, A);
+        v.accept = [](const QString& t) { bool ok = false; const int n = t.toInt(&ok); return ok && n >= 240 && n <= 4320; };
+    }
+    c.addChoice("video.msaa", "Multisample anti-aliasing of the 3D scene.",
+                [] { return QVector<Option>{{"0", "Off"}, {"2", "2×"}, {"4", "4×"}, {"8", "8×"}}; },
+                [this] { return QString::number(settings_.msaa >= 8 ? 8 : settings_.msaa >= 4 ? 4 : settings_.msaa >= 2 ? 2 : 0); },
+                [this, changed](const QString& v) { settings_.msaa = std::min(v.toInt(), std::max(0, renderer_.maxSamples())); changed(); }, A);
+    c.addBool("video.vsync", "Lock the frame rate to the display.", [this] { return settings_.vsync; },
+              [this, changed](bool b) { settings_.vsync = b; changed(); }, A | sj::cmd::Restart);
+    c.addNumber("video.fov_chase", "Chase view field of view. Also: + / - or Ctrl+wheel in flight.", Type::Float, 30, 110, 5,
+                [this] { return fovChase_; }, [this, changed](double x) { fovChase_ = settings_.fovChase = x; changed(); }, A, "°");
+    c.addNumber("video.fov_cockpit", "Cockpit field of view.", Type::Float, 50, 120, 5,
+                [this] { return fovCockpit_; }, [this, changed](double x) { fovCockpit_ = settings_.fovCockpit = x; changed(); }, A, "°");
+    c.addChoice("video.shadows", "Sunlight shadows on ships, including the cockpit struts across the interior.",
+                [] { return QVector<Option>{{"off", "Off"}, {"low", "Low"}, {"medium", "Medium"}, {"high", "High"}}; },
+                [this] { const int s = settings_.shadows; return QString(s <= 0 ? "off" : s <= 1024 ? "low" : s <= 2048 ? "medium" : "high"); },
+                [this, changed](const QString& v) { settings_.shadows = v == "off" ? 0 : v == "low" ? 1024 : v == "medium" ? 2048 : 4096; changed(); }, A);
+    c.addBool("video.glare", "Bright light blooms over what is around it: the Sun, a sunlit limb.", [this] { return settings_.glare; },
+              [this, changed](bool b) { settings_.glare = b; changed(); }, A);
+    c.addBool("video.lens_flare", "Lens flare from the Sun.", [this] { return settings_.lensFlare; },
+              [this, changed](bool b) { settings_.lensFlare = b; changed(); }, A);
+    c.addBool("video.eye_adaptation", "Your eyes adjust: bright views hide the stars, deep space brings the Milky Way out. Off: fixed exposure.",
+              [this] { return settings_.eyeAdaptation; }, [this, changed](bool b) { settings_.eyeAdaptation = b; changed(); }, A);
+
+    // ---------------- Audio ----------------
+    c.addBool("audio.mute", "Silence everything. Also: M in flight.", [this] { return settings_.muted; },
+              [this, changed](bool b) { settings_.muted = b; changed(); }, A);
+    c.addNumber("audio.master", "Master volume.", Type::Float, 0, 1, 0.05, [this] { return settings_.master; },
+                [this, changed](double x) { settings_.master = x; changed(); }, A, "%", 100);
+    c.addNumber("audio.effects", "Drives, RCS, guns, hits.", Type::Float, 0, 1, 0.05, [this] { return settings_.effects; },
+                [this, changed](double x) { settings_.effects = x; changed(); }, A, "%", 100);
+    c.addNumber("audio.voice", "Cockpit callouts.", Type::Float, 0, 1, 0.05, [this] { return settings_.voice; },
+                [this, changed](double x) { settings_.voice = x; changed(); }, A, "%", 100);
+
+    // ---------------- Controls ----------------
+    c.addNumber("controls.mouse_sensitivity", "How far the aim turns per mouse movement.", Type::Float, 0.25, 3.0, 0.05,
+                [this] { return settings_.mouseSens; }, [this, changed](double x) { settings_.mouseSens = x; changed(); }, A, "×");
+    c.addBool("controls.invert_y", "Mouse up looks down.", [this] { return settings_.invertY; },
+              [this, changed](bool b) { settings_.invertY = b; changed(); }, A);
+
+    // ---------------- Player ----------------
+    c.addString("player.name", "Your name, as other pilots see it.", [this] { return QString::fromStdString(world_.localName); },
+                [this, changed](const QString& v) { world_.localName = v.trimmed().left(24).toStdString(); changed(); }, A | sj::cmd::Restart);
+    c.addChoice("player.faction", "Your faction; same-faction pilots are allies (green).",
+                [] { QVector<Option> o; for (int f = 0; f < kFactionCount; ++f) o << Option{lc(factionName(f)), factionName(f)}; return o; },
+                [this] { return lc(factionName(world_.localFaction)); },
+                [this, changed](const QString& v) {
+                    for (int f = 0; f < kFactionCount; ++f) if (lc(factionName(f)) == v) world_.localFaction = f;
+                    focusLocked_ = false;
+                    if (!loadingConfig_) {
+                        toast(QString("Faction: %1. Same-faction pilots are allies (green)").arg(factionName(world_.localFaction)), 3.0);
+                        qInfo("faction %s", factionName(world_.localFaction));
+                    }
+                    changed();
+                }, A);
+
+    // ---------------- Interface, view, ship, game (not saved) ----------------
+    c.addBool("ui.hud", "Show the HUD.", [this] { return hud_; }, [this](bool b) { hud_ = b; });
+    c.addBool("ui.help", "Show the controls and HUD legend.", [this] { return help_; }, [this](bool b) { help_ = b; });
+    c.addBool("ui.net", "Show the network panel (games on the LAN).", [this] { return showNet_; }, [this](bool b) { showNet_ = b; });
+    c.addBool("ui.scores", "Show the scoreboard.", [this] { return showScores_; }, [this](bool b) { showScores_ = b; });
+    c.addBool("view.cockpit", "Cockpit view (off: chase view).", [this] { return cockpit_; }, [this](bool b) { cockpit_ = b; });
+    c.addChoice("view.ref", "Velocity reference frame for the HUD markers, the dust and the match-velocity assist.",
+                [] { return QVector<Option>{{"target", "Target"}, {"orbit", "Circular orbit"}, {"io", "Io-centred"}}; },
+                [this] { return QString(ref_ == RefFrame::Target ? "target" : ref_ == RefFrame::CircularOrbit ? "orbit" : "io"); },
+                [this](const QString& v) { ref_ = v == "target" ? RefFrame::Target : v == "orbit" ? RefFrame::CircularOrbit : RefFrame::IoCentered; });
+    c.addBool("ship.radiators", "Droplet radiators deployed (stow them for combat).", [this] { return radDeploy_; }, [this](bool b) {
+        if (b == radDeploy_) return;
+        radDeploy_ = b;
+        say(radDeploy_ ? VoiceLine::RadiatorsDeployed : VoiceLine::RadiatorsStowed);
+    });
+    c.addBool("ship.gimbal_lock", "Hold the pod forward: the whole ship points at the aim (coilgun runs).", [this] { return gimbalLocked_; },
+              [this](bool b) {
+                  if (b == gimbalLocked_) return;
+                  gimbalLocked_ = b;
+                  if (gimbalLocked_) endFreeLook();
+                  toast(gimbalLocked_ ? "Gimbal locked forward: coilguns on your aim, the whole ship turns"
+                                      : "Gimbal free: the pod aims, the body follows your thrust", 3.0);
+                  qInfo("gimbal %s", gimbalLocked_ ? "locked forward" : "free");
+              });
+    c.addNumber("ship.exhaust_kms", "Drive exhaust velocity: low for thrust, high for economy.", Type::Float, 50, 300, 10,
+                [this] { return exhaustKms_; }, [this](double x) { exhaustKms_ = x; }, 0, "km/s");
+    c.addBool("game.paused", "Pause the simulation (solo games).", [this] { return paused_; }, [this](bool b) { paused_ = b; });
+
+    // ---------------- Hangar ----------------
+    c.addChoice("hangar.ship", "The ship shown in the hangar.",
+                [this] { QVector<Option> o; for (const auto* m : lib_.ships()) o << Option{m->def->id, m->def->name}; return o; },
+                [this] { const auto* m = hangarShip(); return m ? m->def->id : QString(); },
+                [this](const QString& v) {
+                    const auto ships = lib_.ships();
+                    for (size_t i = 0; i < ships.size(); ++i) if (ships[i]->def->id == v) hangarIdx_ = int(i);
+                    hangarSkin_ = 0;
+                    if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
+                });
+    c.addChoice("hangar.skin", "The hangar ship's skin.",
+                [this] { QVector<Option> o; if (const auto* m = hangarShip()) for (const auto& s : m->skins) o << Option{s.id, s.name}; return o; },
+                [this] { const auto* m = hangarShip(); return m && !m->skins.empty() ? m->skins[size_t(std::clamp(hangarSkin_, 0, int(m->skins.size()) - 1))].id : QString(); },
+                [this](const QString& v) { if (const auto* m = hangarShip()) for (size_t i = 0; i < m->skins.size(); ++i) if (m->skins[i].id == v) hangarSkin_ = int(i); });
+    c.addBool("hangar.animate", "Sweep every joint through its range.", [this] { return hangarAnim_; }, [this](bool b) { hangarAnim_ = b; });
+    c.addBool("hangar.spin", "Turn the ship on its turntable.", [this] { return hangarSpin_; }, [this](bool b) { hangarSpin_ = b; });
+
+    // ---------------- Commands ----------------
+    c.addCommand("quit", "", "Leave the game.", [this](const QStringList&) { close(); return QString(); });
+    c.addCommand("menu", "[main|settings|close]", "Open a menu page, or close the menu. With no argument, toggle the main menu.",
+                 [this](const QStringList& a) {
+                     const QString p = a.value(0);
+                     if (p == "close" || (p.isEmpty() && menu_.isOpen())) { menu_.close(); closeMenu(); return QString(); }
+                     if (!menu_.isOpen()) openMenu();
+                     if (p == "settings" && menu_.page() != "settings") menu_.open("settings");
+                     return QString();
+                 }).complete = [](int, const QString&) { return QStringList{"main", "settings", "close"}; };
+    c.addCommand("console", "", "Show or hide this console.", [this](const QStringList&) { toggleConsole(); return QString(); });
+    c.addCommand("hangar.open", "[ship]", "Open the hangar (the ship viewer).", [this](const QStringList& a) {
+        enterHangar();
+        return a.isEmpty() ? QString() : cmd_.setVar("hangar.ship", a[0]);
+    }).complete = [this](int, const QString&) { QStringList l; for (const auto* m : lib_.ships()) l << m->def->id; return l; };
+    c.addCommand("hangar.close", "", "Leave the hangar, back to your ship.", [this](const QStringList&) { exitHangar(); return QString(); });
+    c.addCommand("hangar.next", "", "Next ship in the hangar.", [this](const QStringList&) { return cmd_.execute("cycle hangar.ship"); });
+    c.addCommand("hangar.prev", "", "Previous ship in the hangar.", [this](const QStringList&) { return cmd_.execute("cycle hangar.ship -1"); });
+    c.addCommand("hangar.skin.next", "", "Next skin for the hangar ship.", [this](const QStringList&) { return cmd_.execute("cycle hangar.skin"); });
+    c.addCommand("target.cycle", "", "Lock the next hostile target (again to release).", [this](const QStringList&) { cycleTarget(); return QString(); });
+    c.addCommand("coilgun.fire", "", "Fire the coilgun: the body swings onto your aim first.", [this](const QStringList&) { ++coilTrigger_; return QString(); });
+    c.addCommand("game.restart", "", "Restart a solo game (drones back to level 1).", [this](const QStringList&) {
+        for (const RemoteShip& r : world_.remotes)
+            if (!r.drone) return QString("error: only when you're alone; in a shared game the host decides");
+        world_.reset();
+        toast("Restarted: drones back to level 1");
+        return QString();
+    });
+    c.addCommand("view.zoom", "<degrees>", "Change the current view's field of view by this much (negative zooms in).", [this](const QStringList& a) {
+        const double d = a.value(0, "-5").toDouble();
+        return cmd_.execute(QString("inc %1 %2").arg(cockpit_ ? "video.fov_cockpit" : "video.fov_chase").arg(d));
+    });
+    c.addCommand("view.home", "", "Reset the chase camera (and the hangar turntable).", [this](const QStringList&) {
+        orbitYaw_ = orbitPitch_ = 0;
+        if (hangar_) hangarAngle_ = 0;
+        return QString();
+    });
+    c.addCommand("net.list", "", "List the games found on the LAN.", [this](const QStringList&) {
+        if (!net_) return QString("error: networking is off (--offline)");
+        QStringList l;
+        const auto games = net_->found();
+        for (size_t i = 0; i < games.size(); ++i)
+            l << QString("%1. %2  %3:%4  %5 pilots  build %6").arg(i + 1).arg(games[i].name, games[i].addr.toString()).arg(games[i].port)
+                     .arg(games[i].players).arg(games[i].build);
+        return l.isEmpty() ? QString("no games found yet") : l.join('\n');
+    });
+    c.addCommand("net.join", "<number|host[:port]>", "Join a listed game (net.list) or a host by address.", [this](const QStringList& a) {
+        if (!net_) return QString("error: networking is off (--offline)");
+        if (a.isEmpty()) return QString("error: usage: net.join <number|host[:port]>");
+        bool num = false;
+        const int n = a[0].toInt(&num);
+        if (num) {
+            const auto games = net_->found();
+            if (n < 1 || size_t(n) > games.size()) return QString("error: no game %1 (net.list)").arg(n);
+            net_->join(games[size_t(n - 1)].addr, games[size_t(n - 1)].port);
+            return QString();
+        }
+        const QStringList hp = a[0].split(':');
+        QHostAddress addr;
+        for (const QHostAddress& x : QHostInfo::fromName(hp[0]).addresses()) if (x.protocol() == QAbstractSocket::IPv4Protocol) { addr = x; break; }
+        if (addr.isNull()) return QString("error: cannot resolve %1").arg(hp[0]);
+        net_->join(addr, hp.size() > 1 ? quint16(hp[1].toUInt()) : quint16(47801));
+        return QString();
+    });
+    c.addCommand("net.leave", "", "Leave the game you joined and host your own.", [this](const QStringList&) {
+        if (!net_) return QString("error: networking is off (--offline)");
+        net_->leave();
+        return QString();
+    });
+    c.addCommand("screenshot", "[file]", "Save the next frame as a PNG (default: jovian-skies-<time>.png in the current directory).",
+                 [this](const QStringList& a) {
+                     pendingShot_ = a.isEmpty() ? QString("jovian-skies-%1.png").arg(QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")) : a[0];
+                     return "saving " + pendingShot_;
+                 });
+    c.addCommand("save", "", "Write the settings and binds to config.cfg now.", [this](const QStringList&) {
+        if (!settingsWritable_) return QString("error: settings are not saved in screenshot runs");
+        saveSettings();
+        return "saved " + configDir() + "/config.cfg";
+    });
+    c.addCommand("ship.status", "", "Your ship's state as JSON (altitude, speed, hull, propellant, heat, weapons).", [this](const QStringList&) {
+        const Ship& s = world_.ship;
+        const QJsonObject o{{"alive", world_.self.alive}, {"hull", world_.self.health}, {"altitude_km", (norm(s.pos) - env::kRIo) / 1000},
+                            {"speed_ms", norm(s.vel)}, {"rel_speed_ms", norm(world_.relativeVelocity(ref_))}, {"propellant_kg", s.prop},
+                            {"heat", s.heat / metis::kHeatMax}, {"radiators", s.radExt}, {"coil_left", s.ammo[0]}, {"coil_right", s.ammo[1]},
+                            {"wave", world_.wave}, {"kills", world_.self.kills}, {"deaths", world_.self.deaths}};
+        return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    });
+
+    // ---------------- Held actions ----------------
+    for (const char* a : {"thrust.forward", "thrust.back", "thrust.left", "thrust.right", "thrust.up", "thrust.down"})
+        c.addAction(a, "Thrust relative to your aim while held.");
+    for (const char* a : {"aim.left", "aim.right", "aim.up", "aim.down", "roll.left", "roll.right"}) c.addAction(a, "Turn the aim while held.");
+    c.addAction("match", "Match velocity with the reference frame while held.");
+    c.addAction("fire", "Fire the plasma repeaters while held.");
+    c.addAction("freelook", "Look around while held; release to re-aim.", [this](bool down) { if (!down) endFreeLook(); });
+    c.addAction("eject", "Hold 1.5 s to eject (scuttle the ship and respawn).");
+}
+
+void GameWindow::loadConfig() {
+    loadingConfig_ = true;
+    cmd_.setDefaultBinds(kDefaultBinds);
+    if (settingsWritable_) {
+        const QString cfg = configDir() + "/config.cfg", autoexec = configDir() + "/autoexec.cfg";
+        auto errorsOnly = [](const QString& out) {   // at startup, only problems are worth showing
+            QStringList e;
+            for (const QString& l : out.split('\n')) if (l.startsWith("error")) e << l;
+            return e.join('\n');
+        };
+        if (QFile::exists(cfg)) {
+            const QString out = errorsOnly(cmd_.execute(QString("exec \"%1\"").arg(cfg)));
+            if (!out.isEmpty()) { cmd_.print(out); qWarning("config.cfg: %s", qPrintable(out)); }
+        } else {
+            settings_.load();   // first run with commands: migrate the old .ini (if any)
+            fovChase_ = settings_.fovChase;
+            fovCockpit_ = settings_.fovCockpit;
+        }
+        if (QFile::exists(autoexec)) {
+            const QString out = errorsOnly(cmd_.execute(QString("exec \"%1\"").arg(autoexec)));
+            if (!out.isEmpty()) { cmd_.print(out); qWarning("autoexec.cfg: %s", qPrintable(out)); }
+        }
+    }
+    loadingConfig_ = false;
+}
+
+void GameWindow::saveSettings() {
+    if (!settingsWritable_) return;
+    settings_.fovChase = fovChase_;
+    settings_.fovCockpit = fovCockpit_;
+    QDir().mkpath(configDir());
+    QFile f(configDir() + "/config.cfg");
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(cmd_.archiveText().toUtf8());
+}
+
+void GameWindow::toggleConsole() {
+    console_.toggle();
+    if (console_.isOpen()) {
+        cmd_.releaseAllActions();
+        setCaptured(false);
+    }
+}
+
+Menu::Page GameWindow::buildMenu(const QString& id) {
+    using Item = Menu::Item;
+    Menu::Page page;
+    auto report = [this](const QString& m) { toast(m, 3.0); console_.print(m); };
+    auto var = [this, report](const QString& name, const QString& label, const QString& hint = {}) {
+        return Item::var(cmd_, name, label, hint, report);
+    };
+    auto run = [this](const QString& command) { return [this, command] { const QString o = cmd_.execute(command); if (!o.isEmpty()) toast(o, 3.0); }; };
+    if (id == "main") {
+        page.title = "Jovian Skies";
+        page.width = 520;
+        std::vector<Item> v;
+        v.push_back(Item::button(hangar_ ? "Back to the hangar" : "Resume", run("menu close")));
+        if (hangar_) v.push_back(Item::button("Leave the hangar", run("hangar.close; menu close"), "Back to your ship."));
+        else v.push_back(Item::button("Hangar", run("hangar.open; menu close"), "View every ship: joints, skins and parts. ←/→ changes ship, S changes skin."));
+        v.push_back(Item::button("Settings", run("menu settings"), "Video, audio, controls and your pilot."));
+        v.push_back(Item::button("Console", run("menu close; console"), "Every setting and action as a command. Also: the ` key."));
+        v.push_back(Item::button("Quit", run("quit")));
+        v.push_back(Item::info("", [this] {
+            return simFrozen() ? QStringLiteral("Paused.") : QStringLiteral("Multiplayer: the battle goes on while this menu is open.");
+        }));
+        page.lists.push_back(v);
+        return page;
+    }
+    page.title = "Settings";
+    page.tabs = {"Video", "Audio", "Controls", "Pilot"};
+    {
+        std::vector<Item> v;
+        v.push_back(var("video.preset", "Quality preset", "Sets render resolution, anti-aliasing, shadows, glare and lens flare together."));
+        v.push_back(var("video.display", "Display"));
+        v.push_back(var("video.window", "Window size", "You can also drag the window to any size."));
+        v.back().enabled = [this] { return !settings_.fullscreen; };
+        v.push_back(var("video.render", "Render resolution"));
+        v.push_back(var("video.msaa", "Anti-aliasing"));
+        v.push_back(var("video.shadows", "Shadows"));
+        v.push_back(var("video.glare", "Glare"));
+        v.push_back(var("video.lens_flare", "Lens flare"));
+        v.push_back(var("video.eye_adaptation", "Eye adaptation"));
+        v.push_back(var("video.vsync", "Vertical sync", "Locks the frame rate to the display. Takes effect the next time the game starts."));
+        v.push_back(var("video.fov_chase", "Chase view field of view"));
+        v.push_back(var("video.fov_cockpit", "Cockpit field of view"));
+        v.push_back(Item::info("", [this] { return QString("%1 frames per second").arg(fps_, 0, 'f', 0); }));
+        page.lists.push_back(v);
+    }
+    {
+        std::vector<Item> v;
+        if (!audio_.available()) v.push_back(Item::info("No sound output: no audio device, or built without Qt Multimedia."));
+        v.push_back(var("audio.mute", "Mute"));
+        v.push_back(var("audio.master", "Master volume"));
+        v.push_back(var("audio.effects", "Effects"));
+        v.push_back(var("audio.voice", "Voice"));
+        v.push_back(Item::button("Test the voice", [this] { audio_.say(VoiceLine::TargetDetected, true); }));
+        page.lists.push_back(v);
+    }
+    {
+        std::vector<Item> v;
+        v.push_back(var("controls.mouse_sensitivity", "Mouse sensitivity"));
+        v.push_back(var("controls.invert_y", "Invert mouse Y"));
+        v.push_back(Item::info("Keys are binds: in the console, 'binds' lists them and 'bind F6 \"cycle video.preset\"' adds one."));
+        v.push_back(Item::info("", [this] { return "Settings file: " + configDir() + "/config.cfg (your own commands: autoexec.cfg)"; }));
+        page.lists.push_back(v);
+    }
+    {
+        std::vector<Item> v;
+        v.push_back(Item::info("", [this] { return "Name: " + QString::fromStdString(world_.localName) + "   (console: player.name \"New Name\"; takes effect next start)"; }));
+        v.push_back(var("player.faction", "Faction"));
+        v.push_back(Item::info("Ship selection, display colours and HUD layout come next."));
+        page.lists.push_back(v);
+    }
+    return page;
+}

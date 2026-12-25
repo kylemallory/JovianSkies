@@ -1,12 +1,14 @@
 #include "app/GameWindow.h"
 
 #include "core/Constants.h"
+#include "core/Ephemeris.h"
 
 #include <QCursor>
 #include <QHostInfo>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScreen>
 #include <QRandomGenerator>
 #include <QTimer>
 #include <QWheelEvent>
@@ -18,7 +20,7 @@ using namespace sj;
 namespace {
 constexpr double kStep = 1.0 / 240.0;      // physics step
 constexpr double kDustBox = 400.0;         // dust cube edge, m
-constexpr int kDustCount = 1800;
+constexpr int kDustCount = 650;            // sparse: enough to show relative motion, not a snowstorm
 constexpr double kMouseSens = 0.0022;      // rad per pixel
 constexpr double kKeyAimRate = 70 * kDeg;  // rad/s
 // Neck limits for free-look (pod frame). Pitch is positive looking down.
@@ -29,6 +31,11 @@ constexpr double kDetectRange = 30000, kAcquireRange = 8000;
 
 GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), help_(opt.help) {
     setTitle("Jovian Skies");
+    settingsWritable_ = opt.screenshot.isEmpty();
+    hud_ = opt.hud;
+    orbitPitch_ = opt.orbitPitchDeg * kDeg;
+    menu_.setBuilder([this](const QString& id) { return buildMenu(id); });
+    cmd_.addListener([this](const QString& t) { console_.print(t); });
     {   // Ship assets: embedded, or from disk with --assets (for iterating on parts in Blender)
         const QString root = opt.assets.isEmpty() ? QStringLiteral(":/assets") : opt.assets;
         lib_.load(root);
@@ -37,7 +44,9 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
         qInfo("assets: %d parts, %zu ships, %d materials from %s", lib_.partCount(), lib_.ships().size(),
               int(lib_.materials().size()), qPrintable(root));
     }
+    registerCommands();
     if (opt.hangar) {
+        savedView_ = {chaseDist_, orbitYaw_, orbitPitch_, cockpit_};
         hangar_ = true;
         cockpit_ = false;
         const auto ships = lib_.ships();
@@ -46,20 +55,34 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
         if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
         orbitYaw_ = opt.orbitYawDeg * kDeg;
     }
+    if (!opt.menu.isEmpty()) {
+        menu_.open("main");
+        const QStringList m = opt.menu.split(':');
+        if (m[0] == "settings") { menu_.open("settings"); menu_.setTab(m.value(1).toInt()); }
+    }
     QRandomGenerator rng(11);
     for (int i = 0; i < kDustCount; ++i)
         dust_.push_back({rng.generateDouble() * kDustBox, rng.generateDouble() * kDustBox, rng.generateDouble() * kDustBox});
-    for (QChar ch : opt.hold.toUpper()) keys_.insert(ch.unicode());
     headYaw_ = opt.headYawDeg * kDeg;
     orbitYaw_ = opt.orbitYawDeg * kDeg;
     world_.targetStartRange = opt.targetRange;
-    world_.localFaction = std::clamp(opt.faction, 0, kFactionCount - 1);
     world_.dronesEnabled = opt.drones;
     world_.dronesPassive = opt.passiveDrones;
-    QString name = opt.name;
-    if (name.isEmpty()) name = qEnvironmentVariable("USER", QHostInfo::localHostName());
-    world_.localName = name.left(24).toStdString();
+    world_.localName = qEnvironmentVariable("USER", QHostInfo::localHostName()).left(24).toStdString();
+    // The saved configuration (config.cfg, autoexec.cfg); command-line options win.
+    loadConfig();
+    if (!opt.name.isEmpty()) world_.localName = opt.name.left(24).toStdString();
+    if (opt.faction >= 0) world_.localFaction = std::clamp(opt.faction, 0, kFactionCount - 1);
+    if (opt.renderHeight >= 0) settings_.renderHeight = opt.renderHeight;
+    if (opt.msaa >= 0) settings_.msaa = opt.msaa;
+    applySettings();
+    for (QChar ch : opt.hold.toUpper()) cmd_.keyEvent(ch == ' ' ? QStringLiteral("SPACE") : QString(ch), true);   // testing
+    if (opt.epochHours != 0) world_.epochJD = sj::ephem::kGameEpoch + opt.epochHours / 24.0;
     world_.reset();
+    if (opt.aim == "sun") aimAt(world_.sunDir);
+    else if (opt.aim == "jupiter") aimAt(normalized(world_.jupiterPos() - world_.ship.pos));
+    else if (opt.aim == "antisun") aimAt(normalized(-world_.sunDir + normalized(world_.ship.pos) * -0.6));   // sun behind, Io ahead-below
+    if (!opt.aim.isEmpty()) world_.ship.qPod = podTarget_;   // start already looking there
     if (opt.network) {
         net_ = std::make_unique<NetSession>(world_, QString::fromStdString(world_.localName), opt.autoJoin);
         net_->start();
@@ -72,9 +95,49 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
             else toast("Could not resolve " + parts[0]);
         }
     }
+    if (!opt.cmd.isEmpty())   // once the window exists (so window and quit commands behave normally)
+        QTimer::singleShot(0, this, [this] {
+            const QString out = cmd_.execute(opt_.cmd);
+            if (!out.isEmpty()) { console_.print(out); qInfo("--cmd: %s", qPrintable(out)); }
+        });
 }
 
-GameWindow::~GameWindow() { makeCurrent(); }
+GameWindow::~GameWindow() {
+    saveSettings();
+    makeCurrent();
+}
+
+void GameWindow::start() {
+    if (settingsWritable_ && settings_.fullscreen) {
+        showFullScreen();
+    } else {
+        if (opt_.window.isValid()) resize(opt_.window);
+        else resize(settingsWritable_ ? settings_.windowW : 1600, settingsWritable_ ? settings_.windowH : 900);
+        show();
+    }
+}
+
+void GameWindow::savePendingShot() {   // the "screenshot" command
+    if (pendingShot_.isEmpty()) return;
+    const qreal dpr = devicePixelRatio();
+    const int fw = int(width() * dpr), fh = int(height() * dpr);
+    QImage img(fw, fh, QImage::Format_RGBA8888);
+    auto* f = context()->functions();
+    f->glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    f->glReadPixels(0, 0, fw, fh, GL_RGBA, GL_UNSIGNED_BYTE, img.bits());
+    const bool ok = img.flipped(Qt::Vertical).save(pendingShot_);
+    cmd_.print(ok ? "saved " + pendingShot_ : "error: cannot write " + pendingShot_);
+    qInfo("screenshot %s: %s", qPrintable(pendingShot_), ok ? "saved" : "failed");
+    pendingShot_.clear();
+}
+
+void GameWindow::resizeGL(int w, int h) {
+    // Remember a hand-resized window (saved on exit).
+    if (visibility() == QWindow::Windowed && !settings_.fullscreen && w > 0 && h > 0) {
+        settings_.windowW = w;
+        settings_.windowH = h;
+    }
+}
 
 void GameWindow::aimAt(const Vec3& dir) {
     const Vec3 Z = normalized(dir);
@@ -120,7 +183,7 @@ void GameWindow::setCaptured(bool on) {
     setCursor(on ? Qt::BlankCursor : Qt::ArrowCursor);
     setMouseGrabEnabled(on);
     if (on) QCursor::setPos(screen(), mapToGlobal(QPoint(width() / 2, height() / 2)));
-    if (!on) { mouseFire_ = false; if (keys_.contains(Qt::Key_Alt)) { keys_.remove(Qt::Key_Alt); endFreeLook(); } }
+    if (!on) { cmd_.execute("-fire"); if (cmd_.actionDown("freelook")) cmd_.execute("-freelook"); }
 }
 
 void GameWindow::initializeGL() {
@@ -140,25 +203,25 @@ void GameWindow::say(VoiceLine line, bool urgent, const QString& text) {
 
 Controls GameWindow::buildControls(double dt) {
     double yaw = 0, pitch = 0, roll = 0;
-    if (keys_.contains(Qt::Key_Left)) yaw += kKeyAimRate * dt;
-    if (keys_.contains(Qt::Key_Right)) yaw -= kKeyAimRate * dt;
-    if (keys_.contains(Qt::Key_Up)) pitch -= kKeyAimRate * dt;
-    if (keys_.contains(Qt::Key_Down)) pitch += kKeyAimRate * dt;
-    if (keys_.contains(Qt::Key_Q)) roll -= kKeyAimRate * dt;
-    if (keys_.contains(Qt::Key_E)) roll += kKeyAimRate * dt;
+    if (cmd_.actionDown("aim.left")) yaw += kKeyAimRate * dt;
+    if (cmd_.actionDown("aim.right")) yaw -= kKeyAimRate * dt;
+    if (cmd_.actionDown("aim.up")) pitch -= kKeyAimRate * dt;
+    if (cmd_.actionDown("aim.down")) pitch += kKeyAimRate * dt;
+    if (cmd_.actionDown("roll.left")) roll -= kKeyAimRate * dt;
+    if (cmd_.actionDown("roll.right")) roll += kKeyAimRate * dt;
     if (yaw || pitch || roll) rotateAim(yaw, pitch, roll);
 
     Controls c;
     c.podTarget = podTarget_;
     Vec3 cmd{};
-    if (keys_.contains(Qt::Key_W)) cmd.z += 1;
-    if (keys_.contains(Qt::Key_S)) cmd.z -= 1;
-    if (keys_.contains(Qt::Key_A)) cmd.x += 1;
-    if (keys_.contains(Qt::Key_D)) cmd.x -= 1;
-    if (keys_.contains(Qt::Key_R)) cmd.y += 1;
-    if (keys_.contains(Qt::Key_F)) cmd.y -= 1;
+    if (cmd_.actionDown("thrust.forward")) cmd.z += 1;
+    if (cmd_.actionDown("thrust.back")) cmd.z -= 1;
+    if (cmd_.actionDown("thrust.left")) cmd.x += 1;
+    if (cmd_.actionDown("thrust.right")) cmd.x -= 1;
+    if (cmd_.actionDown("thrust.up")) cmd.y += 1;
+    if (cmd_.actionDown("thrust.down")) cmd.y -= 1;
     c.thrustCmd = cmd;
-    if (keys_.contains(Qt::Key_B)) {
+    if (cmd_.actionDown("match")) {
         // Velocity assist: thrust against the relative velocity, easing off as it approaches zero.
         const Vec3 v = world_.relativeVelocity(ref_);
         const double vm = norm(v);
@@ -168,7 +231,7 @@ Controls GameWindow::buildControls(double dt) {
             c.maxAccel = std::max(0.3, vm / 1.5);
         }
     }
-    c.fire = keys_.contains(Qt::Key_Space) || mouseFire_;
+    c.fire = cmd_.actionDown("fire");
     c.coilTrigger = coilTrigger_;
     c.gimbalLocked = gimbalLocked_;
     {   // Fire control: converge the guns at the focused target's range when it is near the aim, else 1.5 km.
@@ -246,7 +309,7 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
         const double dist = norm(head - cam);
         const float fade = float(std::pow(std::max(0.0, 1.0 - dist / (kDustBox * 0.5)), 1.5));
         if (fade <= 0.01f) continue;
-        line(head, head + vdir * streak, 0.75f, 0.8f, 0.9f, 0.55f * fade);
+        line(head, head + vdir * streak, 0.75f, 0.8f, 0.9f, 0.27f * fade);
     }
     // Projectiles as streaks covering their motion this frame (always visible, at least a few pixels wide).
     const double fdt = std::max(frameDt_, 1.0 / 60);
@@ -555,7 +618,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     hc.help = help_;
     hc.captured = captured_ || !opt_.screenshot.isEmpty();
     hc.paused = paused_;
-    hc.matching = keys_.contains(Qt::Key_B);
+    hc.matching = cmd_.actionDown("match");
     hc.muted = audio_.muted();
     hc.audio = audio_.available();
     hc.fps = fps_;
@@ -601,7 +664,7 @@ void GameWindow::paintGL() {
     if (dt > 0) fps_ = fps_ * 0.95 + 0.05 / dt;
 
     const Controls c = buildControls(dt);
-    if (!paused_ && !hangar_) {
+    if (!paused_ && !simFrozen()) {
         accum_ += dt;
         int n = 0;
         while (accum_ >= kStep && n < 60) { world_.step(kStep, c); accum_ -= kStep; ++n; }
@@ -637,21 +700,28 @@ void GameWindow::paintGL() {
         if (angleBetween(world_.ship.qPod, podTarget_) < 0.3 * kDeg) headReturning_ = false;
     }
     // Eject: hold Backspace for 1.5 s (a deliberate action, so it cannot happen by accident).
-    if (keys_.contains(Qt::Key_Backspace) && world_.self.alive) {
+    if (cmd_.actionDown("eject") && world_.self.alive) {
         ejectHold_ += dt;
         if (ejectHold_ >= 1.5) {
             qInfo("eject: %s (propellant %.0f kg, hull %.0f%%)",
                   world_.ship.tel.dry ? "NO PROPELLANT" : "pilot choice", world_.ship.prop, world_.self.health);
             world_.eject();
             ejectHold_ = 0;
-            keys_.remove(Qt::Key_Backspace);
+            cmd_.execute("-eject");
         }
     } else {
         ejectHold_ = 0;
     }
     if (hangar_) {
+        if (!simFrozen()) {   // in a shared game the battle goes on: keep the alerts coming
+            updateFocus();
+            processEvents();
+            updateAlerts(dt);
+        }
+        updateAudio(dt);
         RenderInput in;
         in.world = &world_;
+        in.dt = float(dt);
         in.cam = camera();
         in.hangar = true;
         if (const auto* m = hangarShip()) {
@@ -671,8 +741,15 @@ void GameWindow::paintGL() {
             in.showcase.push_back(sd);
         }
         const qreal dpr = devicePixelRatio();
-        renderer_.render(in, int(width() * dpr), int(height() * dpr));
-        if (hud_) { QPainter p(this); drawHangar(p); }
+        renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation});
+        renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);
+        if (hud_ || menu_.isOpen() || console_.isOpen()) {
+            QPainter p(this);
+            if (hud_ && !menu_.isOpen()) drawHangar(p);
+            menu_.draw(p, size());
+            console_.draw(p, size(), clock_.elapsed() / 1000.0);
+        }
+        savePendingShot();
         ++frame_;
         if (fixed && frame_ >= opt_.frames) {
             const int fw = int(width() * dpr), fh = int(height() * dpr);
@@ -695,6 +772,7 @@ void GameWindow::paintGL() {
 
     RenderInput in;
     in.world = &world_;
+    in.dt = float(dt);
     in.cam = camera();
     trauma_ = std::max(0.0, trauma_ - 1.6 * dt);
     if (trauma_ > 0) {   // damage shake: translation and a little rotation, scaled by trauma squared
@@ -728,11 +806,15 @@ void GameWindow::paintGL() {
         qInfo("interp t=%.4f rel=%.3f %.3f %.3f", world_.time, d.x, d.y, d.z);
     }
     const qreal dpr = devicePixelRatio();
-    renderer_.render(in, int(width() * dpr), int(height() * dpr));
-    if (hud_) {
+    renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation});
+        renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);
+    if (hud_ || menu_.isOpen() || console_.isOpen()) {
         QPainter p(this);
-        drawHud(p, hc);
+        if (hud_) drawHud(p, hc);
+        menu_.draw(p, size());
+        console_.draw(p, size(), clock_.elapsed() / 1000.0);
     }
+    savePendingShot();
 
     ++frame_;
     if (fixed && frame_ >= opt_.frames) {
@@ -749,88 +831,60 @@ void GameWindow::paintGL() {
 }
 
 void GameWindow::keyPressEvent(QKeyEvent* e) {
-    if (e->isAutoRepeat()) return;
     const int k = e->key();
-    if (hangar_) { hangarKey(k); return; }
-    keys_.insert(k);
+    // Fixed keys: backquote (console) and Escape (menu) can never be rebound, so nobody gets locked out.
+    if (k == Qt::Key_QuoteLeft || k == Qt::Key_AsciiTilde) { if (!e->isAutoRepeat()) toggleConsole(); return; }
+    if (console_.isOpen()) { console_.key(e); return; }   // typing repeats
+    if (e->isAutoRepeat()) return;
+    if (menu_.isOpen()) {
+        menu_.key(k, e->modifiers() & Qt::ShiftModifier);
+        if (!menu_.isOpen()) closeMenu();
+        return;
+    }
+    if (k == Qt::Key_Escape) {
+        if (showNet_) showNet_ = false;
+        else if (help_) help_ = false;
+        else openMenu();
+        return;
+    }
     // Network panel: number keys join a listed game, L leaves.
-    if (showNet_ && net_) {
-        if (k >= Qt::Key_1 && k <= Qt::Key_9) {
-            const auto games = net_->found();
-            const size_t i = size_t(k - Qt::Key_1);
-            if (i < games.size()) { net_->join(games[i].addr, games[i].port); showNet_ = false; }
-            return;
-        }
-        if (k == Qt::Key_L) { net_->leave(); return; }
+    if (showNet_ && net_ && !hangar_) {
+        if (k >= Qt::Key_1 && k <= Qt::Key_9) { cmd_.print(cmd_.execute(QString("net.join %1; ui.net 0").arg(k - Qt::Key_0))); return; }
+        if (k == Qt::Key_L) { cmd_.print(cmd_.execute("net.leave")); return; }
     }
-    switch (k) {
-    case Qt::Key_Escape: if (captured_) setCaptured(false); else if (showNet_) showNet_ = false; break;
-    case Qt::Key_Tab: cockpit_ = !cockpit_; break;
-    case Qt::Key_F1: help_ = !help_; break;
-    case Qt::Key_H: hud_ = !hud_; break;
-    case Qt::Key_N: showNet_ = !showNet_; break;
-    case Qt::Key_K: showScores_ = !showScores_; break;
-    case Qt::Key_P: paused_ = !paused_; break;
-    case Qt::Key_M: audio_.setMuted(!audio_.muted()); break;
-    case Qt::Key_C: ++coilTrigger_; break;
-    case Qt::Key_T: cycleTarget(); break;
-    case Qt::Key_Z:
-        gimbalLocked_ = !gimbalLocked_;
-        if (gimbalLocked_) endFreeLook();
-        toast(gimbalLocked_ ? "Gimbal locked forward: coilguns on your aim, the whole ship turns"
-                            : "Gimbal free: the pod aims, the body follows your thrust", 3.0);
-        qInfo("gimbal %s", gimbalLocked_ ? "locked forward" : "free");
-        break;
-    case Qt::Key_G:
-        radDeploy_ = !radDeploy_;
-        say(radDeploy_ ? VoiceLine::RadiatorsDeployed : VoiceLine::RadiatorsStowed);
-        break;
-    case Qt::Key_V: ref_ = RefFrame((int(ref_) + 1) % 3); break;
-    case Qt::Key_F5: {  // practice restart (only when alone; in a shared game the host decides)
-        bool humans = false;
-        for (const RemoteShip& r : world_.remotes) humans |= !r.drone;
-        if (!humans) { world_.reset(); toast("Restarted: drones back to level 1"); }
-        break;
-    }
-    case Qt::Key_F2:
-        world_.localFaction = (world_.localFaction + 1) % kFactionCount;
-        focusLocked_ = false;
-        toast(QString("Faction: %1 — same-faction pilots are allies (green)").arg(factionName(world_.localFaction)), 3.0);
-        qInfo("faction %s", factionName(world_.localFaction));
-        break;
-    case Qt::Key_Home: orbitYaw_ = orbitPitch_ = 0; break;
-    case Qt::Key_PageUp: exhaustKms_ = std::min(300.0, exhaustKms_ + 10); break;
-    case Qt::Key_PageDown: exhaustKms_ = std::max(50.0, exhaustKms_ - 10); break;
-    case Qt::Key_Plus: case Qt::Key_Equal: (cockpit_ ? fovCockpit_ : fovChase_) = std::max(20.0, (cockpit_ ? fovCockpit_ : fovChase_) - 5); break;
-    case Qt::Key_Minus: (cockpit_ ? fovCockpit_ : fovChase_) = std::min(120.0, (cockpit_ ? fovCockpit_ : fovChase_) + 5); break;
-    default: break;
-    }
+    const QString name = sj::cmd::keyName(k);
+    if (!name.isEmpty()) cmd_.keyEvent(name, true, bindContext());
 }
 
 void GameWindow::keyReleaseEvent(QKeyEvent* e) {
     if (e->isAutoRepeat()) return;
-    keys_.remove(e->key());
-    if (e->key() == Qt::Key_Alt) endFreeLook();
+    const QString name = sj::cmd::keyName(e->key());
+    if (!name.isEmpty()) cmd_.keyEvent(name, false, bindContext());
 }
 
 void GameWindow::mousePressEvent(QMouseEvent* e) {
-    if (hangar_) { orbiting_ = true; lastMouse_ = e->position(); return; }
-    if (e->button() == Qt::LeftButton) {
-        if (!captured_) { setCaptured(true); help_ = false; }
-        else mouseFire_ = true;
-    } else if (e->button() == Qt::RightButton) {
-        if (captured_) ++coilTrigger_;   // coilgun
-        else { orbiting_ = true; lastMouse_ = e->position(); }
+    if (menu_.isOpen()) {
+        if (e->button() == Qt::LeftButton) menu_.mousePress(e->position());
+        if (!menu_.isOpen()) closeMenu();
+        return;
     }
+    if (hangar_) { orbiting_ = true; lastMouse_ = e->position(); return; }
+    if (e->button() == Qt::LeftButton && !captured_) { setCaptured(true); help_ = false; return; }
+    if (e->button() == Qt::RightButton && !captured_) { orbiting_ = true; lastMouse_ = e->position(); return; }
+    const QString b = e->button() == Qt::LeftButton ? "MOUSE1" : e->button() == Qt::RightButton ? "MOUSE2" : e->button() == Qt::MiddleButton ? "MOUSE3" : QString();
+    if (!b.isEmpty()) cmd_.keyEvent(b, true, bindContext());   // captured: buttons are binds (fire, coilgun)
 }
 
 void GameWindow::mouseReleaseEvent(QMouseEvent* e) {
+    if (menu_.isOpen()) { menu_.mouseRelease(); return; }
     if (hangar_) { orbiting_ = false; return; }
-    if (e->button() == Qt::LeftButton) mouseFire_ = false;
     if (e->button() == Qt::RightButton) orbiting_ = false;
+    const QString b = e->button() == Qt::LeftButton ? "MOUSE1" : e->button() == Qt::RightButton ? "MOUSE2" : e->button() == Qt::MiddleButton ? "MOUSE3" : QString();
+    if (!b.isEmpty()) cmd_.keyEvent(b, false, bindContext());
 }
 
 void GameWindow::mouseMoveEvent(QMouseEvent* e) {
+    if (menu_.isOpen()) { menu_.mouseMove(e->position()); return; }
     QPointF d;
     const QPoint centre = mapToGlobal(QPoint(width() / 2, height() / 2));
     if (captured_) {
@@ -841,8 +895,9 @@ void GameWindow::mouseMoveEvent(QMouseEvent* e) {
         d = e->position() - lastMouse_;
         lastMouse_ = e->position();
     }
-    const bool alt = keys_.contains(Qt::Key_Alt) || (e->modifiers() & Qt::AltModifier);
-    const double scale = (cockpit_ ? fovCockpit_ : fovChase_) / 70.0;   // finer aim when zoomed in
+    const bool alt = cmd_.actionDown("freelook") || (e->modifiers() & Qt::AltModifier);
+    const double scale = (cockpit_ ? fovCockpit_ : fovChase_) / 70.0 * settings_.mouseSens;   // finer aim when zoomed in
+    if (settings_.invertY) d.setY(-d.y());
     if (!cockpit_ && (orbiting_ || (alt && captured_))) {
         orbitYaw_ -= d.x() * 0.005;
         orbitPitch_ = std::clamp(orbitPitch_ + d.y() * 0.005, -1.4, 1.4);
@@ -855,6 +910,7 @@ void GameWindow::mouseMoveEvent(QMouseEvent* e) {
 
 void GameWindow::wheelEvent(QWheelEvent* e) {
     const double steps = e->angleDelta().y() / 120.0;
+    if (menu_.isOpen()) { menu_.wheel(steps); return; }
     if (cockpit_ || (e->modifiers() & Qt::ControlModifier)) {
         double& f = cockpit_ ? fovCockpit_ : fovChase_;
         f = std::clamp(f - steps * 5, 20.0, 120.0);
@@ -864,10 +920,8 @@ void GameWindow::wheelEvent(QWheelEvent* e) {
 }
 
 void GameWindow::focusOutEvent(QFocusEvent*) {
-    if (keys_.contains(Qt::Key_Alt)) endFreeLook();
-    keys_.clear();
+    cmd_.releaseAllActions();   // nothing stays held while the window is in the background
     if (captured_) setCaptured(false);
-    mouseFire_ = false;
     orbiting_ = false;
 }
 
@@ -879,29 +933,6 @@ const asset::ShipModel* GameWindow::hangarShip() const {
     return ships[size_t(std::clamp(hangarIdx_, 0, int(ships.size()) - 1))];
 }
 
-void GameWindow::hangarKey(int k) {
-    const int n = int(lib_.ships().size());
-    switch (k) {
-    case Qt::Key_Right: case Qt::Key_BracketRight: case Qt::Key_D:
-    case Qt::Key_Left: case Qt::Key_BracketLeft: case Qt::Key_A:
-        if (n) {
-            const bool next = k == Qt::Key_Right || k == Qt::Key_BracketRight || k == Qt::Key_D;
-            hangarIdx_ = (hangarIdx_ + (next ? 1 : n - 1)) % n;
-            hangarSkin_ = 0;
-            if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
-        }
-        break;
-    case Qt::Key_S:
-        if (const auto* m = hangarShip()) hangarSkin_ = (hangarSkin_ + 1) % int(m->skins.size());
-        break;
-    case Qt::Key_J: hangarAnim_ = !hangarAnim_; break;
-    case Qt::Key_Space: hangarSpin_ = !hangarSpin_; break;
-    case Qt::Key_Home: orbitYaw_ = orbitPitch_ = 0; hangarAngle_ = 0; break;
-    case Qt::Key_H: hud_ = !hud_; break;
-    case Qt::Key_Escape: case Qt::Key_Q: close(); break;
-    default: break;
-    }
-}
 
 void GameWindow::drawHangar(QPainter& p) {
     const asset::ShipModel* m = hangarShip();
@@ -964,6 +995,67 @@ void GameWindow::drawHangar(QPainter& p) {
     }
     f.setPixelSize(12); f.setBold(false); p.setFont(f); p.setPen(dim);
     p.drawText(QRect(x, panel.bottom() - 40, w, 36), Qt::TextWordWrap,
-               QString("←/→ ship (%1/%2)   S skin   J joints %3   Space spin   drag orbit   wheel zoom   H panel   Esc quit")
+               QString("←/→ ship (%1/%2)   S skin   J joints %3   Space spin   drag orbit   wheel zoom   H panel   Esc menu   ` console")
                    .arg(hangarIdx_ + 1).arg(lib_.ships().size()).arg(hangarAnim_ ? "on" : "off"));
 }
+
+// ---------------- Menu and settings ----------------
+
+bool GameWindow::simFrozen() const {
+    if (!menu_.isOpen() && !hangar_) return false;
+    // Only pause when nobody else is in the game; a shared battle can't wait for us.
+    return !net_ || (net_->role() == NetSession::Role::Host && net_->guestCount() == 0);
+}
+
+void GameWindow::openMenu() {
+    if (menu_.isOpen()) return;
+    setCaptured(false);
+    cmd_.releaseAllActions();
+    orbiting_ = false;
+    help_ = false;
+    menu_.open("main");
+}
+
+void GameWindow::closeMenu() {
+    menu_.close();
+    if (!hangar_ && world_.self.alive) setCaptured(true);
+}
+
+void GameWindow::enterHangar() {
+    if (hangar_) return;
+    cmd_.releaseAllActions();   // binds change context: nothing may stay held
+    savedView_ = {chaseDist_, orbitYaw_, orbitPitch_, cockpit_};
+    hangar_ = true;
+    cockpit_ = false;
+    orbitYaw_ = orbitPitch_ = 0;
+    if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
+    qInfo("hangar: open");
+}
+
+void GameWindow::exitHangar() {
+    if (!hangar_) return;
+    cmd_.releaseAllActions();
+    hangar_ = false;
+    chaseDist_ = savedView_.chaseDist;
+    orbitYaw_ = savedView_.orbitYaw;
+    orbitPitch_ = savedView_.orbitPitch;
+    cockpit_ = savedView_.cockpit;
+    orbiting_ = false;
+    qInfo("hangar: closed");
+}
+
+void GameWindow::applySettings() {
+    fovChase_ = settings_.fovChase;
+    fovCockpit_ = settings_.fovCockpit;
+    audio_.setMuted(settings_.muted);
+    audio_.setVolumes(float(settings_.master), float(settings_.effects), float(settings_.voice));
+    if (!isVisible()) return;   // start() applies the display mode
+    if (settings_.fullscreen) {
+        if (visibility() != QWindow::FullScreen) showFullScreen();
+    } else {
+        if (visibility() == QWindow::FullScreen) showNormal();
+        if (width() != settings_.windowW || height() != settings_.windowH) resize(settings_.windowW, settings_.windowH);
+    }
+}
+
+

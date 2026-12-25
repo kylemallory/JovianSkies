@@ -1,0 +1,32 @@
+#pragma once
+// Game settings, saved between runs (QSettings: ~/.config/JovianSkies/JovianSkies.conf on Linux).
+
+#include <QString>
+
+struct Settings {
+    // Video
+    bool fullscreen = false;     // borderless, at the desktop resolution
+    int windowW = 1600, windowH = 900;
+    int renderHeight = 0;        // 3D scene resolution as a height (width follows the window aspect); 0 = native
+    int msaa = 4;                // scene anti-aliasing samples: 0, 2, 4, 8
+    bool vsync = true;           // applied at startup
+    double fovChase = 60, fovCockpit = 80;
+    int shadows = 2048;          // sun shadow map size; 0 = off
+    bool glare = true, lensFlare = true, eyeAdaptation = true;
+    // Audio
+    bool muted = false;
+    double master = 0.8, effects = 1.0, voice = 1.0;   // 0..1
+    // Controls
+    double mouseSens = 1.0;      // multiplier on the base aim rate
+    bool invertY = false;
+
+    // Quality presets: 0 Low, 1 Medium, 2 High, 3 Ultra. preset() is -1 when the settings match none.
+    static constexpr int kPresets = 4;
+    static const char* presetName(int p);
+    void applyPreset(int p, int nativeHeight);
+    int preset(int nativeHeight) const;
+
+    void load();
+    void save() const;
+    static QString path();       // where the file lives (for the menu)
+};

@@ -9,6 +9,7 @@
 #include "core/World.h"
 
 #include <QOpenGLExtraFunctions>
+#include <QOpenGLFramebufferObject>
 #include <QOpenGLShaderProgram>
 
 #include <map>
@@ -20,6 +21,14 @@ struct PointVertex { float x, y, z, r, g, b, a, size; };
 // A streak from a (tail) to b (head), camera-relative metres; at least minPx pixels wide.
 // even = true draws it at uniform brightness (trails); otherwise it brightens toward the head.
 struct Beam { float ax, ay, az, bx, by, bz, r, g, b, a, width, minPx; bool even = false; };
+
+// Optional rendering layers (Video settings), so slower hardware can turn them down.
+struct RenderQuality {
+    int shadowSize = 2048;     // sun shadow map resolution; 0 = no shadows
+    bool glare = true;         // bloom from bright light
+    bool flare = true;         // lens flare from the Sun
+    bool adaptation = true;    // eye adaptation (off: fixed exposure)
+};
 
 // Camera attitude uses the ship convention: +Z forward, +Y up, +X left.
 struct CameraState { sj::Vec3 pos; sj::Quat q; float fovDeg = 60; float aspect = 1.6f; };
@@ -42,6 +51,7 @@ struct RenderInput {
     std::vector<LineVertex> lines;    // camera-relative metres, additive
     std::vector<PointVertex> points;  // camera-relative metres, additive
     std::vector<Beam> beams;          // projectile streaks
+    float dt = 1.0f / 60;             // frame time, s (eye adaptation)
 };
 
 class Renderer : protected QOpenGLExtraFunctions {
@@ -49,7 +59,12 @@ public:
     Renderer();
     ~Renderer();
     void init(const sj::asset::Library* lib);
-    void render(const RenderInput& in, int fbW, int fbH);
+    // Renders the scene offscreen at the render resolution (renderHeight 0 = the window's) with `samples`
+    // MSAA samples, then scales it onto framebuffer `target` (the window), ready for the HUD on top.
+    void render(const RenderInput& in, int winW, int winH, GLuint target, int renderHeight = 0, int samples = 4);
+    static QSize renderSize(int winW, int winH, int renderHeight);
+    int maxSamples() const { return maxSamples_; }
+    void setQuality(const RenderQuality& q);   // call with a current GL context
     // Cockpit display contents (0 = left, 1 = centre, 2 = right). Images are kScreenW x kScreenH.
     void setScreen(int i, const QImage& img);
     static constexpr int kScreenW = 512, kScreenH = 320;
@@ -62,9 +77,17 @@ private:
     struct GpuShip { const sj::asset::ShipModel* model = nullptr; std::vector<std::vector<GPart>> groups; };
     struct DisplayDraw { QMatrix4x4 model; const GpuMesh* mesh; int screen; };
 
+    // Light reaching a point near Io from the Sun, Io's day side and Jupiter (linear, Sun = kSunE).
+    struct Lighting { QVector3D sunE, ioE, jupE, jupDir, up; };
+    Lighting lightingAt(const sj::World& w, const sj::Vec3& p) const;
+    double sunVisibility(const sj::World& w, const sj::Vec3& p) const;   // 0..1: eclipses by Io and Jupiter
+    void renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFramebufferObject* target);
+    void ensureTargets(int w, int h, int samples);
+    void ensureShadowMap();
+    void loadPlanetTextures();
     void uploadShip(const sj::asset::ShipModel& m);
     void drawShip(const sj::asset::ShipModel& model, const QMatrix4x4& root, const std::vector<double>& channels, int skin,
-                  bool cockpit, std::vector<DisplayDraw>* displays);
+                  bool cockpit, std::vector<DisplayDraw>* displays, bool shadowPass = false);
     GLuint texture(const QString& path);   // loaded once, cached
     void buildPlanets();
     void setLights(const sj::World& w, const sj::Vec3& camPos, const QVector3D& plumePos, const QVector3D& plumeCol);
@@ -73,7 +96,29 @@ private:
     void drawPoints(const std::vector<PointVertex>& v, const QMatrix4x4& viewProj);
     void drawBeams(const std::vector<Beam>& beams, const QMatrix4x4& vp, float fovDeg, int fbH);
 
-    QOpenGLShaderProgram meshProg_, planetProg_, fxProg_, pointProg_, lineProg_, screenProg_, beamProg_;
+    QOpenGLShaderProgram meshProg_, planetProg_, fxProg_, pointProg_, lineProg_, screenProg_, beamProg_, presentProg_;
+    QOpenGLShaderProgram skyProg_, depthProg_, adaptProg_, flareProg_, bloomDownProg_, bloomUpProg_;
+    std::vector<std::unique_ptr<QOpenGLFramebufferObject>> bloom_;   // glare chain: 1/2, 1/4, ... resolution
+    std::unique_ptr<QOpenGLFramebufferObject> sceneFbo_, resolveFbo_;   // HDR: MSAA scene, and its resolved texture (with mips)
+    std::unique_ptr<QOpenGLFramebufferObject> adaptFbo_[2];              // 1x1 adapted scene luminance, ping-pong
+    int adaptIdx_ = 0;
+    bool adaptInit_ = true;
+    GLuint shadowFbo_ = 0, shadowTex_ = 0;
+    int shadowSize_ = 2048;
+    RenderQuality quality_;
+    bool flareOn_ = true;
+    QMatrix4x4 lightVP_;
+    bool shadowOn_ = false;
+    GLuint sunQuery_[2] = {0, 0};   // samples of a sun sprite with and without the depth test (lens-flare occlusion)
+    bool sunQueryPending_ = false;
+    float sunOcclusion_ = 1;        // fraction of the sun sprite not hidden by ships (from the last frame's queries)
+    QVector3D sunNdc_;              // where the sun is on screen this frame (z < 0: behind the camera)
+    float sunFlare_ = 0;            // lens-flare strength this frame
+    GLuint texSky_ = 0;
+    bool ioLinear_ = false, jupiterLinear_ = false;   // texture stores linear reflectance (not sRGB)
+    QOpenGLVertexArrayObject presentVao_;
+    GLint maxSamples_ = 4;
+    int targetSamples_ = -1, nativeH_ = 0;
     GLuint screenTex_[3] = {0, 0, 0};
     const sj::asset::Library* lib_ = nullptr;
     const sj::asset::ShipModel* metis_ = nullptr;
@@ -83,8 +128,7 @@ private:
     std::vector<QMatrix4x4> poses_;
     GpuMesh plume_[3], puff_, sheet_[2], flash_, planet_, ring_;
     GLuint texJupiter_ = 0, texIo_ = 0;
-    QOpenGLVertexArrayObject dynVao_, starVao_;
-    QOpenGLBuffer dynVbo_{QOpenGLBuffer::VertexBuffer}, starVbo_{QOpenGLBuffer::VertexBuffer};
-    int starCount_ = 0;
+    QOpenGLVertexArrayObject dynVao_;
+    QOpenGLBuffer dynVbo_{QOpenGLBuffer::VertexBuffer};
     QMatrix4x4 viewProj_;
 };

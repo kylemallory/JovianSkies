@@ -1,8 +1,17 @@
 # Jovian Skies
 
+![A Metis fighter over Io's terminator, the Milky Way behind](docs/media/hero-milky-way.jpg)
+
 Physics-first multiplayer space combat in the Jovian system. You fly the SJ-2 "Metis",
 a gimballed-pod fighter, in low orbit around Io. Design notes: [docs/design-notes.md](docs/design-notes.md);
 progress journal: [docs/journal/](docs/journal/).
+
+| | |
+|---|---|
+| ![The Sun over Io's limb, with glare and lens flare](docs/media/hero-sun.jpg) | ![The galactic core through the Metis cockpit](docs/media/hero-cockpit.jpg) |
+| ![Jupiter at half phase seen from low Io orbit](docs/media/hero-jupiter.jpg) | ![SJ-6 Carme, an armed tanker, in the hangar](docs/media/hero-hangar-carme.jpg) |
+
+The Sun, Jupiter and Io follow a real ephemeris. The sky is NASA's Deep Star Maps 2020, and Io and Jupiter are USGS and Cassini maps ([credits](assets/textures/CREDITS.md)).
 
 ## Build
 
@@ -22,7 +31,8 @@ ctest --test-dir build        # simulation-core and asset tests
 
 - `src/core/` — simulation: rigid-body ship, flight computer, thruster allocation, gravity. Plain C++20, no Qt, so a headless server can reuse it.
 - `src/assets/` — ship assembly: shape library, OBJ/MTL loading, part and ship files, skins (Qt Core/Gui, no OpenGL).
-- `src/app/` — Qt client: OpenGL renderer, HUD, input, networking, sound.
+- `src/cmd/` — command system: variables, commands, actions, binds (Qt Core only).
+- `src/app/` — Qt client: OpenGL renderer, HUD, console, menus, networking, sound.
 - `assets/` — palette, ship parts (OBJ + JSON), ship assemblies, skins, voice clips. Embedded in the binary.
 - `tools/partgen/` — the generator that wrote the built-in ships out as part files.
 - `docs/mockups/` — browser mockups of the ship designs.
@@ -34,7 +44,22 @@ Ships are assembled at startup from parts declared in `assets/` (format and Blen
 joints and skins; `--assets assets` loads parts from disk instead of the embedded copy, and
 `--check-assets` validates them.
 
-Press F1 in game for controls and a legend of every HUD marker.
+Press F1 in game for controls and a legend of every HUD marker, and Esc for the menu (settings, hangar).
+
+## Console and commands
+
+Press <kbd>`</kbd> for the console. Every setting is a variable and every action a command; keys are binds.
+
+```
+video.preset ultra              set a variable (Tab completes names and values)
+toggle ui.hud                   flip a bool;  cycle view.ref;  inc video.fov_chase -5
+hangar.open carme               commands take arguments
+bind F6 "cycle video.preset"    bind keys (hangar:S binds in the hangar)
+describe video.shadows          type, value, options and limits as JSON
+list video / help bind / binds  find things
+```
+
+Settings and binds are saved to `~/.config/JovianSkies/config.cfg`. Put your own commands in `autoexec.cfg` next to it. `--cmd "a; b"` runs commands at startup.
 
 ## Multiplayer (LAN)
 

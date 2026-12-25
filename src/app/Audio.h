@@ -21,6 +21,7 @@ public:
     bool available() const;
     void setMuted(bool m);
     bool muted() const;
+    void setVolumes(float master, float effects, float voice);   // 0..1 each
 
     // Continuous sources, 0..1
     void setDrive(float level, float pitch);   // main drive rumble

@@ -14,6 +14,7 @@ option(SJ_BUILD_APP "Build the Qt client" ON)
 # --- Simulation core: plain C++20, no Qt (reusable by a headless server) ---
 add_library(sj_core STATIC
   src/core/Allocator.cpp
+  src/core/Ephemeris.cpp
   src/core/Ship.cpp
   src/core/ShipDesign.cpp
   src/core/World.cpp
@@ -42,6 +43,14 @@ if(SJ_BUILD_APP)
   target_include_directories(sj_assets PUBLIC src)
   target_link_libraries(sj_assets PUBLIC Qt6::Core Qt6::Gui)
 
+  # Command system: variables, commands, actions, binds (Qt Core only; shared by the console and, later, the local socket)
+  add_library(sj_cmd STATIC src/cmd/Commands.cpp)
+  target_include_directories(sj_cmd PUBLIC src)
+  target_link_libraries(sj_cmd PUBLIC Qt6::Core)
+  add_executable(sj_cmd_tests tests/test_cmd.cpp)
+  target_link_libraries(sj_cmd_tests PRIVATE sj_cmd)
+  add_test(NAME commands COMMAND sj_cmd_tests)
+
   # Asset validation: every part and ship in assets/ loads and assembles cleanly.
   add_executable(sj_asset_tests tests/test_assets.cpp)
   target_link_libraries(sj_asset_tests PRIVATE sj_assets)
@@ -61,14 +70,18 @@ if(SJ_BUILD_APP)
   qt_add_executable(jovian-skies
     src/app/main.cpp
     src/app/Audio.cpp
+    src/app/Console.cpp
+    src/app/GameCommands.cpp
     src/app/GameWindow.cpp
     src/app/Hud.cpp
+    src/app/Menu.cpp
     src/app/Mesh.cpp
     src/app/Net.cpp
     src/app/Renderer.cpp
+    src/app/Settings.cpp
     src/app/Textures.cpp
   )
-  target_link_libraries(jovian-skies PRIVATE sj_core sj_assets Qt6::Core Qt6::Gui Qt6::OpenGL Qt6::Network)
+  target_link_libraries(jovian-skies PRIVATE sj_core sj_assets sj_cmd Qt6::Core Qt6::Gui Qt6::OpenGL Qt6::Network)
   # Ship assets are embedded (":/assets/..."); --assets <dir> loads them from disk instead.
   file(GLOB_RECURSE SJ_ASSET_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS
        ${CMAKE_CURRENT_SOURCE_DIR}/assets/palette.json
@@ -76,6 +89,11 @@ if(SJ_BUILD_APP)
        ${CMAKE_CURRENT_SOURCE_DIR}/assets/ships/*)
   if(SJ_ASSET_FILES)
     qt_add_resources(jovian-skies "ship_assets" PREFIX "/" FILES ${SJ_ASSET_FILES})
+  endif()
+  # Sky and planet photographs (~16 MB of JPEG): linked as objects, stored uncompressed.
+  file(GLOB SJ_TEXTURE_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures/*.jpg)
+  if(SJ_TEXTURE_FILES)
+    qt_add_resources(jovian-skies "textures" PREFIX "/" BIG_RESOURCES OPTIONS -no-compress FILES ${SJ_TEXTURE_FILES})
   endif()
   # Build id (git commit) so games refuse to join a different build.
   execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
@@ -99,7 +117,7 @@ if(SJ_BUILD_APP)
     qt_add_resources(jovian-skies "voice" PREFIX "/" FILES ${SJ_VOICE_FILES})
   endif()
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    foreach(t jovian-skies sj_assets sj_asset_tests sj_partgen)
+    foreach(t jovian-skies sj_assets sj_asset_tests sj_partgen sj_cmd sj_cmd_tests)
       target_compile_options(${t} PRIVATE -Wall -Wextra)
     endforeach()
   endif()

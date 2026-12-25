@@ -28,6 +28,7 @@ public:
 
     std::atomic<float> drive{0}, pitch{1}, rcs{0}, servo{0};
     std::atomic<bool> muted{false};
+    std::atomic<float> master{0.8f}, effects{1.0f}, voiceVol{1.0f};
 
     void trigger(Voice v, int clip = -1) { std::lock_guard<std::mutex> g(m_); Active a{v}; a.clip = clip; pending_.push_back(a); }
     void queueVoice(int clip, bool urgent) {
@@ -63,7 +64,8 @@ protected:
             }
         }
         const double dt = 1.0 / rate_;
-        const float tDrive = muted ? 0.f : drive.load(), tRcs = muted ? 0.f : rcs.load(), tServo = muted ? 0.f : servo.load();
+        const float fx = effects.load(), vv = voiceVol.load(), mv = master.load();
+        const float tDrive = muted ? 0.f : drive.load() * fx, tRcs = muted ? 0.f : rcs.load() * fx, tServo = muted ? 0.f : servo.load() * fx;
         const float pt = pitch.load();
         for (qint64 i = 0; i < frames; ++i) {
             // Smooth the continuous controls to avoid zipper noise.
@@ -186,11 +188,11 @@ protected:
                     done = a.t > 0.16;
                     break;
                 }
-                if (!muted) s += v;
+                if (!muted) s += v * (a.v == Voice::Clip || a.v == Voice::Chime ? vv : fx);
                 a.t += dt;
                 if (done) { active_[k] = active_.back(); active_.pop_back(); } else ++k;
             }
-            s = std::tanh(s * 1.2f) * 0.8f;
+            s = std::tanh(s * 1.2f) * 0.8f * mv;
             for (int c = 0; c < ch; ++c) {
                 char* out = data + (i * ch + c) * bps;
                 if (fmt_.sampleFormat() == QAudioFormat::Float) *reinterpret_cast<float*>(out) = s;
@@ -321,6 +323,10 @@ Audio::~Audio() {
 
 bool Audio::available() const { return d_->synth != nullptr; }
 void Audio::setMuted(bool m) { if (d_->synth) d_->synth->muted = m; }
+void Audio::setVolumes(float master, float effects, float voice) {
+    if (!d_->synth) return;
+    d_->synth->master = master; d_->synth->effects = effects; d_->synth->voiceVol = voice;
+}
 bool Audio::muted() const { return d_->synth && d_->synth->muted; }
 void Audio::setDrive(float level, float pitch) { if (d_->synth) { d_->synth->drive = level; d_->synth->pitch = pitch; } }
 void Audio::setRcs(float level) { if (d_->synth) d_->synth->rcs = level; }
@@ -346,6 +352,7 @@ Audio::Audio() : d_(std::make_unique<Impl>()) {}
 Audio::~Audio() = default;
 bool Audio::available() const { return false; }
 void Audio::setMuted(bool) {}
+void Audio::setVolumes(float, float, float) {}
 bool Audio::muted() const { return false; }
 void Audio::setDrive(float, float) {}
 void Audio::setRcs(float) {}

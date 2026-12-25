@@ -4,6 +4,64 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-25: Console and commands (phase 1 of the command layer)**
+
+- **Everything goes through one command system (`src/cmd`, Qt Core only).**
+  - **Variables:** typed (bool, int, float, choice, string), with description, limits, step, unit, options and default. Flags mark them saved, restart-required or read-only.
+  - **Commands** take arguments.
+  - **Actions** are held inputs (`+thrust.forward` on press, `-thrust.forward` on release).
+  - **Aliases.**
+  - Game and player configuration is all variables (`video.*`, `audio.*`, `controls.*`, `player.*`), so all of it can be set from the console.
+- **Keys are binds.** `bind W +thrust.forward`; `bind hangar:S hangar.skin.next` (the hangar has its own bind context). Escape (menu) and backquote (console) are fixed, so a bad bind can never lock you out.
+- **The menu is built from the variables.** It asks each variable for its type, options and limits (`describe <name>` returns the same information as JSON). Every menu change issues a `set` command.
+- **Files:** `~/.config/JovianSkies/config.cfg` is written by the game: saved variables plus binds, as commands. An optional `autoexec.cfg` runs after it. `exec <file>` runs any script, and `--cmd "a; b"` runs commands at startup. The old `.ini` is migrated once.
+- **Console:** backquote drops it down. It has history, tab completion of names and values, and scrollback. It doesn't pause the game.
+- **Next (phase 2):** the local socket carrying the same commands plus subscriptions (the ship bus).
+
+**2026-12-25: Real sky, real ephemeris, HDR lighting**
+
+- **Ephemeris (`core/Ephemeris`):**
+  - Jupiter's heliocentric orbit uses JPL's Keplerian elements; Io's mean longitude comes from Meeus.
+  - They drive the sun direction, Jupiter's position and Io's tidally locked rotation.
+  - The game epoch is 2026-12-25 15:00 UT, chosen so Jupiter is near half phase seen from Io and Io is in sunlight.
+  - Io is eclipsed by Jupiter once an orbit (every 42.5 h).
+  - The world frame is Io's orbit plane taken as the ecliptic, +Y north. The Milky Way is placed through the ecliptic-to-celestial rotation.
+- **Imagery (public domain, `assets/textures/CREDITS.md`, rebuilt by `tools/make_sky_textures.sh`):**
+  - NASA SVS Deep Star Maps 2020, 8k HDR, stored as the cube root of radiance in a JPEG.
+  - The USGS Galileo/Voyager Io mosaic, kept as linear reflectance.
+  - The Cassini Jupiter map (PIA07782).
+  - About 16 MB in total, embedded in the binary.
+- **HDR pipeline:** the scene renders in linear RGBA16F, then eye adaptation, glare, and ACES tone mapping. The HUD is untouched.
+  - **Eye adaptation** follows the average luminance plus a share of the brightest region, so a sunlit planet in view sets the exposure and the stars drop out. Staring into empty space brings the Milky Way up.
+    - The iris works in log luminance with two followers. Half of any change happens within about a second, then it tapers: full adaptation takes ~6.5 s to brightness and ~9 s to dark. It never goes past the exposure limits, so it can't lag after staring at the Sun.
+    - Exposure is limited to 0.04–48×. The real Sun-to-sky ratio is far larger; ours is compressed so the sky can be seen.
+  - **Glare** comes from a downsample/upsample blur chain: a 13-tap downsample whose first pass damps single bright pixels, then a tent upsample. (Sampling box-filtered mips made the Sun's glare square and flicker as it moved.) The Sun's sub-pixel disc is spread over a pixel, conserving its light.
+  - **Lens flare** (glow, starburst, halo, ghosts) is hidden by ships through an occlusion query, and by Io and Jupiter analytically. It's kept tight: from Jupiter the Sun is a 6-arcminute point, 1/27 as bright as from Earth.
+  - **NaN-safe:** one bad pixel would spread through the glare mip chain as black squares. Shader inputs to `pow()` are clamped, normalisations can't divide by zero, and the HDR outputs, glare and adaptation are all guarded.
+- **Dust field** is sparser (650 motes) and half as bright: enough to show relative motion.
+- **Lighting is physical in proportion:**
+  - **Sunlight** is shadowed by a sun shadow map, so cockpit struts and hull parts cast shadows, and eclipsed by Io and Jupiter with a soft penumbra.
+  - **Io's day side** lights the ship from below. It's modelled as a Lambert sphere filling ~60° of sky, set by Io's phase, and goes dark when Io is in Jupiter's shadow.
+  - **Jupiter-shine** is ~1.5% of sunlight at full phase. It lights the ship and Io's night side.
+  - **Planets:** a Minnaert law for each surface; Io's shadow can cross Jupiter, and Jupiter has a faint limb haze.
+- **Overlays stay readable at any exposure:** beams, 3D HUD lines and the cockpit screens divide the exposure back out.
+- **Video settings for slower hardware:** shadows (Off/Low/Medium/High), glare, lens flare and eye adaptation. Presets Low, Medium, High and Ultra also set render resolution and MSAA.
+
+**2026-12-25: Game menu and settings (first part of the game UI)**
+
+- **Esc opens the menu:** Resume, Hangar, Settings, Quit. It is drawn with QPainter like the HUD (no Qt Widgets or QML), and works with mouse or keyboard.
+  - The hangar is reachable from the menu, so viewing ships needs no relaunch.
+  - Solo, the menu and the hangar pause the game. In a shared game the battle goes on, and alerts keep playing.
+- **Settings are saved** to `~/.config/JovianSkies/JovianSkies.ini` (QSettings).
+  - **Video:** window or fullscreen; window size (presets, or drag the window); render resolution; anti-aliasing (off, 2×, 4×, 8×); vertical sync (applies at the next start); chase and cockpit field of view.
+  - **Audio:** mute, and master, effects and voice volume.
+  - **Controls:** mouse sensitivity, invert Y.
+- **Resolution without switching engines.** Qt can't switch the monitor's video mode (exclusive fullscreen), so we do what most modern games do:
+  - Fullscreen is borderless at the desktop resolution.
+  - The 3D scene renders offscreen at the chosen render resolution, with its own MSAA, then scales onto the window. The HUD is drawn at native resolution on top, so it stays sharp at any render resolution.
+  - Point sprites and minimum beam widths are scaled so they look the same at any render resolution.
+- **Next for the game UI:** player settings (ship selection, name, faction, display colours, HUD layout) and key remapping.
+
 **2026-12-25: Renamed to Jovian Skies.** Repository: github.com/kylemallory/JovianSkies. The executable is `jovian-skies`. The internal `sj` code prefix and the "SJ-n" hull designations stay.
 
 **2026-12-25: Ships assembled from components (milestone 1 of the workshop)**
@@ -165,6 +223,66 @@ Ships are built from **parts** (components) declared in data files. At startup e
 - **Remote projectiles are drawn on the same delay as remote ships.** Ships are interpolated 120 ms in the past, so their bolts are drawn 120 ms in the past too and leave the ship you see. Hit testing still uses true positions.
 
 ## Parked ideas
+
+### Command console, scripting and the ship bus (proposed 2026-12-25, still being thought through)
+
+The idea: every action in the game is a named **command**, as in Quake and Doom's console.
+
+- **One command layer.** Keys are bound to commands, menus issue commands, and a text console (and config files) run them.
+- **A local socket offers the same commands.** Agents can drive a running game (testing, recording navigation videos), and players can write companion apps.
+- **A "ship bus", like a car's CAN bus.** Apps on the local socket subscribe to streams about the player and their ship:
+  - ship state, systems, radar contacts, events (hits, kills, waves);
+  - so a contributor could build a dedicated radar screen, a ship-status display, or a cockpit panel on a second monitor.
+
+**Requirements (decided 2026-12-25):**
+
+- Commands take arguments.
+- **All** game and player configuration can be set from the console.
+- The UI is built on commands: menu items issue commands rather than calling code directly.
+- Commands can be asked for their options and limits (choices for drop-downs, bounds and steps for sliders), so the UI is built from those answers. The current `Menu` items already have this shape: get, set, options, min/max/step.
+
+**Two UI styles follow from not being able to pause a shared game:**
+
+1. **In-flight UI** is HUD-style and doesn't pause: quick settings while you're still at risk of attack or crashing. The current Esc menu should become this kind of panel in multiplayer.
+2. **Out-of-flight screens** (hangar, ship customisation) are reached only when you're not flying: before spawning, after death or eject, or later when docked. They're simple, keyboard- and mouse-navigable pages; no walking around stations.
+
+**Open questions:**
+- **Fairness.** Should commands that fly the ship (thrust, aim, fire) be accepted from external apps in multiplayer? Read-only subscriptions are harmless; input injection is automation. Perhaps the host decides.
+- **Transport and format.** Probably `QLocalServer` (Qt Network, no new dependency), carrying line-delimited JSON with versioned topic schemas.
+- **Video capture.** Frames to disk, or piped to ffmpeg when it's installed.
+
+**Possible phases:**
+1. A command registry, binds and a console, with the existing keys and menus moved onto commands.
+2. The local socket: commands plus event subscriptions.
+3. Ship-bus topics and their schemas.
+4. A sample external app (e.g. radar), and video capture.
+
+### Travel between Io, the other moons and Jupiter, with navigation aids (requested 2026-12-25)
+
+Pilots should be able to fly between the moons and to Jupiter.
+
+**The physics already works.** Gravity is Io plus Jupiter's exact pull in Io's frame. From low Io orbit:
+- reaching Jupiter's cloud tops takes ~6.7 km/s (Metis carries ~22.6 km/s);
+- the cheapest fall is a ~9.5 h half-transfer, arriving at ~55 km/s;
+- burning harder brings it to ~6–7 h.
+
+**Missing:**
+- collision with Jupiter (today you would fall through its centre, where the gravity blows up), atmosphere entry and heating, and radiation;
+- the other moons as bodies;
+- HUD and navigation readouts that follow the dominant body (altitude, orbit, closest approach);
+- navigation aids: transfer planning (burn direction, Δv, time of flight), target markers for bodies, and a trajectory preview.
+
+**Open question:** time. There's no time warp, so transfers take hours. This is the same question as moon-to-moon travel under the factions idea, and it needs a design decision (e.g. single-player time compression, or shorter scenario distances).
+
+### Texture packs: small built-in, high resolution on demand (requested 2026-12-25)
+
+- **Built in:** 2k–4k versions of each texture keep the AppImage small.
+- **Download:** high-resolution packs (8k+, later the other moons, decals, skins) come from an in-game download in Video settings: "High-resolution textures: download (120 MB)".
+- **Storage:** packs live in the user's data directory (`~/.local/share/JovianSkies/packs/`). Each has a manifest: name, version, files with SHA-256 checksums, and the build range it suits.
+- **Lookup:** each texture is looked up in installed packs first, then the built-in copy. That's the same idea as `--assets`, so community content can use the same mechanism later.
+- **Source:** GitHub Releases assets make a simple, free host, using Qt Network's HTTPS (no new dependency).
+- **Fallback:** a pack that fails its checksum is ignored, and the built-in textures stay.
+- Not now: 16 MB is fine until more textures arrive.
 
 ### Next up, after ship assembly (requested 2026-12-25)
 

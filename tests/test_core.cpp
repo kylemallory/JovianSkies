@@ -2,6 +2,7 @@
 
 #include "core/Allocator.h"
 #include "core/Constants.h"
+#include "core/Ephemeris.h"
 #include "core/World.h"
 
 #include <cstdio>
@@ -414,8 +415,51 @@ static void testShotsLeaveTheMuzzle() {
     }
 }
 
+// Ephemeris: dates, Jupiter's orbit, Io's period, and the world geometry built on them.
+static void testEphemeris() {
+    CHECK_NEAR(ephem::julianDate(2000, 1, 1, 12), 2451545.0, 1e-9);
+    CHECK_NEAR(ephem::julianDate(2026, 12, 25, 15), ephem::kGameEpoch, 1e-9);
+    // Jupiter: 4.95-5.46 AU from the Sun; at the 2026-01-10 opposition it lies opposite the Sun from
+    // Earth, at heliocentric longitude ~110 deg.
+    const Vec3 j = ephem::jupiterHeliocentric(ephem::julianDate(2026, 1, 10, 0));
+    CHECK(norm(j) > 4.9 * ephem::kAU && norm(j) < 5.5 * ephem::kAU);
+    CHECK_NEAR(std::atan2(j.y, j.x) / kDeg, 110.0, 2.0);
+    // Io's mean motion: one orbit per 1.769 days
+    const double l0 = ephem::ioLongitude(ephem::kGameEpoch), l1 = ephem::ioLongitude(ephem::kGameEpoch + env::kIoPeriod / 86400.0);
+    CHECK_NEAR(std::remainder(l1 - l0, 2 * kPi), 0.0, 1e-3);
+
+    QuietWorld w;
+    CHECK_NEAR(norm(w.sunDir), 1.0, 1e-12);
+    CHECK_NEAR(norm(w.jupiterPos()), env::kIoOrbitRadius, 1.0);
+    CHECK_NEAR(w.jupiterPos().y, 0.0, 1e-6);
+    // At the epoch Jupiter is near half phase seen from Io (Sun-Io-Jupiter ~90 deg), so Io is sunlit.
+    const double a0 = std::acos(dot(w.sunDir, normalized(w.jupiterPos()))) / kDeg;
+    CHECK(a0 > 70 && a0 < 110);
+    // Io is tidally locked: its longitude 0 (+X of its texture frame) always faces Jupiter.
+    for (double t : {0.0, 20000.0, 90000.0}) {
+        w.time = t;
+        const double r = w.ioRotation();
+        const Vec3 meridian{std::cos(r), 0, -std::sin(r)};   // +X rotated about +Y
+        CHECK(dot(meridian, normalized(w.jupiterPos())) > 0.9999);
+    }
+    // Io passes through Jupiter's shadow once per orbit: the Sun lines up behind Jupiter.
+    double minAngle = 180;
+    for (double t = 0; t < env::kIoPeriod; t += 60) {
+        w.time = t;
+        const double jd = w.jd();
+        const Vec3 sun = normalized(-ephem::eclipticToWorld(ephem::jupiterHeliocentric(jd) + ephem::ioJovicentric(jd)));
+        minAngle = std::min(minAngle, std::acos(std::clamp(dot(sun, normalized(w.jupiterPos())), -1.0, 1.0)) / kDeg);
+    }
+    CHECK(minAngle < 4.0);   // Jupiter's disc is ~9.7 deg in radius from Io
+    // Orbits run counterclockwise seen from +Y (ecliptic north).
+    w.time = 0; const Vec3 p0 = -w.jupiterPos();
+    w.time = 1000; const Vec3 p1 = -w.jupiterPos();
+    CHECK(cross(p0, p1).y > 0);
+}
+
 int main() {
     testQuaternions();
+    testEphemeris();
     testMassModel();
     testAllocatorPureTorque();
     testOrbitStaysCircular();

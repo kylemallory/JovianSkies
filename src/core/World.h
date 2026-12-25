@@ -138,9 +138,11 @@ public:
     void reset();                              // fresh single-player world (keeps localId/authority/faction)
     void step(double dt, const Controls& c, const Vec3& convergeHint = {});
 
-    Vec3 jupiterPos() const;
+    // Sun, Jupiter and Io follow the ephemeris (core/Ephemeris.h) from epochJD + time.
+    double jd() const { return epochJD + time / 86400.0; }
+    Vec3 jupiterPos() const;                   // Jupiter's centre, Io-centred world frame
     Vec3 gravity(const Vec3& p) const;
-    double ioRotation() const;
+    double ioRotation() const;                 // Io's spin angle about +Y (tidally locked: longitude 0 faces Jupiter)
     double jupiterRotation() const;
     Vec3 relativeVelocity(RefFrame f) const;   // RefFrame::Target uses the focused target
     void integratePoint(Vec3& p, Vec3& v, double dt) const;
@@ -207,9 +209,11 @@ public:
 
     // Counters for sound / alerts
     int shotsFired = 0, slugsFired = 0, hits = 0, nearMisses = 0, spawns = 0, friendlyHits = 0;
-    Vec3 sunDir;
+    Vec3 sunDir;                               // unit vector from Io toward the Sun (updated every step)
+    double epochJD = 0;                        // Julian date at time 0 (ephem::kGameEpoch by default)
 
 private:
+    void updateSun();
     struct Claim { HitReport h; double t; bool matched; };
     struct PendingShot { Shot s; Weapon kind; int owner; Vec3 originVel; };
     std::vector<Claim> claims_;

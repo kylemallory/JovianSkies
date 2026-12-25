@@ -1,0 +1,129 @@
+#pragma once
+// Command system: typed variables, commands, held actions, aliases and key binds, driven by text.
+//
+//   video.msaa              print a variable (value, default, limits, description)
+//   video.msaa 4            set it (same as: set video.msaa 4)
+//   toggle ui.hud           flip a bool;   cycle view.ref   next option;   inc video.fov_chase -5
+//   hangar.open; hangar.ship thebe        commands with arguments, separated by ';'
+//   +fire / -fire           held actions (a bound key sends + on press and - on release)
+//   bind W +thrust.forward  bind hangar:S hangar.skin.next  (context "hangar")
+//   describe video.msaa     machine-readable JSON: type, value, options, limits (for UIs and apps)
+//
+// Qt Core only, so a headless tool or the local socket can share it.
+
+#include <QJsonObject>
+#include <QMap>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+#include <functional>
+#include <map>
+#include <set>
+#include <vector>
+
+namespace sj::cmd {
+
+enum class Type { Bool, Int, Float, Choice, String };
+enum Flag { Archive = 1, Restart = 2, ReadOnly = 4 };
+
+struct Option { QString value, label; };
+
+struct Var {
+    QString name, description, unit;      // unit is shown after values: "%", "°", "×"
+    Type type = Type::Float;
+    double min = -1e300, max = 1e300, step = 0;
+    double displayScale = 1;              // shown value = value x displayScale (0.8 -> 80 %)
+    int flags = 0;
+    std::function<QVector<Option>()> options;   // Choice: values and labels (may change at run time)
+    std::function<bool(const QString&)> accept; // Choice: also accept values outside the list (e.g. any "WxH")
+    std::function<QString()> get;               // canonical text (bool "1"/"0", numbers, choice value)
+    std::function<void(const QString&)> set;    // receives canonical, validated text
+    QString defaultValue;
+
+    double number() const { return get().toDouble(); }
+    bool on() const { return get() == "1"; }
+    QString display() const;                    // value as a person reads it ("80 %", "On", "4x")
+};
+
+struct Command {
+    QString name, usage, description;           // usage: "<ship> [skin]"
+    std::function<QString(const QStringList& args)> run;   // returns output; errors start with "error: "
+    std::function<QStringList(int arg, const QString& partial)> complete;   // optional argument completion
+};
+
+class System {
+public:
+    System();
+
+    // Registration
+    Var& addVar(const Var& v);
+    Var& addBool(const QString& name, const QString& desc, std::function<bool()> get, std::function<void(bool)> set, int flags = 0);
+    Var& addNumber(const QString& name, const QString& desc, Type type, double min, double max, double step,
+                   std::function<double()> get, std::function<void(double)> set, int flags = 0, const QString& unit = {},
+                   double displayScale = 1);
+    Var& addChoice(const QString& name, const QString& desc, std::function<QVector<Option>()> options,
+                   std::function<QString()> get, std::function<void(const QString&)> set, int flags = 0);
+    Var& addString(const QString& name, const QString& desc, std::function<QString()> get, std::function<void(const QString&)> set,
+                   int flags = 0);
+    Command& addCommand(const QString& name, const QString& usage, const QString& desc, std::function<QString(const QStringList&)> run);
+    void addAction(const QString& name, const QString& desc, std::function<void(bool down)> changed = {});
+
+    // Running text: any number of ';'- or newline-separated commands. Returns the output.
+    QString execute(const QString& text);
+    QString setVar(const QString& name, const QString& value);   // validates; returns output or "error: ..."
+    void releaseAllActions();                                    // e.g. on focus loss
+
+    // Queries
+    const Var* var(const QString& name) const;
+    const Command* command(const QString& name) const;
+    bool actionDown(const QString& name) const;
+    QStringList names() const;                                   // every variable, command, action and alias
+    QJsonObject describe(const QString& name) const;             // {} if unknown
+    QStringList complete(const QString& line) const;             // candidates for the last word
+    static QString commonPrefix(const QStringList& words);
+
+    // Binds. Keys are names like "W", "F1", "SPACE", "MOUSE1"; a context prefixes them ("hangar:S").
+    void bind(const QString& key, const QString& command, const QString& context = {});
+    void unbind(const QString& key, const QString& context = {});
+    QString bindingFor(const QString& key, const QString& context = {}) const;
+    QStringList keysFor(const QString& command, const QString& context = {}) const;
+    // A key went down or up in a context. Returns false if nothing is bound there.
+    bool keyEvent(const QString& key, bool down, const QString& context = {});
+
+    // Saved state: archived variables and every bind, as commands (config.cfg).
+    QString archiveText() const;
+    void setDefaultBinds(const QString& script);   // run now and by "unbindall default"
+
+    // Output: everything printed by commands also goes to these (console, log, socket).
+    void addListener(std::function<void(const QString&)> f) { listeners_.push_back(std::move(f)); }
+    void print(const QString& text);
+
+    // Tokenizer (exposed for tests): splits on ';' and newlines outside quotes, drops // comments.
+    static QVector<QStringList> parse(const QString& text);
+
+private:
+    QString runOne(const QStringList& tokens);
+    QString validate(const Var& v, const QString& text, QString* canonical) const;
+    QString describeText(const Var& v) const;
+    void addBuiltins();
+    static QString keyId(const QString& key, const QString& context);
+
+    std::map<QString, Var> vars_;
+    std::map<QString, Command> cmds_;
+    std::map<QString, std::function<void(bool)>> actions_;
+    std::map<QString, QString> actionDesc_;
+    std::set<QString> down_;
+    std::map<QString, QString> aliases_;
+    std::map<QString, QString> binds_;              // "context:KEY" (context may be empty) -> command
+    std::map<QString, QStringList> heldBy_;         // key id -> actions it pressed
+    std::vector<std::function<void(const QString&)>> listeners_;
+    QString defaultBinds_;
+    int depth_ = 0;
+};
+
+// Qt key codes <-> bind names ("A", "F1", "SPACE", "PGUP", "KP_ENTER" ...). Qt Core only.
+QString keyName(int qtKey);
+int keyCode(const QString& name);   // 0 if unknown
+
+} // namespace sj::cmd

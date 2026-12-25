@@ -3,9 +3,12 @@
 // sound and cockpit alerts.
 
 #include "app/Audio.h"
+#include "app/Console.h"
 #include "app/Hud.h"
+#include "app/Menu.h"
 #include "app/Net.h"
 #include "app/Renderer.h"
+#include "app/Settings.h"
 #include "assets/Assembly.h"
 #include "core/World.h"
 
@@ -28,13 +31,22 @@ struct Options {
     QString connect;         // host[:port] to join directly (e.g. over a VPN)
     bool network = true;
     bool autoJoin = true;
-    int faction = 0;         // 0 Io, 1 Europa, 2 Ganymede, 3 Callisto
+    int faction = -1;        // 0 Io, 1 Europa, 2 Ganymede, 3 Callisto; -1 = the saved one
     bool drones = true;
     bool passiveDrones = false;  // testing: drones do not fight
     QString assets;          // load ship assets from this directory instead of the embedded copy
     bool hangar = false;     // hangar viewer instead of the game
     QString ship;            // hangar: ship id to show first
     int skin = 0;            // hangar: skin index to show first
+    QString menu;            // testing: open the menu at this page ("main", "settings", "settings:2")
+    int renderHeight = -1;   // testing: override the render resolution (-1 = use settings)
+    int msaa = -1;           // testing: override anti-aliasing samples
+    QString aim;             // testing: aim at "sun" or "jupiter" at start
+    QString cmd;             // commands to run at startup (after config.cfg and autoexec.cfg)
+    bool hud = true;         // testing / screenshots: false hides the HUD
+    QSize window;            // testing / screenshots: window size (else settings or 1600x900)
+    double orbitPitchDeg = 0;
+    double epochHours = 0;   // testing: start this many hours after the game epoch (lighting)
 };
 
 class QPainter;
@@ -44,10 +56,12 @@ class GameWindow : public QOpenGLWindow {
 public:
     explicit GameWindow(const Options& opt);
     ~GameWindow() override;
+    void start();   // show the window as the settings say (windowed size or fullscreen)
 
 protected:
     void initializeGL() override;
     void paintGL() override;
+    void resizeGL(int w, int h) override;
     void keyPressEvent(QKeyEvent* e) override;
     void keyReleaseEvent(QKeyEvent* e) override;
     void mousePressEvent(QMouseEvent* e) override;
@@ -75,21 +89,41 @@ private:
     void toast(const QString& text, double seconds = 4.0);
     void say(VoiceLine line, bool urgent = false, const QString& text = {});
     HudContext hudContext(const CameraState& cam) const;
+    // Commands, console, menu and settings (GameCommands.cpp)
+    void registerCommands();
+    void loadConfig();
+    QString configDir() const;
+    void toggleConsole();
+    void savePendingShot();
+    QString bindContext() const { return hangar_ ? QStringLiteral("hangar") : QString(); }
+    Menu::Page buildMenu(const QString& id);
+    void openMenu();
+    void closeMenu();
+    void applySettings();
+    void saveSettings();
+    bool simFrozen() const;   // menu or hangar open with nobody else in the game
     // Hangar viewer
+    void enterHangar();
+    void exitHangar();
     const sj::asset::ShipModel* hangarShip() const;
-    void hangarKey(int key);
     void drawHangar(QPainter& p);
 
     Options opt_;
+    sj::cmd::System cmd_;
+    Console console_{cmd_};
+    bool loadingConfig_ = false;
+    QString pendingShot_;            // "screenshot" command: save the next frame here
+    Settings settings_;
+    bool settingsWritable_ = true;   // false for --screenshot runs (deterministic, never saved)
+    Menu menu_;
     sj::asset::Library lib_;
     sj::World world_;
     Renderer renderer_;
     Audio audio_;
     std::unique_ptr<NetSession> net_;
-    QSet<int> keys_;
     sj::Quat podTarget_;
     bool captured_ = false, cockpit_ = false, help_ = true, hud_ = true, paused_ = false;
-    bool radDeploy_ = true, mouseFire_ = false, orbiting_ = false, showNet_ = false, showScores_ = false;
+    bool radDeploy_ = true, orbiting_ = false, showNet_ = false, showScores_ = false;
     double fovCockpit_ = 80, fovChase_ = 60, chaseDist_ = 26, orbitYaw_ = 0, orbitPitch_ = 0;
     double exhaustKms_ = 50, convergeRange_ = 1500;
     int coilTrigger_ = 0;
@@ -127,5 +161,6 @@ private:
     bool hangar_ = false, hangarAnim_ = true, hangarSpin_ = true;
     int hangarIdx_ = 0, hangarSkin_ = 0;
     double hangarAngle_ = 0;
+    struct SavedView { double chaseDist, orbitYaw, orbitPitch; bool cockpit; } savedView_{};
     std::vector<double> hangarChannels_;
 };

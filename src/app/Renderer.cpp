@@ -2,7 +2,10 @@
 
 #include "app/Textures.h"
 #include "core/Constants.h"
+#include "core/Ephemeris.h"
 
+#include <QOpenGLContext>
+#include <QOpenGLFramebufferObject>
 #include <QQuaternion>
 #include <QRandomGenerator>
 
@@ -37,17 +40,34 @@ out vec3 vPos; out vec3 vN; out vec2 vUv;
 void main() { vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vN = uNormalMat * aNormal; vUv = aUv; gl_Position = uViewProj * wp; }
 )";
 
+// The scene is rendered in linear HDR. Eye adaptation sets the exposure; overlays that must stay readable
+// (beams, lines, cockpit screens) divide it back out.
+#define SJ_EXPOSURE_GLSL \
+    "uniform sampler2D uAdapt; uniform float uKey; uniform vec2 uExpRange;\n" \
+    "float exposure() { return clamp(uKey / max(texelFetch(uAdapt, ivec2(0), 0).r, 1e-6), uExpRange.x, uExpRange.y); }\n"
+
 const char* kMeshFS = R"(#version 330 core
 in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
 uniform vec3 uColor; uniform float uMetal; uniform float uRough; uniform vec3 uEmissive;
 uniform sampler2D uAlbedo; uniform int uUseTex;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uL1Dir; uniform vec3 uL1Col; uniform vec3 uL2Dir; uniform vec3 uL2Col;
-uniform vec3 uUp; uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uPointPos; uniform vec3 uPointCol;
-vec3 tonemap(vec3 x) { vec3 a = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); return pow(clamp(a, 0.0, 1.0), vec3(1.0 / 2.2)); }
+// Lights: the Sun (shadowed), Jupiter, Io's day side below (a bright hemisphere), faint fill, the drive plume.
+uniform vec3 uSunDir; uniform vec3 uSunE; uniform vec3 uJupDir; uniform vec3 uJupE;
+uniform vec3 uUp; uniform vec3 uIoE; uniform vec3 uFillE; uniform vec3 uPointPos; uniform vec3 uPointCol;
+uniform sampler2DShadow uShadow; uniform mat4 uLightVP; uniform int uUseShadow; uniform float uShadowTexel;
 vec3 lit(vec3 N, vec3 V, vec3 L, vec3 col, vec3 diff, vec3 spec, float sh) {
-    float nl = max(dot(N, L), 0.0); vec3 H = normalize(L + V);
+    float nl = max(dot(N, L), 0.0); vec3 H = L + V; H *= inversesqrt(max(dot(H, H), 1e-12));   // never NaN
     float s = pow(max(dot(N, H), 0.0), sh) * (sh + 8.0) / 25.0;
     return col * nl * (diff + spec * s);
+}
+float sunShadow(vec3 P, vec3 N) {
+    if (uUseShadow == 0) return 1.0;
+    vec4 q = uLightVP * vec4(P + N * 0.02, 1.0);
+    vec3 c = q.xyz / q.w * 0.5 + 0.5;
+    if (c.x < 0.0 || c.y < 0.0 || c.x > 1.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+    float s = 0.0;
+    for (int i = -1; i <= 1; ++i)
+        for (int j = -1; j <= 1; ++j) s += texture(uShadow, vec3(c.xy + vec2(i, j) * uShadowTexel, c.z - 0.0008));
+    return s / 9.0;
 }
 void main() {
     vec3 N = normalize(vN); vec3 V = normalize(-vPos);
@@ -56,26 +76,42 @@ void main() {
     if (uUseTex == 1) base *= pow(texture(uAlbedo, vUv).rgb, vec3(2.2));   // paint and wear multiply the colour
     vec3 diff = base * (1.0 - uMetal); vec3 spec = mix(vec3(0.04), base, uMetal);
     float sh = mix(256.0, 6.0, uRough);
-    vec3 c = lit(N, V, uSunDir, uSunCol, diff, spec, sh) + lit(N, V, uL1Dir, uL1Col, diff, spec, sh) + lit(N, V, uL2Dir, uL2Col, diff, spec, sh);
+    vec3 c = lit(N, V, uSunDir, uSunE * sunShadow(vPos, N), diff, spec, sh) + lit(N, V, uJupDir, uJupE, diff, spec, sh);
+    float g = clamp(0.5 - 0.5 * dot(N, uUp), 0.0, 1.0);               // facing Io
+    vec3 R = reflect(-V, N); float rg = clamp(0.5 - 0.5 * dot(R, uUp), 0.0, 1.0);
+    c += uIoE * (g * diff + rg * spec * (1.0 - uRough));
+    c += uFillE * (diff + spec * 0.3);
     vec3 Lp = uPointPos - vPos; float d2 = dot(Lp, Lp);
-    c += lit(N, V, normalize(Lp), uPointCol / (1.0 + d2 * 0.02), diff, spec, sh);
-    float hemi = dot(N, uUp) * 0.5 + 0.5; c += mix(uGround, uSky, hemi) * (diff + spec * 0.5);
-    vec3 R = reflect(-V, N); float rh = dot(R, uUp) * 0.5 + 0.5;
-    c += mix(uGround, uSky, rh) * spec * (1.0 - uRough) * 2.0;
+    c += lit(N, V, Lp * inversesqrt(max(d2, 1e-12)), uPointCol / (1.0 + d2 * 0.02), diff, spec, sh);
     c += uEmissive;
-    frag = vec4(tonemap(c), 1.0);
+    frag = vec4(any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : min(c, vec3(6.0e4)), 1.0);
 }
 )";
 
 const char* kPlanetFS = R"(#version 330 core
 in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
-uniform sampler2D uTex; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmbient;
-vec3 tonemap(vec3 x) { vec3 a = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); return pow(clamp(a, 0.0, 1.0), vec3(1.0 / 2.2)); }
+uniform sampler2D uTex; uniform int uSrgb; uniform float uAlbedoScale; uniform float uMinnaert;
+uniform vec3 uSunDir; uniform vec3 uSunE;
+uniform vec3 uOccPos; uniform float uOccR;      // another body that can shadow this one (km, camera-relative; 0 = none)
+uniform vec3 uShinePos; uniform vec3 uShineE;   // light reflected from a nearby body (Jupiter-shine on Io)
+uniform vec3 uHaze;                             // limb haze (Jupiter's upper atmosphere)
+float sunVis(vec3 P) {   // shadow of the occluder, with a penumbra from the Sun's 0.05 deg radius
+    if (uOccR <= 0.0) return 1.0;
+    vec3 d = uOccPos - P; float t = dot(d, uSunDir);
+    if (t <= 0.0) return 1.0;
+    float pen = t * 0.00093 + 1.0;
+    return smoothstep(uOccR - pen, uOccR + pen, length(d - uSunDir * t));
+}
 void main() {
-    vec3 albedo = pow(texture(uTex, vUv).rgb, vec3(2.2));
-    float nl = dot(normalize(vN), uSunDir);
-    vec3 c = albedo * (uSunCol * max(nl, 0.0) + uAmbient);
-    frag = vec4(tonemap(c), 1.0);
+    vec3 N = normalize(vN); vec3 V = normalize(-vPos);
+    vec3 t = texture(uTex, vUv).rgb;
+    vec3 albedo = (uSrgb == 1 ? pow(t, vec3(2.2)) : t) * uAlbedoScale;
+    float mu0 = max(dot(N, uSunDir), 0.0), mu = max(dot(N, V), 0.02);
+    float minn = pow(mu0, uMinnaert) * pow(mu, uMinnaert - 1.0);   // Minnaert law (k = 1: Lambert)
+    vec3 c = albedo * uSunE * minn * sunVis(vPos);
+    c += albedo * uShineE * max(dot(N, normalize(uShinePos - vPos)), 0.0);
+    c += uHaze * pow(1.0 - mu, 4.0) * smoothstep(-0.15, 0.35, dot(N, uSunDir));
+    frag = vec4(any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : min(c, vec3(6.0e4)), 1.0);
 }
 )";
 
@@ -84,10 +120,11 @@ in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
 uniform int uMode; uniform vec3 uColor; uniform float uI; uniform float uTime; uniform float uFlip;
 float h(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 void main() {
-    float rim = abs(dot(normalize(vN), normalize(-vPos)));
+    float rim = clamp(abs(dot(normalize(vN), normalize(-vPos))), 0.0, 1.0);
+    vec2 uv = clamp(vUv, 0.0, 1.0);   // interpolation can step just outside 0..1, and pow() of a negative is NaN
     vec3 col = uColor; float a;
     if (uMode == 1) {            // drive plume, narrow end at uv.y = 1
-        a = uI * pow(vUv.y, 1.8) * pow(rim, 1.6);
+        a = uI * pow(uv.y, 1.8) * pow(rim, 1.6);
     } else if (uMode == 2) {     // droplet radiator sheet
         float s = mix(vUv.x, 1.0 - vUv.x, uFlip);
         float ln = floor(vUv.y * 70.0); float r = h(ln); float lp = fract(vUv.y * 70.0);
@@ -99,21 +136,23 @@ void main() {
         float edge = smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.95, vUv.y);
         a = uI * edge * (dotv * 1.6 + 0.07) * cool;
     } else if (uMode == 4) {     // plasma shockwave: hard outer edge, fading in toward the centre
-        float r = vUv.y;
+        float r = uv.y;
         a = uI * (0.08 + 0.92 * pow(r, 3.0)) * (1.0 - smoothstep(0.965, 1.0, r));
     } else if (uMode == 3) {     // RCS puff, nozzle at uv.y = 0
-        a = uI * pow(1.0 - vUv.y, 1.5) * pow(rim, 1.2);
+        a = uI * pow(1.0 - uv.y, 1.5) * pow(rim, 1.2);
     } else {
         a = uI * pow(rim, 2.0);
     }
-    frag = vec4(col * a, 1.0);
+    vec3 o = col * a;
+    frag = vec4(any(isnan(o)) || any(isinf(o)) ? vec3(0.0) : min(o, vec3(6.0e4)), 1.0);
 }
 )";
 
 const char* kScreenFS = R"(#version 330 core
+)" SJ_EXPOSURE_GLSL R"(
 in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
 uniform sampler2D uTex;
-void main() { frag = vec4(texture(uTex, vUv).rgb, 1.0); }
+void main() { frag = vec4(pow(texture(uTex, vUv).rgb, vec3(2.2)) * 1.3 / exposure(), 1.0); }   // readable at any exposure
 )";
 
 const char* kBeamVS = R"(#version 330 core
@@ -122,24 +161,50 @@ uniform mat4 uViewProj; out vec2 vUv; out vec4 vC;
 void main() { vUv = aUv; vC = aColor; gl_Position = uViewProj * vec4(aPos, 1.0); }
 )";
 const char* kBeamFS = R"(#version 330 core
+)" SJ_EXPOSURE_GLSL R"(
 in vec2 vUv; in vec4 vC; out vec4 frag;
 void main() {
-    float across = 1.0 - abs(vUv.y * 2.0 - 1.0);
+    float across = clamp(1.0 - abs(vUv.y * 2.0 - 1.0), 0.0, 1.0);   // pow() of a negative is NaN
     float core = pow(across, 1.4);
-    float along = mix(0.12, 1.0, vUv.x) + 0.8 * smoothstep(0.85, 1.0, vUv.x);   // brighter head
+    float along = mix(0.12, 1.0, clamp(vUv.x, 0.0, 1.0)) + 0.8 * smoothstep(0.85, 1.0, vUv.x);   // brighter head
     float a = vC.a * core * along;
-    frag = vec4((vC.rgb + vec3(0.6) * pow(across, 6.0)) * a, 1.0);   // white-hot centre line
+    frag = vec4((vC.rgb + vec3(0.6) * pow(across, 6.0)) * a / exposure(), 1.0);   // white-hot centre line
+}
+)";
+
+// Scales the offscreen scene (any render resolution) onto the window.
+const char* kPresentVS = R"(#version 330 core
+out vec2 vUv;
+void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }
+)";
+const char* kPresentFS = R"(#version 330 core
+)" SJ_EXPOSURE_GLSL R"(
+in vec2 vUv; out vec4 frag; uniform sampler2D uTex; uniform sampler2D uBloom; uniform int uLevels;
+vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+void main() {
+    float e = exposure();
+    vec3 c = texture(uTex, vUv).rgb * e;
+    if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+    // Glare: light scattered in the eye and optics (the bloom chain, summed over its levels).
+    vec3 b = uLevels > 0 ? texture(uBloom, vUv).rgb * (e / float(uLevels)) : vec3(0.0);
+    if (any(isnan(b)) || any(isinf(b))) b = vec3(0.0);
+    c += b * 0.05 + min(max(b - 1.5, vec3(0.0)) * 0.08, vec3(0.6));
+    frag = vec4(pow(aces(c), vec3(1.0 / 2.2)), 1.0);
 }
 )";
 
 const char* kPointVS = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aColor; layout(location=2) in float aSize;
-uniform mat4 uViewProj; out vec4 vC;
-void main() { vC = aColor; gl_PointSize = aSize; gl_Position = uViewProj * vec4(aPos, 1.0); }
+uniform mat4 uViewProj; uniform float uPxScale; out vec4 vC;
+void main() { vC = aColor; gl_PointSize = max(1.0, aSize * uPxScale); gl_Position = uViewProj * vec4(aPos, 1.0); }
 )";
 const char* kPointFS = R"(#version 330 core
-in vec4 vC; out vec4 frag;
-void main() { vec2 d = gl_PointCoord * 2.0 - 1.0; float r2 = dot(d, d); if (r2 > 1.0) discard; frag = vec4(vC.rgb * vC.a * (1.0 - r2 * 0.7), 1.0); }
+)" SJ_EXPOSURE_GLSL R"(
+in vec4 vC; out vec4 frag; uniform int uFixed;
+void main() {
+    vec2 d = gl_PointCoord * 2.0 - 1.0; float r2 = dot(d, d); if (r2 > 1.0) discard;
+    frag = vec4(vC.rgb * vC.a * (1.0 - r2 * 0.7) / (uFixed == 1 ? exposure() : 1.0), 1.0);
+}
 )";
 const char* kLineVS = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aColor;
@@ -147,13 +212,153 @@ uniform mat4 uViewProj; out vec4 vC;
 void main() { vC = aColor; gl_Position = uViewProj * vec4(aPos, 1.0); }
 )";
 const char* kLineFS = R"(#version 330 core
+)" SJ_EXPOSURE_GLSL R"(
 in vec4 vC; out vec4 frag;
-void main() { frag = vec4(vC.rgb * vC.a, 1.0); }
+void main() { frag = vec4(vC.rgb * vC.a / exposure(), 1.0); }
 )";
 
+// Sky: the Milky Way (celestial coordinates) and the Sun's disc, per pixel from the view direction.
+const char* kSkyFS = R"(#version 330 core
+in vec2 vUv; out vec4 frag;
+uniform mat3 uViewToWorld; uniform vec2 uTanHalf; uniform mat3 uWorldToEq;
+uniform sampler2D uSky; uniform float uSkyScale;
+uniform vec3 uSunDir; uniform float uSunCos; uniform vec3 uSunL;
+const float PI = 3.14159265;
+void main() {
+    vec2 ndc = vUv * 2.0 - 1.0;
+    vec3 d = normalize(uViewToWorld * vec3(ndc.x * uTanHalf.x, ndc.y * uTanHalf.y, -1.0));
+    vec3 q = uWorldToEq * d;
+    vec2 uv = vec2(fract(0.5 - atan(q.y, q.x) / (2.0 * PI)), 0.5 - asin(clamp(q.z, -1.0, 1.0)) / PI);
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5);   // no mip seam where RA wraps
+    vec3 v = textureGrad(uSky, uv, dx, dy).rgb;
+    vec3 c = v * v * v * uSkyScale;                         // stored as the cube root of radiance
+    float sd = dot(d, uSunDir);
+    c += uSunL * smoothstep(uSunCos - (1.0 - uSunCos) * 0.6, uSunCos + (1.0 - uSunCos) * 0.3, sd);
+    frag = vec4(c, 1.0);
+}
+)";
+
+// Glare (bloom): a chain of half-resolution blurs. Downsample with a 13-tap filter (Jimenez, "Next
+// generation post processing in Call of Duty: Advanced Warfare", 2014), the first pass weighting each tap
+// group by 1/(1+luma) so one very bright pixel (the Sun) cannot dominate or flicker; then upsample with a
+// tent filter, adding each level into the next larger one. Round, smooth and stable as things move.
+const char* kBloomDownFS = R"(#version 330 core
+in vec2 vUv; out vec4 frag;
+uniform sampler2D uSrc; uniform vec2 uTexel; uniform int uKaris;
+// Level 0 only: the scene texture has mips.
+vec3 s(vec2 o) { vec3 c = textureLod(uSrc, vUv + o * uTexel, 0.0).rgb; return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : min(c, vec3(6.0e4)); }
+float w(vec3 c) { return uKaris == 1 ? 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722))) : 1.0; }
+void main() {
+    vec3 a = s(vec2(-2, 2)), b = s(vec2(0, 2)), c = s(vec2(2, 2));
+    vec3 d = s(vec2(-2, 0)), e = s(vec2(0, 0)), f = s(vec2(2, 0));
+    vec3 g = s(vec2(-2, -2)), h = s(vec2(0, -2)), i = s(vec2(2, -2));
+    vec3 j = s(vec2(-1, 1)), k = s(vec2(1, 1)), l = s(vec2(-1, -1)), m = s(vec2(1, -1));
+    vec3 g0 = (j + k + l + m) * 0.25, g1 = (a + b + d + e) * 0.25, g2 = (b + c + e + f) * 0.25;
+    vec3 g3 = (d + e + g + h) * 0.25, g4 = (e + f + h + i) * 0.25;
+    float w0 = w(g0) * 0.5, w1 = w(g1) * 0.125, w2 = w(g2) * 0.125, w3 = w(g3) * 0.125, w4 = w(g4) * 0.125;
+    frag = vec4((g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / (w0 + w1 + w2 + w3 + w4), 1.0);
+}
+)";
+const char* kBloomUpFS = R"(#version 330 core
+in vec2 vUv; out vec4 frag;
+uniform sampler2D uSrc; uniform vec2 uTexel;
+void main() {
+    vec3 c = texture(uSrc, vUv).rgb * 4.0;
+    c += (texture(uSrc, vUv + vec2(-1, 0) * uTexel).rgb + texture(uSrc, vUv + vec2(1, 0) * uTexel).rgb +
+          texture(uSrc, vUv + vec2(0, -1) * uTexel).rgb + texture(uSrc, vUv + vec2(0, 1) * uTexel).rgb) * 2.0;
+    c += texture(uSrc, vUv + vec2(-1, -1) * uTexel).rgb + texture(uSrc, vUv + vec2(1, -1) * uTexel).rgb +
+         texture(uSrc, vUv + vec2(-1, 1) * uTexel).rgb + texture(uSrc, vUv + vec2(1, 1) * uTexel).rgb;
+    frag = vec4(c / 16.0, 1.0);
+}
+)";
+
+const char* kDepthFS = R"(#version 330 core
+void main() {}
+)";
+
+// Eye adaptation: ease the adapted luminance toward the scene's average (fast to brighten, slow to darken).
+const char* kAdaptFS = R"(#version 330 core
+out vec4 frag;
+uniform sampler2D uScene; uniform float uLod; uniform sampler2D uPrev; uniform float uDt; uniform int uInit; uniform float uFixedL;
+uniform vec2 uLRange;   // the luminances where exposure hits its limits: the iris never goes past them
+float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+void main() {
+    if (uFixedL > 0.0) { frag = vec4(uFixedL, log(uFixedL), log(uFixedL), 1.0); return; }
+    // Average over the screen, plus a share of the brightest region: a sunlit planet in view sets the
+    // exposure even when it covers little of the screen (and the stars drop out, as they would).
+    float lod = max(uLod - 3.0, 0.0);
+    ivec2 n = min(textureSize(uScene, int(lod)), ivec2(16));
+    float mean = 0.0, peak = 0.0;
+    for (int y = 0; y < 16; ++y) {
+        if (y >= n.y) break;
+        for (int x = 0; x < 16; ++x) {
+            if (x >= n.x) break;
+            float l = lum(texelFetch(uScene, ivec2(x, y), int(lod)).rgb);
+            mean += l; peak = max(peak, l);
+        }
+    }
+    mean /= float(n.x * n.y);
+    float L = max(mean + 0.6 * peak, 1e-6);
+    // Iris: two followers in log luminance. The fast one covers the first half of a change within about
+    // a second; the slow one finishes it, so full adaptation takes ~6.5 s to brightness and ~9 s to dark.
+    vec4 prev = texelFetch(uPrev, ivec2(0), 0);
+    float target = log(clamp(isnan(L) || isinf(L) ? 0.05 : L, uLRange.x, uLRange.y));
+    if (uInit == 1 || isnan(prev.g) || isinf(prev.g) || isnan(prev.b) || isinf(prev.b)) prev = vec4(0.0, target, target, 0.0);
+    bool closing = target > prev.b;                  // getting brighter: the iris closes
+    float tf = closing ? 0.25 : 0.4, ts = closing ? 1.4 : 2.0;
+    float f = prev.g + (target - prev.g) * (1.0 - exp(-uDt / tf));
+    float sl = prev.b + (target - prev.b) * (1.0 - exp(-uDt / ts));
+    frag = vec4(exp(0.5 * f + 0.5 * sl), f, sl, 1.0);   // r: adapted luminance (read by exposure())
+}
+)";
+
+// Lens flare, in display space over the tonemapped image: glow, starburst, halo and ghosts along the
+// line from the Sun through the centre of the screen.
+const char* kFlareFS = R"(#version 330 core
+in vec2 vUv; out vec4 frag;
+uniform vec2 uSun; uniform float uAspect; uniform float uI;
+vec3 ghost(vec2 p, vec2 c, float r, vec3 col) {
+    vec2 d = p - c; d.x *= uAspect;
+    float k = length(d) / r;
+    return col * (smoothstep(1.0, 0.82, k) * (0.35 + 0.65 * k * k));
+}
+void main() {
+    vec2 p = vUv;
+    vec2 d = p - uSun; d.x *= uAspect;
+    float r = length(d), ang = atan(d.y, d.x);
+    vec3 c = vec3(1.0, 0.95, 0.88) * (0.00012 / (r * r + 0.00006));                   // tight glow: the Sun is a 6-arcminute point from Jupiter
+    float burst = pow(abs(cos(ang * 3.0 + 0.3)), 60.0) + 0.5 * pow(abs(cos(ang * 3.0 + 1.35)), 90.0);
+    c += vec3(1.0, 0.96, 0.9) * burst * 0.012 / (r * 14.0 + 0.012) * smoothstep(0.25, 0.0, r);   // short starburst
+    c += vec3(0.55, 0.75, 1.0) * exp(-pow((r - 0.16) / 0.006, 2.0)) * 0.012;           // faint halo
+    vec2 axis = vec2(0.5) - uSun;
+    c += ghost(p, uSun + axis * 0.55, 0.030, vec3(0.30, 0.55, 1.0)) * 0.05;
+    c += ghost(p, uSun + axis * 0.85, 0.014, vec3(1.0, 0.55, 0.25)) * 0.07;
+    c += ghost(p, uSun + axis * 1.25, 0.050, vec3(0.35, 1.0, 0.55)) * 0.025;
+    c += ghost(p, uSun + axis * 1.50, 0.020, vec3(0.75, 0.45, 1.0)) * 0.05;
+    c += ghost(p, uSun + axis * 1.85, 0.080, vec3(1.0, 0.75, 0.40)) * 0.018;
+    frag = vec4(c * uI, 1.0);
+}
+)";
+
+// Light levels (linear). Sunlight at Jupiter sets the scale; eye adaptation maps the scene to the display.
+constexpr float kSunE = 2.6f;
+const QVector3D kSunColour(1.0f, 0.96f, 0.90f);
+constexpr float kKey = 0.18f;                          // the adapted average maps to this (middle grey)
+constexpr float kExpMin = 0.04f, kExpMax = 48.0f;      // eye adaptation limits (bright day ... deep space)
+constexpr float kSkyScale = 1.0f;                      // Milky Way radiance (artistic; real space is far darker)
+constexpr float kSunAngR = 8.8e-4f;                    // the Sun's angular radius from Jupiter, rad
+constexpr float kIoAlbedo = 0.6f, kJupiterAlbedo = 0.52f;
+const QVector3D kIoTint(1.0f, 0.86f, 0.58f), kJupiterTint(1.0f, 0.88f, 0.70f);
+constexpr GLenum kSamplesPassed = 0x8914;
+constexpr int kBloomLevels = 6;   // GL_SAMPLES_PASSED (desktop GL)
+
+// Lambert-sphere phase function: light reflected by a sphere at phase angle a (0 = full).
+double phaseLambert(double a) { return (std::sin(a) + (kPi - a) * std::cos(a)) / kPi; }
+
 void compile(QOpenGLShaderProgram& p, const char* vs, const char* fs) {
-    p.addShaderFromSourceCode(QOpenGLShader::Vertex, vs);
-    p.addShaderFromSourceCode(QOpenGLShader::Fragment, fs);
+    if (!p.addShaderFromSourceCode(QOpenGLShader::Vertex, vs) || !p.addShaderFromSourceCode(QOpenGLShader::Fragment, fs))
+        qFatal("Shader compile failed: %s", qPrintable(p.log()));
     if (!p.link()) qFatal("Shader link failed: %s", qPrintable(p.log()));
 }
 
@@ -182,6 +387,22 @@ void Renderer::init(const asset::Library* lib) {
     compile(lineProg_, kLineVS, kLineFS);
     compile(screenProg_, kMeshVS, kScreenFS);
     compile(beamProg_, kBeamVS, kBeamFS);
+    compile(presentProg_, kPresentVS, kPresentFS);
+    compile(skyProg_, kPresentVS, kSkyFS);
+    compile(depthProg_, kMeshVS, kDepthFS);
+    compile(adaptProg_, kPresentVS, kAdaptFS);
+    compile(flareProg_, kPresentVS, kFlareFS);
+    compile(bloomDownProg_, kPresentVS, kBloomDownFS);
+    compile(bloomUpProg_, kPresentVS, kBloomUpFS);
+    presentVao_.create();
+    glGenQueries(2, sunQuery_);
+    for (auto& f : adaptFbo_) {
+        QOpenGLFramebufferObjectFormat af;
+        af.setInternalTextureFormat(GL_RGBA32F);   // r: adapted luminance; g, b: fast and slow log followers
+        f = std::make_unique<QOpenGLFramebufferObject>(1, 1, af);
+    }
+    ensureShadowMap();
+    glGetIntegerv(GL_MAX_SAMPLES, &maxSamples_);
 
     if (lib_)
         for (const asset::ShipModel* m : lib_->ships()) uploadShip(*m);
@@ -213,24 +434,6 @@ void Renderer::init(const asset::Library* lib) {
             sheet_[i].upload(this, sh);
         }
         flash_.upload(this, gen::sphere(1, 20, 12));
-    }
-    {   // Stars
-        QRandomGenerator rng(3);
-        std::vector<PointVertex> stars;
-        for (int i = 0; i < 6000; ++i) {
-            const double u = rng.generateDouble() * 2 - 1, th = rng.generateDouble() * 2 * kPi, s = std::sqrt(1 - u * u);
-            const float b = float(0.25 + std::pow(rng.generateDouble(), 3) * 0.9);
-            const float sz = 1.0f + float(std::pow(rng.generateDouble(), 4)) * 2.0f;
-            stars.push_back({float(1e6 * s * std::cos(th)), float(1e6 * u), float(1e6 * s * std::sin(th)), b, b * 0.97f, b, 1.0f, sz});
-        }
-        starCount_ = int(stars.size());
-        starVao_.create(); starVao_.bind();
-        starVbo_.create(); starVbo_.bind();
-        starVbo_.allocate(stars.data(), int(stars.size() * sizeof(PointVertex)));
-        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(PointVertex), nullptr);
-        glEnableVertexAttribArray(1); glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(PointVertex), reinterpret_cast<void*>(12));
-        glEnableVertexAttribArray(2); glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(PointVertex), reinterpret_cast<void*>(28));
-        starVao_.release(); starVbo_.release();
     }
     dynVao_.create();
     dynVbo_.create();
@@ -280,7 +483,7 @@ void Renderer::uploadShip(const asset::ShipModel& m) {
 }
 
 void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, const std::vector<double>& channels, int skin,
-                        bool cockpit, std::vector<DisplayDraw>* displays) {
+                        bool cockpit, std::vector<DisplayDraw>* displays, bool shadowPass) {
     auto it = ships_.find(&model);
     if (it == ships_.end() || !lib_) return;
     const GpuShip& g = it->second;
@@ -289,9 +492,16 @@ void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, c
     model.pose(root, channels, poses_);
     for (size_t gi = 0; gi < g.groups.size(); ++gi) {
         const QMatrix4x4& M = poses_[gi];
-        meshProg_.setUniformValue("uModel", M);
-        meshProg_.setUniformValue("uNormalMat", M.normalMatrix());
+        QOpenGLShaderProgram& prog = shadowPass ? depthProg_ : meshProg_;
+        prog.setUniformValue("uModel", M);
+        prog.setUniformValue("uNormalMat", M.normalMatrix());
         for (const GPart& p : g.groups[gi]) {
+            if (shadowPass) {   // everything casts shadows except glass (sunlight comes in through it) and screens
+                const asset::Material& sm = mats[size_t(p.mat)];
+                if (sm.display >= 0 || sm.name == "Glass") continue;
+                p.mesh->draw(this);
+                continue;
+            }
             if (p.vis == asset::Vis::Interior && !cockpit) continue;
             if (p.vis == asset::Vis::Exterior && cockpit) continue;
             const int mi = remap && size_t(p.mat) < remap->size() ? (*remap)[size_t(p.mat)] : p.mat;
@@ -326,10 +536,30 @@ void Renderer::buildPlanets() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        auto* ctx = QOpenGLContext::currentContext();
+        if (ctx && (ctx->hasExtension("GL_EXT_texture_filter_anisotropic") || ctx->hasExtension("GL_ARB_texture_filter_anisotropic")))
+            glTexParameterf(GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY */, 8.0f);
         return id;
     };
-    texJupiter_ = upload(tex::jupiter());
-    texIo_ = upload(tex::io());
+    // Photographic maps (assets/textures, NASA/USGS public domain); procedural fallbacks if they are missing.
+    GLint maxSize = 4096;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
+    auto load = [&](const char* path) {
+        QImage img(path);
+        if (img.isNull()) { qWarning("renderer: %s not found, using a procedural stand-in", path); return img; }
+        if (img.width() > maxSize) img = img.scaled(maxSize, maxSize / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        return img;
+    };
+    {
+        const QImage j = load(":/assets/textures/jupiter.jpg");
+        texJupiter_ = upload(j.isNull() ? tex::jupiter() : j);
+        jupiterLinear_ = false;
+        const QImage io = load(":/assets/textures/io.jpg");
+        texIo_ = upload(io.isNull() ? tex::io() : io);
+        ioLinear_ = !io.isNull();   // the USGS mosaic stores linear reflectance
+        const QImage sky = load(":/assets/textures/milkyway.jpg");
+        if (!sky.isNull()) texSky_ = upload(sky);
+    }
     QImage blank(kScreenW, kScreenH, QImage::Format_RGBA8888);
     blank.fill(QColor(4, 7, 10));
     for (GLuint& t : screenTex_) {
@@ -351,22 +581,40 @@ void Renderer::setScreen(int i, const QImage& img) {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kScreenW, kScreenH, GL_RGBA, GL_UNSIGNED_BYTE, im.constBits());
 }
 
-void Renderer::setLights(const World& w, const Vec3& camPos, const QVector3D& plumePos, const QVector3D& plumeCol) {
-    const Vec3 shipPos = w.ship.pos;
-    const Vec3 up = normalized(shipPos);
-    const double day = 0.25 + 0.75 * std::max(0.0, dot(up, w.sunDir));
-    (void)camPos;
-    meshProg_.setUniformValue("uSunDir", qv(w.sunDir));
-    meshProg_.setUniformValue("uSunCol", QVector3D(2.6f, 2.5f, 2.35f));
-    meshProg_.setUniformValue("uL1Dir", qv(normalized(w.jupiterPos() - shipPos)));
-    meshProg_.setUniformValue("uL1Col", QVector3D(0.30f, 0.20f, 0.11f));
-    meshProg_.setUniformValue("uL2Dir", qv(-up));
-    meshProg_.setUniformValue("uL2Col", QVector3D(0.42f, 0.36f, 0.18f) * float(day));
-    meshProg_.setUniformValue("uUp", qv(up));
-    meshProg_.setUniformValue("uSky", QVector3D(0.012f, 0.016f, 0.025f));
-    meshProg_.setUniformValue("uGround", QVector3D(0.07f, 0.055f, 0.025f) * float(day));
-    meshProg_.setUniformValue("uPointPos", plumePos);
-    meshProg_.setUniformValue("uPointCol", plumeCol);
+double Renderer::sunVisibility(const World& w, const Vec3& p) const {
+    // The Sun's disc against Io's and Jupiter's discs seen from p, with a soft edge (the Sun is 0.05 deg in radius).
+    double vis = 1;
+    auto occlude = [&](const Vec3& centre, double radius) {
+        const Vec3 d = centre - p;
+        const double dist = norm(d);
+        if (dist <= radius) { vis = 0; return; }
+        const double body = std::asin(radius / dist);
+        const double sep = std::acos(std::clamp(dot(normalized(d), w.sunDir), -1.0, 1.0));
+        const double t = std::clamp((sep - (body - kSunAngR)) / (2 * kSunAngR), 0.0, 1.0);
+        vis *= t * t * (3 - 2 * t);
+    };
+    occlude({0, 0, 0}, env::kRIo);
+    occlude(w.jupiterPos(), env::kRJupiter);
+    return vis;
+}
+
+Renderer::Lighting Renderer::lightingAt(const World& w, const Vec3& p) const {
+    Lighting L;
+    L.sunE = kSunColour * kSunE * float(sunVisibility(w, p));
+    // Io's day side below: a big Lambert sphere (Io fills ~60 deg of sky at 300 km). Dark when Io is eclipsed.
+    const double h = std::max(norm(p), env::kRIo + 1.0);
+    L.up = qv(p / h);
+    const double sinRho = env::kRIo / h;
+    const double aIo = std::acos(std::clamp(dot(p / h, w.sunDir), -1.0, 1.0));   // phase angle at Io
+    const double ioLit = sunVisibility(w, w.sunDir * (env::kRIo * 1.01));          // Io's sunward face in Jupiter's shadow?
+    L.ioE = kIoTint * float(kSunE * kIoAlbedo * sinRho * sinRho * phaseLambert(aIo) * ioLit);
+    // Jupiter-shine
+    const Vec3 dj = w.jupiterPos() - p;
+    const double dist = norm(dj), sinJ = env::kRJupiter / dist;
+    const double aJ = std::acos(std::clamp(dot(-dj / dist, w.sunDir), -1.0, 1.0));
+    L.jupDir = qv(dj / dist);
+    L.jupE = kJupiterTint * float(kSunE * kJupiterAlbedo * sinJ * sinJ * phaseLambert(aJ));
+    return L;
 }
 
 void Renderer::drawFx(const GpuMesh& mesh, const QMatrix4x4& model, int mode, const QVector3D& color, float intensity, float flip) {
@@ -405,58 +653,191 @@ void Renderer::drawPoints(const std::vector<PointVertex>& v, const QMatrix4x4& v
     dynVao_.release(); dynVbo_.release();
 }
 
-void Renderer::render(const RenderInput& in, int fbW, int fbH) {
+void Renderer::ensureTargets(int w, int h, int samples) {
+    if (resolveFbo_ && resolveFbo_->width() == w && resolveFbo_->height() == h && samples == targetSamples_) return;
+    sceneFbo_.reset();
+    resolveFbo_.reset();
+    targetSamples_ = samples;
+    QOpenGLFramebufferObjectFormat rf;
+    rf.setInternalTextureFormat(GL_RGBA16F);
+    rf.setMipmap(true);   // the mip chain feeds glare and eye adaptation
+    rf.setAttachment(samples > 0 ? QOpenGLFramebufferObject::NoAttachment : QOpenGLFramebufferObject::CombinedDepthStencil);
+    resolveFbo_ = std::make_unique<QOpenGLFramebufferObject>(w, h, rf);
+    glBindTexture(GL_TEXTURE_2D, resolveFbo_->texture());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    bloom_.clear();
+    for (int i = 0, bw = w / 2, bh = h / 2; i < kBloomLevels && bw >= 4 && bh >= 4; ++i, bw /= 2, bh /= 2) {
+        QOpenGLFramebufferObjectFormat bf;
+        bf.setInternalTextureFormat(GL_RGBA16F);
+        bloom_.push_back(std::make_unique<QOpenGLFramebufferObject>(bw, bh, bf));
+        glBindTexture(GL_TEXTURE_2D, bloom_.back()->texture());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    if (samples > 0) {
+        QOpenGLFramebufferObjectFormat sf;
+        sf.setInternalTextureFormat(GL_RGBA16F);
+        sf.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
+        sf.setSamples(samples);
+        sceneFbo_ = std::make_unique<QOpenGLFramebufferObject>(w, h, sf);
+    }
+}
+
+void Renderer::setQuality(const RenderQuality& q) {
+    quality_ = q;
+    flareOn_ = q.flare;
+    const int size = q.shadowSize <= 0 ? 0 : std::clamp(q.shadowSize, 512, 8192);
+    if (size != shadowSize_) {
+        if (shadowFbo_) { glDeleteFramebuffers(1, &shadowFbo_); shadowFbo_ = 0; }
+        if (shadowTex_) { glDeleteTextures(1, &shadowTex_); shadowTex_ = 0; }
+        shadowSize_ = size;
+        if (shadowSize_ > 0) ensureShadowMap();
+    }
+}
+
+void Renderer::ensureShadowMap() {
+    if (shadowFbo_ || shadowSize_ <= 0) return;
+    glGenTextures(1, &shadowTex_);
+    glBindTexture(GL_TEXTURE_2D, shadowTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadowSize_, shadowSize_, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glGenFramebuffers(1, &shadowFbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTex_, 0);
+    const GLenum none = GL_NONE;
+    glDrawBuffers(1, &none);
+    glReadBuffer(GL_NONE);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) qWarning("renderer: shadow map framebuffer incomplete");
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+QSize Renderer::renderSize(int winW, int winH, int renderHeight) {
+    if (renderHeight <= 0 || renderHeight >= winH || winH <= 0) return {winW, winH};
+    return {std::max(1, int(std::lround(double(winW) * renderHeight / winH))), renderHeight};
+}
+
+void Renderer::render(const RenderInput& in, int winW, int winH, GLuint target, int renderHeight, int samples) {
+    const QSize rs = renderSize(winW, winH, renderHeight);
+    samples = std::clamp(samples, 0, std::max(0, int(maxSamples_)));
+    ensureTargets(rs.width(), rs.height(), samples);
+    nativeH_ = winH;
+    QOpenGLFramebufferObject* scene = sceneFbo_ ? sceneFbo_.get() : resolveFbo_.get();
+    // Exposure for the shaders that divide it out (overlays), from last frame's adapted luminance (unit 3).
+    auto bindAdapt = [this] {
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, adaptFbo_[adaptIdx_]->texture());
+        glActiveTexture(GL_TEXTURE0);
+    };
+    bindAdapt();
+    for (QOpenGLShaderProgram* p : {&screenProg_, &beamProg_, &pointProg_, &lineProg_, &presentProg_}) {
+        p->bind();
+        p->setUniformValue("uAdapt", 3);
+        p->setUniformValue("uKey", kKey);
+        p->setUniformValue("uExpRange", QVector2D(kExpMin, kExpMax));
+    }
+    pointProg_.bind();
+    pointProg_.setUniformValue("uPxScale", float(rs.height()) / float(std::max(1, winH)));
+    renderScene(in, rs.width(), rs.height(), scene);
+    if (sceneFbo_) QOpenGLFramebufferObject::blitFramebuffer(resolveFbo_.get(), sceneFbo_.get(), GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, resolveFbo_->texture());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    const int levels = int(std::floor(std::log2(double(std::max(rs.width(), rs.height())))));
+    glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE);
+    presentVao_.bind();
+    {   // Eye adaptation (GPU only: no read-back stall)
+        adaptFbo_[1 - adaptIdx_]->bind();
+        glViewport(0, 0, 1, 1);
+        adaptProg_.bind();
+        adaptProg_.setUniformValue("uScene", 0);
+        adaptProg_.setUniformValue("uPrev", 1);
+        adaptProg_.setUniformValue("uLod", float(levels));
+        adaptProg_.setUniformValue("uDt", std::clamp(in.dt, 0.0f, 0.25f));
+        adaptProg_.setUniformValue("uInit", adaptInit_ ? 1 : 0);
+        adaptProg_.setUniformValue("uLRange", QVector2D(kKey / kExpMax, kKey / kExpMin));
+        adaptProg_.setUniformValue("uFixedL", quality_.adaptation ? 0.0f : kKey / 1.6f);   // off: a fixed exposure
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, adaptFbo_[adaptIdx_]->texture());
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, resolveFbo_->texture());
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        adaptIdx_ = 1 - adaptIdx_;
+        adaptInit_ = false;
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
+        glActiveTexture(GL_TEXTURE0);
+    }
+    const bool bloom = quality_.glare && !bloom_.empty();
+    if (bloom) {   // Glare chain: downsample, then upsample adding into each larger level
+        glActiveTexture(GL_TEXTURE0);
+        bloomDownProg_.bind();
+        bloomDownProg_.setUniformValue("uSrc", 0);
+        GLuint src = resolveFbo_->texture();
+        QSize srcSize = rs;
+        for (size_t i = 0; i < bloom_.size(); ++i) {
+            bloom_[i]->bind();
+            glViewport(0, 0, bloom_[i]->width(), bloom_[i]->height());
+            bloomDownProg_.setUniformValue("uTexel", QVector2D(1.0f / srcSize.width(), 1.0f / srcSize.height()));
+            bloomDownProg_.setUniformValue("uKaris", i == 0 ? 1 : 0);
+            glBindTexture(GL_TEXTURE_2D, src);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            src = bloom_[i]->texture();
+            srcSize = bloom_[i]->size();
+        }
+        bloomUpProg_.bind();
+        bloomUpProg_.setUniformValue("uSrc", 0);
+        glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);
+        for (size_t i = bloom_.size() - 1; i > 0; --i) {
+            bloom_[i - 1]->bind();
+            glViewport(0, 0, bloom_[i - 1]->width(), bloom_[i - 1]->height());
+            bloomUpProg_.setUniformValue("uTexel", QVector2D(1.0f / bloom_[i]->width(), 1.0f / bloom_[i]->height()));
+            glBindTexture(GL_TEXTURE_2D, bloom_[i]->texture());
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+        glDisable(GL_BLEND);
+    }
+    // Present: exposure, glare and tone mapping onto the window.
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    glViewport(0, 0, winW, winH);
+    glDepthMask(GL_TRUE);
+    bindAdapt();
+    presentProg_.bind();
+    presentProg_.setUniformValue("uTex", 0);
+    presentProg_.setUniformValue("uBloom", 1);
+    presentProg_.setUniformValue("uLevels", bloom ? int(bloom_.size()) : 0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, bloom ? bloom_.front()->texture() : 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, resolveFbo_->texture());
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (sunFlare_ > 0.002f) {   // lens flare over the finished image
+        glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);
+        flareProg_.bind();
+        flareProg_.setUniformValue("uSun", QVector2D(sunNdc_.x() * 0.5f + 0.5f, sunNdc_.y() * 0.5f + 0.5f));
+        flareProg_.setUniformValue("uAspect", float(winW) / float(std::max(1, winH)));
+        flareProg_.setUniformValue("uI", sunFlare_);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glDisable(GL_BLEND);
+    }
+    presentVao_.release();
+    glUseProgram(0);
+    glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFramebufferObject* target) {
     const World& w = *in.world;
     const Ship& s = w.ship;
     const Vec3 cam = in.cam.pos;
     const QMatrix4x4 viewRot = viewRotation(in.cam.q);
-
-    glViewport(0, 0, fbW, fbH);
-    glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE);
-    glDepthMask(GL_TRUE);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glEnable(GL_PROGRAM_POINT_SIZE);
-
-    // ---------------- Background pass (kilometres) ----------------
-    {
-        QMatrix4x4 proj; proj.perspective(in.cam.fovDeg, in.cam.aspect, 1.0f, 2.0e6f);
-        const QMatrix4x4 vp = proj * viewRot;
-        glDisable(GL_DEPTH_TEST);
-        glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);
-        pointProg_.bind();
-        pointProg_.setUniformValue("uViewProj", vp);
-        starVao_.bind(); glDrawArrays(GL_POINTS, 0, starCount_); starVao_.release();
-        const Vec3 sd = w.sunDir * 1e6;
-        drawPoints({{float(sd.x), float(sd.y), float(sd.z), 1.0f, 0.97f, 0.9f, 1.0f, 9.0f}}, vp);
-        glDisable(GL_BLEND);
-
-        planetProg_.bind();
-        planetProg_.setUniformValue("uViewProj", vp);
-        planetProg_.setUniformValue("uSunDir", qv(w.sunDir));
-        planetProg_.setUniformValue("uSunCol", QVector3D(2.4f, 2.3f, 2.2f));
-        planetProg_.setUniformValue("uTex", 0);
-        glActiveTexture(GL_TEXTURE0);
-        auto drawPlanet = [&](const Vec3& center, double radius, double flatten, double spin, GLuint texId, QVector3D amb) {
-            const Vec3 rel = (center - cam) / 1000.0;
-            QMatrix4x4 m = T(rel);
-            m.rotate(float(spin / kDeg), 0, 1, 0);
-            m.scale(float(radius / 1000), float(radius * flatten / 1000), float(radius / 1000));
-            planetProg_.setUniformValue("uModel", m);
-            planetProg_.setUniformValue("uNormalMat", m.normalMatrix());
-            planetProg_.setUniformValue("uAmbient", amb);
-            glBindTexture(GL_TEXTURE_2D, texId);
-            glClear(GL_DEPTH_BUFFER_BIT);
-            glEnable(GL_DEPTH_TEST);
-            planet_.draw(this);
-        };
-        drawPlanet(w.jupiterPos(), env::kRJupiter, 0.935, w.jupiterRotation(), texJupiter_, QVector3D(0.01f, 0.01f, 0.012f));
-        drawPlanet({0, 0, 0}, env::kRIo, 1.0, w.ioRotation(), texIo_, QVector3D(0.03f, 0.022f, 0.012f));   // Jupiter-shine on Io's night side
-    }
-
-    // ---------------- Ship pass (metres, camera-relative) ----------------
-    glClear(GL_DEPTH_BUFFER_BIT);
-    glEnable(GL_DEPTH_TEST);
     const QMatrix4x4 vp = shipProjection(in.cam.fovDeg, in.cam.aspect) * viewRot;
     viewProj_ = vp;
 
@@ -494,21 +875,159 @@ void Renderer::render(const RenderInput& in, int fbW, int fbH) {
         for (size_t i = 0; i < m.rcs.size(); ++i) m.rcs[i] = r.vis.rcs[i] / 255.0f;
         ships.push_back(m);
     }
+
+
+    // ---------------- Lighting at the focus: our ship, the showcase ship, or the camera ----------------
+    Vec3 focusW = cam;
+    float shadowHalf = 16;
+    if (in.hangar && !in.showcase.empty() && in.showcase.front().model) {
+        focusW = in.showcase.front().pos;
+        shadowHalf = std::max(16.0f, in.showcase.front().model->radius * 1.15f);
+    } else if (w.self.alive) {
+        focusW = s.bodyOrigin();
+    }
+    const QVector3D focusRel = qv(focusW - cam);
+    const Lighting L = lightingAt(w, focusW);
+
+    // ---------------- Shadow map: the Sun's view of ships near the focus ----------------
+    shadowOn_ = L.sunE.length() > 1e-4f && metis_ && shadowFbo_;
+    if (shadowOn_) {
+        const QVector3D S = qv(w.sunDir);
+        QMatrix4x4 view, proj;
+        view.lookAt(focusRel + S * 200.0f, focusRel, std::fabs(S.y()) < 0.9f ? QVector3D(0, 1, 0) : QVector3D(1, 0, 0));
+        proj.ortho(-shadowHalf, shadowHalf, -shadowHalf, shadowHalf, 100.0f, 300.0f);
+        lightVP_ = proj * view;
+        glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
+        glViewport(0, 0, shadowSize_, shadowSize_);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.5f, 3.0f);
+        depthProg_.bind();
+        depthProg_.setUniformValue("uViewProj", lightVP_);
+        std::vector<double> ch = metis_->defaults();
+        auto setCh = [&ch](int i, double v) { if (i >= 0) ch[size_t(i)] = v; };
+        for (const MetisInst& m : ships) {
+            if ((m.bodyM.column(3).toVector3D() - focusRel).length() > shadowHalf * 2) continue;
+            setCh(chPitch_, m.gimbal.x / kDeg); setCh(chYaw_, m.gimbal.y / kDeg); setCh(chRoll_, m.gimbal.z / kDeg); setCh(chRad_, m.radExt);
+            drawShip(*metis_, m.bodyM, ch, 0, m.cockpit, nullptr, true);
+        }
+        for (const ShipDraw& sd : in.showcase)
+            if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr, true);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+    }
+
+    target->bind();
+    glViewport(0, 0, fbW, fbH);
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE);
+    glDepthMask(GL_TRUE);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_PROGRAM_POINT_SIZE);
+
+    // ---------------- Background: sky and Sun, then Jupiter and Io (kilometres) ----------------
+    const float tanY = std::tan(in.cam.fovDeg * 0.5f * float(kDeg));
+    {
+        glDisable(GL_DEPTH_TEST);
+        skyProg_.bind();
+        QMatrix3x3 v2w;
+        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) v2w(r, c) = viewRot(c, r);
+        skyProg_.setUniformValue("uViewToWorld", v2w);
+        skyProg_.setUniformValue("uTanHalf", QVector2D(tanY * in.cam.aspect, tanY));
+        const float so = float(std::sin(ephem::kObliquity)), co = float(std::cos(ephem::kObliquity));
+        const float w2q[9] = {1, 0, 0, 0, -so, -co, 0, co, -so};   // world -> ecliptic -> celestial (J2000)
+        skyProg_.setUniformValue("uWorldToEq", QMatrix3x3(w2q));
+        skyProg_.setUniformValue("uSky", 0);
+        skyProg_.setUniformValue("uSkyScale", texSky_ ? kSkyScale : 0.0f);
+        // The Sun's disc is smaller than a pixel: spread it over about one pixel, conserving its light.
+        const float pix = 2.0f * tanY / float(std::max(1, fbH));
+        const float rEff = std::max(kSunAngR, 0.9f * pix);
+        const float sunL = std::min(2.0e4f, float(kSunE / (kPi * kSunAngR * kSunAngR)) * (kSunAngR / rEff) * (kSunAngR / rEff));
+        skyProg_.setUniformValue("uSunDir", qv(w.sunDir));
+        skyProg_.setUniformValue("uSunCos", std::cos(rEff));
+        skyProg_.setUniformValue("uSunL", kSunColour * sunL);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, texSky_);
+        presentVao_.bind();
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        presentVao_.release();
+
+        QMatrix4x4 proj; proj.perspective(in.cam.fovDeg, in.cam.aspect, 1.0f, 2.0e6f);
+        const QMatrix4x4 bvp = proj * viewRot;
+        planetProg_.bind();
+        planetProg_.setUniformValue("uViewProj", bvp);
+        planetProg_.setUniformValue("uSunDir", qv(w.sunDir));
+        planetProg_.setUniformValue("uSunE", kSunColour * kSunE);
+        planetProg_.setUniformValue("uTex", 0);
+        const Vec3 jRel = (w.jupiterPos() - cam) / 1000.0, ioRel = (Vec3{0, 0, 0} - cam) / 1000.0;
+        auto drawPlanet = [&](const Vec3& rel, double radius, double flatten, double spin, GLuint texId) {
+            QMatrix4x4 m = T(rel);
+            m.rotate(float(spin / kDeg), 0, 1, 0);
+            m.scale(float(radius / 1000), float(radius * flatten / 1000), float(radius / 1000));
+            planetProg_.setUniformValue("uModel", m);
+            planetProg_.setUniformValue("uNormalMat", m.normalMatrix());
+            glBindTexture(GL_TEXTURE_2D, texId);
+            glClear(GL_DEPTH_BUFFER_BIT);
+            glEnable(GL_DEPTH_TEST);
+            planet_.draw(this);
+        };
+        // Jupiter: Io's shadow can cross it; faint blue haze at the limb.
+        planetProg_.setUniformValue("uSrgb", jupiterLinear_ ? 0 : 1);
+        planetProg_.setUniformValue("uAlbedoScale", 0.85f);   // map is display-bright; Jupiter's geometric albedo is ~0.52
+        planetProg_.setUniformValue("uMinnaert", 0.95f);
+        planetProg_.setUniformValue("uOccPos", qv(ioRel));
+        planetProg_.setUniformValue("uOccR", float(env::kRIo / 1000));
+        planetProg_.setUniformValue("uShineE", QVector3D());
+        planetProg_.setUniformValue("uHaze", QVector3D(0.05f, 0.07f, 0.11f));
+        drawPlanet(jRel, env::kRJupiter, 0.935, w.jupiterRotation(), texJupiter_);
+        // Io: in Jupiter's shadow once an orbit; its night side glows faintly in Jupiter-shine.
+        const Vec3 dj = w.jupiterPos();
+        const double aJ = std::acos(std::clamp(dot(-dj / norm(dj), w.sunDir), -1.0, 1.0));
+        const double sJ = env::kRJupiter / norm(dj);
+        planetProg_.setUniformValue("uSrgb", ioLinear_ ? 0 : 1);
+        planetProg_.setUniformValue("uAlbedoScale", ioLinear_ ? 1.2f : 1.0f);   // USGS mosaic: DN x 0.0047 = reflectance
+        planetProg_.setUniformValue("uMinnaert", 0.8f);
+        planetProg_.setUniformValue("uOccPos", qv(jRel));
+        planetProg_.setUniformValue("uOccR", float(env::kRJupiter / 1000));
+        planetProg_.setUniformValue("uShinePos", qv(jRel));
+        planetProg_.setUniformValue("uShineE", kJupiterTint * float(kSunE * kJupiterAlbedo * sJ * sJ * phaseLambert(aJ)));
+        planetProg_.setUniformValue("uHaze", QVector3D());
+        drawPlanet(ioRel, env::kRIo, 1.0, w.ioRotation(), texIo_);
+    }
+
+    // ---------------- Ship pass (metres, camera-relative) ----------------
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
     auto plumeColour = [](float ve) {
         const float vf = std::clamp((ve - 50e3f) / 250e3f, 0.0f, 1.0f);
         return QVector3D(1.0f, 0.68f, 0.42f) * (1 - vf) + QVector3D(0.55f, 0.62f, 1.0f) * vf;
     };
-
     meshProg_.bind();
     meshProg_.setUniformValue("uViewProj", vp);
     meshProg_.setUniformValue("uAlbedo", 0);
+    meshProg_.setUniformValue("uShadow", 2);
+    meshProg_.setUniformValue("uUseShadow", shadowOn_ ? 1 : 0);
+    meshProg_.setUniformValue("uLightVP", lightVP_);
+    meshProg_.setUniformValue("uShadowTexel", 1.0f / shadowSize_);
+    meshProg_.setUniformValue("uSunDir", qv(w.sunDir));
+    meshProg_.setUniformValue("uSunE", L.sunE);
+    meshProg_.setUniformValue("uJupDir", L.jupDir);
+    meshProg_.setUniformValue("uJupE", L.jupE);
+    meshProg_.setUniformValue("uUp", L.up);
+    meshProg_.setUniformValue("uIoE", L.ioE);
+    meshProg_.setUniformValue("uFillE", QVector3D(0.022f, 0.024f, 0.028f));   // light bounced off our own hull and nearby structure
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, shadowTex_);
+    glActiveTexture(GL_TEXTURE0);
     {   // Plume light from our own drives (the closest bright source)
         QVector3D lp, lc;
         if (w.self.alive && s.tel.burning && !ships.empty()) {
             lp = ships.front().bodyM.map(QVector3D(0, 0, -6));
             lc = plumeColour(float(s.exhaustVel)) * float(3.0 * std::sqrt(std::max(0.0, s.tel.throttle)));
         }
-        setLights(w, cam, lp, lc);
+        meshProg_.setUniformValue("uPointPos", lp);
+        meshProg_.setUniformValue("uPointCol", lc);
     }
     std::vector<DisplayDraw> displays;
     if (metis_) {
@@ -537,6 +1056,43 @@ void Renderer::render(const RenderInput& in, int fbW, int fbH) {
             glBindTexture(GL_TEXTURE_2D, screenTex_[d.screen]);
             d.mesh->draw(this);
         }
+    }
+
+    // ---------------- Lens flare: is the Sun on screen, and not behind a ship or a planet? ----------------
+    {
+        const QVector3D sunRel = qv(w.sunDir) * 1.5e5f;   // inside the ship pass's depth range
+        const QVector4D clip = vp * QVector4D(sunRel, 1.0f);
+        sunNdc_ = clip.w() > 0 ? clip.toVector3DAffine() : QVector3D(0, 0, -2);
+        if (sunQueryPending_) {   // last frame's queries
+            GLuint ready = 0;
+            glGetQueryObjectuiv(sunQuery_[1], GL_QUERY_RESULT_AVAILABLE, &ready);
+            if (ready) {
+                GLuint passed = 0, total = 0;
+                glGetQueryObjectuiv(sunQuery_[0], GL_QUERY_RESULT, &passed);
+                glGetQueryObjectuiv(sunQuery_[1], GL_QUERY_RESULT, &total);
+                sunOcclusion_ = total > 0 ? float(passed) / float(total) : 0.0f;
+                sunQueryPending_ = false;
+            }
+        }
+        if (!sunQueryPending_ && clip.w() > 0 && flareOn_) {
+            const std::vector<PointVertex> sprite{{sunRel.x(), sunRel.y(), sunRel.z(), 1, 1, 1, 1, 9.0f}};
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            glDepthMask(GL_FALSE);
+            glBeginQuery(kSamplesPassed, sunQuery_[0]);
+            drawPoints(sprite, vp);
+            glEndQuery(kSamplesPassed);
+            glDisable(GL_DEPTH_TEST);
+            glBeginQuery(kSamplesPassed, sunQuery_[1]);
+            drawPoints(sprite, vp);
+            glEndQuery(kSamplesPassed);
+            glEnable(GL_DEPTH_TEST);
+            glDepthMask(GL_TRUE);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            sunQueryPending_ = true;
+        }
+        const float edge = std::max(std::fabs(sunNdc_.x()), std::fabs(sunNdc_.y()));
+        const float onScreen = clip.w() > 0 ? std::clamp((1.25f - edge) / 0.35f, 0.0f, 1.0f) : 0.0f;
+        sunFlare_ = flareOn_ ? onScreen * sunOcclusion_ * float(sunVisibility(w, cam)) : 0.0f;
     }
 
     // ---------------- Additive effects ----------------
@@ -606,10 +1162,16 @@ void Renderer::render(const RenderInput& in, int fbW, int fbH) {
             drawFx(flash_, f, 0, QVector3D(1.0f, 0.85f, 0.6f), 4.0f * (1.0f - a / 0.45f));
         }
     }
-    drawBeams(in.beams, vp, in.cam.fovDeg, fbH);
+    drawBeams(in.beams, vp, in.cam.fovDeg, nativeH_ > 0 ? nativeH_ : fbH);   // minimum widths are in window pixels
     drawLines(in.lines, vp);
-    flares.insert(flares.end(), in.points.begin(), in.points.end());
+    pointProg_.bind();
+    pointProg_.setUniformValue("uFixed", 0);   // nozzle glows: physical light, adapts with the eye
     drawPoints(flares, vp);
+    pointProg_.bind();
+    pointProg_.setUniformValue("uFixed", 1);   // overlay points: readable at any exposure
+    drawPoints(in.points, vp);
+    pointProg_.bind();
+    pointProg_.setUniformValue("uFixed", 0);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 }

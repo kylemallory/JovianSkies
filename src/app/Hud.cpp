@@ -247,7 +247,7 @@ QString statusText(const HudContext& c) {
     if (c.paused) return "PAUSED (P)";
     if (!w.self.alive) return w.authority ? QString("SHIP DESTROYED — respawning in %1 s").arg(fmt(std::max(0.0, w.self.respawnIn), 0))
                                           : QString("SHIP DESTROYED — respawning shortly");
-    if (!c.captured) return "Click the view to take mouse control (aim). W/S/A/D/R/F thrust relative to your aim. F1: help";
+    if (!c.captured) return "Click the view to take mouse control (aim). W/S/A/D/R/F thrust relative to your aim. F1: help  Esc: menu";
     if (c.matching) return vmag > 0.2 ? QString("MATCHING VELOCITY with %1 — %2 m/s to go").arg(refFrameName(c.ref)).arg(fmt(vmag, 1))
                                       : QString("Velocity matched with %1").arg(refFrameName(c.ref));
     if (t.burning) return QString("BURNING — %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 2))
@@ -525,7 +525,7 @@ void drawHelp(QPainter& p, const HudContext& c) {
     p.setBrush(Qt::NoBrush);
     const QStringList left = {
         "CONTROLS (keyboard + mouse)", "",
-        "Click view      take mouse control (Esc releases)",
+        "Click view      take mouse control (Esc: menu)",
         "Mouse           aim the pod (your view + repeaters)",
         "Alt + mouse     look around (past your neck, the",
         "                gimbal turns; release to re-aim)",
@@ -547,7 +547,8 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "Wheel, + / -    zoom / field of view",
         "V               cycle velocity reference frame",
         "F2              change faction (allies: green)",
-        "N network   K scores   M mute   P pause   H HUD",
+        "Esc menu   ` console (every key is a bind)   N network",
+        "K scores   M mute   P pause   H HUD",
     };
     const QStringList right = {
         "WHAT YOU ARE SEEING", "",

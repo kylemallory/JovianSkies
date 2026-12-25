@@ -1,6 +1,7 @@
 #include "core/World.h"
 
 #include "core/Constants.h"
+#include "core/Ephemeris.h"
 
 namespace sj {
 
@@ -28,7 +29,8 @@ void World::reset() {
     waveSpawnIn = kFirstWaveDelay;
     zoneActive = false;
     focusId = kNoTarget;
-    sunDir = normalized({-0.694, 0.568, 0.442});
+    if (epochJD == 0) epochJD = ephem::kGameEpoch;
+    updateSun();
     self = PlayerStatus{};
     // Ship: 300 km circular polar orbit, starting over Io's north pole, heading +Z.
     const double r = env::kRIo + 300e3;
@@ -261,9 +263,11 @@ void World::explode(const Vec3& pos, const Vec3& vel) {
     }
 }
 
-Vec3 World::jupiterPos() const {
-    const double ph = kPi / 2 + 2 * kPi * time / env::kIoPeriod;
-    return {env::kIoOrbitRadius * std::cos(ph), 0, env::kIoOrbitRadius * std::sin(ph)};
+Vec3 World::jupiterPos() const { return -ephem::eclipticToWorld(ephem::ioJovicentric(jd())); }
+
+void World::updateSun() {
+    const double t = jd();
+    sunDir = normalized(-ephem::eclipticToWorld(ephem::jupiterHeliocentric(t) + ephem::ioJovicentric(t)));
 }
 
 Vec3 World::gravity(const Vec3& p) const {
@@ -277,8 +281,8 @@ Vec3 World::gravity(const Vec3& p) const {
     return g;
 }
 
-double World::ioRotation() const { return 2 * kPi * time / env::kIoPeriod; }
-double World::jupiterRotation() const { return 2 * kPi * time / env::kJupiterDay; }
+double World::ioRotation() const { return ephem::ioLongitude(jd()) + kPi; }
+double World::jupiterRotation() const { return ephem::jupiterRotation(jd()); }
 
 Vec3 World::relativeVelocity(RefFrame f) const {
     switch (f) {
@@ -787,6 +791,7 @@ void World::step(double dt, const Controls& c, const Vec3&) {
         if (d.life <= 0) { debris[i] = debris.back(); debris.pop_back(); } else ++i;
     }
     time += dt;
+    updateSun();
 }
 
 } // namespace sj
