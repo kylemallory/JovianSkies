@@ -1,0 +1,879 @@
+<title>SJ-1 Amalthea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: full-bleed 3D stage, ident block top-left, instrument panel docked right (bottom sheet on phones). Single dark look by design. */
+:root {
+  --bg: #05070a;
+  --panel: rgba(10, 13, 17, 0.84);
+  --line: #27303a;
+  --fg: #d7dce1;
+  --muted: #8892a0;
+  --accent: #e9a84c;      /* Jovian amber */
+  --cool: #86cbdc;        /* instrument cyan */
+  --warn: #ff6a3d;
+  --font-display: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-display); overflow: hidden; }
+#stage { position: fixed; inset: 0; }
+#stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.lbl { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap;
+  font: 500 11px/1.2 var(--font-data); color: var(--fg); will-change: transform; }
+.lbl i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(233,168,76,.18); flex: none; }
+.lbl span { background: rgba(5,7,10,.72); border: 1px solid var(--line); padding: 2px 6px; border-radius: 3px; }
+.lbl.com i { background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.15); }
+
+.ident { position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: calc(16px + env(safe-area-inset-left, 0px)); pointer-events: none; }
+.ident .desig { font: 600 12px var(--font-data); letter-spacing: .2em; color: var(--accent); }
+.ident h1 { margin: 2px 0 4px; font-family: var(--font-display); font-weight: 800; font-stretch: 118%; font-size: 40px; line-height: .95; letter-spacing: .02em; text-transform: uppercase; text-wrap: balance; }
+.ident p { margin: 0; font-size: 13px; color: var(--muted); max-width: 34ch; }
+.ident .hint { margin-top: 8px; font: 11px var(--font-data); color: var(--muted); letter-spacing: .04em; }
+
+#panel { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px));
+  width: 308px; max-height: calc(100% - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow: auto;
+  background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px 16px; display: grid; gap: 16px; }
+#panel section { display: grid; gap: 8px; }
+#panel h2 { margin: 0; font: 600 10.5px var(--font-data); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { flex: 1; min-width: 0; background: transparent; border: 0; border-right: 1px solid var(--line); color: var(--fg);
+  font: 500 12px var(--font-display); font-stretch: 92%; padding: 7px 4px; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button:hover { background: rgba(255,255,255,.04); }
+.seg button[aria-pressed="true"] { background: rgba(233,168,76,.16); color: var(--accent); font-weight: 700; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+.btn { background: transparent; border: 1px solid var(--line); color: var(--fg); border-radius: 4px; padding: 8px 10px;
+  font: 600 13px var(--font-display); cursor: pointer; text-align: left; }
+.btn:hover { border-color: #3a4552; }
+#burn { font-size: 14px; letter-spacing: .02em; }
+#burn[aria-pressed="true"] { border-color: var(--accent); color: #12100c; background: var(--accent); box-shadow: 0 0 18px rgba(233,168,76,.35); }
+#burn:disabled { opacity: .45; cursor: not-allowed; }
+label.rng { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--fg); }
+label.rng output { font: 12px var(--font-data); color: var(--accent); font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+label.chk { display: flex; gap: 8px; align-items: center; font-size: 12.5px; }
+.note { margin: 0; font: 11px/1.45 var(--font-data); color: var(--muted); }
+#rcsOut { color: var(--cool); min-height: 1.45em; }
+dl#stats { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; font-size: 12.5px; }
+dl#stats dt { color: var(--muted); }
+dl#stats dd { margin: 0; font: 12px var(--font-data); text-align: right; font-variant-numeric: tabular-nums; }
+dl#stats dd.hot { color: var(--warn); }
+dl#stats .grp { grid-column: 1 / -1; font: 600 10px var(--font-data); letter-spacing: .14em; color: var(--cool); text-transform: uppercase; padding-top: 6px; border-top: 1px solid var(--line); }
+.warn { margin: 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 4px; color: var(--warn); font: 600 12px var(--font-data); }
+.foot { font: 10.5px/1.5 var(--font-data); color: var(--muted); margin: 0; }
+
+@media (max-width: 720px) {
+  .ident h1 { font-size: 28px; }
+  .ident p { font-size: 12px; }
+  #panel { top: auto; left: calc(8px + env(safe-area-inset-left, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 44%; }
+  .lbl { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { #burn[aria-pressed="true"] { box-shadow: none; } }
+</style>
+
+<div id="stage"></div>
+<div id="labels"></div>
+
+<header class="ident">
+  <div class="desig">SJ-1 · Working name</div>
+  <h1>Amalthea</h1>
+  <p>Single-seat torus fighter. 300 km above Io, inside the plasma torus.</p>
+  <p class="hint" id="hint">Drag to orbit · scroll to zoom</p>
+</header>
+
+<aside id="panel" aria-label="Ship controls">
+  <section>
+    <h2>View</h2>
+    <div class="seg" data-key="view">
+      <button data-v="ext" aria-pressed="true">Exterior</button>
+      <button data-v="cockpit" aria-pressed="false">Cockpit</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Flight computer</h2>
+    <div class="seg" data-key="mode">
+      <button data-v="DIRECT" aria-pressed="false">Direct</button>
+      <button data-v="RATE" aria-pressed="false">Rate</button>
+      <button data-v="VEL CMD" aria-pressed="true">Vel cmd</button>
+      <button data-v="ORBIT" aria-pressed="false">Orbit</button>
+    </div>
+    <p class="note" id="modeNote">Keys 1–4 switch modes.</p>
+  </section>
+
+  <section>
+    <h2>Main drive</h2>
+    <button class="btn" id="burn" aria-pressed="false">Burn main drive</button>
+    <label class="rng" for="ve">Exhaust velocity <output id="veOut">50 km/s</output></label>
+    <input type="range" id="ve" min="50" max="300" step="5" value="50">
+    <label class="rng" for="prop">Propellant (water) <output id="propOut">8.00 t</output></label>
+    <input type="range" id="prop" min="0" max="8000" step="10" value="8000">
+    <div class="seg" data-key="time">
+      <button data-v="1" aria-pressed="true">Real time</button>
+      <button data-v="10" aria-pressed="false">10× time</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Systems</h2>
+    <div class="seg" data-key="rad">
+      <button data-v="deployed" aria-pressed="true">Radiators out</button>
+      <button data-v="stowed" aria-pressed="false">Radiators stowed</button>
+    </div>
+    <button class="btn" id="rcs">Run RCS test sequence</button>
+    <p class="note" id="rcsOut"></p>
+    <label class="chk"><input type="checkbox" id="lbl" checked> Show component labels</label>
+  </section>
+
+  <p class="warn" id="warn" hidden></p>
+
+  <section>
+    <h2>Performance (live)</h2>
+    <dl id="stats"></dl>
+  </section>
+
+  <p class="foot">Rigid-body numbers come from the part masses and positions in this mockup. Dose figures are a placeholder gameplay model, not a radiation transport calculation.</p>
+</aside>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const D2R = Math.PI / 180, G0 = 9.80665;
+
+// ---------- Physical constants & design parameters ----------
+const R_IO = 1.8216e6, ALT = 300e3, R_J = 7.1492e7, D_J = 4.217e8;
+const V_ORB = Math.sqrt(5.959e12 / (R_IO + ALT));          // ~1.68 km/s
+const P_JET = 39e9;                                          // drive jet power (liberty)
+const DRY = 12000, PROP_MAX = 8000, JACKET_MAX = 1500;
+const FN = 100e3;                                            // RCS nozzle thrust
+const RCS_F = { z: 6.9, x: 1.2 }, RCS_R = { z: -5.75, x: 1.45 };
+const EYE = new THREE.Vector3(0, 0.3, 6.1);
+const PIVOT_Z = -5.6;
+const HEAT_MAX = 3e9, WASTE_IDLE = 2e6, WASTE_BURN = 15e6, RAD_CAP = 18e6, BODY_REJ = 0.3e6;
+const JACKET_AREA = 25;                                      // m² effectively covered by jacket
+
+const J_DIR = new THREE.Vector3(Math.sin(15*D2R)*Math.cos(-18*D2R), Math.sin(-18*D2R), Math.cos(15*D2R)*Math.cos(-18*D2R)).normalize();
+const SUN_DIR = new THREE.Vector3(-0.694, 0.568, 0.442).normalize();
+
+const state = {
+  view: 'ext', mode: 'VEL CMD', rad: 'deployed', radAnim: 1, burning: false, plume: 0,
+  ve: 50e3, prop: PROP_MAX, heat: 0, timeScale: 1, labels: true, rcs: null, look: { yaw: 0, pitch: -0.05 }
+};
+
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- Renderer, scenes, cameras ----------
+const stage = $('#stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.autoClear = false;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const bgScene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(42, 1, 0.03, 3000);
+const bgCam = new THREE.PerspectiveCamera(42, 1, 2e4, 3e9);
+cam.position.set(-9, 6.5, -18);
+
+const controls = new THREE.OrbitControls(cam, renderer.domElement);
+controls.target.set(0, 0, 0.5);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 9; controls.maxDistance = 70;
+controls.update();
+
+// ---------- Procedural textures ----------
+function canvasTex(c){ const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; }
+
+function jupiterTexture(){
+  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data, rnd = mulberry32(7);
+  const zone = [236,224,200], belt = [146,96,64], orange = [206,138,84], polar = [118,116,112];
+  for (let y = 0; y < H; y++){
+    const lat = (0.5 - y/H) * Math.PI;
+    for (let x = 0; x < W; x++){
+      const lon = x / W * Math.PI * 2;
+      const l2 = lat + 0.010*Math.sin(lon*6 + lat*40) + 0.005*Math.sin(lon*17 + lat*95) + 0.0025*Math.sin(lon*43 - lat*160);
+      let t = 0.5 + 0.5*Math.cos(l2*13.5 + 0.55*Math.sin(l2*3.3)); t = t*t*(3 - 2*t);
+      const o = (1 - t) * (0.5 + 0.5*Math.sin(l2*5.1 + 1.3)) * 0.65;
+      const p = Math.min(1, Math.max(0, (Math.abs(lat) - 0.95) / 0.45));
+      const n = (rnd() - 0.5) * 7;
+      for (let k = 0; k < 3; k++){
+        let v = belt[k] + (zone[k] - belt[k]) * t;
+        v += (orange[k] - v) * o;
+        v += (polar[k] - v) * p;
+        d[(y*W + x)*4 + k] = v + n;
+      }
+      d[(y*W + x)*4 + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const spot = (x, y, rx, ry, stops) => { g.save(); g.translate(x, y); g.scale(1, ry/rx); const gr = g.createRadialGradient(0,0,0,0,0,rx); stops.forEach(s => gr.addColorStop(s[0], s[1])); g.fillStyle = gr; g.beginPath(); g.arc(0,0,rx,0,Math.PI*2); g.fill(); g.restore(); };
+  spot(W*0.62, H*(0.5 + 22/180), 40, 21, [[0,'rgba(190,88,54,.95)'],[0.55,'rgba(196,104,66,.75)'],[1,'rgba(220,170,130,0)']]);
+  for (let i = 0; i < 6; i++) spot(W*(0.1 + i*0.15), H*(0.5 + 33/180), 9, 5, [[0,'rgba(250,245,235,.85)'],[1,'rgba(250,245,235,0)']]);
+  return canvasTex(c);
+}
+
+function ioTexture(){
+  const W = 2048, H = 1024, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), rnd = mulberry32(42);
+  g.fillStyle = '#cdb455'; g.fillRect(0, 0, W, H);
+  const pal = ['#dcc35c','#c7a245','#e4d47e','#b8893a','#d5c793','#caa94e','#a87a36'];
+  const noise = (w, h, alpha) => {
+    const s = document.createElement('canvas'); s.width = w; s.height = h; const sg = s.getContext('2d');
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ sg.fillStyle = pal[(rnd()*pal.length)|0]; sg.fillRect(x, y, 1, 1); }
+    g.globalAlpha = alpha; g.imageSmoothingEnabled = true; g.drawImage(s, 0, 0, W, H); g.globalAlpha = 1;
+  };
+  noise(40, 20, 0.9); noise(160, 80, 0.4); noise(512, 256, 0.18);
+  for (let i = 0; i < 22; i++){ // Pele-style plume deposit rings
+    const x = rnd()*W, y = H*0.15 + rnd()*H*0.7, r = 25 + rnd()*70;
+    g.strokeStyle = `rgba(${150+rnd()*40|0},${55+rnd()*30|0},35,${0.25+rnd()*0.3})`; g.lineWidth = 5 + rnd()*12;
+    g.beginPath(); g.ellipse(x, y, r, r*0.85, 0, 0, Math.PI*2); g.stroke();
+  }
+  for (let i = 0; i < 70; i++){ // SO2 frost
+    const x = rnd()*W, y = rnd()*H, r = 10 + rnd()*50;
+    g.fillStyle = `rgba(235,232,215,${0.08+rnd()*0.18})`; g.beginPath(); g.ellipse(x, y, r*1.4, r, rnd()*3, 0, Math.PI*2); g.fill();
+  }
+  for (let i = 0; i < 110; i++){ // paterae / active vents
+    const x = rnd()*W, y = rnd()*H, r = 1.5 + rnd()*rnd()*12;
+    g.fillStyle = rnd() < 0.7 ? 'rgba(25,18,12,.9)' : 'rgba(90,40,22,.85)';
+    g.beginPath(); g.ellipse(x, y, r*1.3, r, rnd()*3, 0, Math.PI*2); g.fill();
+  }
+  const pol = (y0, y1) => { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, 'rgba(110,70,45,.75)'); gr.addColorStop(1, 'rgba(110,70,45,0)'); g.fillStyle = gr; g.fillRect(0, Math.min(y0,y1), W, Math.abs(y1-y0)); };
+  pol(0, H*0.2); pol(H, H*0.8);
+  return canvasTex(c);
+}
+
+function envTexture(){
+  const W = 256, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#05070c'); gr.addColorStop(0.66, '#0a0c12'); gr.addColorStop(0.67, '#4a3c1c'); gr.addColorStop(1, '#2b2010');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const uv = v => [ (Math.atan2(v.z, v.x)/(2*Math.PI) + 0.5) * W, (0.5 - Math.asin(v.y)/Math.PI) * H ];
+  const blob = (v, r, col) => { const [x, y] = uv(v); const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.fillRect(x-r, y-r, 2*r, 2*r); };
+  blob(J_DIR, 14, 'rgba(225,170,110,.9)');
+  blob(SUN_DIR, 6, 'rgba(255,250,240,1)');
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromEquirectangular(envTexture()).texture;
+
+// ---------- Background: Io, Jupiter, stars ----------
+const bgRoot = new THREE.Group(); bgScene.add(bgRoot);
+const bgSun = new THREE.DirectionalLight(0xfff4e6, 2.4); bgSun.position.copy(SUN_DIR).multiplyScalar(1e9); bgRoot.add(bgSun);
+bgRoot.add(new THREE.AmbientLight(0x202a38, 0.25));
+
+const ioSpin = new THREE.Group(); ioSpin.position.set(0, -(R_IO + ALT), 0); bgRoot.add(ioSpin);
+const io = new THREE.Mesh(new THREE.SphereGeometry(R_IO, 160, 80), new THREE.MeshStandardMaterial({ map: ioTexture(), roughness: 1, metalness: 0 }));
+io.rotation.set(0.35, 0.8, 0.3); ioSpin.add(io);
+
+const jup = new THREE.Mesh(new THREE.SphereGeometry(R_J, 128, 64), new THREE.MeshStandardMaterial({ map: jupiterTexture(), roughness: 1, metalness: 0 }));
+jup.position.copy(J_DIR).multiplyScalar(D_J);
+const jAxis = new THREE.Vector3(0, 1, 0).sub(J_DIR.clone().multiplyScalar(J_DIR.y)).normalize();
+jup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), jAxis);
+jup.scale.set(1, 0.935, 1); // Jupiter's oblateness
+bgRoot.add(jup);
+
+{
+  const N = 5000, pos = new Float32Array(N*3), col = new Float32Array(N*3), rnd = mulberry32(3);
+  for (let i = 0; i < N; i++){
+    const u = rnd()*2 - 1, th = rnd()*Math.PI*2, s = Math.sqrt(1 - u*u), R = 2.5e9;
+    pos.set([R*s*Math.cos(th), R*u, R*s*Math.sin(th)], i*3);
+    const b = 0.35 + Math.pow(rnd(), 3)*0.9, w = rnd();
+    col.set([b*(w < 0.2 ? 0.8 : 1), b*0.95, b*(w > 0.8 ? 0.8 : 1)], i*3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  bgRoot.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true })));
+}
+
+// ---------- Ship-scene lighting ----------
+const sun = new THREE.DirectionalLight(0xfff2e0, 2.6); scene.add(sun);
+const jShine = new THREE.DirectionalLight(0xffbf80, 0.35); scene.add(jShine);
+const ioShine = new THREE.DirectionalLight(0xd9c27a, 0.4); scene.add(ioShine);
+scene.add(new THREE.HemisphereLight(0x1c2533, 0x2a2214, 0.35));
+const plumeLight = new THREE.PointLight(0xffb070, 0, 40, 2); plumeLight.position.set(0, 0, -9); scene.add(plumeLight);
+
+// ---------- Ship construction ----------
+const std = (c, r, m, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: m, envMapIntensity: 0.7 }, o || {}));
+const M = {
+  hull: std(0x5b6168, 0.6, 0.35, { flatShading: true }),
+  armor: std(0x2f343a, 0.78, 0.3, { flatShading: true }),
+  dark: std(0x1a1d21, 0.85, 0.25),
+  gold: std(0xc79c3e, 0.36, 0.95),
+  foil: std(0xaeb2b8, 0.32, 0.9),
+  copper: std(0xa2643b, 0.34, 0.95),
+  tungsten: std(0x4a4d52, 0.5, 0.8),
+  glass: std(0x0d1820, 0.06, 0.9),
+  rad: std(0x101215, 0.9, 0.15, { emissive: 0x000000 }),
+  pipe: std(0x6d7279, 0.45, 0.7),
+  lens: std(0x0a2a33, 0.05, 0.6, { emissive: 0x1a5a6a, emissiveIntensity: 0.6 })
+};
+const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); parent.add(m); return m; };
+const alongZ = geo => geo.rotateX(Math.PI / 2);
+const ship = new THREE.Group(); scene.add(ship);
+const anchors = {};
+const anchor = (name, parent, x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); anchors[name] = o; return o; };
+
+// Crew pod (octagonal lathe), water jacket, viewport
+const podGroup = new THREE.Group(); ship.add(podGroup);
+{
+  const V = (r, z) => new THREE.Vector2(r, z);
+  add(podGroup, alongZ(new THREE.LatheGeometry([V(0,3.9),V(1.0,3.9),V(1.12,4.2),V(1.15,6.4),V(1.05,7.1),V(0.7,7.8),V(0.3,8.15),V(0,8.25)], 8, Math.PI/8)), M.hull);
+  add(podGroup, alongZ(new THREE.LatheGeometry([V(1.18,4.32),V(1.27,4.5),V(1.27,6.2),V(1.18,6.36)], 8, Math.PI/8)), M.armor);
+  for (const z of [4.95, 5.7]) add(podGroup, alongZ(new THREE.LatheGeometry([V(1.272,z),V(1.272,z+0.04)], 8, Math.PI/8)), M.dark);
+  const vp = add(podGroup, new THREE.BoxGeometry(0.52, 0.025, 0.7), M.glass, 0, 0.822, 7.45); vp.rotation.x = 0.4636;
+  const vpf = add(podGroup, new THREE.BoxGeometry(0.6, 0.02, 0.78), M.dark, 0, 0.812, 7.45); vpf.rotation.x = 0.4636;
+}
+anchor('pod', ship, 0, 1.25, 7.0);
+anchor('jacket', ship, -1.32, 0.35, 5.4);
+
+// Deflector coil
+{
+  add(ship, new THREE.TorusGeometry(1.75, 0.085, 10, 56), M.copper, 0, 0, 5.2);
+  add(ship, new THREE.TorusGeometry(1.75, 0.1, 6, 56), std(0x1c1f23, 0.9, 0.1, { transparent: true, opacity: 0.35 }), 0, 0, 5.2);
+  for (let k = 0; k < 4; k++){
+    const a = Math.PI/4 + k*Math.PI/2, s = add(ship, new THREE.BoxGeometry(0.5, 0.06, 0.08), M.pipe, Math.cos(a)*1.5, Math.sin(a)*1.5, 5.2);
+    s.rotation.z = a;
+  }
+}
+anchor('coil', ship, 1.8, -0.35, 5.2);
+
+// Spine truss
+{
+  add(ship, new THREE.BoxGeometry(0.36, 0.36, 10.2), M.dark, 0, 0, -0.7);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) add(ship, new THREE.BoxGeometry(0.09, 0.09, 10.4), M.pipe, sx*0.32, sy*0.32, -0.6);
+  for (let z = -5.5; z <= 4.0; z += 1.3){ const r = add(ship, new THREE.TorusGeometry(0.45, 0.03, 4, 4), M.pipe, 0, 0, z); r.rotation.z = Math.PI/4; }
+}
+
+// Main propellant tanks
+for (const sx of [-1, 1]){
+  const t = new THREE.Group(); t.position.set(sx*1.0, 0, 2.0); ship.add(t);
+  add(t, alongZ(new THREE.CylinderGeometry(0.7, 0.7, 1.2, 28)), M.gold);
+  add(t, new THREE.SphereGeometry(0.7, 28, 14), M.gold, 0, 0, 0.6);
+  add(t, new THREE.SphereGeometry(0.7, 28, 14), M.gold, 0, 0, -0.6);
+  for (const z of [-0.35, 0.35]) add(t, new THREE.TorusGeometry(0.71, 0.03, 6, 28), M.dark, 0, 0, z);
+  add(t, new THREE.BoxGeometry(0.5, 0.18, 0.6), M.pipe, -sx*0.55, 0, 0);
+}
+anchor('tanks', ship, 1.1, 0.8, 2.2);
+
+// Laser turret & sensor mast
+{
+  add(ship, new THREE.CylinderGeometry(0.34, 0.4, 0.26, 16), M.armor, 0, 0.55, 1.2);
+  add(ship, new THREE.BoxGeometry(0.56, 0.36, 0.62), M.hull, 0, 0.86, 1.2);
+  add(ship, alongZ(new THREE.CylinderGeometry(0.18, 0.18, 0.1, 20)), M.lens, 0, 0.88, 1.53);
+  add(ship, new THREE.CylinderGeometry(0.035, 0.045, 0.45, 8), M.pipe, 0, 1.38, 4.45);
+  add(ship, new THREE.BoxGeometry(0.24, 0.14, 0.24), M.armor, 0, 1.64, 4.45);
+  add(ship, alongZ(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 12)), M.lens, 0, 1.64, 4.58);
+}
+anchor('laser', ship, 0, 1.15, 1.2);
+anchor('sensor', ship, 0, 1.85, 4.45);
+
+// Coilgun, keel, capacitor bank
+{
+  add(ship, alongZ(new THREE.CylinderGeometry(0.12, 0.12, 11.4, 14)), M.pipe, 0, -1.38, 2.9);
+  for (let z = -2.2; z <= 8.2; z += 0.55) add(ship, new THREE.TorusGeometry(0.17, 0.045, 6, 16), M.copper, 0, -1.38, z);
+  add(ship, alongZ(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 14)), M.armor, 0, -1.38, 8.65);
+  add(ship, new THREE.BoxGeometry(0.28, 0.5, 8.6), M.armor, 0, -1.05, 2.2);
+  add(ship, new THREE.BoxGeometry(0.9, 0.42, 2.2), M.dark, 0, -0.85, -0.3);
+}
+anchor('gun', ship, 0, -1.7, 7.4);
+
+// Reactor, shadow shield
+{
+  add(ship, new THREE.TorusGeometry(1.05, 0.42, 18, 36), M.foil, 0, 0, -3.9);
+  add(ship, alongZ(new THREE.CylinderGeometry(0.58, 0.58, 3.2, 20)), M.hull, 0, 0, -3.9);
+  for (const z of [-4.9, -2.9]) add(ship, new THREE.TorusGeometry(0.6, 0.06, 6, 24), M.copper, 0, 0, z);
+  add(ship, alongZ(new THREE.CylinderGeometry(1.35, 1.2, 0.34, 28)), M.tungsten, 0, 0, -2.2);
+}
+anchor('reactor', ship, -1.25, 0.8, -3.9);
+anchor('shield', ship, -1.2, 0.9, -2.15);
+
+// Radiators (slide out of armored housings)
+const radSliders = [];
+{
+  for (const sx of [-1, 1]){
+    add(ship, new THREE.BoxGeometry(0.42, 0.34, 4.3), M.armor, sx*0.76, 0, -3.1);
+    add(ship, alongZ(new THREE.CylinderGeometry(0.06, 0.06, 4.3, 8)), M.pipe, sx*0.99, 0.12, -3.1);
+    const slider = new THREE.Group(); slider.position.set(sx*0.97, 0, -3.1); ship.add(slider);
+    const panel = new THREE.BoxGeometry(3.9, 0.05, 4.1); panel.translate(sx*1.95, 0, 0);
+    add(slider, panel, M.rad);
+    for (let k = 0; k < 7; k++){
+      const pg = new THREE.BoxGeometry(3.9, 0.075, 0.05); pg.translate(sx*1.95, 0, 0);
+      add(slider, pg, M.pipe, 0, 0, -1.8 + k*0.6);
+    }
+    radSliders.push(slider);
+  }
+}
+anchor('rad', ship, -3.0, 0.15, -3.1);
+
+// Magnetic nozzle (gimballed) and plume
+const nozzle = new THREE.Group(); nozzle.position.set(0, 0, PIVOT_Z); ship.add(nozzle);
+const plumeMats = [];
+{
+  add(nozzle, new THREE.TorusGeometry(0.45, 0.13, 12, 32), M.copper, 0, 0, -0.3);
+  const rings = [[0.56,-0.7],[0.74,-1.1],[0.92,-1.5],[1.1,-1.9],[1.27,-2.3]];
+  rings.forEach(([r, z]) => add(nozzle, new THREE.TorusGeometry(r, 0.06, 8, 40), M.copper, 0, 0, z));
+  for (let k = 0; k < 6; k++){
+    const a = k * Math.PI/3, p0 = new THREE.Vector3(Math.cos(a)*0.5, Math.sin(a)*0.5, -0.3), p1 = new THREE.Vector3(Math.cos(a)*1.27, Math.sin(a)*1.27, -2.3);
+    const len = p0.distanceTo(p1), s = add(nozzle, new THREE.BoxGeometry(0.06, 0.06, len), M.pipe);
+    s.position.copy(p0).add(p1).multiplyScalar(0.5); s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), p1.clone().sub(p0).normalize());
+  }
+  const vs = `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+    void main(){ vUv = uv; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`;
+  const fs = `uniform vec3 uColor; uniform float uI; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+    void main(){ float rim = abs(dot(normalize(vN), normalize(vV))); float a = uI * pow(vUv.y, 1.8) * pow(rim, 1.6); gl_FragColor = vec4(uColor, a); }`;
+  const layers = [[0.16, 0.22, 1.0], [0.35, 0.8, 0.55], [0.6, 1.7, 0.28]];
+  const plume = new THREE.Group(); plume.position.z = -0.35; nozzle.add(plume);
+  layers.forEach(([r0, r1, k]) => {
+    const geo = alongZ(new THREE.CylinderGeometry(r0, r1, 1, 28, 1, true)); geo.translate(0, 0, -0.5);
+    const mat = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { uColor: { value: new THREE.Color() }, uI: { value: 0 } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    mat.userData.k = k; plumeMats.push(mat);
+    add(plume, geo, mat);
+  });
+  nozzle.userData.plume = plume;
+}
+anchor('nozzle', nozzle, -1.05, 1.0, -1.8);
+
+// RCS stations
+const rcsNozzles = [];
+{
+  const puffMat = new THREE.MeshBasicMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+  const puffGeo = new THREE.CylinderGeometry(0.03, 0.26, 1.1, 12, 1, true); puffGeo.translate(0, 0.55, 0);
+  const coneGeo = new THREE.ConeGeometry(0.065, 0.13, 10, 1, true);
+  const up = new THREE.Vector3(0, 1, 0);
+  const stations = [
+    { x: RCS_F.x, z: RCS_F.z, front: true }, { x: -RCS_F.x, z: RCS_F.z, front: true },
+    { x: RCS_R.x, z: RCS_R.z, front: false }, { x: -RCS_R.x, z: RCS_R.z, front: false }
+  ];
+  for (const s of stations){
+    if (!s.front) add(ship, new THREE.BoxGeometry(Math.abs(s.x) - 0.3, 0.12, 0.25), M.pipe, s.x/2, 0, s.z);
+    add(ship, new THREE.BoxGeometry(0.3, 0.3, 0.3), M.armor, s.x, 0, s.z);
+    const dirs = { up: [0,1,0], down: [0,-1,0], out: [Math.sign(s.x),0,0], fore: [0,0,1], aft: [0,0,-1] };
+    for (const [name, d] of Object.entries(dirs)){
+      const v = new THREE.Vector3(...d), base = new THREE.Vector3(s.x, 0, s.z).addScaledVector(v, 0.2);
+      const cone = add(ship, coneGeo, M.dark); cone.position.copy(base); cone.quaternion.setFromUnitVectors(up, v.clone().negate());
+      const puff = add(ship, puffGeo, puffMat); puff.position.copy(base).addScaledVector(v, 0.06); puff.quaternion.setFromUnitVectors(up, v); puff.visible = false;
+      rcsNozzles.push({ x: s.x, front: s.front, dir: name, puff });
+    }
+  }
+}
+anchor('rcs', ship, -1.45, 0.35, -5.75);
+
+// Center-of-mass marker
+const comMarker = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+  for (let i = 0; i < 4; i++){ g.fillStyle = i % 2 ? '#111' : '#f2f2f2'; g.fillRect(i*32, 0, 32, 32); g.fillStyle = i % 2 ? '#f2f2f2' : '#111'; g.fillRect(i*32, 32, 32, 32); }
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 12), new THREE.MeshBasicMaterial({ map: canvasTex(c), depthTest: false }));
+  m.renderOrder = 10; ship.add(m); return m;
+})();
+const comTrack = (() => {
+  const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthTest: false }));
+  l.renderOrder = 9; ship.add(l); return l;
+})();
+anchor('com', comMarker, 0, 0.35, 0);
+
+// ---------- Cockpit interior ----------
+function mfd(w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, g: c.getContext('2d'), t: canvasTex(c) }; }
+const scr = { sys: mfd(512, 320), flt: mfd(512, 320), env: mfd(512, 320), hud: mfd(1024, 512), ovh: mfd(512, 160) };
+const cockpit = new THREE.Group(); cockpit.visible = false; ship.add(cockpit);
+{
+  const I = { wall: std(0x2a2f35, 0.82, 0.2), panel: std(0x1b1f24, 0.7, 0.3), pad: std(0x3a332d, 0.95, 0.05), metal: std(0x777d84, 0.4, 0.8) };
+  add(cockpit, new THREE.BoxGeometry(1.84, 0.05, 2.0), I.wall, 0, -0.78, 6.0);
+  add(cockpit, new THREE.BoxGeometry(1.84, 0.05, 2.0), I.wall, 0, 0.9, 6.0);
+  for (const sx of [-1, 1]) add(cockpit, new THREE.BoxGeometry(0.05, 1.7, 2.0), I.wall, sx*0.92, 0.06, 6.0);
+  add(cockpit, new THREE.BoxGeometry(1.84, 1.7, 0.05), I.wall, 0, 0.06, 5.0);
+  add(cockpit, new THREE.BoxGeometry(1.84, 0.92, 0.3), I.panel, 0, -0.32, 6.85);
+  add(cockpit, new THREE.BoxGeometry(1.84, 0.12, 0.12), I.panel, 0, 0.84, 6.94);
+  for (const x of [-0.88, -0.32, 0.32, 0.88]) add(cockpit, new THREE.BoxGeometry(0.06, 0.7, 0.08), I.panel, x, 0.49, 6.94);
+  add(cockpit, new THREE.PlaneGeometry(1.8, 0.7), new THREE.MeshStandardMaterial({ color: 0x9fc6d6, transparent: true, opacity: 0.05, roughness: 0, metalness: 0, depthWrite: false }), 0, 0.49, 6.975).rotation.y = Math.PI;
+  const hud = add(cockpit, new THREE.PlaneGeometry(1.16, 0.58), new THREE.MeshBasicMaterial({ map: scr.hud.t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 0, 0.47, 6.9);
+  hud.rotation.y = Math.PI;
+  [[0.57, 0.3, scr.sys], [0, 0, scr.flt], [-0.57, -0.3, scr.env]].forEach(([x, a, s]) => {
+    const g = new THREE.Group(); g.position.set(x, -0.2, 6.68); g.rotation.y = Math.PI + a; cockpit.add(g);
+    add(g, new THREE.BoxGeometry(0.55, 0.36, 0.03), I.metal, 0, 0, 0);
+    add(g, new THREE.PlaneGeometry(0.5, 0.3125), new THREE.MeshBasicMaterial({ map: s.t, toneMapped: false }), 0, 0, 0.018);
+  });
+  const ovh = add(cockpit, new THREE.PlaneGeometry(1.0, 0.31), new THREE.MeshBasicMaterial({ map: scr.ovh.t, toneMapped: false }), 0, 0.872, 6.45);
+  ovh.rotation.set(-Math.PI/2, Math.PI, 0);
+  for (const sx of [-1, 1]){
+    add(cockpit, new THREE.BoxGeometry(0.32, 0.12, 0.9), I.panel, sx*0.72, -0.36, 6.1);
+    add(cockpit, new THREE.CylinderGeometry(0.022, 0.03, 0.2, 10), I.metal, sx*0.66, -0.2, 6.25);
+    add(cockpit, new THREE.BoxGeometry(0.06, 0.12, 0.07), I.pad, sx*0.66, -0.06, 6.25);
+  }
+  add(cockpit, new THREE.BoxGeometry(0.58, 0.1, 0.6), I.pad, 0, -0.6, 5.85);
+  const lamp = new THREE.PointLight(0xc6dcea, 0.7, 3.2, 2); lamp.position.set(0, 0.75, 6.2); cockpit.add(lamp);
+}
+
+// ---------- Mass model ----------
+function massModel(propKg, radAnim){
+  const jacket = Math.min(propKg, JACKET_MAX), mains = Math.max(0, propKg - JACKET_MAX);
+  const rx = 0.8 + 2.1*radAnim, rw = 0.3 + 3.6*radAnim;
+  const P = [];
+  const cyl = (m, x, y, z, r, L) => P.push({ m, x, y, z, ix: m*(3*r*r + L*L)/12, iy: m*(3*r*r + L*L)/12, iz: 0.5*m*r*r });
+  const ring = (m, x, y, z, r) => P.push({ m, x, y, z, ix: 0.5*m*r*r, iy: 0.5*m*r*r, iz: m*r*r });
+  const shell = (m, x, y, z, r, L) => P.push({ m, x, y, z, ix: m*(r*r/2 + L*L/12), iy: m*(r*r/2 + L*L/12), iz: m*r*r });
+  const plate = (m, x, y, z, w, l) => P.push({ m, x, y, z, ix: m*l*l/12, iy: m*(w*w + l*l)/12, iz: m*w*w/12 });
+  cyl(1800, 0, 0, 6.2, 1.0, 3.6);        // crew pod, couch, pilot, life support
+  ring(400, 0, 0, 5.2, 1.75);            // deflector coil
+  cyl(1600, 0, 0, -0.6, 0.4, 10.4);      // spine & structure
+  cyl(3200, 0, 0, -3.6, 1.1, 3.4);       // reactor + shadow shield
+  cyl(1400, 0, 0, -6.9, 0.9, 2.3);       // magnetic nozzle
+  plate(500, rx, 0, -3.1, rw, 4.1);      // radiator L (incl. housing share)
+  plate(500, -rx, 0, -3.1, rw, 4.1);     // radiator R
+  cyl(1200, 0, -1.25, 2.2, 0.3, 11.4);   // coilgun + capacitors
+  cyl(600, 0, 0.9, 1.6, 0.4, 1.0);       // laser + sensors
+  cyl(800, 0, 0, 0.5, 1.0, 2.0);         // RCS, avionics, misc
+  if (mains > 0){ cyl(mains/2, 1.0, 0, 2.0, 0.7, 2.6); cyl(mains/2, -1.0, 0, 2.0, 0.7, 2.6); }
+  if (jacket > 0) shell(jacket, 0, 0, 5.35, 1.22, 1.9);
+  let m = 0; const c = new THREE.Vector3();
+  P.forEach(p => { m += p.m; c.x += p.m*p.x; c.y += p.m*p.y; c.z += p.m*p.z; });
+  c.multiplyScalar(1/m);
+  let Ix = 0, Iy = 0, Iz = 0;
+  P.forEach(p => { const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z;
+    Ix += p.ix + p.m*(dy*dy + dz*dz); Iy += p.iy + p.m*(dx*dx + dz*dz); Iz += p.iz + p.m*(dx*dx + dy*dy); });
+  return { m, com: c, Ix, Iy, Iz, jacket, mains };
+}
+
+function derive(){
+  const mm = massModel(state.prop, state.radAnim);
+  const F = 2*P_JET/state.ve, mdot = F/state.ve;
+  const tauP = 2*FN*(RCS_F.z - RCS_R.z), tauY = FN*(RCS_F.z - RCS_R.z), tauR = 2*FN*(RCS_F.x + RCS_R.x);
+  const w = 120*D2R, arm = EYE.z - mm.com.z;
+  const areal = mm.jacket/JACKET_AREA/10;                         // g/cm²
+  const doseDay = 36*Math.exp(-areal/2.5) + 0.6;                  // placeholder model, Sv/day
+  const waste = WASTE_IDLE + (state.burning ? WASTE_BURN : 0), cap = RAD_CAP*state.radAnim + BODY_REJ;
+  return { ...mm, F, mdot, a: F/mm.m, dv: state.ve*Math.log(mm.m/DRY), tburn: state.prop/mdot,
+    aP: tauP/mm.Ix/D2R, aY: tauY/mm.Iy/D2R, aR: tauR/mm.Iz/D2R, tauP, pilotG: w*w*arm/G0, arm,
+    areal, doseHr: doseDay/24*1000, waste, cap, gimbal: Math.atan2(-mm.com.y, mm.com.z - PIVOT_Z)/D2R,
+    tLimit: waste > cap ? (HEAT_MAX - state.heat)/(waste - cap) : Infinity };
+}
+
+// ---------- Panel wiring ----------
+const statsEl = $('#stats');
+const fmt = (v, d = 2) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtT = s => !isFinite(s) ? 'n/a' : s >= 3600 ? `${fmt(s/3600, 1)} h` : s >= 60 ? `${Math.floor(s/60)}m ${String(Math.floor(s%60)).padStart(2,'0')}s` : `${fmt(s, 0)} s`;
+function renderStats(d){
+  const rows = [
+    ['grp', 'Mass & drive'],
+    ['Mass', `${fmt(d.m/1000)} t`],
+    ['Thrust', `${fmt(d.F/1e6)} MN`],
+    ['Acceleration', `${fmt(d.a/G0)} g`],
+    ['Specific impulse', `${fmt(state.ve/G0, 0)} s`],
+    ['Δv remaining', `${fmt(d.dv/1000, 1)} km/s`],
+    ['Full-burn time left', fmtT(d.tburn)],
+    ['grp', 'Rigid body'],
+    ['CoM (fwd of datum)', `${fmt(d.com.z)} m`],
+    ['Drive trim gimbal', `${fmt(d.gimbal)}°`],
+    ['Pitch accel (RCS)', `${fmt(d.aP, 0)}°/s²`],
+    ['Yaw accel (RCS)', `${fmt(d.aY, 0)}°/s²`],
+    ['Roll accel (RCS)', `${fmt(d.aR, 0)}°/s²`],
+    ['Pilot load @ 120°/s', `${fmt(d.pilotG, 1)} g eyeballs-in`],
+    ['grp', 'Thermal & radiation'],
+    ['Heat sink', `${fmt(100*state.heat/HEAT_MAX, 0)} %`, state.heat/HEAT_MAX > 0.8],
+    ['Waste / rejection', `${fmt(d.waste/1e6, 1)} / ${fmt(d.cap/1e6, 1)} MW`, d.waste > d.cap],
+    ['Time to heat limit', fmtT(d.tLimit), isFinite(d.tLimit) && d.tLimit < 60],
+    ['Jacket shielding', `${fmt(d.areal, 1)} g/cm²`],
+    ['Crew dose (est.)', `${fmt(d.doseHr, 0)} mSv/h`, d.doseHr > 500]
+  ];
+  statsEl.innerHTML = rows.map(r => r[0] === 'grp' ? `<div class="grp">${r[1]}</div>` : `<dt>${r[0]}</dt><dd${r[2] ? ' class="hot"' : ''}>${r[1]}</dd>`).join('');
+}
+
+const MODE_NOTES = {
+  'DIRECT': 'Stick = raw thrust and torque. No computer help.',
+  'RATE': 'Stick = rotation rate. Attitude holds when released.',
+  'VEL CMD': 'Stick = velocity request vs. reference. FCS fires real thrusters within limits.',
+  'ORBIT': 'Holds prograde / normal / radial. Plans burns.'
+};
+function setSeg(key, v){
+  document.querySelectorAll(`.seg[data-key="${key}"] button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  if (key === 'view') setView(v);
+  if (key === 'mode'){ state.mode = v; $('#modeNote').textContent = `${MODE_NOTES[v]} Keys 1–4.`; }
+  if (key === 'time') state.timeScale = +v;
+  if (key === 'rad') state.rad = v;
+}
+document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSeg(seg.dataset.key, b.dataset.v); }));
+window.addEventListener('keydown', e => { const i = '1234'.indexOf(e.key); if (i >= 0 && !e.target.closest('input')) setSeg('mode', ['DIRECT','RATE','VEL CMD','ORBIT'][i]); });
+setSeg('mode', 'VEL CMD');
+
+const burnBtn = $('#burn'), veEl = $('#ve'), propEl = $('#prop'), warnEl = $('#warn');
+const setBurn = on => { state.burning = on && state.prop > 0 && state.heat < HEAT_MAX; burnBtn.setAttribute('aria-pressed', String(state.burning)); burnBtn.textContent = state.burning ? 'Cut main drive' : 'Burn main drive'; };
+burnBtn.addEventListener('click', () => { warnEl.hidden = true; setBurn(!state.burning); });
+veEl.addEventListener('input', () => { state.ve = +veEl.value * 1000; });
+propEl.addEventListener('input', () => { state.prop = +propEl.value; });
+$('#lbl').addEventListener('change', e => { state.labels = e.target.checked; });
+
+const RCS_SEQ = [
+  { name: 'Pitch up', f: n => (n.front && n.dir === 'down') || (!n.front && n.dir === 'up') },
+  { name: 'Yaw left', f: n => n.dir === 'out' && ((n.front && n.x < 0) || (!n.front && n.x > 0)) },
+  { name: 'Roll right', f: n => (n.x > 0 && n.dir === 'down') || (n.x < 0 && n.dir === 'up') },
+  { name: 'Translate up (2 g)', f: n => n.dir === 'down' },
+  { name: 'Translate right (1 g)', f: n => n.dir === 'out' && n.x > 0 },
+  { name: 'Translate forward', f: n => n.dir === 'aft' }
+];
+$('#rcs').addEventListener('click', () => { state.rcs = { i: 0, t: 0 }; });
+
+// ---------- View switching & cockpit look ----------
+let savedCam = cam.position.clone();
+const qExt = new THREE.Quaternion(), qPit = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -36*D2R);
+function setView(v){
+  if (v === state.view) return;
+  state.view = v;
+  const cp = v === 'cockpit';
+  if (cp){ savedCam.copy(cam.position); cam.fov = 74; cam.near = 0.02; }
+  else { cam.fov = 42; cam.near = 0.03; cam.position.copy(savedCam); cam.rotation.set(0, 0, 0); controls.update(); }
+  cam.updateProjectionMatrix();
+  controls.enabled = !cp; cockpit.visible = cp; podGroup.visible = !cp; comMarker.visible = !cp; comTrack.visible = !cp;
+  $('#hint').textContent = cp ? 'Drag to look around · Jupiter is rising over Io' : 'Drag to orbit · scroll to zoom';
+}
+{
+  let drag = null;
+  renderer.domElement.addEventListener('pointerdown', e => { if (state.view === 'cockpit'){ drag = { x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); } });
+  renderer.domElement.addEventListener('pointermove', e => {
+    if (!drag) return;
+    state.look.yaw = Math.max(-1.75, Math.min(1.75, state.look.yaw - (e.clientX - drag.x)*0.004));
+    state.look.pitch = Math.max(-1.0, Math.min(1.0, state.look.pitch - (e.clientY - drag.y)*0.004));
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  const end = () => { drag = null; };
+  renderer.domElement.addEventListener('pointerup', end); renderer.domElement.addEventListener('pointercancel', end);
+}
+
+// ---------- Labels ----------
+const LABELS = [
+  ['pod', 'Crew pod · 30° couch'], ['jacket', 'Water jacket · propellant + rad shield'], ['coil', 'Superconducting deflector coil'],
+  ['tanks', 'Main water tanks · drain first'], ['laser', 'Laser turret'], ['sensor', 'Lidar / IR mast'], ['gun', 'Coilgun, 11.4 m'],
+  ['shield', 'Shadow shield (W/LiH)'], ['reactor', 'Fusion reactor'], ['nozzle', 'Magnetic nozzle, gimballed'],
+  ['rad', 'Radiator · 1,500 K'], ['rcs', 'RCS station (1 of 4)'], ['com', 'Center of mass']
+];
+const labelLayer = $('#labels');
+const labelEls = LABELS.map(([k, t]) => { const el = document.createElement('div'); el.className = 'lbl' + (k === 'com' ? ' com' : ''); el.innerHTML = `<i></i><span>${t}</span>`; labelLayer.appendChild(el); return { k, el }; });
+const tmpV = new THREE.Vector3();
+function updateLabels(){
+  const show = state.labels && state.view === 'ext', w = stage.clientWidth, h = stage.clientHeight;
+  labelEls.forEach(({ k, el }) => {
+    if (!show){ el.hidden = true; return; }
+    anchors[k].getWorldPosition(tmpV).project(cam);
+    if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.1 || Math.abs(tmpV.y) > 1.1){ el.hidden = true; return; }
+    el.hidden = false;
+    el.style.transform = `translate(${((tmpV.x + 1)/2*w - 3).toFixed(1)}px, ${((1 - tmpV.y)/2*h - 8).toFixed(1)}px)`;
+  });
+}
+
+// ---------- Instrument drawing ----------
+const C = { bg: '#04070a', amber: '#f0b45a', cyan: '#86d2e2', dim: '#34424b', text: '#cfd8dc', warn: '#ff6a3d', grid: '#14212a' };
+const F_ = (sz, w = 400) => `${w} ${sz}px "JetBrains Mono", ui-monospace, monospace`;
+function frame(g, w, h, title){
+  g.fillStyle = C.bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = C.dim; g.lineWidth = 2; g.strokeRect(6, 6, w - 12, h - 12);
+  g.fillStyle = C.cyan; g.font = F_(17, 600); g.textBaseline = 'top'; g.fillText(title, 18, 16);
+  g.fillStyle = C.dim; g.fillRect(18, 42, w - 36, 2);
+}
+function row(g, y, k, v, col = C.text){ g.font = F_(16); g.fillStyle = '#7d8c96'; g.textAlign = 'left'; g.fillText(k, 18, y); g.fillStyle = col; g.textAlign = 'right'; g.fillText(v, 494, y); g.textAlign = 'left'; }
+function bar(g, y, frac, col){ g.fillStyle = C.grid; g.fillRect(18, y, 476, 10); g.fillStyle = col; g.fillRect(18, y, 476*Math.max(0, Math.min(1, frac)), 10); }
+function drawSys(d){
+  const { g } = scr.sys; frame(g, 512, 320, 'SYS · POWER / THERMAL');
+  row(g, 56, 'REACTOR JET', state.burning ? `${fmt(P_JET/1e9, 1)} GW` : 'IDLE 0.4 GW', state.burning ? C.amber : C.text);
+  row(g, 80, 'EXHAUST VEL', `${fmt(state.ve/1000, 0)} km/s`);
+  row(g, 104, 'THRUST', `${fmt(d.F/1e6)} MN`);
+  row(g, 128, 'PROPELLANT', `${fmt(state.prop/1000)} t`); bar(g, 150, state.prop/PROP_MAX, C.cyan);
+  row(g, 170, 'Δv REMAIN', `${fmt(d.dv/1000, 1)} km/s`);
+  const hf = state.heat/HEAT_MAX;
+  row(g, 196, 'HEAT SINK', `${fmt(hf*100, 0)} %`, hf > 0.8 ? C.warn : C.text); bar(g, 218, hf, hf > 0.8 ? C.warn : C.amber);
+  row(g, 238, 'RADIATORS', state.radAnim > 0.98 ? 'DEPLOYED' : state.radAnim < 0.02 ? 'STOWED' : 'MOVING', state.radAnim < 0.02 ? C.amber : C.text);
+  row(g, 262, 'REJECT', `${fmt(d.cap/1e6, 1)} MW`);
+  row(g, 286, 'T LIMIT', fmtT(d.tLimit), isFinite(d.tLimit) && d.tLimit < 60 ? C.warn : C.text);
+  scr.sys.t.needsUpdate = true;
+}
+function drawFlt(d){
+  const { g } = scr.flt; frame(g, 512, 320, 'FLT · ' + state.mode);
+  const modes = ['DIRECT', 'RATE', 'VEL CMD', 'ORBIT'];
+  modes.forEach((m, i) => { const x = 18 + i*120, on = m === state.mode;
+    g.fillStyle = on ? C.amber : C.bg; g.fillRect(x, 54, 112, 28); g.strokeStyle = on ? C.amber : C.dim; g.strokeRect(x, 54, 112, 28);
+    g.fillStyle = on ? '#0b0905' : '#7d8c96'; g.font = F_(14, on ? 600 : 400); g.textAlign = 'center'; g.fillText(m, x + 56, 61); });
+  g.textAlign = 'left';
+  const cx = 112, cy = 202, r = 92, pitch = -36, ppd = 3.2;
+  g.save(); g.beginPath(); g.arc(cx, cy, r, 0, Math.PI*2); g.clip();
+  const hy = cy - pitch*ppd*-1;
+  g.fillStyle = '#123341'; g.fillRect(cx - r, cy - r, 2*r, hy - (cy - r));
+  g.fillStyle = '#4b3a1b'; g.fillRect(cx - r, hy, 2*r, cy + r - hy);
+  g.strokeStyle = 'rgba(207,216,220,.55)'; g.lineWidth = 1.5; g.font = F_(11);
+  for (let p = -60; p <= 30; p += 10){ const y = hy - p*ppd; g.beginPath(); g.moveTo(cx - (p ? 26 : 90), y); g.lineTo(cx + (p ? 26 : 90), y); g.stroke(); if (p) { g.fillStyle = 'rgba(207,216,220,.7)'; g.fillText(String(p), cx + 30, y - 6); } }
+  g.restore();
+  g.strokeStyle = C.dim; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI*2); g.stroke();
+  g.strokeStyle = C.amber; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 34, cy); g.lineTo(cx - 10, cy); g.lineTo(cx, cy + 8); g.lineTo(cx + 10, cy); g.lineTo(cx + 34, cy); g.stroke();
+  const px = cx, py = hy; g.strokeStyle = '#9be37a'; g.lineWidth = 2; g.beginPath(); g.arc(px, py, 8, 0, Math.PI*2); g.stroke();
+  g.beginPath(); g.moveTo(px - 16, py); g.lineTo(px - 8, py); g.moveTo(px + 8, py); g.lineTo(px + 16, py); g.moveTo(px, py - 8); g.lineTo(px, py - 15); g.stroke();
+  const tx = 228; g.font = F_(15);
+  const kv = [['REF', 'IO · LVLH'], ['V ORB', `${fmt(V_ORB/1000)} km/s`], ['ALT', '300 km'], ['PITCH', '−36°'], ['ACCEL', `${fmt(state.burning ? d.a/G0 : 0)} g`], ['RATE LIM', '120°/s']];
+  kv.forEach(([k, v], i) => { g.fillStyle = '#7d8c96'; g.fillText(k, tx, 100 + i*30); g.fillStyle = k === 'ACCEL' && state.burning ? C.amber : C.text; g.textAlign = 'right'; g.fillText(v, 494, 100 + i*30); g.textAlign = 'left'; });
+  scr.flt.t.needsUpdate = true;
+}
+function drawEnv(d){
+  const { g } = scr.env; frame(g, 512, 320, 'ENV · IO PLASMA TORUS');
+  row(g, 56, '|B| JOVIAN', '1,950 nT');
+  row(g, 80, 'PLASMA n', '2,000 cm⁻³');
+  row(g, 104, 'COROTATION FLOW', '57 km/s');
+  row(g, 128, 'MOTIONAL E', '0.11 V/m');
+  row(g, 152, 'DOSE UNSHIELDED', '~1,500 mSv/h', C.warn);
+  row(g, 176, 'JACKET', `${fmt(d.areal, 1)} g/cm²`);
+  bar(g, 198, d.jacket/JACKET_MAX, C.cyan);
+  row(g, 218, 'CREW DOSE est.', `${fmt(d.doseHr, 0)} mSv/h`, d.doseHr > 500 ? C.warn : C.amber);
+  row(g, 242, 'DEFLECTOR', 'ARMED · 4.2 T');
+  row(g, 266, 'FLUX TUBE', '1,240 km · W');
+  g.font = F_(12); g.fillStyle = '#5d6b74'; g.fillText('dose = placeholder gameplay model', 18, 292);
+  scr.env.t.needsUpdate = true;
+}
+function drawHud(d){
+  const { g } = scr.hud, W = 1024, H = 512; g.clearRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(255,190,110,.85)'; g.fillStyle = 'rgba(255,190,110,.85)'; g.lineWidth = 2.5;
+  const cx = W/2, cy = H/2 + 30;
+  g.beginPath(); g.arc(cx, cy, 26, 0, Math.PI*2); g.stroke();
+  g.beginPath(); g.moveTo(cx - 60, cy); g.lineTo(cx - 34, cy); g.moveTo(cx + 34, cy); g.lineTo(cx + 60, cy); g.moveTo(cx, cy - 34); g.lineTo(cx, cy - 50); g.stroke();
+  for (let i = -5; i <= 5; i++){ const x = cx + i*70; g.beginPath(); g.moveTo(x, 40); g.lineTo(x, i % 5 ? 52 : 62); g.stroke(); }
+  g.font = F_(24, 600); g.textAlign = 'center'; g.fillText('HDG 015', cx, 70);
+  g.textAlign = 'left'; g.font = F_(24, 600);
+  g.fillText(state.mode, 40, H - 92); g.font = F_(20); g.fillText('REF IO · LVLH', 40, H - 60);
+  g.textAlign = 'right'; g.font = F_(24, 600);
+  g.fillText(`${fmt(state.burning ? d.a/G0 : 0, 1)} g`, W - 40, H - 92); g.font = F_(20);
+  g.fillText(`Δv ${fmt(d.dv/1000, 1)} km/s`, W - 40, H - 60);
+  if (state.heat/HEAT_MAX > 0.8){ g.textAlign = 'center'; g.fillStyle = 'rgba(255,106,61,.95)'; g.font = F_(26, 600); g.fillText('HEAT', cx, cy + 90); }
+  g.textAlign = 'left';
+  scr.hud.t.needsUpdate = true;
+}
+function drawOverhead(){
+  const { g } = scr.ovh; g.fillStyle = '#15191d'; g.fillRect(0, 0, 512, 160);
+  const items = [['MASTER ARM', false], ['DEFLECTOR', true], ['RAD DEPLOY', state.rad === 'deployed'], ['RCS', true], ['XPDR', false], ['DRIVE', state.burning]];
+  items.forEach(([t, on], i) => { const x = 18 + (i % 3)*164, y = 18 + Math.floor(i/3)*70;
+    g.fillStyle = on ? '#2f6b45' : '#2a2f35'; g.fillRect(x, y, 146, 34); g.strokeStyle = '#444c55'; g.strokeRect(x, y, 146, 34);
+    g.fillStyle = on ? '#bff2cd' : '#8a949c'; g.font = F_(14, 600); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + 73, y + 17); });
+  g.textAlign = 'left'; g.textBaseline = 'top';
+  scr.ovh.t.needsUpdate = true;
+}
+
+// ---------- Resize ----------
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  cam.aspect = bgCam.aspect = w / h; cam.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+
+// ---------- Main loop ----------
+const clock = new THREE.Clock();
+const warmCol = new THREE.Color(1.0, 0.68, 0.42), coolCol = new THREE.Color(0.55, 0.62, 1.0), tmpCol = new THREE.Color();
+const radHot = new THREE.Color();
+let uiTimer = 0;
+
+function tick(){
+  const rdt = Math.min(clock.getDelta(), 0.1), dt = rdt*state.timeScale;
+
+  // Radiators
+  const target = state.rad === 'deployed' ? 1 : 0;
+  state.radAnim += Math.sign(target - state.radAnim) * Math.min(Math.abs(target - state.radAnim), rdt*0.5);
+  radSliders.forEach(s => { s.scale.x = Math.max(0.02, state.radAnim); });
+  anchors.rad.position.x = -(0.97 + 2.6*state.radAnim);
+
+  // Drive & propellant
+  let d = derive();
+  if (state.burning){
+    state.prop = Math.max(0, state.prop - d.mdot*dt);
+    if (state.prop <= 0){ setBurn(false); warnEl.textContent = 'Propellant exhausted. Drive cut.'; warnEl.hidden = false; }
+  }
+  // Heat
+  state.heat = Math.max(0, Math.min(HEAT_MAX, state.heat + (d.waste - d.cap)*dt));
+  if (state.heat >= HEAT_MAX && state.burning){ setBurn(false); warnEl.textContent = 'Heat sink saturated. Drive cut. Deploy radiators.'; warnEl.hidden = false; }
+  d = derive();
+
+  // Plume
+  state.plume += ((state.burning ? 1 : 0) - state.plume) * Math.min(1, rdt*6);
+  const vf = (state.ve - 50e3)/250e3, thrustF = d.F/1.56e6;
+  tmpCol.copy(warmCol).lerp(coolCol, vf);
+  const flick = 0.92 + Math.random()*0.08;
+  const plume = nozzle.userData.plume;
+  plume.visible = state.plume > 0.01;
+  plume.scale.set(1 - 0.45*vf, 1 - 0.45*vf, 9 + 16*vf + 6*Math.sqrt(thrustF));
+  plumeMats.forEach((m, i) => { m.uniforms.uI.value = state.plume*m.userData.k*flick*(0.45 + 0.55*Math.sqrt(thrustF)); m.uniforms.uColor.value.copy(i === 0 ? tmpCol.clone().lerp(new THREE.Color(1,1,1), 0.55) : tmpCol); });
+  plumeLight.color.copy(tmpCol); plumeLight.intensity = state.plume*2.5*Math.sqrt(thrustF);
+
+  // Radiator glow
+  const load = state.heat > 0 ? 1 : Math.min(1, d.waste/Math.max(d.cap, 1));
+  const glow = state.radAnim > 0.05 ? (0.25 + 0.75*load) * (0.35 + 0.65*Math.min(1, state.heat/HEAT_MAX + (state.burning ? 0.6 : 0.15))) : 0;
+  radHot.setRGB(0.9, 0.18 + 0.35*glow, 0.04 + 0.08*glow);
+  M.rad.emissive.copy(radHot); M.rad.emissiveIntensity = glow*1.4;
+
+  // Gimbal & CoM
+  nozzle.rotation.x = d.gimbal*D2R;
+  comMarker.position.copy(d.com);
+  const dry = massModel(0, state.radAnim).com, wet = massModel(PROP_MAX, state.radAnim).com;
+  const pa = comTrack.geometry.attributes.position; pa.setXYZ(0, dry.x, dry.y, dry.z); pa.setXYZ(1, wet.x, wet.y, wet.z); pa.needsUpdate = true;
+
+  // RCS sequence
+  rcsNozzles.forEach(n => { n.puff.visible = false; });
+  if (state.rcs){
+    state.rcs.t += rdt;
+    if (state.rcs.t > 1.0){ state.rcs.t = 0; state.rcs.i++; }
+    if (state.rcs.i >= RCS_SEQ.length){ state.rcs = null; $('#rcsOut').textContent = 'Sequence complete.'; }
+    else {
+      const step = RCS_SEQ[state.rcs.i], on = state.rcs.t < 0.7;
+      rcsNozzles.forEach(n => { if (on && step.f(n)){ n.puff.visible = true; n.puff.scale.set(1, 0.8 + Math.random()*0.4, 1); } });
+      $('#rcsOut').textContent = `RCS: ${step.name}`;
+    }
+  }
+
+  // World: Io orbital motion, Jupiter spin, attitude (exterior vs cockpit)
+  ioSpin.rotation.x -= (V_ORB/(R_IO + ALT))*dt;
+  jup.rotateY(1.76e-4*dt);
+  bgRoot.quaternion.slerp(state.view === 'cockpit' ? qPit : qExt, Math.min(1, rdt*3));
+  sun.position.copy(SUN_DIR).applyQuaternion(bgRoot.quaternion).multiplyScalar(60);
+  jShine.position.copy(J_DIR).applyQuaternion(bgRoot.quaternion).multiplyScalar(60);
+  ioShine.position.set(0, -60, 0).applyQuaternion(bgRoot.quaternion);
+
+  // Camera
+  if (state.view === 'cockpit'){
+    cam.position.copy(EYE);
+    if (state.plume > 0.01){ const s = 0.0025*state.plume*Math.sqrt(thrustF); cam.position.x += (Math.random() - 0.5)*s; cam.position.y += (Math.random() - 0.5)*s; }
+    cam.rotation.order = 'YXZ'; cam.rotation.set(state.look.pitch, Math.PI + state.look.yaw, 0);
+  } else controls.update();
+  bgCam.quaternion.copy(cam.quaternion); bgCam.fov = cam.fov; bgCam.updateProjectionMatrix();
+
+  // UI (throttled)
+  uiTimer -= rdt;
+  if (uiTimer <= 0){
+    uiTimer = 0.2;
+    renderStats(d);
+    $('#veOut').textContent = `${fmt(state.ve/1000, 0)} km/s`;
+    $('#propOut').textContent = `${fmt(state.prop/1000)} t`;
+    if (document.activeElement !== propEl) propEl.value = String(Math.round(state.prop));
+    burnBtn.disabled = state.prop <= 0;
+    if (state.view === 'cockpit'){ drawSys(d); drawFlt(d); drawEnv(d); drawHud(d); drawOverhead(); }
+  }
+
+  updateLabels();
+  renderer.clear();
+  renderer.render(bgScene, bgCam);
+  renderer.clearDepth();
+  renderer.render(scene, cam);
+  requestAnimationFrame(tick);
+}
+const d0 = derive(); drawSys(d0); drawFlt(d0); drawEnv(d0); drawHud(d0); drawOverhead();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { const d = derive(); drawSys(d); drawFlt(d); drawEnv(d); drawHud(d); drawOverhead(); });
+requestAnimationFrame(tick);
+})();
+</script>

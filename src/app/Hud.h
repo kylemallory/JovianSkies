@@ -1,0 +1,42 @@
+#pragma once
+// Screen-space HUD drawn with QPainter over the 3D view, plus the cockpit's physical displays.
+// Cockpit: a lean HUD for essentials; secondary readouts live on the three cockpit screens.
+// Chase view: the same markers plus full on-screen panels (there are no cockpit screens to look at).
+
+#include "core/World.h"
+
+#include <QMatrix4x4>
+#include <QSize>
+#include <QString>
+#include <QStringList>
+
+class QPainter;
+
+struct HudContext {
+    const sj::World* world = nullptr;
+    QMatrix4x4 viewProj;      // ship pass, camera-relative metres
+    sj::Vec3 camPos;
+    QSize size;               // logical pixels
+    bool cockpit = false;
+    double fov = 60;
+    double chaseDist = 26;
+    sj::RefFrame ref = sj::RefFrame::Target;
+    bool help = false;
+    bool captured = false;
+    bool paused = false;
+    bool matching = false;    // B held: match velocity assist
+    bool muted = false;
+    bool audio = false;       // audio output available
+    double fps = 0;
+    QStringList toasts;       // short-lived notices (kills, joins, warnings)
+    bool showScores = false, showNet = false;
+    QString netStatus;        // e.g. "HOSTING — 2 guests"
+    QStringList netGames;     // discovered games, numbered for joining
+    QStringList netLog;       // damage-report integrity (host)
+    double coilCooldown = 0;
+};
+
+void drawHud(QPainter& p, const HudContext& c);
+// Cockpit display contents: 0 = SYSTEMS (left), 1 = SHIP vs AIM (centre), 2 = NAVIGATION (right).
+void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c);
+QString refFrameName(sj::RefFrame f);

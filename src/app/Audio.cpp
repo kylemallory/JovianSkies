@@ -1,0 +1,339 @@
+#include "app/Audio.h"
+
+#ifdef SJ_HAVE_AUDIO
+
+#include <QAudioDevice>
+#include <QAudioFormat>
+#include <QAudioSink>
+#include <QFile>
+#include <QIODevice>
+#include <QMediaDevices>
+#include <QThread>
+
+#include <atomic>
+#include <cmath>
+#include <mutex>
+#include <vector>
+
+namespace {
+
+enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Coil };
+
+struct Active { Voice v; double t = 0; double phase = 0; float lp = 0; float hp = 0; double pos = 0; int clip = -1; };
+
+// Pull-mode generator: the audio backend calls readData() for more samples.
+class Synth : public QIODevice {
+public:
+    explicit Synth(const QAudioFormat& f) : fmt_(f), rate_(f.sampleRate()) {}
+
+    std::atomic<float> drive{0}, pitch{1}, rcs{0}, servo{0};
+    std::atomic<bool> muted{false};
+
+    void trigger(Voice v, int clip = -1) { std::lock_guard<std::mutex> g(m_); Active a{v}; a.clip = clip; pending_.push_back(a); }
+    void queueVoice(int clip, bool urgent) {
+        std::lock_guard<std::mutex> g(m_);
+        for (int c : voiceQueue_) if (c == clip) return;
+        if (urgent) voiceQueue_.insert(voiceQueue_.begin(), clip);
+        else if (voiceQueue_.size() < 4) voiceQueue_.push_back(clip);
+    }
+    // Mono clips at the output sample rate; added before playback starts.
+    std::vector<std::vector<float>> clips;
+
+    qint64 bytesAvailable() const override { return 1 << 16; }
+    bool isSequential() const override { return true; }
+
+protected:
+    qint64 writeData(const char*, qint64) override { return -1; }
+
+    qint64 readData(char* data, qint64 maxlen) override {
+        const int ch = fmt_.channelCount();
+        const int bps = fmt_.bytesPerSample();
+        const qint64 frames = maxlen / (ch * bps);
+        {
+            std::lock_guard<std::mutex> g(m_);
+            for (auto& p : pending_) if (active_.size() < 48) active_.push_back(p);
+            pending_.clear();
+            bool speaking = false;
+            for (const Active& a : active_) speaking |= a.v == Voice::Clip;
+            if (!speaking && !voiceQueue_.empty()) {
+                Active a{Voice::Clip};
+                a.clip = voiceQueue_.front();
+                voiceQueue_.erase(voiceQueue_.begin());
+                active_.push_back(a);
+            }
+        }
+        const double dt = 1.0 / rate_;
+        const float tDrive = muted ? 0.f : drive.load(), tRcs = muted ? 0.f : rcs.load(), tServo = muted ? 0.f : servo.load();
+        const float pt = pitch.load();
+        for (qint64 i = 0; i < frames; ++i) {
+            // Smooth the continuous controls to avoid zipper noise.
+            sDrive_ += (tDrive - sDrive_) * 0.0008f;
+            sRcs_ += (tRcs - sRcs_) * 0.03f;   // ~1 ms: valve-like on/off
+            sServo_ += (tServo - sServo_) * 0.002f;
+            const float white = float(rand01() * 2 - 1);
+            // Drive: deep rumble. Noise through two low-pass stages (~70 Hz) for the roar,
+            // two sub-bass tones that beat against each other, and a slow throb.
+            const float kLow = float(2 * M_PI * 70.0 / rate_);
+            dLp1_ += (white - dLp1_) * kLow;
+            dLp2_ += (dLp1_ - dLp2_) * kLow;
+            const float kMid = float(2 * M_PI * 260.0 / rate_);
+            dMid_ += (white - dMid_) * kMid;
+            drivePhase_ += 2 * M_PI * 31.0 * pt * dt;
+            subPhase_ += 2 * M_PI * 46.5 * pt * dt;
+            throbPhase_ += 2 * M_PI * 2.7 * dt;
+            const float throb = 0.82f + 0.18f * float(std::sin(throbPhase_));
+            float s = sDrive_ * throb * (11.0f * dLp2_ + 0.9f * dMid_ + 0.34f * float(std::sin(drivePhase_)) + 0.22f * float(std::sin(subPhase_)));
+            // RCS: soft band-limited hiss (no harsh top end)
+            rLo_ += (white - rLo_) * 0.06f;
+            rHi_ += (white - rHi_) * 0.35f;
+            s += sRcs_ * 0.07f * (rHi_ - rLo_);
+            // Servo: low, quiet motor hum
+            servoPhase_ += 2 * M_PI * (150.0 + 90.0 * sServo_) * dt;
+            s += sServo_ * 0.025f * float(std::sin(servoPhase_) + 0.3 * std::sin(2.0 * servoPhase_));
+            // One-shots
+            for (size_t k = 0; k < active_.size();) {
+                Active& a = active_[k];
+                float v = 0;
+                bool done = false;
+                switch (a.v) {
+                case Voice::Shot: {
+                    // "Pew": a fast downward sweep with a soft attack, warm harmonics and a sub-octave body.
+                    const double f = 170 + 950 * std::exp(-a.t * 16);
+                    a.phase += 2 * M_PI * f * dt;
+                    const double attack = std::min(1.0, a.t / 0.004);
+                    const double env = attack * std::exp(-a.t * 11);
+                    const double tone = std::sin(a.phase) + 0.35 * std::sin(2 * a.phase + 0.5) + 0.5 * std::sin(0.5 * a.phase);
+                    a.lp += float((tone - a.lp) * 0.35);
+                    v = float(a.lp * env * 0.17);
+                    done = a.t > 0.35;
+                    break;
+                }
+                case Voice::Hit:
+                    a.phase += 2 * M_PI * 2300 * dt;
+                    v = float((std::sin(a.phase) * 0.25 + white * 0.25) * std::exp(-a.t * 45));
+                    done = a.t > 0.2;
+                    break;
+                case Voice::Explosion: {
+                    const float cutoff = float(0.02 + 0.25 * std::exp(-a.t * 3));
+                    a.lp += (white - a.lp) * cutoff;
+                    a.phase += 2 * M_PI * (55 * std::exp(-a.t * 2) + 25) * dt;
+                    v = float((a.lp * 2.6 + 0.9 * std::sin(a.phase) * std::exp(-a.t * 3)) * std::exp(-a.t * 1.2) * 0.65);
+                    done = a.t > 3.5;
+                    break;
+                }
+                case Voice::Spawn: {
+                    const double f = 380 + 900 * std::min(1.0, a.t / 0.3);
+                    a.phase += 2 * M_PI * f * dt;
+                    v = float(std::sin(a.phase) * 0.12 * std::sin(std::min(1.0, a.t / 0.35) * M_PI));
+                    done = a.t > 0.35;
+                    break;
+                }
+                case Voice::Clip: {
+                    // Cockpit intercom: gentle band-limit (~250-4500 Hz), clean (no saturation).
+                    const auto& buf = clips[size_t(a.clip)];
+                    const size_t i0 = size_t(a.pos);
+                    done = i0 + 1 >= buf.size();
+                    if (!done) {
+                        const float x = buf[i0];
+                        a.lp += (x - a.lp) * float(1.0 - std::exp(-2 * M_PI * 4500.0 / rate_));
+                        a.hp += (a.lp - a.hp) * float(1.0 - std::exp(-2 * M_PI * 250.0 / rate_));
+                        v = (a.lp - a.hp) * 0.6f;
+                    }
+                    a.pos += 1.0;
+                    break;
+                }
+                case Voice::Coil: {
+                    // Coilgun: a deep electromagnetic "thoom" with a crack on top.
+                    a.phase += 2 * M_PI * (38 + 110 * std::exp(-a.t * 9)) * dt;
+                    a.lp += (white - a.lp) * float(0.02 + 0.3 * std::exp(-a.t * 30));
+                    // Long tail: the low body rings down over ~1.8 s.
+                    v = float((0.75 * std::sin(a.phase) * std::exp(-a.t * 2.2) + 1.4 * a.lp * std::exp(-a.t * 3.0)) * 0.6);
+                    done = a.t > 2.2;
+                    break;
+                }
+                case Voice::Chime: {
+                    const double f = a.t < 0.18 ? 988 : 740;
+                    a.phase += 2 * M_PI * f * dt;
+                    const double tt = a.t < 0.18 ? a.t : a.t - 0.18;
+                    v = float(std::sin(a.phase) * 0.09 * std::exp(-tt * 9));
+                    done = a.t > 0.6;
+                    break;
+                }
+                case Voice::Warning:
+                    a.phase += 2 * M_PI * 620 * dt;
+                    v = float(std::sin(a.phase) * 0.07 * std::sin(std::min(1.0, a.t / 0.16) * M_PI));
+                    done = a.t > 0.16;
+                    break;
+                }
+                if (!muted) s += v;
+                a.t += dt;
+                if (done) { active_[k] = active_.back(); active_.pop_back(); } else ++k;
+            }
+            s = std::tanh(s * 1.2f) * 0.8f;
+            for (int c = 0; c < ch; ++c) {
+                char* out = data + (i * ch + c) * bps;
+                if (fmt_.sampleFormat() == QAudioFormat::Float) *reinterpret_cast<float*>(out) = s;
+                else if (fmt_.sampleFormat() == QAudioFormat::Int32) *reinterpret_cast<qint32*>(out) = qint32(s * 2147483000.0f);
+                else *reinterpret_cast<qint16*>(out) = qint16(s * 32000.0f);
+            }
+        }
+        return frames * ch * bps;
+    }
+
+private:
+    double rand01() { seed_ = seed_ * 1664525u + 1013904223u; return (seed_ >> 8) / double(1 << 24); }
+
+    QAudioFormat fmt_;
+    double rate_;
+    std::mutex m_;
+    std::vector<Active> pending_, active_;
+    std::vector<int> voiceQueue_;
+    unsigned seed_ = 777;
+    float sDrive_ = 0, sRcs_ = 0, sServo_ = 0;
+    float dLp1_ = 0, dLp2_ = 0, dMid_ = 0, rLo_ = 0, rHi_ = 0;
+    double drivePhase_ = 0, subPhase_ = 0, throbPhase_ = 0, servoPhase_ = 0;
+};
+
+} // namespace
+
+// Minimal RIFF/WAVE reader: PCM 16-bit, any channel count and rate; mixed to mono and resampled.
+static std::vector<float> loadWav(const QString& path, double outRate) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    const QByteArray d = f.readAll();
+    if (d.size() < 44 || !d.startsWith("RIFF") || d.mid(8, 4) != "WAVE") return {};
+    int channels = 1, rate = 22050, bits = 16;
+    qsizetype p = 12;
+    QByteArray pcm;
+    while (p + 8 <= d.size()) {
+        const QByteArray id = d.mid(p, 4);
+        const quint32 len = quint32(uchar(d[p + 4])) | quint32(uchar(d[p + 5])) << 8 | quint32(uchar(d[p + 6])) << 16 | quint32(uchar(d[p + 7])) << 24;
+        if (id == "fmt " && p + 24 <= d.size()) {
+            channels = uchar(d[p + 10]) | uchar(d[p + 11]) << 8;
+            rate = int(uchar(d[p + 12]) | uchar(d[p + 13]) << 8 | uchar(d[p + 14]) << 16 | uchar(d[p + 15]) << 24);
+            bits = uchar(d[p + 22]) | uchar(d[p + 23]) << 8;
+        } else if (id == "data") {
+            pcm = d.mid(p + 8, qsizetype(len));
+        }
+        p += 8 + qsizetype(len) + (len & 1);
+    }
+    if (bits != 16 || channels < 1 || pcm.isEmpty()) return {};
+    const auto* s = reinterpret_cast<const qint16*>(pcm.constData());
+    const size_t frames = size_t(pcm.size()) / (2 * size_t(channels));
+    std::vector<float> mono(frames);
+    for (size_t i = 0; i < frames; ++i) {
+        float acc = 0;
+        for (int c = 0; c < channels; ++c) acc += s[i * size_t(channels) + size_t(c)] / 32768.0f;
+        mono[i] = acc / channels;
+    }
+    std::vector<float> out(size_t(frames * outRate / rate));
+    for (size_t i = 0; i < out.size(); ++i) {
+        const double x = i * double(rate) / outRate;
+        const size_t k = size_t(x);
+        const double fr = x - k;
+        out[i] = float(mono[std::min(k, frames - 1)] * (1 - fr) + mono[std::min(k + 1, frames - 1)] * fr);
+    }
+    return out;
+}
+
+// The synthesiser and the audio sink live on their own high-priority thread, so a heavy
+// render frame on the GUI thread can never starve the audio buffer (which caused dropouts).
+struct Audio::Impl {
+    QThread thread;
+    QObject* ctx = nullptr;
+    Synth* synth = nullptr;
+    QAudioSink* sink = nullptr;
+    int clip[int(VoiceLine::Count)];
+};
+
+static const char* kVoiceFiles[int(VoiceLine::Count)] = {
+    "target_detected", "target_acquired", "target_destroyed", "ship_destroyed", "hull_damage", "hull_critical",
+    "heat_warning", "heat_critical", "propellant_low", "propellant_critical", "altitude_warning",
+    "radiators_deployed", "radiators_stowed", "incoming_fire", "coilgun_empty",
+    "pilot_joined", "pilot_left", "connected", "connection_lost"};
+
+Audio::Audio() : d_(std::make_unique<Impl>()) {
+    for (int& c : d_->clip) c = -1;
+    const QAudioDevice dev = QMediaDevices::defaultAudioOutput();
+    if (dev.isNull()) return;
+    QAudioFormat f;
+    f.setSampleRate(44100);
+    f.setChannelCount(2);
+    f.setSampleFormat(QAudioFormat::Int16);
+    if (!dev.isFormatSupported(f)) f = dev.preferredFormat();
+    const auto sf = f.sampleFormat();
+    if (sf != QAudioFormat::Int16 && sf != QAudioFormat::Int32 && sf != QAudioFormat::Float) return;
+    std::vector<std::vector<float>> clips;
+    for (int i = 0; i < int(VoiceLine::Count); ++i) {
+        auto clip = loadWav(QStringLiteral(":/assets/voice/%1.wav").arg(kVoiceFiles[i]), f.sampleRate());
+        if (clip.empty()) continue;
+        d_->clip[i] = int(clips.size());
+        clips.push_back(std::move(clip));
+    }
+    d_->thread.setObjectName("audio");
+    d_->thread.start(QThread::TimeCriticalPriority);
+    d_->ctx = new QObject;
+    d_->ctx->moveToThread(&d_->thread);
+    auto* clipsPtr = &clips;
+    QMetaObject::invokeMethod(d_->ctx, [this, dev, f, clipsPtr] {
+        auto* synth = new Synth(f);
+        synth->clips = std::move(*clipsPtr);
+        synth->open(QIODevice::ReadOnly);
+        d_->sink = new QAudioSink(dev, f);
+        d_->sink->setBufferSize(f.bytesForDuration(90000));   // 90 ms
+        d_->sink->start(synth);
+        d_->synth = synth;
+    }, Qt::BlockingQueuedConnection);
+}
+
+Audio::~Audio() {
+    if (!d_->ctx) return;
+    QMetaObject::invokeMethod(d_->ctx, [this] {
+        if (d_->sink) { d_->sink->stop(); delete d_->sink; d_->sink = nullptr; }
+        delete d_->synth;
+        d_->synth = nullptr;
+    }, Qt::BlockingQueuedConnection);
+    d_->thread.quit();
+    d_->thread.wait();
+    delete d_->ctx;
+}
+
+bool Audio::available() const { return d_->synth != nullptr; }
+void Audio::setMuted(bool m) { if (d_->synth) d_->synth->muted = m; }
+bool Audio::muted() const { return d_->synth && d_->synth->muted; }
+void Audio::setDrive(float level, float pitch) { if (d_->synth) { d_->synth->drive = level; d_->synth->pitch = pitch; } }
+void Audio::setRcs(float level) { if (d_->synth) d_->synth->rcs = level; }
+void Audio::setServo(float level) { if (d_->synth) d_->synth->servo = level; }
+void Audio::shot() { if (d_->synth) d_->synth->trigger(Voice::Shot); }
+void Audio::hit() { if (d_->synth) d_->synth->trigger(Voice::Hit); }
+void Audio::explosion() { if (d_->synth) d_->synth->trigger(Voice::Explosion); }
+void Audio::spawn() { if (d_->synth) d_->synth->trigger(Voice::Spawn); }
+void Audio::warning() { if (d_->synth) d_->synth->trigger(Voice::Warning); }
+void Audio::coilgun() { if (d_->synth) d_->synth->trigger(Voice::Coil); }
+void Audio::say(VoiceLine line, bool urgent) {
+    if (!d_->synth) return;
+    const int c = d_->clip[int(line)];
+    if (c >= 0) d_->synth->queueVoice(c, urgent);
+    else d_->synth->trigger(Voice::Chime);
+}
+
+#else   // no Qt Multimedia: silent stubs
+
+struct Audio::Impl {};
+Audio::Audio() : d_(std::make_unique<Impl>()) {}
+Audio::~Audio() = default;
+bool Audio::available() const { return false; }
+void Audio::setMuted(bool) {}
+bool Audio::muted() const { return false; }
+void Audio::setDrive(float, float) {}
+void Audio::setRcs(float) {}
+void Audio::setServo(float) {}
+void Audio::shot() {}
+void Audio::hit() {}
+void Audio::explosion() {}
+void Audio::spawn() {}
+void Audio::warning() {}
+void Audio::coilgun() {}
+void Audio::say(VoiceLine, bool) {}
+
+#endif

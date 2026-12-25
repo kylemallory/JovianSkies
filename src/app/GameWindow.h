@@ -1,0 +1,104 @@
+#pragma once
+// Main window: input, camera modes, fixed-step simulation loop, networking, rendering, HUD,
+// sound and cockpit alerts.
+
+#include "app/Audio.h"
+#include "app/Hud.h"
+#include "app/Net.h"
+#include "app/Renderer.h"
+#include "core/World.h"
+
+#include <QElapsedTimer>
+#include <QOpenGLWindow>
+#include <QSet>
+
+#include <memory>
+
+struct Options {
+    QString screenshot;      // render N frames at a fixed 60 Hz, save, quit (for testing)
+    int frames = 120;
+    bool cockpit = false;
+    QString hold;            // keys held from the start, e.g. "W" (testing)
+    bool help = true;
+    double headYawDeg = 0;   // initial head turn (testing the Alt free-look)
+    double orbitYawDeg = 0;  // initial chase-camera orbit (testing)
+    double targetRange = 3000;  // first target distance, m (testing)
+    QString name;            // pilot name
+    QString connect;         // host[:port] to join directly (e.g. over a VPN)
+    bool network = true;
+    bool autoJoin = true;
+};
+
+class GameWindow : public QOpenGLWindow {
+    Q_OBJECT
+public:
+    explicit GameWindow(const Options& opt);
+    ~GameWindow() override;
+
+protected:
+    void initializeGL() override;
+    void paintGL() override;
+    void keyPressEvent(QKeyEvent* e) override;
+    void keyReleaseEvent(QKeyEvent* e) override;
+    void mousePressEvent(QMouseEvent* e) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
+    void mouseMoveEvent(QMouseEvent* e) override;
+    void wheelEvent(QWheelEvent* e) override;
+    void focusOutEvent(QFocusEvent* e) override;
+
+private:
+    void aimAt(const sj::Vec3& dir);
+    void rotateAim(double yaw, double pitch, double roll);
+    void turnHead(double dyaw, double dpitch);
+    void endFreeLook();
+    sj::Quat headQuat() const;
+    void setCaptured(bool on);
+    sj::Controls buildControls(double dt);
+    CameraState camera() const;
+    void buildOverlays(RenderInput& in, double dt);
+    void updateAudio(double dt);
+    void updateHeadMotion(double dt);
+    void updateFocus();
+    void processEvents();
+    void updateAlerts(double dt);
+    void toast(const QString& text, double seconds = 4.0);
+    void say(VoiceLine line, bool urgent = false, const QString& text = {});
+    HudContext hudContext(const CameraState& cam) const;
+
+    Options opt_;
+    sj::World world_;
+    Renderer renderer_;
+    Audio audio_;
+    std::unique_ptr<NetSession> net_;
+    QSet<int> keys_;
+    sj::Quat podTarget_;
+    bool captured_ = false, cockpit_ = false, help_ = true, hud_ = true, paused_ = false;
+    bool radDeploy_ = true, mouseFire_ = false, orbiting_ = false, showNet_ = false, showScores_ = false;
+    double fovCockpit_ = 80, fovChase_ = 60, chaseDist_ = 26, orbitYaw_ = 0, orbitPitch_ = 0;
+    double exhaustKms_ = 50, convergeRange_ = 1500;
+    int coilTrigger_ = 0;
+    // Head free-look (Alt) and head motion under acceleration
+    double headYaw_ = 0, headPitch_ = 0;
+    bool headReturning_ = false;
+    sj::Quat headReturn_;
+    sj::Vec3 headOff_, headOffVel_, headTilt_, headTiltVel_, prevPodRate_;
+    sj::RefFrame ref_ = sj::RefFrame::Target;
+    QPointF lastMouse_;
+    QElapsedTimer clock_;
+    double lastT_ = 0, accum_ = 0, fps_ = 60, screenTimer_ = 0, frameDt_ = 1.0 / 60;
+    int frame_ = 0;
+    // Event / alert bookkeeping
+    int seenShots_ = 0, seenSlugs_ = 0, seenNearMisses_ = 0, seenSpawns_ = -1, seenCoilDry_ = 0;
+    unsigned seenEvent_ = 0;
+    double lastHealth_ = sj::kShipHealth, hullDamageCooldown_ = 0, incomingCooldown_ = 0;
+    bool heatWarned_ = false, heatCritWarned_ = false, propLowWarned_ = false, propCritWarned_ = false;
+    bool hullCritWarned_ = false, altitudeWarned_ = false;
+    int acquiredId_ = -999;
+    double onTargetTime_ = 0, offTargetTime_ = 0;
+    std::map<int, bool> detected_;
+    struct Toast { QString text; double until; };
+    std::vector<Toast> toasts_;
+    std::vector<std::string> integrity_;
+    std::vector<sj::Vec3> dust_;
+    sj::Vec3 dustShift_;
+};

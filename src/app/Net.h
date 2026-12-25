@@ -1,0 +1,119 @@
+#pragma once
+// LAN multiplayer session (UDP).
+//
+// Every game starts as a host and announces itself by UDP broadcast every 5 s. Joining another
+// host makes you its guest. On startup a game automatically joins a host that started earlier
+// ("first to host stays host"); otherwise games stay hosts until someone joins someone.
+//
+// Host: referees (health, kills, respawns, drone), relays everyone via 30 Hz snapshots.
+// Guest: simulates its own ship, sends its state at 30 Hz, and sends damage reports
+// (both hits it inflicts and hits it takes; each report is sent three times for redundancy).
+// Remote ships are drawn 100 ms in the past, interpolated between received states.
+//
+// Transport is UDP for now; the message layer is independent of it so a TCP (or relayed)
+// transport can be added for play across routers and VPNs.
+
+#include "core/World.h"
+
+#include <QHostAddress>
+#include <QObject>
+#include <QString>
+#include <QUdpSocket>
+
+#include <deque>
+#include <map>
+#include <vector>
+
+class NetSession : public QObject {
+    Q_OBJECT
+public:
+    enum class Role { Host, Joining, Guest };
+    struct Found {
+        quint64 instance = 0;
+        QString name;
+        QHostAddress addr;
+        quint16 port = 0;
+        int players = 0;
+        qint64 started = 0;
+        double lastSeen = 0;
+    };
+    struct Notice { QString text; int voice = -1; };   // voice: VoiceLine as int, or -1
+
+    static constexpr int kMaxPlayers = 64;   // 4 factions x 4 squadrons x 4 fighters
+
+    NetSession(sj::World& world, const QString& name, bool autoJoin, QObject* parent = nullptr);
+    ~NetSession() override;   // tells the other side we are leaving
+    void start();
+    void update(double now, double convergeRange);
+    void join(const QHostAddress& addr, quint16 port);
+    void leave();
+
+    Role role() const { return role_; }
+    QString hostName() const { return hostName_; }
+    int guestCount() const { return int(guests_.size()); }
+    quint16 port() const { return port_; }
+    bool online() const { return port_ != 0; }
+    std::vector<Found> found() const;
+    std::vector<Notice> takeNotices() { std::vector<Notice> n; n.swap(notices_); return n; }
+
+private slots:
+    void onGameReadyRead();
+    void onDiscoveryReadyRead();
+
+private:
+    struct Sample { double t; sj::Vec3 pos, vel; sj::Quat q, qPod; };
+    struct Interp { std::deque<Sample> s; };
+    struct Guest {
+        int id = 0;
+        QString name;
+        QHostAddress addr;
+        quint16 port = 0;
+        quint64 instance = 0;
+        double lastHeard = 0;
+    };
+    struct OutReport { sj::HitReport h; quint32 seq; int sendsLeft; };
+
+    void handle(const QByteArray& d, const QHostAddress& from, quint16 fromPort, double now);
+    void send(const QByteArray& d, const QHostAddress& to, quint16 port);
+    void announce();
+    void becomeHost(const QString& why, int voice);
+    void sendSnapshot();
+    void sendShipState();
+    void applyInterpolation(double now);
+    static bool sample(const Interp& in, double t, Sample& out);
+    QByteArray header(quint8 type) const;
+
+    sj::World& w_;
+    QString name_;
+    bool autoJoin_;
+    QUdpSocket game_, disco_;
+    quint16 port_ = 0;
+    quint64 instance_ = 0;
+    qint64 started_ = 0;
+    double now_ = 0, startT_ = -1, lastAnnounce_ = -100, lastSend_ = 0;
+    double convergeRange_ = 1500;
+    Role role_ = Role::Host;
+
+    // Host side
+    std::map<int, Guest> guests_;
+    int nextGuestId_ = 1;
+    std::map<int, std::deque<quint32>> seenReports_;
+    quint32 snapSeq_ = 0;
+
+    // Guest side
+    QHostAddress hostAddr_;
+    quint16 hostPort_ = 0;
+    QString hostName_;
+    double lastHostHeard_ = 0, joinSentAt_ = 0;
+    int joinTries_ = 0;
+    bool needSpawn_ = false;
+    unsigned lastEventId_ = 0;
+    quint32 stateSeq_ = 0, reportSeq_ = 0;
+    std::vector<OutReport> outReports_;
+
+    // Both
+    std::map<int, Interp> interp_;   // remote ships (and the drone, for guests: key kTargetId)
+    std::map<int, double> remoteSeen_;   // guest: last time each remote appeared in a snapshot chunk
+    std::map<quint64, Found> found_;
+    std::vector<Notice> notices_;
+};

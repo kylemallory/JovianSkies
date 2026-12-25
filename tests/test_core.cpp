@@ -1,0 +1,231 @@
+// Core physics and flight-computer tests. Plain asserts; returns non-zero on failure.
+
+#include "core/Allocator.h"
+#include "core/Constants.h"
+#include "core/World.h"
+
+#include <cstdio>
+
+using namespace sj;
+
+static int g_failures = 0;
+#define CHECK(cond) do { if (!(cond)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); ++g_failures; } } while (0)
+#define CHECK_NEAR(a, b, tol) do { const double a_ = (a), b_ = (b); if (std::fabs(a_ - b_) > (tol)) { \
+    std::printf("FAIL %s:%d: %s = %g, expected %g +- %g\n", __FILE__, __LINE__, #a, a_, b_, double(tol)); ++g_failures; } } while (0)
+
+static Controls holdAttitude(const Ship& s) { Controls c; c.podTarget = s.qPod; return c; }
+
+static void testQuaternions() {
+    const Quat q = Quat::fromBasis({0, 0, -1}, {0, 1, 0}, {1, 0, 0});
+    const Vec3 z = q.rotate({0, 0, 1});
+    CHECK_NEAR(z.x, 1, 1e-12); CHECK_NEAR(z.z, 0, 1e-12);
+    // Gimbal decomposition: Rx * Ry * Rz round-trip
+    const Quat r = Quat::fromAxisAngle({1, 0, 0}, 0.7) * Quat::fromAxisAngle({0, 1, 0}, -0.3) * Quat::fromAxisAngle({0, 0, 1}, 1.1);
+    const Vec3 e = eulerXYZ(r);
+    CHECK_NEAR(e.x, 0.7, 1e-9); CHECK_NEAR(e.y, -0.3, 1e-9); CHECK_NEAR(e.z, 1.1, 1e-9);
+}
+
+static void testMassModel() {
+    const MassProps full = metis::massProps(metis::kPropMax, 1.0);
+    const MassProps dry = metis::massProps(0, 1.0);
+    CHECK(full.mass > 21000 && full.mass < 23000);
+    CHECK_NEAR(full.mass - dry.mass, metis::kPropMax, 1e-6);
+    std::printf("  CoM offset from pod: full %.3f m, dry %.3f m\n", norm(full.com), norm(dry.com));
+    CHECK(norm(full.com) < 0.3);              // pod sits near the centre of mass
+    CHECK_NEAR(full.com.z, dry.com.z, 0.05);  // tanks straddle the CoM: draining does not move it
+    CHECK(full.inertia.m[0][0] > 0 && full.inertia.m[1][1] > 0 && full.inertia.m[2][2] > 0);
+    CHECK(metis::massProps(8000, 0.0).inertia.m[2][2] < full.inertia.m[2][2]);  // stowed radiators roll faster
+}
+
+static void testAllocatorPureTorque() {
+    const MassProps mp = metis::massProps(metis::kPropMax, 1.0);
+    std::vector<ActuatorColumn> cols;
+    for (const Thruster& t : metis::rcsThrusters()) cols.push_back({t.force, cross(t.pos - mp.com, t.force), 0, t.fmax});
+    const Vec3 tReq{3e5, 0, 0};
+    const auto u = allocate(cols, {}, tReq, 1.0 / 2e5, 3.0 / 1e6, 60, {});
+    Vec3 f{}, t{};
+    for (size_t i = 0; i < cols.size(); ++i) { f += cols[i].force * u[i]; t += cols[i].torque * u[i]; }
+    CHECK_NEAR(t.x, tReq.x, 3e3);
+    CHECK(norm(f) < 5e3);   // a couple: almost no net force
+}
+
+static double orbitSpread(bool tides) {
+    World w;
+    w.tides = tides;
+    Vec3 p = w.ship.pos, v = w.ship.vel;
+    const double r0 = norm(p);
+    const double period = 2 * kPi * std::sqrt(r0 * r0 * r0 / env::kMuIo);
+    double rMin = r0, rMax = r0;
+    const double dt = 0.05;
+    for (double t = 0; t < period; t += dt) {
+        w.integratePoint(p, v, dt);
+        w.time += dt;
+        rMin = std::min(rMin, norm(p)); rMax = std::max(rMax, norm(p));
+    }
+    return rMax - rMin;
+}
+
+static void testOrbitStaysCircular() {
+    const double ideal = orbitSpread(false), tidal = orbitSpread(true);
+    std::printf("  orbit radial spread over one orbit: %.1f m (Io only), %.0f m (with Jupiter tide)\n", ideal, tidal);
+    CHECK(ideal < 50);       // integrator keeps a circular orbit circular
+    CHECK(tidal < 40000);    // the tide (~0.8%% of Io's pull here) perturbs it by kilometres, not more
+}
+
+static void testBodyAlignsAndBurns() {
+    World w;
+    Controls c = holdAttitude(w.ship);
+    c.thrustCmd = {0, 1, 0};   // "up" relative to the pod: body must pitch 90 degrees
+    bool burned = false;
+    double tAligned = -1;
+    for (int i = 0; i < 240 * 4; ++i) {
+        w.step(1.0 / 240, c);
+        if (w.ship.tel.burning && tAligned < 0) tAligned = i / 240.0;
+        burned |= w.ship.tel.burning;
+    }
+    CHECK(burned);
+    CHECK(tAligned > 0.2 && tAligned < 2.5);
+    CHECK(w.ship.tel.alignErrDeg < 5);
+    // Thrusting up while looking forward loads the pilot head-to-seat: governor limits to 5 g.
+    CHECK_NEAR(w.ship.tel.throttle * w.ship.maxAccel() / env::kG0, metis::kG.zPos, 0.05);
+}
+
+static void testRatesAreNulled() {
+    World w;
+    w.ship.w = {0.6, -0.3, 0.4};
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < 240 * 4; ++i) w.step(1.0 / 240, c);
+    CHECK(norm(w.ship.w) < 0.02);
+}
+
+static void testPodSnapIsCompensated() {
+    World w;
+    const Quat q0 = w.ship.q;
+    Controls c;
+    c.podTarget = w.ship.qPod * Quat::fromAxisAngle({0, 1, 0}, 80 * kDeg);   // look 80 degrees left
+    for (int i = 0; i < 240 * 3; ++i) w.step(1.0 / 240, c);
+    CHECK(angleBetween(w.ship.qPod, c.podTarget) < 0.5 * kDeg);
+    // No thrust command: the body should hold its thrust axis (it may roll about it).
+    CHECK(dot(w.ship.q.rotate({0, 0, 1}), q0.rotate({0, 0, 1})) > std::cos(2 * kDeg));
+}
+
+static void testInhibit() {
+    World w;
+    CHECK(!w.ship.checkInhibit(w.ship.q.rotate({0, 0, 1})));   // forward between the horns: clear
+    CHECK(!w.ship.checkInhibit(w.ship.q.rotate({0, 0, -1})));  // straight back: clear through the sight ring
+    const Vec3 backUp = normalized(w.ship.q.rotate({0, std::tan(25 * kDeg), -1}));
+    CHECK(w.ship.checkInhibit(backUp));                         // 25 degrees off the rear axis: hits the ring
+}
+
+static void testFullThrustTowardAim() {
+    World w;
+    Controls c = holdAttitude(w.ship);
+    c.thrustCmd = {0, 0, 1};
+    const Vec3 v0 = w.ship.vel;
+    for (int i = 0; i < 240; ++i) w.step(1.0 / 240, c);
+    CHECK_NEAR(w.ship.tel.throttle, 1.0, 1e-9);
+    const double dv = norm(w.ship.vel - v0);
+    CHECK(dv > 60 && dv < 80);   // ~7 g for one second (gravity is tiny over 1 s)
+}
+
+static void testTargetDestroyedAndRespawns() {
+    World w;
+    Controls c;
+    int kills = 0;
+    for (int i = 0; i < 240 * 12 && kills == 0; ++i) {
+        const Vec3 to = normalized(w.target.pos - w.ship.pos);
+        const Vec3 up = normalized(w.ship.pos);
+        const Vec3 X = normalized(cross(up, to));
+        c.podTarget = Quat::fromBasis(X, cross(to, X), to);
+        c.fire = true;
+        c.convergeRange = norm(w.target.pos - w.ship.pos);
+        w.step(1.0 / 240, c);
+        kills = w.self.kills;
+    }
+    CHECK(kills == 1);
+    CHECK(!w.target.alive);
+    CHECK(!w.debris.empty());
+    c.fire = false;
+    for (int i = 0; i < int(240 * (kRespawnDelay + 0.5)); ++i) w.step(1.0 / 240, c);
+    CHECK(w.target.alive);
+    const double range = norm(w.target.pos - w.ship.pos);
+    CHECK(range > 2000 && range < 5500);
+}
+
+static void testCoilgunRecoilAndAmmo() {
+    World w;
+    Controls c = holdAttitude(w.ship);
+    // Aim 30 degrees off the body axis: the body must swing before the slug leaves.
+    c.podTarget = w.ship.qPod * Quat::fromAxisAngle({0, 1, 0}, 30 * kDeg);
+    for (int i = 0; i < 120; ++i) w.step(1.0 / 240, c);   // let the pod settle on the new aim
+    c.coilTrigger = 1;
+    const double m0 = w.ship.mp.mass;
+    int stepsToFire = -1;
+    Vec3 vBefore = w.ship.vel;
+    for (int i = 0; i < 240 * 3 && stepsToFire < 0; ++i) {
+        vBefore = w.ship.vel;
+        w.step(1.0 / 240, c);
+        if (w.slugsFired > 0) stepsToFire = i;
+    }
+    CHECK(stepsToFire > 20);                          // it waited for the body to align
+    CHECK(w.ship.ammo[0] + w.ship.ammo[1] == 2 * metis::kCoilAmmo - 1);
+    const Vec3 dv = w.ship.vel - vBefore;
+    const double recoil = metis::kSlugMass * metis::kSlugSpeed / m0;   // ~0.73 m/s
+    CHECK(norm(dv) > 0.6 * recoil && norm(dv) < 1.5 * recoil);
+    CHECK(w.ship.heat > metis::kCoilHeat * 0.9);
+}
+
+static void testDualReportReconciliation() {
+    World w;   // host
+    RemoteShip r;
+    r.id = 7; r.name = "guest";
+    r.pos = w.ship.pos + Vec3{0, 0, 400}; r.vel = w.ship.vel;
+    w.remotes.push_back(r);
+    // Shooter claim with matching victim report: confirmed.
+    w.receiveReport({0, 7, Weapon::Plasma, r.pos, {0, 0, 1}, false});
+    w.receiveReport({0, 7, Weapon::Plasma, r.pos, {0, 0, 1}, true});
+    // A claim the victim never reports, and damage nobody claims.
+    w.receiveReport({0, 7, Weapon::Slug, r.pos, {0, 0, 1}, false});
+    w.receiveReport({7, 0, Weapon::Plasma, w.ship.pos, {0, 0, -1}, true});
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < 240 * 2; ++i) w.step(1.0 / 240, c);
+    CHECK(w.integrity[0].confirmed == 1);
+    CHECK(w.integrity[0].unconfirmed == 1);
+    CHECK(w.integrity[0].unclaimed == 1);   // local player (id 0) reported damage nobody claimed
+    CHECK(w.integrityLog.size() == 2);
+    // Damage applied on claims: 4 (plasma) + 34 (slug) to the guest; the unclaimed report applies too.
+    CHECK_NEAR(w.remote(7)->st.health, kShipHealth - kBoltDamage - kSlugDamage, 1e-9);
+}
+
+static void testPlayerKillAndRespawn() {
+    World w;
+    RemoteShip r;
+    r.id = 3; r.name = "guest";
+    r.pos = w.ship.pos + Vec3{0, 0, 500}; r.vel = w.ship.vel;
+    w.remotes.push_back(r);
+    for (int i = 0; i < 3; ++i) w.receiveReport({0, 3, Weapon::Slug, r.pos, {0, 0, 1}, false});
+    CHECK(!w.remote(3)->st.alive);
+    CHECK(w.self.kills == 1);
+    CHECK(!w.events.empty() && w.events.back().type == EventType::Kill);
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < int(240 * (kShipRespawnDelay + 0.2)); ++i) w.step(1.0 / 240, c);
+    CHECK(w.remote(3)->st.alive);
+}
+
+int main() {
+    testQuaternions();
+    testMassModel();
+    testAllocatorPureTorque();
+    testOrbitStaysCircular();
+    testBodyAlignsAndBurns();
+    testRatesAreNulled();
+    testPodSnapIsCompensated();
+    testInhibit();
+    testFullThrustTowardAim();
+    testTargetDestroyedAndRespawns();
+    testCoilgunRecoilAndAmmo();
+    testDualReportReconciliation();
+    testPlayerKillAndRespawn();
+    if (g_failures == 0) std::printf("All core tests passed.\n");
+    return g_failures == 0 ? 0 : 1;
+}

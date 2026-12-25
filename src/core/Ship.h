@@ -1,0 +1,87 @@
+#pragma once
+// Rigid-body ship with the look-and-thrust flight computer.
+//
+// The pilot aims the gimballed pod; thrust commands are given relative to the pod.
+// The flight computer slews the thrust body (RCS torque, plus drive TVC when burning)
+// so the main drives point along the commanded direction, and fires them once aligned.
+// Pod gimbal motor torques react against the body and are compensated by the RCS.
+
+#include "core/Math.h"
+#include "core/ShipDesign.h"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace sj {
+
+struct Controls {
+    Quat podTarget;              // desired pod attitude, world
+    Vec3 thrustCmd;              // pod frame, components in [-1, 1] (W/S = +-Z, A/D = +-X, R/F = +-Y)
+    bool useWorldThrust = false; // velocity assists command a world direction instead
+    Vec3 thrustWorld;
+    double maxAccel = 1e9;       // m/s^2 cap requested by assists
+    bool fire = false;
+    double convergeRange = 1500;  // m: repeaters toe in so both bolts cross the aim line here
+    int coilTrigger = 0;          // increments once per coilgun trigger press
+    bool radiatorsDeployed = true;
+    double exhaustVelocity = 50e3;
+};
+
+struct Telemetry {
+    std::vector<double> rcsLevel;   // 0..1 per RCS nozzle
+    double alignErrDeg = 0;
+    bool hasCmd = false, burning = false, aligning = false;
+    double throttle = 0;            // main drive, after the g-governor
+    std::string govAxis;
+    Vec3 thrustCmdWorld;
+    Vec3 accel;                     // world, from thrust only
+    bool inhibit = false, firing = false;
+    double waste = 0, reject = 0;
+    double mainThrust = 0, rcsThrust = 0;
+    bool coilAligning = false;      // body swinging onto the aim for a coilgun shot
+};
+
+struct Shot { Vec3 pos, vel; };
+
+class Ship {
+public:
+    using GravityFn = std::function<Vec3(const Vec3&)>;
+
+    Ship();
+    void reset(const Vec3& pos, const Vec3& vel, const Quat& att);
+    void step(double dt, const Controls& c, const GravityFn& gravity);
+
+    Vec3 bodyOrigin() const { return pos - q.rotate(mp.com); }   // pod centre, world
+    Vec3 podForward() const { return qPod.rotate({0, 0, 1}); }
+    Vec3 bodyForward() const { return q.rotate({0, 0, 1}); }
+    double maxAccel() const { return 2 * metis::kJetPower / exhaustVel / mp.mass; }
+    double deltaV() const { return exhaustVel * std::log(mp.mass / (mp.mass - prop)); }
+    bool checkInhibit(const Vec3& fwdWorld) const;
+
+    // State
+    Vec3 pos, vel;        // CoM, world
+    Quat q;               // body -> world
+    Vec3 w;               // body angular velocity, body frame
+    Quat qPod;            // pod -> world
+    Vec3 wPod;            // pod angular velocity, world frame
+    double prop = metis::kPropMax, heat = 0, radExt = 1, exhaustVel = 50e3;
+    MassProps mp;
+    Telemetry tel;
+    std::vector<Shot> shots;   // repeater bolts fired during the last step
+    std::vector<Shot> slugs;   // coilgun slugs fired during the last step
+    int ammo[2] = {metis::kCoilAmmo, metis::kCoilAmmo};   // [0] = left gun (+X), [1] = right
+    double coilCooldown = 0;   // capacitor recharge, s
+    int coilDry = 0;           // trigger pulls with no ammunition (event counter)
+
+private:
+    std::vector<double> alloc_;
+    double fireCD_ = 0;
+    int nextMuzzle_ = 0;
+    int inhibitTick_ = 0;
+    int coilSeen_ = 0, nextCoil_ = 0;
+    bool coilPending_ = false;
+    double coilPendingT_ = 0;
+};
+
+} // namespace sj

@@ -1,0 +1,534 @@
+#include "app/Hud.h"
+
+#include "core/Constants.h"
+
+#include <QPainter>
+#include <QPainterPath>
+#include <QVector4D>
+
+#include <cmath>
+
+using namespace sj;
+
+namespace {
+
+const QColor kAmber(255, 190, 110), kCyan(143, 227, 255), kGreen(130, 235, 160), kRed(255, 110, 80);
+const QColor kDim(150, 160, 170), kText(222, 228, 232), kWarn(255, 106, 61), kPanel(8, 11, 15, 185);
+
+QFont mono(int px, bool bold = false) {
+    QFont f("DejaVu Sans Mono");
+    f.setStyleHint(QFont::Monospace);
+    f.setPixelSize(px);
+    f.setBold(bold);
+    return f;
+}
+
+QString fmt(double v, int d) { return QString::number(v, 'f', d); }
+QString fmtTime(double s) {
+    if (!std::isfinite(s)) return QStringLiteral("—");
+    if (s >= 3600) return fmt(s / 3600, 1) + " h";
+    if (s >= 60) return QString("%1m %2s").arg(int(s / 60)).arg(int(std::fmod(s, 60)), 2, 10, QChar('0'));
+    return fmt(s, 0) + " s";
+}
+
+struct Projector {
+    const HudContext& c;
+    bool toScreen(const Vec3& world, QPointF& out) const {
+        const Vec3 r = world - c.camPos;
+        const QVector4D clip = c.viewProj * QVector4D(float(r.x), float(r.y), float(r.z), 1.0f);
+        const bool behind = clip.w() <= 0;
+        const float w = std::fabs(clip.w()) < 1e-6f ? 1e-6f : clip.w();
+        float nx = clip.x() / w, ny = clip.y() / w;
+        if (behind) { nx = -nx; ny = -ny; }
+        out = QPointF((nx + 1) / 2 * c.size.width(), (1 - ny) / 2 * c.size.height());
+        return !behind && std::fabs(nx) <= 1 && std::fabs(ny) <= 1;
+    }
+};
+
+void label(QPainter& p, QPointF at, const QString& s, const QColor& col, int px = 11, bool bold = false) {
+    p.setFont(mono(px, bold));
+    p.setPen(col);
+    p.drawText(at, s);
+}
+
+void edgeArrow(QPainter& p, const QSize& size, QPointF toward, const QColor& col, const QString& text) {
+    const QPointF ctr(size.width() / 2.0, size.height() / 2.0);
+    QPointF d = toward - ctr;
+    const double len = std::hypot(d.x(), d.y());
+    if (len < 1e-3) d = QPointF(0, 1); else d /= len;
+    const double rx = size.width() / 2.0 - 46, ry = size.height() / 2.0 - 46;
+    const double t = 1.0 / std::sqrt((d.x() * d.x()) / (rx * rx) + (d.y() * d.y()) / (ry * ry));
+    const QPointF pos = ctr + d * t;
+    const double a = std::atan2(d.y(), d.x());
+    QPainterPath tri;
+    tri.moveTo(pos + QPointF(std::cos(a), std::sin(a)) * 12);
+    tri.lineTo(pos + QPointF(std::cos(a + 2.5), std::sin(a + 2.5)) * 9);
+    tri.lineTo(pos + QPointF(std::cos(a - 2.5), std::sin(a - 2.5)) * 9);
+    tri.closeSubpath();
+    p.setPen(Qt::NoPen);
+    p.setBrush(col);
+    p.drawPath(tri);
+    p.setBrush(Qt::NoBrush);
+    label(p, pos + QPointF(-std::cos(a) * 34 - 22, -std::sin(a) * 24 + 4), text, col, 10);
+}
+
+struct Row { QString k, v; QColor col = kText; };
+
+void rows(QPainter& p, const QRectF& area, const std::vector<Row>& rs, int px, double lh) {
+    p.setFont(mono(px));
+    for (size_t i = 0; i < rs.size(); ++i) {
+        const QRectF rr(area.left(), area.top() + i * lh, area.width(), lh);
+        p.setPen(kDim);
+        p.drawText(rr, Qt::AlignLeft | Qt::AlignVCenter, rs[i].k);
+        p.setPen(rs[i].col);
+        p.drawText(rr, Qt::AlignRight | Qt::AlignVCenter, rs[i].v);
+    }
+}
+
+void panel(QPainter& p, QPointF topLeft, double width, const QString& title, const std::vector<Row>& rs) {
+    const double lh = 17, h = 30 + rs.size() * lh + 6;
+    const QRectF r(topLeft, QSizeF(width, h));
+    p.setPen(QColor(39, 48, 58));
+    p.setBrush(kPanel);
+    p.drawRoundedRect(r, 5, 5);
+    p.setBrush(Qt::NoBrush);
+    p.setFont(mono(11, true));
+    p.setPen(kCyan);
+    p.drawText(r.adjusted(10, 7, -10, 0), Qt::AlignLeft | Qt::AlignTop, title);
+    rows(p, QRectF(r.left() + 10, r.top() + 28, width - 20, rs.size() * lh), rs, 12, lh);
+}
+
+void bar(QPainter& p, const QRectF& r, double frac, const QColor& col) {
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(20, 33, 42));
+    p.drawRect(r);
+    p.setBrush(col);
+    p.drawRect(QRectF(r.left(), r.top(), r.width() * std::clamp(frac, 0.0, 1.0), r.height()));
+    p.setBrush(Qt::NoBrush);
+}
+
+// --- Shared data ----------------------------------------------------------------------------------
+struct Orbit { double alt, speed; QString peri, apo; bool periLow; };
+Orbit orbitOf(const Ship& s) {
+    const double r = norm(s.pos), v = norm(s.vel), mu = env::kMuIo;
+    const double eps = v * v / 2 - mu / r;
+    const Vec3 h = cross(s.pos, s.vel);
+    const double e = norm(cross(s.vel, h) / mu - s.pos / r);
+    Orbit o{(r - env::kRIo) / 1000, v / 1000, "—", "escape", false};
+    if (eps < 0) {
+        const double a = -mu / (2 * eps);
+        o.peri = fmt((a * (1 - e) - env::kRIo) / 1000, 1) + " km";
+        o.apo = fmt((a * (1 + e) - env::kRIo) / 1000, 1) + " km";
+        o.periLow = a * (1 - e) < env::kRIo;
+    }
+    return o;
+}
+
+double battleTimer(const Ship& s) {
+    return s.tel.waste > metis::kBodyReject ? (metis::kHeatMax - s.heat) / (s.tel.waste - metis::kBodyReject) : INFINITY;
+}
+
+int jetsFiring(const Ship& s) { int n = 0; for (double lv : s.tel.rcsLevel) n += lv > 0.03; return n; }
+
+std::vector<Row> systemsRows(const Ship& s) {
+    const Telemetry& t = s.tel;
+    QString drive = "idle", gov = "—";
+    QColor dcol = kText;
+    if (t.burning) { drive = QString("BURN %1%").arg(fmt(t.throttle * 100, 0)); dcol = kAmber;
+                     gov = t.throttle < 0.999 ? QString::fromStdString(t.govAxis) + " limit" : "full thrust"; }
+    else if (t.hasCmd) { drive = QString("aligning %1°").arg(fmt(t.alignErrDeg, 0)); dcol = kCyan; }
+    const int jets = jetsFiring(s);
+    const QString coil = t.coilAligning ? QString("aligning") : s.coilCooldown > 0 ? QString("charging") : QString("ready");
+    return {
+        {"Coilgun L | R", QString("%1 | %2  %3").arg(s.ammo[0]).arg(s.ammo[1]).arg(coil), s.ammo[0] + s.ammo[1] == 0 ? kWarn : t.coilAligning ? kAmber : kText},
+        {"Main drives", drive, dcol},
+        {"G-limiter", gov},
+        {"RCS jets firing", QString::number(jets), jets ? kAmber : kText},
+        {"Exhaust vel [PgUp/Dn]", fmt(s.exhaustVel / 1000, 0) + " km/s"},
+        {"Max accel", fmt(s.maxAccel() / env::kG0, 1) + " g"},
+        {"Propellant", fmt(s.prop / 1000, 2) + " t", s.prop < 800 ? kWarn : kText},
+        {"Delta-v left", fmt(s.deltaV() / 1000, 1) + " km/s"},
+        {"Heat sink", fmt(100 * s.heat / metis::kHeatMax, 0) + " %", s.heat > 0.8 * metis::kHeatMax ? kWarn : kText},
+        {"Radiators [G]", s.radExt > 0.98 ? "OUT" : s.radExt < 0.02 ? "STOWED" : "moving", s.radExt < 0.02 ? kAmber : kText},
+        {"Battle timer (stowed)", fmtTime(battleTimer(s))},
+    };
+}
+
+QString focusName(const World& w) {
+    if (w.focusId == kTargetId) return "DRONE";
+    const RemoteShip* r = w.remote(w.focusId);
+    return r ? QString::fromStdString(r->name).toUpper() : QString("—");
+}
+
+std::vector<Row> navRows(const World& w, RefFrame ref) {
+    const Ship& s = w.ship;
+    const Orbit o = orbitOf(s);
+    return {
+        {"Hull", QString("%1 %").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText},
+        {"Target", focusName(w), kRed},
+        {"Reference [V]", refFrameName(ref), kCyan},
+        {"Rel. velocity", fmt(norm(w.relativeVelocity(ref)), 1) + " m/s"},
+        {"Altitude", fmt(o.alt, 2) + " km"},
+        {"Orbital speed", fmt(o.speed, 3) + " km/s"},
+        {"Periapsis", o.peri, o.periLow ? kWarn : kText},
+        {"Apoapsis", o.apo},
+        {"Target range", w.focusAlive() ? fmt(norm(w.focusPos() - s.pos) / 1000, 2) + " km" : QString("—")},
+        {"Kills / deaths", QString("%1 / %2").arg(w.self.kills).arg(w.self.deaths)},
+    };
+}
+
+void drawBodyDiagram(QPainter& p, const Ship& s, const QRectF& area) {
+    using namespace metis;
+    const Quat toPod = s.qPod.conj() * s.q;   // body -> pod frame
+    const QPointF ctr = area.center();
+    const double k = std::min(area.width(), area.height()) / 21.0;
+    auto P = [&](const Vec3& b) {
+        const Vec3 v = toPod.rotate(b);
+        return QPointF(ctr.x() - v.x * k, ctr.y() - (0.87 * v.z + 0.5 * v.y) * k);
+    };
+    p.save();
+    p.setClipRect(area);
+    p.setRenderHint(QPainter::Antialiasing);
+    auto arm = [&](double th0, double th1) {
+        QPolygonF poly;
+        for (double th = th0; th <= th1 + 1e-6; th += 5) {
+            const double a = th * kDeg, ro = crescentOuter(th);
+            poly << P({ro * std::cos(a), 0, ro * std::sin(a)});
+        }
+        for (double th = th1; th >= th0 - 1e-6; th -= 5) poly << P({kRin * std::cos(th * kDeg), 0, kRin * std::sin(th * kDeg)});
+        p.drawPolygon(poly);
+    };
+    p.setPen(QPen(QColor(160, 170, 180), 1.3));
+    p.setBrush(QColor(90, 100, 110, 60));
+    arm(kArcStartDeg, -90 - kArcGapDeg);
+    arm(-90 + kArcGapDeg, kArcEndDeg);
+    p.setBrush(Qt::NoBrush);
+    QPolygonF ring;
+    for (int i = 0; i <= 48; ++i) { const double a = i * 2 * kPi / 48; ring << P({kSightRingR * std::cos(a), kSightRingR * std::sin(a), kSightRingZ}); }
+    p.drawPolyline(ring);
+    for (double sx : {-1.0, 1.0}) {
+        p.setPen(QPen(QColor(160, 170, 180), 3));
+        p.drawLine(P({sx * kNacelleX, 0, 2.9}), P({sx * kNacelleX, 0, -2.4}));
+        if (s.radExt > 0.05) {
+            const double x0 = sx * kRadEmitterX, x1 = sx * (kRadEmitterX + kRadLength * s.radExt);
+            p.setPen(QPen(QColor(255, 120, 50, 200), 1));
+            p.drawPolyline(QPolygonF() << P({x0, kRadEmitterY, -1.7}) << P({x1, kRadEmitterY, -1.7}) << P({x1, kRadEmitterY, 1.7})
+                                       << P({x0, kRadEmitterY, 1.7}) << P({x0, kRadEmitterY, -1.7}));
+        }
+    }
+    if (s.tel.burning)
+        for (const Vec3& d : kDrivePos) { p.setPen(QPen(kAmber, 3)); p.drawLine(P(d), P(d + Vec3{0, 0, -2.5 - 3 * s.tel.throttle})); }
+    const auto& th = rcsThrusters();
+    for (size_t i = 0; i < th.size(); ++i) {
+        const double lv = s.tel.rcsLevel[i];
+        if (lv > 0.03) {
+            p.setPen(QPen(kAmber, 2));
+            p.drawLine(P(th[i].pos), P(th[i].pos - th[i].force * (0.6 + 1.8 * lv)));
+            p.setBrush(kAmber);
+            p.drawEllipse(P(th[i].pos), 2.5 + 2 * lv, 2.5 + 2 * lv);
+            p.setBrush(Qt::NoBrush);
+        }
+    }
+    p.setPen(QPen(kCyan, 2));
+    const QPointF tz = P({0, 0, 5.5});
+    p.drawLine(P({0, 0, 0}), tz);
+    label(p, tz + QPointF(4, 4), "THRUST", kCyan, 10);
+    p.setPen(QPen(kAmber, 2));
+    p.drawEllipse(ctr, kPodR * k, kPodR * k * 0.9);
+    p.drawLine(ctr, ctr + QPointF(0, -5.0 * 0.87 * k));
+    label(p, ctr + QPointF(5, -5.0 * 0.87 * k + 2), "AIM", kAmber, 10);
+    p.restore();
+}
+
+QString statusText(const HudContext& c) {
+    const World& w = *c.world;
+    const Telemetry& t = w.ship.tel;
+    const double vmag = norm(w.relativeVelocity(c.ref));
+    if (c.paused) return "PAUSED (P)";
+    if (!w.self.alive) return w.authority ? QString("SHIP DESTROYED — respawning in %1 s").arg(fmt(std::max(0.0, w.self.respawnIn), 0))
+                                          : QString("SHIP DESTROYED — respawning shortly");
+    if (!c.captured) return "Click the view to take mouse control (aim). W/S/A/D/R/F thrust relative to your aim. F1: help";
+    if (c.matching) return vmag > 0.2 ? QString("MATCHING VELOCITY with %1 — %2 m/s to go").arg(refFrameName(c.ref)).arg(fmt(vmag, 1))
+                                      : QString("Velocity matched with %1").arg(refFrameName(c.ref));
+    if (t.burning) return QString("BURNING — %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 2))
+                       .arg(t.throttle < 0.999 ? QString(" (limited to %1% by %2)").arg(fmt(t.throttle * 100, 0)).arg(QString::fromStdString(t.govAxis)) : QString());
+    if (t.hasCmd) return QString("SWINGING THRUST BODY — %1° to align (RCS also pushing)").arg(fmt(t.alignErrDeg, 0));
+    if (t.coilAligning) return "COILGUN — swinging the body onto your aim";
+    return "COASTING — your velocity only changes when you thrust";
+}
+
+void drawMarkers(QPainter& p, const HudContext& c) {
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const Telemetry& t = s.tel;
+    const Projector pr{c};
+    const Vec3 pod = s.bodyOrigin();
+    auto dirPoint = [&](const Vec3& d) { return pod + d * 4000.0; };
+    QPointF sp;
+
+    if (pr.toScreen(dirPoint(s.podForward()), sp)) {
+        p.setPen(QPen(t.inhibit ? kWarn : kAmber, 2));
+        p.drawEllipse(sp, 14, 14);
+        p.drawLine(sp + QPointF(-30, 0), sp + QPointF(-18, 0));
+        p.drawLine(sp + QPointF(18, 0), sp + QPointF(30, 0));
+        p.drawLine(sp + QPointF(0, -30), sp + QPointF(0, -18));
+        label(p, sp + QPointF(-12, 46), t.inhibit ? "BLOCKED" : "AIM", t.inhibit ? kWarn : kAmber, 10);
+    }
+    auto diamond = [&](QPointF at, double r, bool filled, const QColor& col, Qt::PenStyle style) {
+        QPolygonF d; d << at + QPointF(0, -r) << at + QPointF(r, 0) << at + QPointF(0, r) << at + QPointF(-r, 0);
+        p.setPen(QPen(col, 2, style));
+        p.setBrush(filled ? QBrush(col) : Qt::NoBrush);
+        p.drawPolygon(d);
+        p.setBrush(Qt::NoBrush);
+    };
+    if (pr.toScreen(dirPoint(s.bodyForward()), sp)) {
+        diamond(sp, 9, t.burning, kCyan, Qt::SolidLine);
+        label(p, sp + QPointF(-128, -10), t.burning ? "DRIVES (burning)" : "DRIVES", kCyan, 10);
+    } else {
+        edgeArrow(p, c.size, sp, kCyan, "DRIVES");
+    }
+    if (t.hasCmd && !t.burning) {
+        if (pr.toScreen(dirPoint(t.thrustCmdWorld), sp)) {
+            diamond(sp, 12, false, kCyan, Qt::DashLine);
+            label(p, sp + QPointF(14, -8), "COMMANDED", kCyan, 10);
+        } else {
+            edgeArrow(p, c.size, sp, kCyan, "CMD");
+        }
+    }
+    const Vec3 vrel = w.relativeVelocity(c.ref);
+    const double vmag = norm(vrel);
+    if (vmag > 0.05) {
+        const Vec3 vd = vrel / vmag;
+        if (pr.toScreen(dirPoint(vd), sp)) {
+            p.setPen(QPen(kGreen, 2));
+            p.drawEllipse(sp, 9, 9);
+            p.drawLine(sp + QPointF(-9, 0), sp + QPointF(-17, 0));
+            p.drawLine(sp + QPointF(9, 0), sp + QPointF(17, 0));
+            p.drawLine(sp + QPointF(0, -9), sp + QPointF(0, -17));
+            label(p, sp + QPointF(-60, 34), QString("PROGRADE %1 m/s").arg(fmt(vmag, 1)), kGreen, 10);
+        } else {
+            edgeArrow(p, c.size, sp, kGreen, "PROGRADE");
+        }
+        if (pr.toScreen(dirPoint(-vd), sp)) {
+            p.setPen(QPen(kGreen, 2));
+            p.drawEllipse(sp, 9, 9);
+            p.drawLine(sp + QPointF(-6, -6), sp + QPointF(6, 6));
+            p.drawLine(sp + QPointF(-6, 6), sp + QPointF(6, -6));
+            label(p, sp + QPointF(12, 18), "RETROGRADE", kGreen, 10);
+        }
+    }
+    // Hostiles: the drone and other pilots. The focused one gets range/closing and an edge arrow.
+    auto hostile = [&](int id, const Vec3& pos, const Vec3& vel, double health, double maxHealth, const QString& name) {
+        const bool focus = id == w.focusId;
+        const QColor col = focus ? kRed : QColor(255, 140, 120, 170);
+        const Vec3 toT = pos - s.pos;
+        const double range = norm(toT);
+        const double closing = dot(s.vel - vel, toT) / std::max(range, 1e-6);
+        if (pr.toScreen(pos, sp)) {
+            p.setPen(QPen(col, focus ? 1.8 : 1.2));
+            const double r = focus ? 16 : 12;
+            p.drawRect(QRectF(sp - QPointF(r, r), QSizeF(2 * r, 2 * r)));
+            bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 4), health / maxHealth, col);
+            label(p, sp + QPointF(r + 4, -8), QString("%1 %2 km").arg(name).arg(fmt(range / 1000, 2)), col, 10);
+            if (focus) label(p, sp + QPointF(r + 4, 6), QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), col, 10);
+        } else if (focus) {
+            edgeArrow(p, c.size, sp, kRed, name);
+        }
+    };
+    if (w.target.alive) hostile(kTargetId, w.target.pos, w.target.vel, w.target.health, kTargetHealth, "DRONE");
+    for (const RemoteShip& r : w.remotes)
+        if (r.st.alive) hostile(r.id, r.pos, r.vel, r.st.health, kShipHealth, QString::fromStdString(r.name).toUpper());
+}
+
+void drawStatusLine(QPainter& p, const HudContext& c) {
+    p.setFont(mono(13, true));
+    const QRectF r(c.size.width() / 2.0 - 380, 12, 760, 24);
+    p.setPen(Qt::NoPen);
+    p.setBrush(kPanel);
+    p.drawRoundedRect(r, 4, 4);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(!c.world->self.alive ? kWarn : kText);
+    p.drawText(r, Qt::AlignCenter, statusText(c));
+}
+
+void drawHelp(QPainter& p, const HudContext& c) {
+    const int W = c.size.width(), H = c.size.height();
+    const QRectF r(W / 2.0 - 400, H / 2.0 - 310, 800, 625);
+    p.setPen(QColor(60, 72, 86));
+    p.setBrush(QColor(6, 9, 12, 235));
+    p.drawRoundedRect(r, 8, 8);
+    p.setBrush(Qt::NoBrush);
+    const QStringList left = {
+        "CONTROLS (keyboard + mouse)", "",
+        "Click view      take mouse control (Esc releases)",
+        "Mouse           aim the pod (your view + repeaters)",
+        "Alt + mouse     look around (past your neck, the",
+        "                gimbal turns; release to re-aim)",
+        "Arrow keys      aim without the mouse",
+        "Q / E           roll the pod",
+        "W / S           thrust toward / away from aim",
+        "A / D           thrust left / right of aim",
+        "R / F           thrust up / down (relative to aim)",
+        "B (hold)        match velocity with reference",
+        "Space / LMB     fire repeaters",
+        "C / RMB         coilgun (body swings onto aim)",
+        "G               deploy / stow radiators",
+        "PgUp / PgDn     exhaust velocity (thrust vs. economy)",
+        "Tab             cockpit / chase view",
+        "Right-drag      orbit the chase camera (Home resets)",
+        "Wheel, + / -    zoom / field of view",
+        "V               cycle velocity reference frame",
+        "N network   K scores   M mute   P pause   H HUD",
+    };
+    const QStringList right = {
+        "WHAT YOU ARE SEEING", "",
+        "Amber circle     your aim. Repeaters fire here.",
+        "                 Turns red when your hull blocks it.",
+        "Cyan diamond     where the main drives push now.",
+        "Dashed diamond   the thrust you asked for. The",
+        "                 body swings until they line up,",
+        "                 then the drives light.",
+        "Green circle     prograde: your velocity relative",
+        "                 to the reference frame (V).",
+        "Green X          retrograde. Thrust here to slow.",
+        "Red box          target, range, closing rate, health.",
+        "Cockpit screens  left: systems   centre: your ship",
+        "                 vs. your aim   right: navigation",
+        "Dust             at rest in the reference frame:",
+        "                 streaks show your relative motion.",
+        "Rear ring        look/shoot straight back through it.",
+        "Nothing slows you down but thrust.",
+    };
+    p.setFont(mono(12));
+    for (int i = 0; i < left.size(); ++i) { p.setPen(i == 0 ? kCyan : kText); p.drawText(QPointF(r.left() + 24, r.top() + 34 + i * 25), left[i]); }
+    for (int i = 0; i < right.size(); ++i) { p.setPen(i == 0 ? kCyan : kText); p.drawText(QPointF(r.left() + 420, r.top() + 34 + i * 25), right[i]); }
+    p.setPen(kDim);
+    p.drawText(QPointF(r.left() + 24, r.bottom() - 14), "Press F1 to close.");
+}
+
+} // namespace
+
+QString refFrameName(RefFrame f) {
+    switch (f) {
+    case RefFrame::Target: return "TARGET";
+    case RefFrame::CircularOrbit: return "CIRCULAR ORBIT";
+    case RefFrame::IoCentered: return "IO-CENTRED";
+    }
+    return {};
+}
+
+void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c) {
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const QRectF r(0, 0, size.width(), size.height());
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+    p.fillRect(r, QColor(4, 7, 10));
+    p.setPen(QPen(QColor(52, 66, 75), 3));
+    p.drawRect(r.adjusted(4, 4, -4, -4));
+    const QString titles[3] = {"SYSTEMS", "YOUR SHIP vs. YOUR AIM", "NAVIGATION"};
+    label(p, QPointF(18, 34), titles[which], kCyan, 20, true);
+    p.fillRect(QRectF(18, 44, size.width() - 36, 2), QColor(52, 66, 75));
+    if (which == 0) {
+        rows(p, QRectF(18, 54, size.width() - 36, 220), systemsRows(s), 17, 22);
+        bar(p, QRectF(18, size.height() - 30, size.width() - 36, 10), s.heat / metis::kHeatMax, s.heat > 0.8 * metis::kHeatMax ? kWarn : kAmber);
+        label(p, QPointF(18, size.height() - 36), "HEAT SINK", kDim, 13);
+    } else if (which == 1) {
+        drawBodyDiagram(p, s, QRectF(10, 50, size.width() - 20, size.height() - 60));
+        label(p, QPointF(18, size.height() - 14), "seen from above/behind your seat", kDim, 13);
+    } else {
+        rows(p, QRectF(18, 56, size.width() - 36, 200), navRows(w, c.ref), 17, 25);
+        if (!w.target.alive) label(p, QPointF(18, size.height() - 18), QString("Next drone in %1 s").arg(fmt(std::max(0.0, w.target.respawnIn), 0)), kAmber, 15);
+    }
+}
+
+void drawHud(QPainter& p, const HudContext& c) {
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const int W = c.size.width(), H = c.size.height();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+
+    drawMarkers(p, c);
+    drawStatusLine(p, c);
+    if (c.cockpit) {   // eye-line: the centre of your view
+        p.setPen(QPen(QColor(235, 90, 255), 1.4));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(W / 2.0, H / 2.0), 2.0, 2.0);
+    }
+
+    if (c.cockpit) {
+        // Lean HUD: essentials only. Secondary readouts are on the cockpit screens.
+        const QPointF ctr(W / 2.0, H / 2.0);
+        const double vmag = norm(w.relativeVelocity(c.ref));
+        label(p, ctr + QPointF(-260, -4), QString("%1 m/s").arg(fmt(vmag, 1)), kGreen, 15, true);
+        label(p, ctr + QPointF(-260, 14), QString("vs %1").arg(refFrameName(c.ref)), kGreen, 10);
+        const Telemetry& t = s.tel;
+        QString drive = "COAST";
+        QColor dc = kDim;
+        if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
+        else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
+        label(p, ctr + QPointF(150, -4), drive, dc, 15, true);
+        label(p, ctr + QPointF(150, 14), QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), kDim, 10);
+        label(p, ctr + QPointF(-260, 32), QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, 13, true);
+        label(p, ctr + QPointF(150, 32), QString("COIL %1|%2%3").arg(s.ammo[0]).arg(s.ammo[1]).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
+              t.coilAligning ? kAmber : kDim, 12, true);
+        QStringList warn;
+        if (s.heat > 0.5 * metis::kHeatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / metis::kHeatMax, 0));
+        if (s.radExt < 0.02) warn << QString("RADIATORS STOWED — %1").arg(fmtTime(battleTimer(s)));
+        if (s.prop < 800) warn << "PROPELLANT LOW";
+        if (orbitOf(s).periLow) warn << "PERIAPSIS BELOW SURFACE";
+        for (int i = 0; i < warn.size(); ++i) label(p, QPointF(W - 330, 64 + i * 22), warn[i], kWarn, 14, true);
+        label(p, QPointF(18, 64), QString("KILLS %1   DEATHS %2").arg(w.self.kills).arg(w.self.deaths), kAmber, 14, true);
+        p.setFont(mono(11));
+        p.setPen(kDim);
+        p.drawText(QPointF(14, H - 14), QString("COCKPIT [Tab]  FOV %1° [+/-, wheel]   %2   %3 fps")
+                   .arg(fmt(c.fov, 0)).arg(!c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]").arg(fmt(c.fps, 0)));
+    } else {
+        panel(p, QPointF(14, 48), 250, "FLIGHT (vs. Io)", navRows(w, c.ref));
+        panel(p, QPointF(W - 14 - 270, 48), 270, "SHIP", systemsRows(s));
+        const QRectF box(W / 2.0 - 150, H - 232, 300, 220);
+        p.setPen(QColor(39, 48, 58));
+        p.setBrush(kPanel);
+        p.drawRoundedRect(box, 5, 5);
+        p.setBrush(Qt::NoBrush);
+        label(p, box.topLeft() + QPointF(10, 18), "YOUR SHIP vs. YOUR AIM", kCyan, 11, true);
+        label(p, box.topLeft() + QPointF(10, 32), "seen from above/behind your seat", kDim, 10);
+        drawBodyDiagram(p, s, box.adjusted(2, 40, -2, -2));
+        p.setFont(mono(11));
+        p.setPen(kDim);
+        p.drawText(QPointF(14, H - 30), QString("VIEW [Tab]: CHASE  FOV %1° [+/-]  dist %2 m [wheel]  orbit [right-drag, Home]")
+                   .arg(fmt(c.fov, 0)).arg(fmt(c.chaseDist, 0)));
+        p.drawText(QPointF(14, H - 14), QString("Dust = particles at rest relative to %1 [V]   %2   %3 fps")
+                   .arg(refFrameName(c.ref)).arg(!c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]").arg(fmt(c.fps, 0)));
+    }
+    // Toasts under the status line
+    for (int i = 0; i < c.toasts.size(); ++i) {
+        p.setFont(mono(13, true));
+        const QRectF r(W / 2.0 - 300, 42 + i * 24, 600, 22);
+        p.setPen(kAmber);
+        p.drawText(r, Qt::AlignCenter, c.toasts[i]);
+    }
+    if (c.showScores) {
+        std::vector<Row> rs;
+        rs.push_back({QString::fromStdString(w.localName) + " (you)", QString("%1 / %2").arg(w.self.kills).arg(w.self.deaths), kAmber});
+        for (const RemoteShip& r : w.remotes)
+            rs.push_back({QString::fromStdString(r.name), QString("%1 / %2%3").arg(r.st.kills).arg(r.st.deaths).arg(r.st.alive ? "" : "  (down)")});
+        panel(p, QPointF(W / 2.0 - 180, 120), 360, "SCOREBOARD — kills / deaths   [K]", rs);
+    }
+    if (c.showNet) {
+        const QRectF r(W / 2.0 - 380, 110, 760, 120 + 22.0 * (c.netGames.size() + c.netLog.size()));
+        p.setPen(QColor(60, 72, 86));
+        p.setBrush(QColor(6, 9, 12, 235));
+        p.drawRoundedRect(r, 6, 6);
+        p.setBrush(Qt::NoBrush);
+        double y = r.top() + 28;
+        label(p, QPointF(r.left() + 18, y), "NETWORK   [N] close", kCyan, 13, true); y += 24;
+        label(p, QPointF(r.left() + 18, y), c.netStatus, kText, 13); y += 26;
+        label(p, QPointF(r.left() + 18, y), c.netGames.isEmpty() ? "No other games found on the LAN yet (they announce every 5 s)." : "Press a number to join:  (L leaves your current game)", kDim, 12); y += 22;
+        for (const QString& g : c.netGames) { label(p, QPointF(r.left() + 30, y), g, kAmber, 13); y += 22; }
+        if (!c.netLog.isEmpty()) { y += 6; label(p, QPointF(r.left() + 18, y), "DAMAGE REPORTS (host)", kCyan, 12, true); y += 20; }
+        for (const QString& l : c.netLog) { label(p, QPointF(r.left() + 30, y), l, kDim, 11); y += 18; }
+    }
+    if (c.help) drawHelp(p, c);
+}

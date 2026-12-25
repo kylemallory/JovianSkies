@@ -1,0 +1,593 @@
+#include "app/Net.h"
+
+#include "app/Audio.h"
+
+#include <QDataStream>
+#include <QDateTime>
+#include <QNetworkDatagram>
+#include <QNetworkInterface>
+#include <QRandomGenerator>
+
+using namespace sj;
+
+// Wire format (QDataStream, single-precision floats):
+//   header      : quint32 magic, quint8 type, quint64 sender instance
+//   absolute pos: 3 x qint64 millimetres (Io-centred positions reach ~2e9 mm)
+//   relative pos: 3 x float metres from a per-packet origin (sub-mm at combat ranges)
+//   velocity    : 3 x float m/s;  attitude: 4 x float quaternion
+//   world time  : qint64 microseconds
+// Snapshots are split into chunks of up to kPlayersPerChunk pilots (~1 KB each) so 64 players
+// fit in ordinary datagrams. Names ride along once a second (and on first sight).
+
+namespace {
+
+constexpr quint32 kMagic = 0x534A3032;   // "SJ02"
+constexpr quint16 kDiscoveryPort = 47800;
+constexpr quint16 kGamePortBase = 47801;
+constexpr double kAnnounceInterval = 5.0, kSendInterval = 1.0 / 30, kTimeout = 5.0, kInterpDelay = 0.1;
+constexpr double kAutoJoinWindow = 4.0, kRemoteExpiry = 1.5;
+constexpr int kPlayersPerChunk = 8;
+
+enum Msg : quint8 { Announce = 1, JoinReq = 2, JoinAck = 3, JoinDeny = 4, ShipState = 5, Snapshot = 6, Report = 7, Leave = 8 };
+
+void writeAbs(QDataStream& s, const Vec3& v) { s << qint64(std::llround(v.x * 1000)) << qint64(std::llround(v.y * 1000)) << qint64(std::llround(v.z * 1000)); }
+Vec3 readAbs(QDataStream& s) { qint64 x, y, z; s >> x >> y >> z; return {x / 1000.0, y / 1000.0, z / 1000.0}; }
+void writeVec(QDataStream& s, const Vec3& v) { s << float(v.x) << float(v.y) << float(v.z); }
+Vec3 readVec(QDataStream& s) { float x, y, z; s >> x >> y >> z; return {x, y, z}; }
+void writeQuat(QDataStream& s, const Quat& q) { s << float(q.w) << float(q.x) << float(q.y) << float(q.z); }
+Quat readQuat(QDataStream& s) { float w, x, y, z; s >> w >> x >> y >> z; return Quat{w, x, y, z}.normalized(); }
+void writeTime(QDataStream& s, double t) { s << qint64(std::llround(t * 1e6)); }
+double readTime(QDataStream& s) { qint64 us; s >> us; return us / 1e6; }
+void writeVis(QDataStream& s, const ShipVisual& v) {
+    s << quint8((v.burning ? 1 : 0) | (v.firing ? 2 : 0) | (v.coilAligning ? 4 : 0))
+      << v.throttle << v.radExt << v.exhaustVel << v.convergeRange << v.coilShots;
+    for (unsigned char c : v.rcs) s << quint8(c);
+}
+ShipVisual readVis(QDataStream& s) {
+    ShipVisual v;
+    quint8 f;
+    s >> f >> v.throttle >> v.radExt >> v.exhaustVel >> v.convergeRange >> v.coilShots;
+    v.burning = f & 1; v.firing = f & 2; v.coilAligning = f & 4;
+    for (unsigned char& c : v.rcs) { quint8 b; s >> b; c = b; }
+    return v;
+}
+void prepare(QDataStream& s) {
+    s.setVersion(QDataStream::Qt_6_5);
+    s.setFloatingPointPrecision(QDataStream::SinglePrecision);
+}
+
+} // namespace
+
+NetSession::NetSession(World& world, const QString& name, bool autoJoin, QObject* parent)
+    : QObject(parent), w_(world), name_(name), autoJoin_(autoJoin) {
+    instance_ = QRandomGenerator::system()->generate64();
+    started_ = QDateTime::currentMSecsSinceEpoch();
+    connect(&game_, &QUdpSocket::readyRead, this, &NetSession::onGameReadyRead);
+    connect(&disco_, &QUdpSocket::readyRead, this, &NetSession::onDiscoveryReadyRead);
+}
+
+NetSession::~NetSession() {
+    if (!online()) return;
+    const QByteArray bye = header(Leave);
+    if (role_ == Role::Guest || role_ == Role::Joining) send(bye, hostAddr_, hostPort_);
+    else for (const auto& [id, g] : guests_) send(bye, g.addr, g.port);
+    game_.flush();
+}
+
+void NetSession::start() {
+    for (quint16 p = kGamePortBase; p < kGamePortBase + 20; ++p)
+        if (game_.bind(QHostAddress::AnyIPv4, p)) { port_ = p; break; }
+    disco_.bind(QHostAddress::AnyIPv4, kDiscoveryPort, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
+    if (!port_) notices_.push_back({"Network unavailable: no free UDP port", -1});
+    else qInfo("net: pilot \"%s\" hosting on UDP port %d", qPrintable(name_), port_);
+}
+
+QByteArray NetSession::header(quint8 type) const {
+    QByteArray d;
+    QDataStream s(&d, QIODevice::WriteOnly);
+    prepare(s);
+    s << kMagic << type << instance_;
+    return d;
+}
+
+void NetSession::send(const QByteArray& d, const QHostAddress& to, quint16 port) { game_.writeDatagram(d, to, port); }
+
+std::vector<NetSession::Found> NetSession::found() const {
+    std::vector<Found> v;
+    for (const auto& [id, f] : found_) if (now_ - f.lastSeen < 12.0) v.push_back(f);
+    return v;
+}
+
+void NetSession::announce() {
+    QByteArray d = header(Announce);
+    QDataStream s(&d, QIODevice::Append);
+    prepare(s);
+    s << name_ << port_ << quint8(1 + guests_.size()) << started_ << true;
+    game_.writeDatagram(d, QHostAddress::Broadcast, kDiscoveryPort);
+    game_.writeDatagram(d, QHostAddress::LocalHost, kDiscoveryPort);   // other games on this machine
+    for (const QNetworkInterface& ni : QNetworkInterface::allInterfaces()) {
+        if (!(ni.flags() & QNetworkInterface::IsUp) || !(ni.flags() & QNetworkInterface::CanBroadcast)) continue;
+        for (const QNetworkAddressEntry& e : ni.addressEntries())
+            if (!e.broadcast().isNull()) game_.writeDatagram(d, e.broadcast(), kDiscoveryPort);
+    }
+}
+
+void NetSession::join(const QHostAddress& addr, quint16 port) {
+    if (!online()) return;
+    if (role_ == Role::Host && !guests_.empty()) {
+        notices_.push_back({"You are hosting other pilots; you cannot join another game", -1});
+        return;
+    }
+    role_ = Role::Joining;
+    hostAddr_ = addr;
+    hostPort_ = port;
+    joinTries_ = 0;
+    joinSentAt_ = -100;
+    notices_.push_back({QString("Joining %1:%2 ...").arg(addr.toString()).arg(port), -1});
+}
+
+void NetSession::leave() {
+    if (role_ == Role::Host) return;
+    send(header(Leave), hostAddr_, hostPort_);
+    becomeHost("Left the game; hosting your own", -1);
+}
+
+void NetSession::becomeHost(const QString& why, int voice) {
+    role_ = Role::Host;
+    w_.authority = true;
+    w_.localId = 0;
+    w_.remotes.clear();
+    w_.events.clear();
+    w_.outReports.clear();
+    interp_.clear();
+    remoteSeen_.clear();
+    guests_.clear();
+    outReports_.clear();
+    hostName_.clear();
+    if (!w_.self.alive) w_.spawnLocal();
+    w_.spawnTarget();
+    lastAnnounce_ = -100;
+    if (!why.isEmpty()) notices_.push_back({why, voice});
+}
+
+void NetSession::onDiscoveryReadyRead() {
+    while (disco_.hasPendingDatagrams()) {
+        const QNetworkDatagram dg = disco_.receiveDatagram();
+        handle(dg.data(), dg.senderAddress(), quint16(dg.senderPort()), now_);
+    }
+}
+
+void NetSession::onGameReadyRead() {
+    while (game_.hasPendingDatagrams()) {
+        const QNetworkDatagram dg = game_.receiveDatagram();
+        handle(dg.data(), dg.senderAddress(), quint16(dg.senderPort()), now_);
+    }
+}
+
+void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16 fromPort, double now) {
+    QDataStream s(d);
+    prepare(s);
+    quint32 magic; quint8 type; quint64 inst;
+    s >> magic >> type >> inst;
+    if (s.status() != QDataStream::Ok || magic != kMagic || inst == instance_) return;
+    const QHostAddress from(fromIn.toIPv4Address());
+
+    switch (type) {
+    case Announce: {
+        Found f;
+        bool hosting;
+        quint8 players;
+        s >> f.name >> f.port >> players >> f.started >> hosting;
+        if (s.status() != QDataStream::Ok || !hosting) return;
+        f.players = players;
+        f.instance = inst;
+        f.addr = from;
+        f.lastSeen = now;
+        found_[inst] = f;
+        // First to host stays host: early on, join a host that started before us.
+        const bool earlier = f.started < started_ || (f.started == started_ && inst < instance_);
+        if (autoJoin_ && role_ == Role::Host && guests_.empty() && startT_ >= 0 && now - startT_ < kAutoJoinWindow && earlier)
+            join(f.addr, f.port);
+        break;
+    }
+    case JoinReq: {
+        QString name;
+        s >> name;
+        auto deny = [&](const QString& why) {
+            QByteArray r = header(JoinDeny);
+            QDataStream o(&r, QIODevice::Append); prepare(o);
+            o << why;
+            send(r, from, fromPort);
+        };
+        if (role_ != Role::Host) { deny("that game is not hosting"); return; }
+        int id = 0;
+        for (auto& [gid, g] : guests_) if (g.instance == inst) id = gid;
+        if (!id) {
+            if (int(guests_.size()) + 1 >= kMaxPlayers) { deny(QString("the game is full (%1 pilots)").arg(kMaxPlayers)); return; }
+            id = nextGuestId_++;
+            Guest g{id, name.left(24), from, fromPort, inst, now};
+            guests_[id] = g;
+            RemoteShip r;
+            r.id = id;
+            r.name = g.name.toStdString();
+            r.st.alive = false;           // appears when its first state arrives
+            r.st.respawnIn = 1e9;
+            w_.remotes.push_back(r);
+            notices_.push_back({QString("%1 joined").arg(g.name), int(VoiceLine::PilotJoined)});
+        }
+        guests_[id].lastHeard = now;
+        QByteArray r = header(JoinAck);
+        QDataStream o(&r, QIODevice::Append); prepare(o);
+        o << qint32(id);
+        writeTime(o, w_.time);
+        o << name_;
+        send(r, from, fromPort);
+        break;
+    }
+    case JoinAck: {
+        if (role_ != Role::Joining) return;
+        qint32 id;
+        s >> id;
+        const double hostTime = readTime(s);
+        QString hostName;
+        s >> hostName;
+        if (s.status() != QDataStream::Ok) return;
+        role_ = Role::Guest;
+        hostName_ = hostName;
+        hostAddr_ = from;
+        hostPort_ = fromPort;
+        lastHostHeard_ = now;
+        w_.authority = false;
+        w_.localId = id;
+        w_.remotes.clear();
+        w_.events.clear();
+        w_.outReports.clear();
+        w_.time = hostTime;
+        interp_.clear();
+        remoteSeen_.clear();
+        lastEventId_ = 0;
+        needSpawn_ = true;
+        notices_.push_back({QString("Connected to %1").arg(hostName), int(VoiceLine::Connected)});
+        break;
+    }
+    case JoinDeny: {
+        QString why;
+        s >> why;
+        if (role_ == Role::Joining) becomeHost("Join refused: " + why, -1);
+        break;
+    }
+    case ShipState: {
+        if (role_ != Role::Host) return;
+        qint32 id; quint32 seq; Sample smp; bool alive;
+        s >> id >> seq;
+        smp.pos = readAbs(s);
+        smp.vel = readVec(s);
+        smp.q = readQuat(s);
+        smp.qPod = readQuat(s);
+        const ShipVisual vis = readVis(s);
+        s >> alive;
+        auto it = guests_.find(id);
+        if (s.status() != QDataStream::Ok || it == guests_.end() || it->second.instance != inst) return;
+        it->second.lastHeard = now;
+        RemoteShip* r = w_.remote(id);
+        if (!r) return;
+        r->vis = vis;
+        if (r->st.respawnIn > 1e8) {   // first state: in the game
+            r->st.alive = true; r->st.respawnIn = 0;
+            r->pos = smp.pos; r->vel = smp.vel; r->q = smp.q; r->qPod = smp.qPod;
+        }
+        smp.t = now;
+        auto& buf = interp_[id].s;
+        buf.push_back(smp);
+        while (buf.size() > 32) buf.pop_front();
+        break;
+    }
+    case Report: {
+        if (role_ != Role::Host) return;
+        qint32 sender; quint32 seq; qint32 shooter, victim; quint8 kind; HitReport h; bool fromVictim;
+        s >> sender >> seq >> shooter >> victim >> kind;
+        h.point = readAbs(s);
+        h.dir = readVec(s);
+        s >> fromVictim;
+        auto it = guests_.find(sender);
+        if (s.status() != QDataStream::Ok || it == guests_.end() || it->second.instance != inst) return;
+        auto& seen = seenReports_[sender];
+        for (quint32 v : seen) if (v == seq) return;   // duplicate (reports are sent 3x)
+        seen.push_back(seq);
+        while (seen.size() > 256) seen.pop_front();
+        h.shooter = shooter; h.victim = victim; h.kind = Weapon(kind); h.fromVictim = fromVictim;
+        // A client may only claim hits it inflicted, or report damage to itself.
+        if ((!fromVictim && shooter != sender) || (fromVictim && victim != sender)) {
+            w_.integrityLog.push_back("REJECTED: " + it->second.name.toStdString() + " sent a report about other players");
+            return;
+        }
+        w_.receiveReport(h);
+        break;
+    }
+    case Snapshot: {
+        if (role_ != Role::Guest || from != hostAddr_) return;
+        lastHostHeard_ = now;
+        const double hostTime = readTime(s);
+        quint32 seq; quint8 chunk, chunks, n;
+        s >> seq >> chunk >> chunks;
+        const Vec3 origin = readAbs(s);
+        s >> n;
+        if (std::fabs(hostTime - w_.time) > 1.0) w_.time = hostTime;
+        else w_.time += (hostTime - w_.time) * 0.05;
+        for (int i = 0; i < n; ++i) {
+            qint32 id; quint8 flags; QString name; Sample smp; float health; quint16 kills, deaths;
+            s >> id >> flags;
+            if (flags & 2) s >> name;
+            smp.pos = origin + readVec(s);
+            smp.vel = readVec(s);
+            smp.q = readQuat(s);
+            smp.qPod = readQuat(s);
+            const ShipVisual vis = readVis(s);
+            s >> health >> kills >> deaths;
+            if (s.status() != QDataStream::Ok) return;
+            const bool alive = flags & 1;
+            if (id == w_.localId) {
+                const bool was = w_.self.alive;
+                w_.self.health = health;
+                w_.self.kills = kills;
+                w_.self.deaths = deaths;
+                if (!needSpawn_) {
+                    if (was && !alive) { w_.self.alive = false; w_.explode(w_.ship.bodyOrigin(), w_.ship.vel); }
+                    else if (!was && alive) w_.spawnLocal();
+                }
+                continue;
+            }
+            remoteSeen_[id] = now;
+            RemoteShip* r = w_.remote(id);
+            if (!r) {
+                RemoteShip nr;
+                nr.id = id;
+                nr.name = "pilot " + std::to_string(id);
+                nr.pos = smp.pos; nr.vel = smp.vel; nr.q = smp.q; nr.qPod = smp.qPod;   // usable before interpolation
+                nr.st.alive = alive;
+                w_.remotes.push_back(nr);
+                r = &w_.remotes.back();
+            }
+            if (flags & 2) r->name = name.toStdString();
+            r->vis = vis;
+            if (r->st.alive && !alive) w_.explode(r->pos, r->vel);
+            r->st.health = health; r->st.alive = alive; r->st.kills = kills; r->st.deaths = deaths;
+            smp.t = now;
+            auto& buf = interp_[id].s;
+            buf.push_back(smp);
+            while (buf.size() > 32) buf.pop_front();
+        }
+        if (chunk == 0) {
+            // Drone
+            Sample t;
+            t.pos = readAbs(s);
+            t.vel = readVec(s);
+            t.q = readQuat(s);
+            float th; bool talive;
+            s >> th >> talive;
+            if (s.status() != QDataStream::Ok) return;
+            if (w_.target.alive && !talive) w_.explode(w_.target.pos, w_.target.vel);
+            if (th < w_.target.health && talive) w_.target.flash = 0.35;
+            w_.target.health = th;
+            w_.target.alive = talive;
+            t.t = now;
+            if (interp_[kTargetId].s.empty()) { w_.target.pos = t.pos; w_.target.vel = t.vel; w_.target.q = t.q; }
+            auto& tb = interp_[kTargetId].s;
+            tb.push_back(t);
+            while (tb.size() > 32) tb.pop_front();
+            // Events (the last few, repeated every snapshot so losses do not drop them)
+            quint8 ne;
+            s >> ne;
+            for (int i = 0; i < ne; ++i) {
+                GameEvent e; quint32 id; quint8 etype, kind; qint32 shooter, victim;
+                s >> id >> etype >> shooter >> victim >> kind;
+                e.point = readAbs(s);
+                e.dir = readVec(s);
+                if (s.status() != QDataStream::Ok) break;
+                if (id <= lastEventId_) continue;
+                e.id = id; e.type = EventType(etype); e.shooter = shooter; e.victim = victim; e.kind = Weapon(kind);
+                w_.events.push_back(e);
+                lastEventId_ = id;
+            }
+            if (w_.events.size() > 64) w_.events.erase(w_.events.begin(), w_.events.begin() + long(w_.events.size() - 64));
+            if (needSpawn_) { needSpawn_ = false; w_.spawnLocal(); }
+        }
+        break;
+    }
+    case Leave: {
+        if (role_ == Role::Host) {
+            for (auto it = guests_.begin(); it != guests_.end(); ++it)
+                if (it->second.instance == inst) {
+                    notices_.push_back({QString("%1 left").arg(it->second.name), int(VoiceLine::PilotLeft)});
+                    const int id = it->first;
+                    interp_.erase(id);
+                    for (size_t i = 0; i < w_.remotes.size(); ++i) if (w_.remotes[i].id == id) { w_.remotes.erase(w_.remotes.begin() + long(i)); break; }
+                    guests_.erase(it);
+                    break;
+                }
+        } else if (from == hostAddr_) {
+            becomeHost("The host left; hosting your own game", int(VoiceLine::ConnectionLost));
+        }
+        break;
+    }
+    default: break;
+    }
+}
+
+void NetSession::sendSnapshot() {
+    ++snapSeq_;
+    const bool names = snapSeq_ % 30 == 1;   // names once a second
+    struct Entry { qint32 id; QString name; Vec3 pos, vel; Quat q, qPod; ShipVisual vis; double health; bool alive; int kills, deaths; };
+    std::vector<Entry> all;
+    const Ship& me = w_.ship;
+    all.push_back({qint32(w_.localId), name_, me.bodyOrigin(), me.vel, me.q, me.qPod, w_.localVisual(convergeRange_),
+                   w_.self.health, w_.self.alive, w_.self.kills, w_.self.deaths});
+    for (const RemoteShip& r : w_.remotes)
+        if (r.st.respawnIn < 1e8 || r.st.alive)
+            all.push_back({qint32(r.id), QString::fromStdString(r.name), r.pos, r.vel, r.q, r.qPod, r.vis,
+                           r.st.health, r.st.alive, r.st.kills, r.st.deaths});
+    const Vec3 origin = me.bodyOrigin();
+    const int chunks = int((all.size() + kPlayersPerChunk - 1) / kPlayersPerChunk);
+    for (int c = 0; c < chunks; ++c) {
+        QByteArray d = header(Snapshot);
+        QDataStream s(&d, QIODevice::Append);
+        prepare(s);
+        writeTime(s, w_.time);
+        s << snapSeq_ << quint8(c) << quint8(chunks);
+        writeAbs(s, origin);
+        const size_t b = size_t(c) * kPlayersPerChunk, e = std::min(all.size(), b + kPlayersPerChunk);
+        s << quint8(e - b);
+        for (size_t i = b; i < e; ++i) {
+            const Entry& en = all[i];
+            s << en.id << quint8((en.alive ? 1 : 0) | (names ? 2 : 0));
+            if (names) s << en.name;
+            writeVec(s, en.pos - origin);
+            writeVec(s, en.vel);
+            writeQuat(s, en.q);
+            writeQuat(s, en.qPod);
+            writeVis(s, en.vis);
+            s << float(en.health) << quint16(en.kills) << quint16(en.deaths);
+        }
+        if (c == 0) {
+            writeAbs(s, w_.target.pos);
+            writeVec(s, w_.target.vel);
+            writeQuat(s, w_.target.q);
+            s << float(w_.target.health) << w_.target.alive;
+            const size_t ne = std::min<size_t>(w_.events.size(), 16);
+            s << quint8(ne);
+            for (size_t i = w_.events.size() - ne; i < w_.events.size(); ++i) {
+                const GameEvent& ev = w_.events[i];
+                s << quint32(ev.id) << quint8(ev.type) << qint32(ev.shooter) << qint32(ev.victim) << quint8(ev.kind);
+                writeAbs(s, ev.point);
+                writeVec(s, ev.dir);
+            }
+        }
+        for (const auto& [id, g] : guests_) send(d, g.addr, g.port);
+    }
+}
+
+void NetSession::sendShipState() {
+    QByteArray d = header(ShipState);
+    QDataStream s(&d, QIODevice::Append);
+    prepare(s);
+    const Ship& me = w_.ship;
+    s << qint32(w_.localId) << ++stateSeq_;
+    writeAbs(s, me.bodyOrigin());
+    writeVec(s, me.vel);
+    writeQuat(s, me.q);
+    writeQuat(s, me.qPod);
+    writeVis(s, w_.localVisual(convergeRange_));
+    s << w_.self.alive;
+    send(d, hostAddr_, hostPort_);
+    for (OutReport& o : outReports_) {
+        QByteArray r = header(Report);
+        QDataStream rs(&r, QIODevice::Append);
+        prepare(rs);
+        rs << qint32(w_.localId) << o.seq << qint32(o.h.shooter) << qint32(o.h.victim) << quint8(o.h.kind);
+        writeAbs(rs, o.h.point);
+        writeVec(rs, o.h.dir);
+        rs << o.h.fromVictim;
+        send(r, hostAddr_, hostPort_);
+        --o.sendsLeft;
+    }
+    outReports_.erase(std::remove_if(outReports_.begin(), outReports_.end(), [](const OutReport& o) { return o.sendsLeft <= 0; }), outReports_.end());
+}
+
+bool NetSession::sample(const Interp& in, double t, Sample& out) {
+    const auto& s = in.s;
+    if (s.empty()) return false;
+    if (t <= s.front().t) { out = s.front(); return true; }
+    for (size_t i = 1; i < s.size(); ++i) {
+        if (s[i].t >= t) {
+            const Sample& a = s[i - 1];
+            const Sample& b = s[i];
+            const double span = std::max(1e-6, b.t - a.t), u = (t - a.t) / span;
+            // Cubic Hermite on position using the velocities; normalised blend on attitudes.
+            const double u2 = u * u, u3 = u2 * u;
+            out.pos = a.pos * (2 * u3 - 3 * u2 + 1) + a.vel * ((u3 - 2 * u2 + u) * span) + b.pos * (-2 * u3 + 3 * u2) + b.vel * ((u3 - u2) * span);
+            out.vel = a.vel * (1 - u) + b.vel * u;
+            auto blend = [u](Quat qa, Quat qb) {
+                if (qdot(qa, qb) < 0) qb = -qb;
+                return Quat{qa.w * (1 - u) + qb.w * u, qa.x * (1 - u) + qb.x * u, qa.y * (1 - u) + qb.y * u, qa.z * (1 - u) + qb.z * u}.normalized();
+            };
+            out.q = blend(a.q, b.q);
+            out.qPod = blend(a.qPod, b.qPod);
+            out.t = t;
+            return true;
+        }
+    }
+    out = s.back();   // past the newest sample: extrapolate briefly
+    const double dt = std::min(0.5, t - out.t);
+    out.pos += out.vel * dt;
+    return true;
+}
+
+void NetSession::applyInterpolation(double now) {
+    const double t = now - kInterpDelay;
+    for (RemoteShip& r : w_.remotes) {
+        Sample smp;
+        auto it = interp_.find(r.id);
+        if (it != interp_.end() && sample(it->second, t, smp)) { r.pos = smp.pos; r.vel = smp.vel; r.q = smp.q; r.qPod = smp.qPod; }
+    }
+    if (role_ == Role::Guest) {
+        Sample smp;
+        auto it = interp_.find(kTargetId);
+        if (it != interp_.end() && sample(it->second, t, smp)) { w_.target.pos = smp.pos; w_.target.vel = smp.vel; w_.target.q = smp.q; }
+        // Pilots no longer in snapshots have left the game.
+        for (size_t i = 0; i < w_.remotes.size();) {
+            const auto seen = remoteSeen_.find(w_.remotes[i].id);
+            if (seen == remoteSeen_.end() || now - seen->second > kRemoteExpiry) {
+                interp_.erase(w_.remotes[i].id);
+                remoteSeen_.erase(w_.remotes[i].id);
+                w_.remotes.erase(w_.remotes.begin() + long(i));
+            } else {
+                ++i;
+            }
+        }
+    }
+}
+
+void NetSession::update(double now, double convergeRange) {
+    now_ = now;
+    convergeRange_ = convergeRange;
+    if (!online()) return;
+    if (startT_ < 0) startT_ = now;
+
+    // Drain locally detected damage reports
+    if (!w_.outReports.empty()) {
+        for (const HitReport& h : w_.outReports) if (role_ == Role::Guest) outReports_.push_back({h, ++reportSeq_, 3});
+        w_.outReports.clear();
+    }
+    switch (role_) {
+    case Role::Host:
+        if (now - lastAnnounce_ >= kAnnounceInterval) { lastAnnounce_ = now; announce(); }
+        for (auto it = guests_.begin(); it != guests_.end();) {
+            if (now - it->second.lastHeard > kTimeout) {
+                notices_.push_back({QString("%1 lost connection").arg(it->second.name), int(VoiceLine::PilotLeft)});
+                const int id = it->first;
+                interp_.erase(id);
+                for (size_t i = 0; i < w_.remotes.size(); ++i) if (w_.remotes[i].id == id) { w_.remotes.erase(w_.remotes.begin() + long(i)); break; }
+                it = guests_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        if (now - lastSend_ >= kSendInterval) { lastSend_ = now; if (!guests_.empty()) sendSnapshot(); }
+        break;
+    case Role::Joining:
+        if (now - joinSentAt_ > 0.5) {
+            if (++joinTries_ > 10) { becomeHost("No answer from that game", -1); break; }
+            joinSentAt_ = now;
+            QByteArray d = header(JoinReq);
+            QDataStream s(&d, QIODevice::Append); prepare(s);
+            s << name_;
+            send(d, hostAddr_, hostPort_);
+        }
+        break;
+    case Role::Guest:
+        if (now - lastHostHeard_ > kTimeout) { becomeHost("Connection to the host lost; hosting your own game", int(VoiceLine::ConnectionLost)); break; }
+        if (now - lastSend_ >= kSendInterval) { lastSend_ = now; sendShipState(); }
+        break;
+    }
+    applyInterpolation(now);
+}
