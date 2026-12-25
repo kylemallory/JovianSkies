@@ -22,6 +22,8 @@ int main(int argc, char** argv) {
     fmt.setSwapInterval(1);
     QSurfaceFormat::setDefaultFormat(fmt);
 
+    // Timestamp every log line.
+    qSetMessagePattern("%{time yyyy-MM-dd hh:mm:ss.zzz} %{if-warning}WARNING %{endif}%{if-critical}CRITICAL %{endif}%{message}");
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName("Skies of Jupiter");
 

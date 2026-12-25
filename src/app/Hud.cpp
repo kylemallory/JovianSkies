@@ -141,6 +141,7 @@ std::vector<Row> systemsRows(const Ship& s) {
     const QString coil = t.coilAligning ? QString("aligning") : s.coilCooldown > 0 ? QString("charging") : QString("ready");
     return {
         {"Coilgun L | R", QString("%1 | %2  %3").arg(s.ammo[0]).arg(s.ammo[1]).arg(coil), s.ammo[0] + s.ammo[1] == 0 ? kWarn : t.coilAligning ? kAmber : kText},
+        {"Gimbal [Z]", t.gimbalLocked ? QString("LOCKED forward") : QString("free"), t.gimbalLocked ? kAmber : kText},
         {"Main drives", drive, dcol},
         {"G-limiter", gov},
         {"RCS jets firing", QString::number(jets), jets ? kAmber : kText},
@@ -253,6 +254,7 @@ QString statusText(const HudContext& c) {
     if (t.burning) return QString("BURNING — %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 2))
                        .arg(t.throttle < 0.999 ? QString(" (limited to %1% by %2)").arg(fmt(t.throttle * 100, 0)).arg(QString::fromStdString(t.govAxis)) : QString());
     if (t.hasCmd) return QString("SWINGING THRUST BODY — %1° to align (RCS also pushing)").arg(fmt(t.alignErrDeg, 0));
+    if (t.dry) return "PROPELLANT EXHAUSTED — no thrust, no RCS; you are on a ballistic path";
     if (t.coilAligning) return "COILGUN — swinging the body onto your aim";
     return "COASTING — your velocity only changes when you thrust";
 }
@@ -376,7 +378,7 @@ void drawStatusLine(QPainter& p, const HudContext& c) {
 
 void drawHelp(QPainter& p, const HudContext& c) {
     const int W = c.size.width(), H = c.size.height();
-    const QRectF r(W / 2.0 - 400, H / 2.0 - 320, 800, 650);
+    const QRectF r(W / 2.0 - 400, H / 2.0 - 330, 800, 675);
     p.setPen(QColor(60, 72, 86));
     p.setBrush(QColor(6, 9, 12, 235));
     p.drawRoundedRect(r, 8, 8);
@@ -396,6 +398,7 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "Space / LMB     fire repeaters",
         "C / RMB         coilgun (body swings onto aim)",
         "T               cycle targets (locks the one picked)",
+        "Z               lock gimbal forward (ship turns to aim)",
         "G               deploy / stow radiators",
         "PgUp / PgDn     exhaust velocity (thrust vs. economy)",
         "Tab             cockpit / chase view",
@@ -499,6 +502,8 @@ void drawHud(QPainter& p, const HudContext& c) {
         label(p, ctr + QPointF(150, 32), QString("COIL %1|%2%3").arg(s.ammo[0]).arg(s.ammo[1]).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
               t.coilAligning ? kAmber : kDim, 12, true);
         QStringList warn;
+        if (t.dry) warn << "PROPELLANT EXHAUSTED";
+        if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
         if (s.heat > 0.5 * metis::kHeatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / metis::kHeatMax, 0));
         if (s.radExt < 0.02) warn << QString("RADIATORS STOWED — %1").arg(fmtTime(battleTimer(s)));
         if (s.prop < 800) warn << "PROPELLANT LOW";

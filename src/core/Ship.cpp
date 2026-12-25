@@ -54,11 +54,13 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
 
     // --- Pod gimbal: rate- and acceleration-limited slew toward the aim --------------------
     Vec3 podAlpha{};
+    // Gimbal lock: the pod is held centred on the body, so it follows the body's attitude.
+    const Quat podGoal = c.gimbalLocked ? q : c.podTarget;
     {
-        const double ang = angleBetween(qPod, c.podTarget);
+        const double ang = angleBetween(qPod, podGoal);
         Vec3 wDes{};
         if (ang > 1e-7) {
-            Quat dq = c.podTarget * qPod.conj();
+            Quat dq = podGoal * qPod.conj();
             if (dq.w < 0) dq = -dq;
             wDes = normalized({dq.x, dq.y, dq.z}) * std::min({kPodRate, std::sqrt(2 * kPodAccel * ang), ang * 20.0});
         }
@@ -88,7 +90,9 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     if (norm2(X) < 0.0025) X = Xb - T * dot(Xb, T);
     X = normalized(X, Xb);
     if (dot(X, Xb) < 0) X = -X;
-    const Quat qT = Quat::fromBasis(X, cross(T, X), T);
+    // Gimbal locked: the body points at the aim (full attitude, including roll); thrust commands
+    // that are not along the aim are then carried out by RCS translation alone.
+    const Quat qT = c.gimbalLocked ? c.podTarget : Quat::fromBasis(X, cross(T, X), T);
 
     // --- Main drive gate and g-governor ---------------------------------------------------------
     const double alignErr = std::acos(std::clamp(dot(Zb, T), -1.0, 1.0));
@@ -117,9 +121,10 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     std::vector<ActuatorColumn> cols;
     cols.reserve(th.size() + 3);
     Vec3 cap{};
+    const bool dry = prop <= 0;   // RCS and drives both burn water: an empty tank means no thrust at all
     for (const Thruster& t : th) {
         const Vec3 tq = cross(t.pos - mp.com, t.force);
-        cols.push_back({t.force, tq, 0.0, t.fmax});
+        cols.push_back({t.force, tq, 0.0, dry ? 0.0 : t.fmax});
         cap += Vec3{std::fabs(tq.x), std::fabs(tq.y), std::fabs(tq.z)} * (0.5 * t.fmax);
     }
     const double tvc = mainF * kDriveTvcLever, tvcRoll = mainF * kDriveRollLever;
@@ -235,6 +240,8 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     tel.mainThrust = mainF;
     tel.rcsThrust = rcsTotal;
     tel.coilAligning = coilPending_;
+    tel.gimbalLocked = c.gimbalLocked;
+    tel.dry = dry;
 }
 
 } // namespace sj

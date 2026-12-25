@@ -228,6 +228,29 @@ static void testRemoteShotsHitVictimExactly() {
     CHECK(!w.outReports.empty() && w.outReports[0].fromVictim && w.outReports[0].shooter == 2 && w.outReports[0].shot == 77);
 }
 
+static void testDryTankMeansNoRcs() {
+    World w;
+    w.ship.prop = 0;
+    w.ship.w = {0.3, 0, 0};
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < 240 * 2; ++i) w.step(1.0 / 240, c);
+    CHECK(w.ship.tel.dry);
+    CHECK(norm(w.ship.w) > 0.25);   // nothing to stop the spin with
+    CHECK(w.ship.tel.rcsThrust == 0);
+}
+
+static void testGimbalLockPointsBodyAtAim() {
+    World w;
+    Controls c = holdAttitude(w.ship);
+    c.gimbalLocked = true;
+    c.podTarget = w.ship.q * Quat::fromAxisAngle({0, 1, 0}, 40 * kDeg);
+    for (int i = 0; i < 240 * 4; ++i) w.step(1.0 / 240, c);
+    const Vec3 aim = c.podTarget.rotate({0, 0, 1});
+    CHECK(dot(w.ship.bodyForward(), aim) > std::cos(1 * kDeg));    // body on the aim
+    CHECK(dot(w.ship.podForward(), aim) > std::cos(1 * kDeg));     // pod centred on the body
+    CHECK(norm(eulerXYZ(w.ship.q.conj() * w.ship.qPod)) < 2 * kDeg);
+}
+
 int main() {
     testQuaternions();
     testMassModel();
@@ -243,6 +266,8 @@ int main() {
     testDualReportReconciliation();
     testPlayerKillAndRespawn();
     testRemoteShotsHitVictimExactly();
+    testDryTankMeansNoRcs();
+    testGimbalLockPointsBodyAtAim();
     if (g_failures == 0) std::printf("All core tests passed.\n");
     return g_failures == 0 ? 0 : 1;
 }

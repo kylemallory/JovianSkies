@@ -149,6 +149,7 @@ Controls GameWindow::buildControls(double dt) {
     }
     c.fire = keys_.contains(Qt::Key_Space) || mouseFire_;
     c.coilTrigger = coilTrigger_;
+    c.gimbalLocked = gimbalLocked_;
     {   // Fire control: converge the guns at the focused target's range when it is near the aim, else 1.5 km.
         const Ship& s = world_.ship;
         const Vec3 toT = world_.focusPos() - s.bodyOrigin();
@@ -578,6 +579,13 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
     case Qt::Key_M: audio_.setMuted(!audio_.muted()); break;
     case Qt::Key_C: ++coilTrigger_; break;
     case Qt::Key_T: cycleTarget(); break;
+    case Qt::Key_Z:
+        gimbalLocked_ = !gimbalLocked_;
+        if (gimbalLocked_) endFreeLook();
+        toast(gimbalLocked_ ? "Gimbal locked forward: coilguns on your aim, the whole ship turns"
+                            : "Gimbal free: the pod aims, the body follows your thrust", 3.0);
+        qInfo("gimbal %s", gimbalLocked_ ? "locked forward" : "free");
+        break;
     case Qt::Key_G:
         radDeploy_ = !radDeploy_;
         say(radDeploy_ ? VoiceLine::RadiatorsDeployed : VoiceLine::RadiatorsStowed);

@@ -4,3 +4,4 @@ dist/
 *.AppImage
 *.user
 .cache/
+logs/

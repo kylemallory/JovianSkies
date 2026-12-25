@@ -24,6 +24,7 @@ struct Controls {
     bool fire = false;
     double convergeRange = 1500;  // m: repeaters toe in so both bolts cross the aim line here
     int coilTrigger = 0;          // increments once per coilgun trigger press
+    bool gimbalLocked = false;    // pod held centred: the body itself points at the aim (coilguns on the aim)
     bool radiatorsDeployed = true;
     double exhaustVelocity = 50e3;
 };
@@ -40,6 +41,8 @@ struct Telemetry {
     double waste = 0, reject = 0;
     double mainThrust = 0, rcsThrust = 0;
     bool coilAligning = false;      // body swinging onto the aim for a coilgun shot
+    bool gimbalLocked = false;
+    bool dry = false;               // out of propellant: no RCS, no drives
 };
 
 struct Shot { Vec3 pos, vel; };
