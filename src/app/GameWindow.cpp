@@ -229,8 +229,34 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
         const Vec3 muzzleNow = b.origin + b.originVel * b.age;
         const Vec3 tailPt = norm(b.pos - muzzleNow) < len ? muzzleNow : b.pos - dir * len;
         const auto h = rel(b.pos), t = rel(tailPt);
-        if (slug) in.beams.push_back({t[0], t[1], t[2], h[0], h[1], h[2], 1.0f, 0.72f, 0.4f, 1.0f, 0.25f, 2.5f});
-        else in.beams.push_back({t[0], t[1], t[2], h[0], h[1], h[2], 0.5f, 0.82f, 1.0f, 1.0f, 0.6f, 3.5f});
+        const float cr = slug ? 1.0f : 0.5f, cg = slug ? 0.72f : 0.82f, cb = slug ? 0.4f : 1.0f;
+        in.beams.push_back({t[0], t[1], t[2], h[0], h[1], h[2], cr, cg, cb, 1.0f, slug ? 0.3f : 0.7f, slug ? 3.0f : 4.0f});
+        // Ionised trail from the muzzle to the bolt, fading quickly: at 8 shots/s these overlap into a
+        // continuous pulsing stream that visibly starts at the guns.
+        const double trailLife = slug ? kSlugTrailLife : kPlasmaTrailLife;
+        if (b.age < trailLife) {
+            const double f = 1.0 - b.age / trailLife;
+            const auto m = rel(muzzleNow);
+            in.beams.push_back({m[0], m[1], m[2], h[0], h[1], h[2], cr, cg, cb, float(1.1 * std::pow(f, 1.2)), slug ? 0.1f : 0.14f, 3.0f, true});
+        }
+        // Muzzle flash
+        const double flashLife = slug ? 0.09 : 0.05;
+        if (b.age < flashLife) {
+            const auto m = rel(muzzleNow);
+            const double dist = norm(muzzleNow - cam);
+            const float k = float(std::clamp(20.0 / std::max(1.0, dist), 0.05, 1.0));
+            const float a = float(1.0 - b.age / flashLife);
+            in.points.push_back({m[0], m[1], m[2], cr, cg, cb, a, std::max(3.0f, (slug ? 90.0f : 36.0f) * k)});
+            in.points.push_back({m[0], m[1], m[2], 1.0f, 1.0f, 1.0f, a, std::max(2.0f, (slug ? 30.0f : 12.0f) * k)});
+        }
+    }
+    // Trails of projectiles that have already hit something or expired
+    for (const Tracer& tr : world_.tracers) {
+        const bool slug = tr.kind == Weapon::Slug;
+        const double f = 1.0 - tr.age / (slug ? kSlugTrailLife : kPlasmaTrailLife);
+        const auto m = rel(tr.origin + tr.originVel * tr.age), h = rel(tr.head);
+        in.beams.push_back({m[0], m[1], m[2], h[0], h[1], h[2], slug ? 1.0f : 0.5f, slug ? 0.72f : 0.82f, slug ? 0.4f : 1.0f,
+                            float(1.1 * std::pow(f, 1.2)), slug ? 0.1f : 0.14f, 3.0f, true});
     }
     // Explosion debris: hot fragments cooling from yellow-white to dull red
     for (const Debris& d : world_.debris) {
@@ -282,7 +308,11 @@ void GameWindow::updateAudio(double) {
     audio_.setServo(alive ? float(std::min(1.0, norm(s.wPod) / metis::kPodRate)) : 0.0f);
     const int newShots = world_.shotsFired - seenShots_;
     for (int i = 0; i < std::min(newShots, 3); ++i) audio_.shot();
-    if (world_.slugsFired > seenSlugs_) audio_.coilgun();
+    if (world_.slugsFired > seenSlugs_) {
+        audio_.coilgun();
+        headOffVel_ += Vec3{0, 0.05, -0.9};   // recoil jolts the pilot back (pod frame)
+        headTiltVel_ += Vec3{-0.25, 0, 0};
+    }
     seenShots_ = world_.shotsFired;
     seenSlugs_ = world_.slugsFired;
 }
@@ -338,6 +368,13 @@ void GameWindow::processEvents() {
     for (const GameEvent& e : world_.events) {
         if (e.id <= seenEvent_) continue;
         seenEvent_ = e.id;
+        if (e.type == EventType::Hit && e.victim == world_.localId && e.kind != Weapon::Impact) {
+            // Taking a hit: shake and a loud structure-borne impact, distinct per weapon.
+            const bool slug = e.kind == Weapon::Slug;
+            trauma_ = std::min(1.0, trauma_ + (slug ? 0.9 : 0.3));
+            audio_.impact(slug);
+            headOffVel_ += Vec3{0, 0, slug ? -1.2 : -0.25};
+        }
         if (e.type == EventType::Hit) {
             // Shockwaves for hits we did not fire ourselves (our own appear immediately on impact).
             if (e.shooter != world_.localId && e.kind != Weapon::Impact) {
@@ -503,6 +540,19 @@ void GameWindow::paintGL() {
         }
     }
     for (const std::string& l : world_.integrityLog) { qInfo("integrity: %s", l.c_str()); integrity_.push_back(l); }
+    {   // Host: a per-minute summary, to judge the confirmation rate rather than just the misses.
+        static double lastSummary = 0;
+        if (world_.authority && !world_.integrity.empty() && now - lastSummary > 60) {
+            lastSummary = now;
+            for (const auto& [id, in] : world_.integrity) {
+                const RemoteShip* r = world_.remote(id);
+                const std::string name = id == world_.localId ? world_.localName : r ? r->name : std::to_string(id);
+                qInfo("integrity summary: %s claims %d, confirmed %d (%.0f%%), unconfirmed %d, victim reports %d, unclaimed %d",
+                      name.c_str(), in.claims, in.confirmed, in.claims ? 100.0 * in.confirmed / in.claims : 0.0,
+                      in.unconfirmed, in.victimReports, in.unclaimed);
+            }
+        }
+    }
     world_.integrityLog.clear();
     if (integrity_.size() > 50) integrity_.erase(integrity_.begin(), integrity_.begin() + 25);
     toasts_.erase(std::remove_if(toasts_.begin(), toasts_.end(), [now](const Toast& t) { return t.until < now; }), toasts_.end());
@@ -532,6 +582,15 @@ void GameWindow::paintGL() {
     RenderInput in;
     in.world = &world_;
     in.cam = camera();
+    trauma_ = std::max(0.0, trauma_ - 1.6 * dt);
+    if (trauma_ > 0) {   // damage shake: translation and a little rotation, scaled by trauma squared
+        const double k = trauma_ * trauma_;
+        auto* r = QRandomGenerator::global();
+        auto jit = [r] { return r->generateDouble() * 2 - 1; };
+        const double amp = cockpit_ ? 0.06 : 0.6;
+        in.cam.pos += in.cam.q.rotate(Vec3{jit(), jit(), 0} * (amp * k));
+        in.cam.q = (in.cam.q * Quat::fromAxisAngle({jit(), jit(), jit() * 0.5}, 2.5 * kDeg * k)).normalized();
+    }
     in.cockpit = cockpit_ && world_.self.alive;
     buildOverlays(in, dt);
     const HudContext hc = hudContext(in.cam);

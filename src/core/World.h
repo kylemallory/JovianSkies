@@ -28,6 +28,9 @@ inline constexpr double kBoltDamage = 4, kSlugDamage = 34;
 inline constexpr double kRespawnDelay = 4, kShipRespawnDelay = 5;
 inline constexpr double kImpactLife = 0.9;
 inline constexpr double kReconcileWindow = 2.0;   // s to match shooter and victim reports
+// Other players see us this far in the past (interpolation delay plus a typical LAN delay), so the
+// victim side also tests incoming shots against where it was then.
+inline constexpr double kShooterViewLag = 0.12;
 
 enum class Weapon : unsigned char { Plasma = 0, Slug = 1, Impact = 2 };
 
@@ -93,6 +96,9 @@ struct Integrity { int claims = 0, confirmed = 0, unconfirmed = 0, victimReports
 struct Debris { Vec3 pos, vel; double life, maxLife; };
 struct Impact { Vec3 pos, vel, dir; double age; Weapon kind; };
 struct Explosion { Vec3 pos, vel; double age; };
+// The fading glow a projectile leaves from its muzzle to where it ended up (outlives the bolt).
+struct Tracer { Vec3 origin, originVel, head; double age; Weapon kind; };
+inline constexpr double kPlasmaTrailLife = 0.3, kSlugTrailLife = 0.5;
 
 enum class RefFrame { Target = 0, CircularOrbit = 1, IoCentered = 2 };
 
@@ -147,6 +153,7 @@ public:
     std::vector<Debris> debris;
     std::vector<Impact> impacts;
     std::vector<Explosion> explosions;
+    std::vector<Tracer> tracers;
     std::vector<HitReport> outReports;         // guest: reports for the host (net layer drains)
     std::vector<ShotEvent> outShots;           // our projectiles fired since the net layer last drained
     unsigned nextShotSeq = 1;
@@ -163,6 +170,10 @@ private:
     struct Claim { HitReport h; double t; bool matched; };
     std::vector<Claim> claims_;
     std::map<int, std::vector<unsigned>> seenShots_;
+    std::vector<std::pair<Shot, Weapon>> newShots;
+    struct PoseSample { double t; Vec3 pos; Quat q; };
+    std::vector<PoseSample> poseHistory_;   // our own recent poses (for lag-tolerant victim checks)
+    bool pastPose(double t, Vec3& pos, Quat& q) const;
     unsigned rng_ = 12345;
     double rand01();
     Vec3 randDir();

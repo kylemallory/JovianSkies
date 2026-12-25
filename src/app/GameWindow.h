@@ -81,6 +81,7 @@ private:
     bool focusLocked_ = false;   // T picked a target: keep it until it dies or T is pressed again
     bool gimbalLocked_ = false;  // Z: pod held forward, the whole ship points at the aim
     double ejectHold_ = 0;       // seconds Backspace has been held
+    double trauma_ = 0;          // damage shake, 0..1 (decays)
     // Head free-look (Alt) and head motion under acceleration
     double headYaw_ = 0, headPitch_ = 0;
     bool headReturning_ = false;

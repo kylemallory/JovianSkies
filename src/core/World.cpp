@@ -12,6 +12,7 @@ void World::reset() {
     debris.clear();
     impacts.clear();
     explosions.clear();
+    tracers.clear();
     outReports.clear();
     outShots.clear();
     seenShots_.clear();
@@ -228,6 +229,13 @@ bool World::hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Q
     return false;
 }
 
+bool World::pastPose(double t, Vec3& pos, Quat& q) const {
+    if (poseHistory_.empty() || t < poseHistory_.front().t) return false;
+    for (size_t i = poseHistory_.size(); i-- > 0;)
+        if (poseHistory_[i].t <= t) { pos = poseHistory_[i].pos; q = poseHistory_[i].q; return true; }
+    return false;
+}
+
 void World::addRemoteShot(const ShotEvent& e) {
     if (e.owner == localId) return;
     auto& seen = seenShots_[e.owner];
@@ -351,15 +359,11 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     // --- Own ship --------------------------------------------------------------------------------
     if (self.alive) {
         ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
-        auto fire = [&](const Shot& s, Weapon kind) {
-            const unsigned seq = nextShotSeq++;
-            bolts.push_back({s.pos, s.vel, kind == Weapon::Slug ? metis::kSlugLife : metis::kBoltLife, localId, kind, true, false,
-                             s.pos, ship.vel, 0.0, seq});
-            outShots.push_back({localId, seq, kind, time, s.pos, s.vel, ship.vel});
-            if (outShots.size() > 256) outShots.erase(outShots.begin(), outShots.begin() + 128);
-        };
-        for (const Shot& s : ship.shots) { fire(s, Weapon::Plasma); ++shotsFired; }
-        for (const Shot& s : ship.slugs) { fire(s, Weapon::Slug); ++slugsFired; }
+        // New shots leave the muzzle at the end of this step: they join the projectile list after it
+        // has been advanced (otherwise they would start one step, ~7 m at orbital speed, ahead of the gun).
+        newShots.clear();
+        for (const Shot& s : ship.shots) { newShots.push_back({s, Weapon::Plasma}); ++shotsFired; }
+        for (const Shot& s : ship.slugs) { newShots.push_back({s, Weapon::Slug}); ++slugsFired; }
         if (norm(ship.pos) < env::kRIo) {   // hit Io
             report({kEnvironmentId, localId, Weapon::Impact, ship.pos, normalized(ship.vel), true});
             if (!authority) { self.alive = false; explode(ship.bodyOrigin(), {}); }   // the host confirms
@@ -386,8 +390,24 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     }
     target.flash = std::max(0.0, target.flash - dt);
 
+    // Trails age before this step's finished projectiles add new ones.
+    for (size_t i = 0; i < tracers.size();) {
+        Tracer& t = tracers[i];
+        t.age += dt;
+        t.head += t.originVel * dt;   // stays put in the shooter's frame while it fades
+        if (t.age > (t.kind == Weapon::Slug ? kSlugTrailLife : kPlasmaTrailLife)) { tracers[i] = tracers.back(); tracers.pop_back(); } else ++i;
+    }
+
     // --- Projectiles -----------------------------------------------------------------------------
     const Vec3 myPos = ship.bodyOrigin();
+    if (self.alive) {
+        poseHistory_.push_back({time, myPos, ship.q});
+        while (!poseHistory_.empty() && poseHistory_.front().t < time - 1.0) poseHistory_.erase(poseHistory_.begin());
+    } else {
+        poseHistory_.clear();
+    }
+    Vec3 lagPos; Quat lagQ;
+    const bool haveLag = pastPose(time - kShooterViewLag, lagPos, lagQ);
     for (size_t i = 0; i < bolts.size();) {
         Bolt& b = bolts[i];
         const Vec3 p0 = b.pos;
@@ -415,7 +435,14 @@ void World::step(double dt, const Controls& c, const Vec3&) {
             }
         } else if (b.owner != localId && self.alive) {
             // Damage we take, from another player's projectile (reported independently)
-            if (hitsShip(p0, b.pos, myPos, ship.q, inflate, hit)) {
+            // Test where we are and where the shooter was seeing us (it hit what it saw).
+            bool hitMe = hitsShip(p0, b.pos, myPos, ship.q, inflate, hit);
+            if (!hitMe && haveLag) {
+                const Vec3 shift = myPos - lagPos;   // carry the past pose along to the present
+                hitMe = hitsShip(p0, b.pos, lagPos, lagQ, inflate, hit);
+                if (hitMe) hit += shift;
+            }
+            if (hitMe) {
                 report({b.owner, localId, b.kind, hit, normalized(b.vel - ship.vel), true, b.seq});
                 b.life = 0;
             } else if (!b.nearMissed) {
@@ -423,8 +450,22 @@ void World::step(double dt, const Controls& c, const Vec3&) {
                 if (norm(p0 + seg * t - myPos) < 60.0) { b.nearMissed = true; ++nearMisses; }
             }
         }
-        if (b.life <= 0) { bolts[i] = bolts.back(); bolts.pop_back(); } else ++i;
+        if (b.life <= 0) {
+            const double trail = b.kind == Weapon::Slug ? kSlugTrailLife : kPlasmaTrailLife;
+            if (b.age < trail) tracers.push_back({b.origin, b.originVel, b.pos, b.age, b.kind});
+            bolts[i] = bolts.back(); bolts.pop_back();
+        } else ++i;
     }
+
+    // --- Our new shots (fired at the end of this step, at time + dt) -----------------------------------
+    for (const auto& [s, kind] : newShots) {
+        const unsigned seq = nextShotSeq++;
+        bolts.push_back({s.pos, s.vel, kind == Weapon::Slug ? metis::kSlugLife : metis::kBoltLife, localId, kind, true, false,
+                         s.pos, ship.vel, 0.0, seq});
+        outShots.push_back({localId, seq, kind, time + dt, s.pos, s.vel, ship.vel});
+        if (outShots.size() > 256) outShots.erase(outShots.begin(), outShots.begin() + 128);
+    }
+    newShots.clear();
 
     // --- Effects -----------------------------------------------------------------------------------
     for (size_t i = 0; i < impacts.size();) {

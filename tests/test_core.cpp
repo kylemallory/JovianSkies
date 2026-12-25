@@ -264,6 +264,21 @@ static void testEjectRespawnsWithoutCredit() {
     CHECK_NEAR(w.ship.prop, metis::kPropMax, 1e-9);   // fresh ship, full tank
 }
 
+static void testShotsLeaveTheMuzzle() {
+    // A bolt's drawn origin must stay on the muzzle as the ship flies on at orbital speed.
+    World w;
+    Controls c = holdAttitude(w.ship);
+    c.fire = true;
+    for (int i = 0; i < 3; ++i) w.step(1.0 / 240, c);
+    CHECK(!w.bolts.empty());
+    for (const Bolt& b : w.bolts) {
+        const Vec3 muzzleNow = b.origin + b.originVel * b.age;
+        const Vec3 m0 = w.ship.bodyOrigin() + w.ship.qPod.rotate(metis::kMuzzle[0]);
+        const Vec3 m1 = w.ship.bodyOrigin() + w.ship.qPod.rotate(metis::kMuzzle[1]);
+        CHECK(std::min(norm(muzzleNow - m0), norm(muzzleNow - m1)) < 0.05);
+    }
+}
+
 int main() {
     testQuaternions();
     testMassModel();
@@ -282,6 +297,7 @@ int main() {
     testDryTankMeansNoRcs();
     testGimbalLockPointsBodyAtAim();
     testEjectRespawnsWithoutCredit();
+    testShotsLeaveTheMuzzle();
     if (g_failures == 0) std::printf("All core tests passed.\n");
     return g_failures == 0 ? 0 : 1;
 }

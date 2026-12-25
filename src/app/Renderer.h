@@ -16,7 +16,8 @@
 struct LineVertex { float x, y, z, r, g, b, a; };
 struct PointVertex { float x, y, z, r, g, b, a, size; };
 // A streak from a (tail) to b (head), camera-relative metres; at least minPx pixels wide.
-struct Beam { float ax, ay, az, bx, by, bz, r, g, b, a, width, minPx; };
+// even = true draws it at uniform brightness (trails); otherwise it brightens toward the head.
+struct Beam { float ax, ay, az, bx, by, bz, r, g, b, a, width, minPx; bool even = false; };
 
 // Camera attitude uses the ship convention: +Z forward, +Y up, +X left.
 struct CameraState { sj::Vec3 pos; sj::Quat q; float fovDeg = 60; float aspect = 1.6f; };

@@ -360,7 +360,9 @@ void Renderer::buildShip() {
         for (const QVector3D& v : P.verts) cage.add(Pipe, gen::sphere(0.03f, 8, 6), T(v.x() * (R + 0.01f), v.y() * (R + 0.01f), v.z() * (R + 0.01f)));
         for (size_t f = 0; f < P.faces.size(); ++f) {
             const QVector3D c = P.centers[f];
-            const bool opaque = c.z() < -0.35f || c.y() < -0.55f;
+            // Solid behind and beneath the seat; glass forward and forward-low, so the pilot can see
+            // the repeaters under the chin and their muzzle flashes.
+            const bool opaque = c.z() < -0.35f || (c.y() < -0.55f && c.z() < 0.35f);
             MeshData face, inner;
             const auto& idx = P.faces[f];
             QVector3D mid;
@@ -390,9 +392,11 @@ void Renderer::buildShip() {
     }
     {   // Cockpit interior
         Builder b;
-        b.add(Frame, gen::box(1.15f, 0.05f, 0.42f), T(0, -0.5f, 0.55f));
+        // Displays sit outside the band the repeater fire rises through (about 20 deg either side of
+        // centre, below the horizon): systems left, navigation right, ship diagram low-left.
         for (int i = 0; i < 3; ++i) {
-            const float az = (i - 1) * -33.f, e = -23.f, rr = 0.82f, d = float(kDeg);
+            const float azs[3] = {40.f, 64.f, -40.f}, es[3] = {-22.f, -34.f, -22.f};
+            const float az = azs[i], e = es[i], rr = 0.82f, d = float(kDeg);
             QMatrix4x4 m = T(std::sin(az * d) * std::cos(e * d) * rr, std::sin(e * d) * rr + 0.05f, std::cos(az * d) * std::cos(e * d) * rr);
             m.rotate(az, 0, 1, 0); m.rotate(-e, 1, 0, 0);
             QMatrix4x4 bez = m; bez.translate(0, 0, 0.015f);
@@ -751,8 +755,9 @@ void Renderer::drawBeams(const std::vector<Beam>& beams, const QMatrix4x4& vp, f
         const float wB = std::max(b.width, b.minPx * B.length() * pixAngle) * 0.5f;
         const QVector3D a0 = A - side * wA, a1 = A + side * wA, b0 = B - side * wB, b1 = B + side * wB;
         auto put = [&](const QVector3D& p, float u, float vv) { v.insert(v.end(), {p.x(), p.y(), p.z(), u, vv, b.r, b.g, b.b, b.a}); };
-        put(a0, 0, 0); put(a1, 0, 1); put(b1, 1, 1);
-        put(a0, 0, 0); put(b1, 1, 1); put(b0, 1, 0);
+        const float ua = b.even ? 0.5f : 0.0f, ub = b.even ? 0.5f : 1.0f;   // even: constant brightness along
+        put(a0, ua, 0); put(a1, ua, 1); put(b1, ub, 1);
+        put(a0, ua, 0); put(b1, ub, 1); put(b0, ub, 0);
     }
     beamProg_.bind();
     beamProg_.setUniformValue("uViewProj", vp);

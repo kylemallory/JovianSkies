@@ -17,7 +17,7 @@
 
 namespace {
 
-enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Coil };
+enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Coil, ImpactPlasma, ImpactSlug };
 
 struct Active { Voice v; double t = 0; double phase = 0; float lp = 0; float hp = 0; double pos = 0; int clip = -1; };
 
@@ -149,6 +149,27 @@ protected:
                     // Long tail: the low body rings down over ~1.8 s.
                     v = float((0.75 * std::sin(a.phase) * std::exp(-a.t * 2.2) + 1.4 * a.lp * std::exp(-a.t * 3.0)) * 0.6);
                     done = a.t > 2.2;
+                    break;
+                }
+                case Voice::ImpactPlasma: {
+                    // Electrical discharge across the hull: sputtering crackle over a low thump.
+                    a.lp += (white - a.lp) * 0.6f;
+                    const double crackle = (rand01() < 0.08 * std::exp(-a.t * 4)) ? (rand01() * 2 - 1) * 1.8 : 0.0;
+                    a.phase += 2 * M_PI * (95 * std::exp(-a.t * 6) + 40) * dt;
+                    v = float((0.55 * (white - a.lp) * std::exp(-a.t * 7) + crackle + 1.1 * std::sin(a.phase) * std::exp(-a.t * 9)) * 0.55);
+                    done = a.t > 0.8;
+                    break;
+                }
+                case Voice::ImpactSlug: {
+                    // Heavy kinetic hit: inharmonic metal partials ringing over a deep boom.
+                    const double t = a.t;
+                    a.phase += 2 * M_PI * dt;
+                    const double ring = 0.45 * std::sin(a.phase * 173) * std::exp(-t * 3.0) + 0.35 * std::sin(a.phase * 461) * std::exp(-t * 4.5)
+                                      + 0.25 * std::sin(a.phase * 907) * std::exp(-t * 6.0) + 0.15 * std::sin(a.phase * 1381) * std::exp(-t * 9.0);
+                    const double boom = 1.4 * std::sin(a.phase * (48 + 70 * std::exp(-t * 8))) * std::exp(-t * 2.5);
+                    a.lp += (white - a.lp) * float(0.05 + 0.6 * std::exp(-t * 40));
+                    v = float((ring + boom + 1.5 * a.lp * std::exp(-t * 12)) * 0.6);
+                    done = t > 1.6;
                     break;
                 }
                 case Voice::Chime: {
@@ -310,6 +331,7 @@ void Audio::explosion() { if (d_->synth) d_->synth->trigger(Voice::Explosion); }
 void Audio::spawn() { if (d_->synth) d_->synth->trigger(Voice::Spawn); }
 void Audio::warning() { if (d_->synth) d_->synth->trigger(Voice::Warning); }
 void Audio::coilgun() { if (d_->synth) d_->synth->trigger(Voice::Coil); }
+void Audio::impact(bool slug) { if (d_->synth) d_->synth->trigger(slug ? Voice::ImpactSlug : Voice::ImpactPlasma); }
 void Audio::say(VoiceLine line, bool urgent) {
     if (!d_->synth) return;
     const int c = d_->clip[int(line)];
@@ -334,6 +356,7 @@ void Audio::explosion() {}
 void Audio::spawn() {}
 void Audio::warning() {}
 void Audio::coilgun() {}
+void Audio::impact(bool) {}
 void Audio::say(VoiceLine, bool) {}
 
 #endif

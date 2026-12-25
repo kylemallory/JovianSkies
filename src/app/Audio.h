@@ -34,6 +34,7 @@ public:
     void spawn();
     void warning();
     void coilgun();
+    void impact(bool slug);   // our hull is hit: plasma discharge crackle, or a coilgun slug's clang
     // Cockpit voice: queued so lines never overlap; urgent lines jump the queue.
     // Falls back to a chime when the clip is not built in.
     void say(VoiceLine line, bool urgent = false);
