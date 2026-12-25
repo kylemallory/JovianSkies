@@ -8,7 +8,7 @@ progress journal: [docs/journal/](docs/journal/).
 
 | | |
 |---|---|
-| ![The Sun over Io's limb, with glare and lens flare](docs/media/hero-sun.jpg) | ![The galactic core through the Metis cockpit](docs/media/hero-cockpit.jpg) |
+| ![A Metis silhouetted against sunlit Io, the Sun a 6-arcminute point above](docs/media/hero-sun.jpg) | ![The galactic core through the Metis cockpit](docs/media/hero-cockpit.jpg) |
 | ![Jupiter at half phase seen from low Io orbit](docs/media/hero-jupiter.jpg) | ![SJ-6 Carme, an armed tanker, in the hangar](docs/media/hero-hangar-carme.jpg) |
 
 The Sun, Jupiter and Io follow a real ephemeris. The sky is NASA's Deep Star Maps 2020, and Io and Jupiter are USGS and Cassini maps ([credits](assets/textures/CREDITS.md)).
