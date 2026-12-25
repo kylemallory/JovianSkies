@@ -392,10 +392,11 @@ void Renderer::buildShip() {
     }
     {   // Cockpit interior
         Builder b;
-        // Displays sit outside the band the repeater fire rises through (about 20 deg either side of
-        // centre, below the horizon): systems left, navigation right, ship diagram low-left.
+        // Displays sit outside the band the repeater fire rises through (the muzzles are about 18 deg
+        // either side of centre, 33 deg down): systems left, navigation right, and the ship diagram
+        // on the centre console below and between the muzzles (look down with Alt; the HUD mirrors it).
         for (int i = 0; i < 3; ++i) {
-            const float azs[3] = {40.f, 64.f, -40.f}, es[3] = {-22.f, -34.f, -22.f};
+            const float azs[3] = {40.f, 0.f, -40.f}, es[3] = {-22.f, -50.f, -22.f};
             const float az = azs[i], e = es[i], rr = 0.82f, d = float(kDeg);
             QMatrix4x4 m = T(std::sin(az * d) * std::cos(e * d) * rr, std::sin(e * d) * rr + 0.05f, std::cos(az * d) * std::cos(e * d) * rr);
             m.rotate(az, 0, 1, 0); m.rotate(-e, 1, 0, 0);
@@ -611,11 +612,6 @@ void Renderer::render(const RenderInput& in, int fbW, int fbH) {
         m.throttle = r.vis.throttle;
         m.exhaustVel = r.vis.exhaustVel;
         for (size_t i = 0; i < m.rcs.size(); ++i) m.rcs[i] = r.vis.rcs[i] / 255.0f;
-        ships.push_back(m);
-    }
-    if (w.target.alive) {
-        MetisInst m;
-        m.bodyM = pose(w.target.pos - cam, w.target.q);
         ships.push_back(m);
     }
     auto plumeColour = [](float ve) {

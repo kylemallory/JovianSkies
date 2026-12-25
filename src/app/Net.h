@@ -5,7 +5,7 @@
 // host makes you its guest. On startup a game automatically joins a host that started earlier
 // ("first to host stays host"); otherwise games stay hosts until someone joins someone.
 //
-// Host: referees (health, kills, respawns, drone), relays everyone via 30 Hz snapshots.
+// Host: referees (health, kills, respawns) and flies the AI drones, relays everyone via 30 Hz snapshots.
 // Guest: simulates its own ship, sends its state at 30 Hz, and sends damage reports
 // (both hits it inflicts and hits it takes; each report is sent three times for redundancy).
 // Remote ships are drawn 100 ms in the past, interpolated between received states.
@@ -117,7 +117,7 @@ private:
     std::vector<OutShot> relay_;     // host: everyone's shots, each relayed twice
 
     // Both
-    std::map<int, Interp> interp_;   // remote ships (and the drone, for guests: key kTargetId)
+    std::map<int, Interp> interp_;   // remote ships (including drones, for guests)
     std::map<int, double> remoteSeen_;   // guest: last time each remote appeared in a snapshot chunk
     std::map<quint64, Found> found_;
     std::vector<Notice> notices_;

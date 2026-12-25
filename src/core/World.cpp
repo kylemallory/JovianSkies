@@ -16,28 +16,42 @@ void World::reset() {
     outReports.clear();
     outShots.clear();
     seenShots_.clear();
+    newShots_.clear();
     events.clear();
     claims_.clear();
     nextEventId = 1;
     remotes.clear();
-    focusId = kTargetId;
+    drones.clear();
+    droneLevel = 1;
+    dronesDestroyed = 0;
+    droneSpawnIn = kDroneSpawnDelay;
+    focusId = kNoTarget;
     sunDir = normalized({-0.694, 0.568, 0.442});
     self = PlayerStatus{};
     // Ship: 300 km circular polar orbit, starting over Io's north pole, heading +Z.
     const double r = env::kRIo + 300e3;
     const double v = std::sqrt(env::kMuIo / r);
     ship.reset({0, r, 0}, {0, 0, v}, Quat{});
-    // Target: ahead on a slightly different orbit (2 m/s radial) so it drifts.
-    const double a = targetStartRange / r;
-    target.pos = {0, r * std::cos(a), r * std::sin(a)};
-    target.vel = Vec3{0, -v * std::sin(a), v * std::cos(a)} + normalized(target.pos) * 2.0;
-    target.q = Quat::fromAxisAngle({0, 1, 0}, 2.6) * Quat::fromAxisAngle({1, 0, 0}, 1.1);
-    target.w = {0.01, 0.03, -0.015};
-    target.health = kTargetHealth;
-    target.alive = true;
-    target.flash = 0;
     shotsFired = slugsFired = hits = nearMisses = 0;
     ++spawns;
+    // First drone: ahead on a slightly different orbit (2 m/s radial), turned toward us.
+    if (authority && dronesEnabled) {
+        const double a = targetStartRange / r;
+        const Vec3 pos{0, r * std::cos(a), r * std::sin(a)};
+        const Vec3 vel = Vec3{0, -v * std::sin(a), v * std::cos(a)} + normalized(pos) * 2.0;
+        Drone d{nextDroneId_++, Ship{}, DroneAI{}};
+        const Vec3 look = normalized(ship.pos - pos), up = normalized(pos);
+        const Vec3 X = normalized(cross(up, look));
+        d.ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look) * Quat::fromAxisAngle({1, 0, 0}, -0.9));
+        RemoteShip rs;
+        rs.id = d.id;
+        rs.name = "DRONE L1";
+        rs.faction = kDroneFaction;
+        rs.drone = true;
+        rs.pos = d.ship.bodyOrigin(); rs.vel = d.ship.vel; rs.q = d.ship.q; rs.qPod = d.ship.qPod;
+        remotes.push_back(rs);
+        drones.push_back(d);
+    }
 }
 
 double World::rand01() {
@@ -58,71 +72,91 @@ const RemoteShip* World::remote(int id) const {
     for (const RemoteShip& r : remotes) if (r.id == id) return &r;
     return nullptr;
 }
+Drone* World::drone(int id) {
+    for (Drone& d : drones) if (d.id == id) return &d;
+    return nullptr;
+}
 
 std::string World::nameOf(int id) const {
     if (id == localId) return localName;
-    if (id == kTargetId) return "drone";
     if (id == kEnvironmentId) return "Io";
     const RemoteShip* r = remote(id);
-    return r ? r->name : "player " + std::to_string(id);
+    if (r) return r->name;
+    return isDroneId(id) ? "a drone" : "player " + std::to_string(id);
 }
 
-bool World::hostileAlive(int id) const {
-    if (id == kTargetId) return target.alive;
+int World::factionOf(int id) const {
+    if (id == localId) return localFaction;
+    if (const RemoteShip* r = remote(id)) return r->faction;
+    if (isDroneId(id)) return kDroneFaction;
+    return -1;
+}
+
+bool World::hostile(int id) const {
     const RemoteShip* r = remote(id);
-    return r && r->st.alive;
+    return r && r->st.alive && r->faction != localFaction;
 }
-Vec3 World::focusPos() const { const RemoteShip* r = remote(focusId); return r ? r->pos : target.pos; }
-Vec3 World::focusVel() const { const RemoteShip* r = remote(focusId); return r ? r->vel : target.vel; }
-bool World::focusAlive() const { return hostileAlive(focusId); }
+Vec3 World::focusPos() const { const RemoteShip* r = remote(focusId); return r ? r->pos : ship.bodyOrigin(); }
+Vec3 World::focusVel() const { const RemoteShip* r = remote(focusId); return r ? r->vel : ship.vel; }
+bool World::focusAlive() const { return hostile(focusId); }
 
-ShipVisual World::localVisual(double convergeRange) const {
+ShipVisual World::visualOf(const Ship& s, bool alive, double convergeRange) {
     ShipVisual v;
-    v.burning = ship.tel.burning;
-    v.firing = ship.tel.firing && self.alive;
-    v.coilAligning = ship.tel.coilAligning;
-    v.throttle = float(ship.tel.throttle);
-    v.radExt = float(ship.radExt);
-    v.exhaustVel = float(ship.exhaustVel);
+    v.burning = s.tel.burning;
+    v.firing = s.tel.firing && alive;
+    v.coilAligning = s.tel.coilAligning;
+    v.throttle = float(s.tel.throttle);
+    v.radExt = float(s.radExt);
+    v.exhaustVel = float(s.exhaustVel);
     v.convergeRange = float(convergeRange);
-    for (size_t i = 0; i < v.rcs.size() && i < ship.tel.rcsLevel.size(); ++i)
-        v.rcs[i] = static_cast<unsigned char>(std::clamp(ship.tel.rcsLevel[i], 0.0, 1.0) * 255);
+    for (size_t i = 0; i < v.rcs.size() && i < s.tel.rcsLevel.size(); ++i)
+        v.rcs[i] = static_cast<unsigned char>(std::clamp(s.tel.rcsLevel[i], 0.0, 1.0) * 255);
     return v;
 }
+ShipVisual World::localVisual(double convergeRange) const { return visualOf(ship, self.alive, convergeRange); }
 
-Vec3 World::actionCentre(bool includeSelf, Vec3* vel) const {
+Vec3 World::actionCentre(bool includeSelf, Vec3* vel, bool humansOnly) const {
     Vec3 p{}, v{};
     int n = 0;
-    for (const RemoteShip& r : remotes) if (r.st.alive) { p += r.pos; v += r.vel; ++n; }
+    for (const RemoteShip& r : remotes) if (r.st.alive && !(humansOnly && r.drone)) { p += r.pos; v += r.vel; ++n; }
     if (includeSelf && self.alive) { p += ship.pos; v += ship.vel; ++n; }
     if (n == 0) { if (vel) *vel = ship.vel; return ship.pos; }
     if (vel) *vel = v / n;
     return p / n;
 }
 
-void World::spawnTarget() {
+void World::spawnDrone() {
+    // A drone 5-7 km from the human pilots, heading in.
     Vec3 cv;
-    const Vec3 c = actionCentre(true, &cv);
-    Vec3 p = c + randDir() * 3000.0;
-    for (int i = 0; i < 32 && norm(p) < env::kRIo + 60e3; ++i) p = c + randDir() * (2500 + 2500 * rand01());
-    if (norm(p) < env::kRIo + 60e3) p = normalized(p, {0, 1, 0}) * (env::kRIo + 300e3);   // never inside Io
-    target.pos = p;
-    target.vel = cv + randDir() * (5 + 30 * rand01());
-    target.q = Quat::fromAxisAngle(randDir(), rand01() * 2 * kPi);
-    target.w = randDir() * (0.01 + 0.04 * rand01());
-    target.health = kTargetHealth;
-    target.alive = true;
-    target.flash = 0;
+    const Vec3 c = actionCentre(true, &cv, true);
+    Vec3 pos = c + randDir() * 6000.0;
+    for (int i = 0; i < 32 && norm(pos) < env::kRIo + 100e3; ++i) pos = c + randDir() * (5000 + 2000 * rand01());
+    if (norm(pos) < env::kRIo + 100e3) pos = normalized(pos, {0, 1, 0}) * (env::kRIo + 300e3);
+    const Vec3 vel = cv + randDir() * 8.0;
+    const Vec3 look = normalized(c - pos);
+    Vec3 up = normalized(pos);
+    if (std::fabs(dot(up, look)) > 0.99) up = {1, 0, 0};
+    const Vec3 X = normalized(cross(up, look));
+    Drone d{nextDroneId_++, Ship{}, DroneAI{}};
+    d.ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
+    RemoteShip rs;
+    rs.id = d.id;
+    rs.name = "DRONE L" + std::to_string(droneLevel);
+    rs.faction = kDroneFaction;
+    rs.drone = true;
+    rs.pos = d.ship.bodyOrigin(); rs.vel = d.ship.vel; rs.q = d.ship.q; rs.qPod = d.ship.qPod;
+    remotes.push_back(rs);
+    drones.push_back(d);
 }
 
 void World::spawnLocal() {
-    // "Dropped into the outskirts of the battle": 3-4.5 km from the other players.
+    // "Dropped into the outskirts of the battle": 3-4.5 km from everyone else.
     bool others = false;
     for (const RemoteShip& r : remotes) others |= r.st.alive;
     Vec3 pos, vel;
     if (others) {
         Vec3 cv;
-        const Vec3 c = actionCentre(false, &cv);
+        const Vec3 c = actionCentre(false, &cv, false);
         pos = c + randDir() * 3500.0;
         for (int i = 0; i < 32 && norm(pos) < env::kRIo + 100e3; ++i) pos = c + randDir() * (3000 + 1500 * rand01());
         if (norm(pos) < env::kRIo + 100e3) {   // degenerate centre: fall back to a safe orbit
@@ -136,7 +170,7 @@ void World::spawnLocal() {
         pos = {0, r, 0};
         vel = {0, 0, std::sqrt(env::kMuIo / r)};
     }
-    const Vec3 look = others ? normalized(actionCentre(false, nullptr) - pos) : normalized(vel);
+    const Vec3 look = others ? normalized(actionCentre(false, nullptr, false) - pos) : normalized(vel);
     Vec3 up = normalized(pos);
     if (std::fabs(dot(up, look)) > 0.99) up = {1, 0, 0};
     const Vec3 X = normalized(cross(up, look));
@@ -238,6 +272,7 @@ bool World::pastPose(double t, Vec3& pos, Quat& q) const {
 
 void World::addRemoteShot(const ShotEvent& e) {
     if (e.owner == localId) return;
+    if (authority && drone(e.owner)) return;   // our own drones' shots are already simulated here
     auto& seen = seenShots_[e.owner];
     for (unsigned s : seen) if (s == e.seq) return;   // duplicate (shots are sent twice)
     seen.push_back(e.seq);
@@ -264,9 +299,10 @@ void World::report(const HitReport& h) {
 }
 
 // Host: match shooter claims with victim reports. Damage applies on the shooter's claim
-// (immediate feedback); discrepancies are counted and logged for review.
+// (immediate feedback); discrepancies are counted and logged for review. Only hits between two
+// human pilots can be cross-checked (drones and the environment have no second witness).
 void World::receiveReport(const HitReport& h) {
-    const bool checkable = h.victim != kTargetId && h.shooter != kEnvironmentId && h.kind != Weapon::Impact;
+    const bool checkable = h.shooter != kEnvironmentId && h.kind != Weapon::Impact && !isDroneId(h.shooter) && !isDroneId(h.victim);
     if (!h.fromVictim) {
         applyHit(h);
         if (!checkable) return;
@@ -277,6 +313,8 @@ void World::receiveReport(const HitReport& h) {
             }
         claims_.push_back({h, time, false});
     } else {
+        // Damage from a drone is applied by the host's own simulation of the drone's shot.
+        if (isDroneId(h.shooter)) return;
         if (!checkable) { applyHit(h); return; }
         ++integrity[h.victim].victimReports;
         for (Claim& c : claims_)
@@ -313,20 +351,10 @@ void World::expireClaims() {
 }
 
 void World::applyHit(const HitReport& h) {
+    // Friendly fire does no damage (ejecting and crashing still count).
+    if (h.kind != Weapon::Impact && h.shooter != h.victim && factionOf(h.shooter) == factionOf(h.victim)) return;
     const double dmg = h.kind == Weapon::Plasma ? kBoltDamage : h.kind == Weapon::Slug ? kSlugDamage : 1e9;
-    if (h.victim == kTargetId) {
-        if (!target.alive) return;
-        addEvent(EventType::Hit, h);
-        target.flash = 0.35;
-        target.health -= dmg;
-        if (target.health <= 0) {
-            target.alive = false;
-            target.respawnIn = kRespawnDelay;
-            if (h.shooter != h.victim) creditKill(h.shooter);   // no credit for ejecting
-            explode(target.pos, target.vel);
-            addEvent(EventType::Kill, h);
-        }
-    } else if (h.victim == localId) {
+    if (h.victim == localId) {
         if (!self.alive) return;
         addEvent(EventType::Hit, h);
         self.health -= dmg;
@@ -348,22 +376,168 @@ void World::applyHit(const HitReport& h) {
             r->st.alive = false;
             r->st.respawnIn = kShipRespawnDelay;
             ++r->st.deaths;
-            if (h.shooter != h.victim) creditKill(h.shooter);   // no credit for ejecting
+            if (h.shooter != h.victim) creditKill(h.shooter);
             explode(r->pos, r->vel);
             addEvent(EventType::Kill, h);
         }
     }
 }
 
+// --- Drone pilots ------------------------------------------------------------------------------
+// Offence: pick the nearest enemy pilot, hold a preferred range, aim with lead (plus aim error that
+// shrinks with level), fire in bursts, use the coilgun from level 2.
+// Defence: jink across the line of sight when hit; break off and open the range when badly damaged.
+Controls World::droneControls(Drone& d, const RemoteShip& me, double dt) {
+    DroneAI& ai = d.ai;
+    const Ship& s = d.ship;
+    const int L = droneLevel;
+    Controls c;
+    c.podTarget = s.qPod;
+    c.radiatorsDeployed = true;
+    c.exhaustVelocity = 50e3;
+    c.coilTrigger = ai.coilTrigger;
+
+    // Target: nearest enemy (human) pilot.
+    ai.retarget -= dt;
+    auto targetAlive = [&](int id) {
+        if (id == localId) return self.alive && localFaction != me.faction;
+        const RemoteShip* r = remote(id);
+        return r && r->st.alive && !r->drone && r->faction != me.faction;
+    };
+    if (ai.retarget <= 0 || !targetAlive(ai.target)) {
+        ai.retarget = 2.0;
+        ai.target = kNoTarget;
+        double best = 1e18;
+        const Vec3 pos = s.bodyOrigin();
+        if (targetAlive(localId)) { best = norm(ship.pos - pos); ai.target = localId; }
+        for (const RemoteShip& r : remotes)
+            if (targetAlive(r.id) && norm(r.pos - pos) < best) { best = norm(r.pos - pos); ai.target = r.id; }
+    }
+    if (ai.target == kNoTarget) return c;
+    const Vec3 tPos = ai.target == localId ? ship.bodyOrigin() : remote(ai.target)->pos;
+    const Vec3 tVel = ai.target == localId ? ship.vel : remote(ai.target)->vel;
+    const Vec3 pos = s.bodyOrigin();
+    const Vec3 p = tPos - pos;
+    const double dist = norm(p);
+    const Vec3 dhat = p / std::max(dist, 1e-6);
+
+    // Defence triggers
+    if (me.st.health < ai.lastHealth - 0.01) {
+        ai.evade = 1.2 + 1.8 * rand01();
+        Vec3 j = cross(dhat, randDir());
+        ai.jink = normalized(j, {1, 0, 0}) * (25.0 + 12.0 * L);
+    }
+    ai.lastHealth = me.st.health;
+    if (me.st.health < 35 && !ai.retreated) { ai.retreated = true; ai.retreat = 6.0; }
+    ai.evade = std::max(0.0, ai.evade - dt);
+    ai.retreat = std::max(0.0, ai.retreat - dt);
+
+    // Manoeuvre: velocity relative to the target toward a preferred range, plus evasive jinks.
+    const double range = std::clamp(2200.0 - 300.0 * (L - 1), 900.0, 2200.0);
+    double vr = std::clamp((dist - range) * 0.05, -60.0, 80.0 + 20.0 * L);   // + closes
+    if (ai.retreat > 0) vr = -70;
+    const Vec3 u = s.vel - tVel;
+    Vec3 uDes = dhat * vr;
+    if (ai.evade > 0) uDes += ai.jink;
+    const Vec3 dv = uDes - u;
+    const double accelCap = std::min(2.0 + L, 7.0) * env::kG0;
+    if (norm(dv) > 1.5) {
+        c.useWorldThrust = true;
+        c.thrustWorld = dv;
+        c.maxAccel = std::clamp(norm(dv) * 0.8, 1.0, accelCap);
+    }
+
+    // Aim: lead for the plasma bolt, plus a slowly wandering aim error.
+    const Vec3 rv = tVel - s.vel;
+    double t = dist / metis::kBoltSpeed;
+    {
+        const double a = dot(rv, rv) - metis::kBoltSpeed * metis::kBoltSpeed, b = 2 * dot(p, rv), cc = dot(p, p);
+        const double disc = b * b - 4 * a * cc;
+        if (disc >= 0 && std::fabs(a) > 1e-9) {
+            const double r1 = (-b - std::sqrt(disc)) / (2 * a), r2 = (-b + std::sqrt(disc)) / (2 * a);
+            const double tt = (r1 > 0 && (r2 <= 0 || r1 < r2)) ? r1 : r2;
+            if (tt > 0) t = tt;
+        }
+    }
+    const Vec3 lead = normalized(p + rv * t);
+    // Aim error as a miss distance at the target (a Metis is ~10 m across): up to 55 m at level 1, 11 m by level 5.
+    const double errRad = std::max(4.0, 55.0 / L) / std::max(dist, 100.0);
+    ai.noiseT -= dt;
+    if (ai.noiseT <= 0) { ai.noiseT = 0.4 + 0.4 * rand01(); ai.noiseGoal = normalized(cross(lead, randDir()), {1, 0, 0}) * (errRad * rand01()); }
+    ai.noise = ai.noise + (ai.noiseGoal - ai.noise) * std::min(1.0, dt * 3.0);
+    const Vec3 aim = normalized(lead + ai.noise);
+    Vec3 up = normalized(pos);
+    if (std::fabs(dot(up, aim)) > 0.99) up = s.q.rotate({0, 1, 0});
+    const Vec3 X = normalized(cross(up, aim));
+    c.podTarget = Quat::fromBasis(X, cross(aim, X), aim);
+    c.convergeRange = std::clamp(dist, 200.0, 20000.0);
+
+    // Fire in bursts when the guns are near the lead and the target is in range.
+    const double angErr = std::acos(std::clamp(dot(s.podForward(), lead), -1.0, 1.0));
+    const bool solution = dist < 7000 && angErr * dist < 25.0 + 30.0 / L && s.heat < 0.8 * metis::kHeatMax && ai.retreat <= 0;
+    if (ai.pause > 0) ai.pause -= dt;
+    else if (solution) {
+        c.fire = true;
+        ai.burst += dt;
+        if (ai.burst > 1.0 + 0.4 * L) { ai.burst = 0; ai.pause = std::max(0.3, 1.3 - 0.2 * L); }
+    }
+    // Coilgun from level 2: close, steady, and not dodging.
+    ai.coilCD -= dt;
+    if (L >= 2 && dist < 3500 && angErr * dist < 12.0 && ai.coilCD <= 0 && ai.evade <= 0 && ai.retreat <= 0 &&
+        s.ammo[0] + s.ammo[1] > 0) {
+        ++ai.coilTrigger;
+        ai.coilCD = 8.0 / L + 2.0 * rand01();
+    }
+    c.coilTrigger = ai.coilTrigger;
+    return c;
+}
+
+void World::stepDrones(double dt) {
+    for (size_t i = 0; i < drones.size();) {
+        Drone& d = drones[i];
+        RemoteShip* r = remote(d.id);
+        if (!r || !r->st.alive) {   // destroyed (explosion already started by applyHit)
+            for (size_t k = 0; k < remotes.size(); ++k) if (remotes[k].id == d.id) { remotes.erase(remotes.begin() + long(k)); break; }
+            drones.erase(drones.begin() + long(i));
+            ++dronesDestroyed;
+            if (dronesDestroyed % kDronesPerLevel == 0) { ++droneLevel; ++levelUps; }
+            continue;
+        }
+        Controls c;
+        if (dronesPassive) { c.podTarget = d.ship.qPod; }
+        else c = droneControls(d, *r, dt);
+        d.ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
+        for (const Shot& s : d.ship.shots) newShots_.push_back({s, Weapon::Plasma, d.id, d.ship.vel});
+        for (const Shot& s : d.ship.slugs) newShots_.push_back({s, Weapon::Slug, d.id, d.ship.vel});
+        r->pos = d.ship.bodyOrigin();
+        r->vel = d.ship.vel;
+        r->q = d.ship.q;
+        r->qPod = d.ship.qPod;
+        r->vis = visualOf(d.ship, true, c.convergeRange);
+        if (norm(d.ship.pos) < env::kRIo || d.ship.tel.dry)   // crashed, or out of propellant: scuttled
+            applyHit({kEnvironmentId, d.id, Weapon::Impact, r->pos, normalized(r->vel), false});
+        ++i;
+    }
+    // Director: roughly one drone per human pilot, more as the level rises.
+    if (!dronesEnabled) return;
+    int humans = self.alive ? 1 : 1;
+    for (const RemoteShip& r : remotes) humans += r.drone ? 0 : 1;
+    const int wanted = std::clamp(humans + (droneLevel - 1) / 2, 1, 6);
+    if (int(drones.size()) < wanted) {
+        droneSpawnIn -= dt;
+        if (droneSpawnIn <= 0) { spawnDrone(); droneSpawnIn = kDroneSpawnDelay; }
+    }
+}
+
 void World::step(double dt, const Controls& c, const Vec3&) {
     // --- Own ship --------------------------------------------------------------------------------
+    newShots_.clear();
     if (self.alive) {
         ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
         // New shots leave the muzzle at the end of this step: they join the projectile list after it
         // has been advanced (otherwise they would start one step, ~7 m at orbital speed, ahead of the gun).
-        newShots.clear();
-        for (const Shot& s : ship.shots) { newShots.push_back({s, Weapon::Plasma}); ++shotsFired; }
-        for (const Shot& s : ship.slugs) { newShots.push_back({s, Weapon::Slug}); ++slugsFired; }
+        for (const Shot& s : ship.shots) { newShots_.push_back({s, Weapon::Plasma, localId, ship.vel}); ++shotsFired; }
+        for (const Shot& s : ship.slugs) { newShots_.push_back({s, Weapon::Slug, localId, ship.vel}); ++slugsFired; }
         if (norm(ship.pos) < env::kRIo) {   // hit Io
             report({kEnvironmentId, localId, Weapon::Impact, ship.pos, normalized(ship.vel), true});
             if (!authority) { self.alive = false; explode(ship.bodyOrigin(), {}); }   // the host confirms
@@ -373,29 +547,23 @@ void World::step(double dt, const Controls& c, const Vec3&) {
         if (self.respawnIn <= 0) spawnLocal();
     }
 
-    // --- Host: drone and respawn timers ----------------------------------------------------------
+    // --- Host: drones, respawn timers, report reconciliation --------------------------------------
     if (authority) {
-        integratePoint(target.pos, target.vel, dt);
-        target.q = (Quat::fromRotationVector(target.w * dt) * target.q).normalized();
-        if (!target.alive) {
-            target.respawnIn -= dt;
-            if (target.respawnIn <= 0) spawnTarget();
-        }
+        stepDrones(dt);
         for (RemoteShip& r : remotes)
-            if (!r.st.alive) {
+            if (!r.drone && !r.st.alive) {
                 r.st.respawnIn -= dt;
                 if (r.st.respawnIn <= 0) { r.st.alive = true; r.st.health = kShipHealth; }
             }
         expireClaims();
     }
-    target.flash = std::max(0.0, target.flash - dt);
 
     // Trails age before this step's finished projectiles add new ones.
     for (size_t i = 0; i < tracers.size();) {
         Tracer& t = tracers[i];
         t.age += dt;
         t.head += t.originVel * dt;   // stays put in the shooter's frame while it fades
-        if (t.age > (t.kind == Weapon::Slug ? kSlugTrailLife : kPlasmaTrailLife)) { tracers[i] = tracers.back(); tracers.pop_back(); } else ++i;
+        if (t.age > (t.kind == Weapon::Slug ? kSlugTrailLife : kPlasmaTrailLife) + kShooterViewLag) { tracers[i] = tracers.back(); tracers.pop_back(); } else ++i;
     }
 
     // --- Projectiles -----------------------------------------------------------------------------
@@ -416,25 +584,41 @@ void World::step(double dt, const Controls& c, const Vec3&) {
         b.age += dt;
         const Vec3 seg = b.pos - p0;
         const double inflate = b.kind == Weapon::Plasma ? plasmaBloom(b.age) : 0.0;
+        const int shooterFaction = factionOf(b.owner);
         Vec3 hit;
         if (b.live) {
-            // Hits we inflict
-            HitReport h{localId, 0, b.kind, {}, {}, false, b.seq};
+            // Hits this projectile inflicts (we are its shooter, or the host flying its drone).
+            HitReport h{b.owner, 0, b.kind, {}, {}, false, b.seq};
             bool any = false;
-            if (target.alive && hitsShip(p0, b.pos, target.pos, target.q, inflate, hit)) { h.victim = kTargetId; any = true; }
-            else for (const RemoteShip& r : remotes)
-                if (r.st.alive && hitsShip(p0, b.pos, r.pos, r.q, inflate, hit)) { h.victim = r.id; any = true; break; }
+            Vec3 vv;
+            if (b.owner != localId && self.alive && localFaction != shooterFaction && hitsShip(p0, b.pos, myPos, ship.q, inflate, hit)) {
+                h.victim = localId; vv = ship.vel; any = true;
+            } else {
+                for (const RemoteShip& r : remotes)
+                    if (r.st.alive && r.id != b.owner && r.faction != shooterFaction && hitsShip(p0, b.pos, r.pos, r.q, inflate, hit)) {
+                        h.victim = r.id; vv = r.vel; any = true; break;
+                    }
+            }
+            if (!any && b.owner == localId) {
+                // Our shot reaching an ally: absorbed by its shield, no damage (and a "check fire" call).
+                for (const RemoteShip& r : remotes)
+                    if (r.st.alive && r.faction == localFaction && hitsShip(p0, b.pos, r.pos, r.q, inflate, hit)) {
+                        impacts.push_back({hit, r.vel, normalized(b.vel - r.vel), 0.0, b.kind});
+                        ++friendlyHits;
+                        b.life = 0;
+                        break;
+                    }
+            }
             if (any) {
-                const Vec3 vv = h.victim == kTargetId ? target.vel : remote(h.victim)->vel;
                 h.point = hit;
                 h.dir = normalized(b.vel - vv);
                 impacts.push_back({hit, vv, h.dir, 0.0, b.kind});   // the shooter sees it at once
-                ++hits;
+                if (b.owner == localId) ++hits;
                 b.life = 0;
                 report(h);
             }
-        } else if (b.owner != localId && self.alive) {
-            // Damage we take, from another player's projectile (reported independently)
+        } else if (b.owner != localId && self.alive && shooterFaction != localFaction) {
+            // Damage we take from someone else's projectile (reported independently).
             // Test where we are and where the shooter was seeing us (it hit what it saw).
             bool hitMe = hitsShip(p0, b.pos, myPos, ship.q, inflate, hit);
             if (!hitMe && haveLag) {
@@ -452,20 +636,20 @@ void World::step(double dt, const Controls& c, const Vec3&) {
         }
         if (b.life <= 0) {
             const double trail = b.kind == Weapon::Slug ? kSlugTrailLife : kPlasmaTrailLife;
-            if (b.age < trail) tracers.push_back({b.origin, b.originVel, b.pos, b.age, b.kind});
+            if (b.age < trail + kShooterViewLag) tracers.push_back({b.origin, b.originVel, b.pos, b.age, b.kind, b.owner, b.age});
             bolts[i] = bolts.back(); bolts.pop_back();
         } else ++i;
     }
 
-    // --- Our new shots (fired at the end of this step, at time + dt) -----------------------------------
-    for (const auto& [s, kind] : newShots) {
+    // --- New shots (fired at the end of this step, at time + dt): ours and our drones' ---------------
+    for (const PendingShot& n : newShots_) {
         const unsigned seq = nextShotSeq++;
-        bolts.push_back({s.pos, s.vel, kind == Weapon::Slug ? metis::kSlugLife : metis::kBoltLife, localId, kind, true, false,
-                         s.pos, ship.vel, 0.0, seq});
-        outShots.push_back({localId, seq, kind, time + dt, s.pos, s.vel, ship.vel});
-        if (outShots.size() > 256) outShots.erase(outShots.begin(), outShots.begin() + 128);
+        bolts.push_back({n.s.pos, n.s.vel, n.kind == Weapon::Slug ? metis::kSlugLife : metis::kBoltLife, n.owner, n.kind, true, false,
+                         n.s.pos, n.originVel, 0.0, seq});
+        outShots.push_back({n.owner, seq, n.kind, time + dt, n.s.pos, n.s.vel, n.originVel});
+        if (outShots.size() > 512) outShots.erase(outShots.begin(), outShots.begin() + 256);
     }
-    newShots.clear();
+    newShots_.clear();
 
     // --- Effects -----------------------------------------------------------------------------------
     for (size_t i = 0; i < impacts.size();) {

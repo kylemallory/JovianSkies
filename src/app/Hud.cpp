@@ -156,7 +156,6 @@ std::vector<Row> systemsRows(const Ship& s) {
 }
 
 QString focusName(const World& w) {
-    if (w.focusId == kTargetId) return "DRONE";
     const RemoteShip* r = w.remote(w.focusId);
     return r ? QString::fromStdString(r->name).toUpper() : QString("—");
 }
@@ -319,7 +318,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             label(p, sp + QPointF(12, 18), "RETROGRADE", kGreen, 10);
         }
     }
-    // Hostiles: the drone and other pilots. The focused one gets range/closing and an edge arrow.
+    // Other ships: hostiles in red (the focused one gets range/closing and an edge arrow), allies in
+    // green with a diamond marker.
     auto hostile = [&](int id, const Vec3& pos, const Vec3& vel, double health, double maxHealth, const QString& name) {
         const bool focus = id == w.focusId;
         const QColor col = focus ? kRed : QColor(255, 140, 120, 170);
@@ -337,7 +337,16 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             edgeArrow(p, c.size, sp, kRed, name);
         }
     };
-    if (w.target.alive) hostile(kTargetId, w.target.pos, w.target.vel, w.target.health, kTargetHealth, "DRONE");
+    auto ally = [&](const Vec3& pos, double health, const QString& name) {
+        const QColor col(110, 235, 140, 200);
+        if (!pr.toScreen(pos, sp)) return;
+        p.setPen(QPen(col, 1.3));
+        p.setBrush(Qt::NoBrush);
+        const double r = 11;
+        p.drawPolygon(QPolygonF({sp + QPointF(0, -r), sp + QPointF(r, 0), sp + QPointF(0, r), sp + QPointF(-r, 0)}));
+        bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 3), health / kShipHealth, col);
+        label(p, sp + QPointF(r + 4, -8), QString("%1 %2 km").arg(name).arg(fmt(norm(pos - s.pos) / 1000, 2)), col, 10);
+    };
     // Lead markers for the focused hostile: where to aim so each weapon's projectile meets it.
     if (w.focusAlive()) {
         const Vec3 rp = w.focusPos() - pod, rv = w.focusVel() - s.vel;
@@ -361,8 +370,12 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         lead(metis::kBoltSpeed, metis::kBoltLife, kCyan, "P");
         lead(metis::kSlugSpeed, metis::kSlugLife, kAmber, "C");
     }
-    for (const RemoteShip& r : w.remotes)
-        if (r.st.alive) hostile(r.id, r.pos, r.vel, r.st.health, kShipHealth, QString::fromStdString(r.name).toUpper());
+    for (const RemoteShip& r : w.remotes) {
+        if (!r.st.alive) continue;
+        const QString nm = QString::fromStdString(r.name).toUpper();
+        if (r.faction == w.localFaction) ally(r.pos, r.st.health, nm);
+        else hostile(r.id, r.pos, r.vel, r.st.health, kShipHealth, nm);
+    }
 }
 
 void drawStatusLine(QPainter& p, const HudContext& c) {
@@ -406,6 +419,7 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "Right-drag      orbit the chase camera (Home resets)",
         "Wheel, + / -    zoom / field of view",
         "V               cycle velocity reference frame",
+        "F2              change faction (allies: green)",
         "N network   K scores   M mute   P pause   H HUD",
     };
     const QStringList right = {
@@ -419,7 +433,8 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "Green circle     prograde: your velocity relative",
         "                 to the reference frame (V).",
         "Green X          retrograde. Thrust here to slow.",
-        "Red box          target, range, closing rate, health.",
+        "Red box          hostile: range, closing rate, health.",
+        "Green diamond    ally (same faction: no friendly fire).",
         "P / C circles    lead: aim here for plasma / coilgun.",
         "Cockpit screens  left: systems   centre: your ship",
         "                 vs. your aim   right: navigation",
@@ -467,7 +482,6 @@ void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c) 
         label(p, QPointF(18, size.height() - 14), "seen from above/behind your seat", kDim, 13);
     } else {
         rows(p, QRectF(18, 56, size.width() - 36, 200), navRows(w, c.ref), 17, 25);
-        if (!w.target.alive) label(p, QPointF(18, size.height() - 18), QString("Next drone in %1 s").arg(fmt(std::max(0.0, w.target.respawnIn), 0)), kAmber, 15);
     }
 }
 
@@ -503,6 +517,19 @@ void drawHud(QPainter& p, const HudContext& c) {
         label(p, ctr + QPointF(150, 32), QString("COIL %1|%2%3").arg(s.ammo[0]).arg(s.ammo[1]).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
               t.coilAligning ? kAmber : kDim, 12, true);
         label(p, QPointF(18, 64), QString("KILLS %1   DEATHS %2").arg(w.self.kills).arg(w.self.deaths), kAmber, 14, true);
+        // Ship vs. aim, as a translucent HUD inset at the bottom centre: between and below the two
+        // muzzles, so the gun lines never cross it.
+        if (w.self.alive) {
+            const QRectF box(W / 2.0 - 95, H - 168, 190, 150);
+            p.setPen(QColor(39, 48, 58, 140));
+            p.setBrush(QColor(8, 12, 16, 90));
+            p.drawRoundedRect(box, 5, 5);
+            p.setBrush(Qt::NoBrush);
+            label(p, box.topLeft() + QPointF(8, 14), "SHIP vs. AIM", QColor(120, 200, 230, 200), 9, true);
+            p.setOpacity(0.8);
+            drawBodyDiagram(p, s, box.adjusted(2, 16, -2, -2));
+            p.setOpacity(1.0);
+        }
         p.setFont(mono(11));
         p.setPen(kDim);
         p.drawText(QPointF(14, H - 14), QString("COCKPIT [Tab]  FOV %1° [+/-, wheel]   %2   %3 fps")
@@ -567,10 +594,16 @@ void drawHud(QPainter& p, const HudContext& c) {
     }
     if (c.showScores) {
         std::vector<Row> rs;
-        rs.push_back({QString::fromStdString(w.localName) + " (you)", QString("%1 / %2").arg(w.self.kills).arg(w.self.deaths), kAmber});
+        rs.push_back({QString("%1 (you) [%2]").arg(QString::fromStdString(w.localName), factionName(w.localFaction)),
+                      QString("%1 / %2").arg(w.self.kills).arg(w.self.deaths), kAmber});
         for (const RemoteShip& r : w.remotes)
-            rs.push_back({QString::fromStdString(r.name), QString("%1 / %2%3").arg(r.st.kills).arg(r.st.deaths).arg(r.st.alive ? "" : "  (down)")});
-        panel(p, QPointF(W / 2.0 - 180, 120), 360, "SCOREBOARD — kills / deaths   [K]", rs);
+            if (!r.drone)
+                rs.push_back({QString("%1 [%2]").arg(QString::fromStdString(r.name), factionName(r.faction)),
+                              QString("%1 / %2%3").arg(r.st.kills).arg(r.st.deaths).arg(r.st.alive ? "" : "  (down)"),
+                              r.faction == w.localFaction ? QColor(110, 235, 140) : kText});
+        rs.push_back({QString("Drones: level %1").arg(w.droneLevel),
+                      QString("%1 destroyed, next level in %2").arg(w.dronesDestroyed).arg(kDronesPerLevel - w.dronesDestroyed % kDronesPerLevel), kRed});
+        panel(p, QPointF(W / 2.0 - 230, 120), 460, "SCOREBOARD — kills / deaths   [K]", rs);
     }
     if (c.showNet) {
         const QRectF r(W / 2.0 - 380, 110, 760, 120 + 22.0 * (c.netGames.size() + c.netLog.size()));

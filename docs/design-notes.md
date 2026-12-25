@@ -82,6 +82,30 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 | Weapons | Ventral coilgun (~11 m), dorsal laser turret |
 | Shields | Superconducting magnetic deflector coil around the crew pod |
 
+**2026-12-24: AI drones and factions**
+
+- **Drones are piloted Metis fighters.** They fly the same physics, flight computer and weapons as players, and the AI only produces the same Controls a player would. The host simulates them and sends them to everyone in snapshots like players; their shots replicate like players' shots. Guests send no damage reports for drone hits: the host applies drone damage from its own simulation.
+- **Drone AI:**
+  - Offence: target the nearest enemy pilot, hold a preferred range, aim with lead plus a wandering aim error measured as a miss distance at the target, fire in bursts, and use the coilgun from level 2.
+  - Defence: jink across the line of sight when hit; break off and open the range below 35% hull.
+- **Difficulty rises every 3 drones destroyed.**
+
+  | Parameter | Level 1 | Per level | Limit |
+  |---|---|---|---|
+  | Aim error (max miss distance) | 55 m | 55 m ÷ level | 4 m minimum |
+  | Thrust | 3 g | +1 g | 7 g |
+  | Preferred range | 2.2 km | −300 m | 0.9 km |
+
+  - Bursts get longer, coilgun shots more frequent, and dodges harder as the level rises.
+  - Drone count is about one per human pilot, plus one more for every two levels above 1 (max 6).
+- **Factions (first cut).** Each pilot has a faction (Io, Europa, Ganymede or Callisto; F2 cycles it); drones are their own faction.
+  - Allies show as green diamonds; hostiles as red boxes.
+  - Targeting (T, auto-focus) only picks hostiles.
+  - Friendly fire does no damage: shots are absorbed by the ally's shield, and the voice warns "Check fire. Friendly."
+  - Everyone starts as Io, so LAN co-op against the drones works with no setup.
+  - Faction stations and spawn points are still the parked idea below.
+- **Remote projectiles are drawn on the same delay as remote ships.** Ships are interpolated 120 ms in the past, so their bolts are drawn 120 ms in the past too and leave the ship you see. Hit testing still uses true positions.
+
 ## Parked ideas
 
 ### Refuelling: stations and salvage (planned)

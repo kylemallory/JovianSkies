@@ -15,6 +15,9 @@ static int g_failures = 0;
 
 static Controls holdAttitude(const Ship& s) { Controls c; c.podTarget = s.qPod; return c; }
 
+// A world without AI drones (most tests exercise one mechanism in isolation).
+struct QuietWorld : World { QuietWorld() { dronesEnabled = false; reset(); } };
+
 static void testQuaternions() {
     const Quat q = Quat::fromBasis({0, 0, -1}, {0, 1, 0}, {1, 0, 0});
     const Vec3 z = q.rotate({0, 0, 1});
@@ -50,7 +53,7 @@ static void testAllocatorPureTorque() {
 }
 
 static double orbitSpread(bool tides) {
-    World w;
+    QuietWorld w;
     w.tides = tides;
     Vec3 p = w.ship.pos, v = w.ship.vel;
     const double r0 = norm(p);
@@ -73,7 +76,7 @@ static void testOrbitStaysCircular() {
 }
 
 static void testBodyAlignsAndBurns() {
-    World w;
+    QuietWorld w;
     Controls c = holdAttitude(w.ship);
     c.thrustCmd = {0, 1, 0};   // "up" relative to the pod: body must pitch 90 degrees
     bool burned = false;
@@ -91,7 +94,7 @@ static void testBodyAlignsAndBurns() {
 }
 
 static void testRatesAreNulled() {
-    World w;
+    QuietWorld w;
     w.ship.w = {0.6, -0.3, 0.4};
     Controls c = holdAttitude(w.ship);
     for (int i = 0; i < 240 * 4; ++i) w.step(1.0 / 240, c);
@@ -99,7 +102,7 @@ static void testRatesAreNulled() {
 }
 
 static void testPodSnapIsCompensated() {
-    World w;
+    QuietWorld w;
     const Quat q0 = w.ship.q;
     Controls c;
     c.podTarget = w.ship.qPod * Quat::fromAxisAngle({0, 1, 0}, 80 * kDeg);   // look 80 degrees left
@@ -110,7 +113,7 @@ static void testPodSnapIsCompensated() {
 }
 
 static void testInhibit() {
-    World w;
+    QuietWorld w;
     CHECK(!w.ship.checkInhibit(w.ship.q.rotate({0, 0, 1})));   // forward between the horns: clear
     CHECK(!w.ship.checkInhibit(w.ship.q.rotate({0, 0, -1})));  // straight back: clear through the sight ring
     const Vec3 backUp = normalized(w.ship.q.rotate({0, std::tan(25 * kDeg), -1}));
@@ -118,7 +121,7 @@ static void testInhibit() {
 }
 
 static void testFullThrustTowardAim() {
-    World w;
+    QuietWorld w;
     Controls c = holdAttitude(w.ship);
     c.thrustCmd = {0, 0, 1};
     const Vec3 v0 = w.ship.vel;
@@ -128,32 +131,72 @@ static void testFullThrustTowardAim() {
     CHECK(dv > 60 && dv < 80);   // ~7 g for one second (gravity is tiny over 1 s)
 }
 
-static void testTargetDestroyedAndRespawns() {
+// A passive drone ahead: shoot it down; it is replaced, and every 3 kills raise the drone level.
+static void testDroneDestroyedAndReplaced() {
     World w;
+    w.dronesPassive = true;
+    w.reset();
+    CHECK(w.drones.size() == 1 && w.remotes.size() == 1 && w.remotes[0].drone);
     Controls c;
     int kills = 0;
     for (int i = 0; i < 240 * 12 && kills == 0; ++i) {
-        const Vec3 to = normalized(w.target.pos - w.ship.pos);
+        const Vec3 tp = w.remotes.empty() ? w.ship.pos + Vec3{0, 0, 1} : w.remotes[0].pos;
+        const Vec3 to = normalized(tp - w.ship.pos);
         const Vec3 up = normalized(w.ship.pos);
         const Vec3 X = normalized(cross(up, to));
         c.podTarget = Quat::fromBasis(X, cross(to, X), to);
         c.fire = true;
-        c.convergeRange = norm(w.target.pos - w.ship.pos);
+        c.convergeRange = norm(tp - w.ship.pos);
         w.step(1.0 / 240, c);
         kills = w.self.kills;
     }
     CHECK(kills == 1);
-    CHECK(!w.target.alive);
     CHECK(!w.debris.empty());
     c.fire = false;
-    for (int i = 0; i < int(240 * (kRespawnDelay + 0.5)); ++i) w.step(1.0 / 240, c);
-    CHECK(w.target.alive);
-    const double range = norm(w.target.pos - w.ship.pos);
-    CHECK(range > 2000 && range < 5500);
+    for (int i = 0; i < int(240 * (kDroneSpawnDelay + 1.5)); ++i) w.step(1.0 / 240, c);
+    CHECK(w.dronesDestroyed == 1);
+    CHECK(w.drones.size() == 1);
+    if (!w.drones.empty()) {
+        const double range = norm(w.remote(w.drones[0].id)->pos - w.ship.pos);
+        CHECK(range > 4000 && range < 8000);
+    }
+    // Two more kills: level 2
+    for (int k = 0; k < 2; ++k) {
+        const int id = w.drones[0].id;
+        for (int j = 0; j < 3; ++j) w.receiveReport({0, id, Weapon::Slug, {}, {0, 0, 1}, false});
+        for (int i = 0; i < int(240 * (kDroneSpawnDelay + 0.5)); ++i) w.step(1.0 / 240, c);
+    }
+    CHECK(w.dronesDestroyed == 3);
+    CHECK(w.droneLevel == 2);
+}
+
+// An active drone closes in, fires at us, and hits.
+static void testDroneAttacks() {
+    World w;
+    w.targetStartRange = 4000;
+    w.reset();
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < 240 * 40 && w.self.health >= kShipHealth; ++i) w.step(1.0 / 240, c);
+    CHECK(w.self.health < kShipHealth);
+}
+
+// Same faction: no damage, shots absorbed; other faction: damage.
+static void testFactions() {
+    QuietWorld w;
+    RemoteShip r; r.id = 4; r.name = "wing"; r.faction = w.localFaction;
+    r.pos = w.ship.pos + Vec3{0, 0, 400}; r.vel = w.ship.vel;
+    w.remotes.push_back(r);
+    w.receiveReport({0, 4, Weapon::Slug, r.pos, {0, 0, 1}, false});
+    CHECK_NEAR(w.remote(4)->st.health, kShipHealth, 1e-9);
+    CHECK(!w.hostile(4));
+    w.remote(4)->faction = (w.localFaction + 1) % kFactionCount;
+    w.receiveReport({0, 4, Weapon::Slug, r.pos, {0, 0, 1}, false});
+    CHECK_NEAR(w.remote(4)->st.health, kShipHealth - kSlugDamage, 1e-9);
+    CHECK(w.hostile(4));
 }
 
 static void testCoilgunRecoilAndAmmo() {
-    World w;
+    QuietWorld w;
     Controls c = holdAttitude(w.ship);
     // Aim 30 degrees off the body axis: the body must swing before the slug leaves.
     c.podTarget = w.ship.qPod * Quat::fromAxisAngle({0, 1, 0}, 30 * kDeg);
@@ -176,9 +219,9 @@ static void testCoilgunRecoilAndAmmo() {
 }
 
 static void testDualReportReconciliation() {
-    World w;   // host
+    QuietWorld w;   // host
     RemoteShip r;
-    r.id = 7; r.name = "guest";
+    r.id = 7; r.name = "guest"; r.faction = 1;
     r.pos = w.ship.pos + Vec3{0, 0, 400}; r.vel = w.ship.vel;
     w.remotes.push_back(r);
     // Shooter claim with matching victim report: confirmed.
@@ -198,9 +241,9 @@ static void testDualReportReconciliation() {
 }
 
 static void testPlayerKillAndRespawn() {
-    World w;
+    QuietWorld w;
     RemoteShip r;
-    r.id = 3; r.name = "guest";
+    r.id = 3; r.name = "guest"; r.faction = 1;
     r.pos = w.ship.pos + Vec3{0, 0, 500}; r.vel = w.ship.vel;
     w.remotes.push_back(r);
     for (int i = 0; i < 3; ++i) w.receiveReport({0, 3, Weapon::Slug, r.pos, {0, 0, 1}, false});
@@ -214,10 +257,10 @@ static void testPlayerKillAndRespawn() {
 
 static void testRemoteShotsHitVictimExactly() {
     // Guest's view: a remote shooter's replicated shot must register on our own ship.
-    World w;
+    QuietWorld w;
     w.authority = false;
     w.localId = 5;
-    RemoteShip r; r.id = 2; r.pos = w.ship.pos + Vec3{0, 0, 3000}; r.vel = w.ship.vel;
+    RemoteShip r; r.id = 2; r.faction = 1; r.pos = w.ship.pos + Vec3{0, 0, 3000}; r.vel = w.ship.vel;
     w.remotes.push_back(r);
     const Vec3 dir = normalized(w.ship.bodyOrigin() - r.pos);
     w.addRemoteShot({2, 77, Weapon::Plasma, w.time, r.pos, r.vel + dir * metis::kBoltSpeed, r.vel});
@@ -229,7 +272,7 @@ static void testRemoteShotsHitVictimExactly() {
 }
 
 static void testDryTankMeansNoRcs() {
-    World w;
+    QuietWorld w;
     w.ship.prop = 0;
     w.ship.w = {0.3, 0, 0};
     Controls c = holdAttitude(w.ship);
@@ -240,7 +283,7 @@ static void testDryTankMeansNoRcs() {
 }
 
 static void testGimbalLockPointsBodyAtAim() {
-    World w;
+    QuietWorld w;
     Controls c = holdAttitude(w.ship);
     c.gimbalLocked = true;
     c.podTarget = w.ship.q * Quat::fromAxisAngle({0, 1, 0}, 40 * kDeg);
@@ -252,7 +295,7 @@ static void testGimbalLockPointsBodyAtAim() {
 }
 
 static void testEjectRespawnsWithoutCredit() {
-    World w;
+    QuietWorld w;
     w.eject();
     CHECK(!w.self.alive);
     CHECK(w.self.deaths == 1);
@@ -266,7 +309,7 @@ static void testEjectRespawnsWithoutCredit() {
 
 static void testShotsLeaveTheMuzzle() {
     // A bolt's drawn origin must stay on the muzzle as the ship flies on at orbital speed.
-    World w;
+    QuietWorld w;
     Controls c = holdAttitude(w.ship);
     c.fire = true;
     for (int i = 0; i < 3; ++i) w.step(1.0 / 240, c);
@@ -289,7 +332,9 @@ int main() {
     testPodSnapIsCompensated();
     testInhibit();
     testFullThrustTowardAim();
-    testTargetDestroyedAndRespawns();
+    testDroneDestroyedAndReplaced();
+    testDroneAttacks();
+    testFactions();
     testCoilgunRecoilAndAmmo();
     testDualReportReconciliation();
     testPlayerKillAndRespawn();

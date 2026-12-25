@@ -35,6 +35,9 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
     headYaw_ = opt.headYawDeg * kDeg;
     orbitYaw_ = opt.orbitYawDeg * kDeg;
     world_.targetStartRange = opt.targetRange;
+    world_.localFaction = std::clamp(opt.faction, 0, kFactionCount - 1);
+    world_.dronesEnabled = opt.drones;
+    world_.dronesPassive = opt.passiveDrones;
     QString name = opt.name;
     if (name.isEmpty()) name = qEnvironmentVariable("USER", QHostInfo::localHostName());
     world_.localName = name.left(24).toStdString();
@@ -219,7 +222,17 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
     }
     // Projectiles as streaks covering their motion this frame (always visible, at least a few pixels wide).
     const double fdt = std::max(frameDt_, 1.0 / 60);
-    for (const Bolt& b : world_.bolts) {
+    // Other pilots are drawn kShooterViewLag in the past (interpolation), so their projectiles are
+    // drawn with the same delay: they leave the ship you see. (The host's own drones are not delayed.)
+    auto viewLag = [this](int owner) {
+        return owner == world_.localId || (world_.authority && isDroneId(owner)) ? 0.0 : kShooterViewLag;
+    };
+    for (const Bolt& bt : world_.bolts) {
+        const double lag = viewLag(bt.owner);
+        if (bt.age < lag) continue;
+        Bolt b = bt;
+        b.pos -= b.vel * lag;
+        b.age -= lag;
         const Vec3 rv = b.vel - s.vel;
         const double speed = norm(rv);
         const Vec3 dir = speed > 1e-6 ? rv / speed : Vec3{0, 0, 1};
@@ -253,8 +266,21 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
     // Trails of projectiles that have already hit something or expired
     for (const Tracer& tr : world_.tracers) {
         const bool slug = tr.kind == Weapon::Slug;
-        const double f = 1.0 - tr.age / (slug ? kSlugTrailLife : kPlasmaTrailLife);
-        const auto m = rel(tr.origin + tr.originVel * tr.age), h = rel(tr.head);
+        const double age = tr.age - viewLag(tr.owner);
+        if (age < 0) continue;
+        const double f = 1.0 - age / (slug ? kSlugTrailLife : kPlasmaTrailLife);
+        if (f <= 0) continue;
+        const Vec3 muzzle = tr.origin + tr.originVel * age;
+        Vec3 head = tr.head;
+        if (age < tr.deathAge) {   // delayed view: the projectile has not reached its end point yet
+            const Vec3 trueMuzzle = tr.origin + tr.originVel * tr.age;
+            head = muzzle + (tr.head - trueMuzzle) * (age / tr.deathAge);
+            const Vec3 d = normalized(tr.head - trueMuzzle);
+            const auto hh = rel(head), tt = rel(head - d * std::min(norm(head - muzzle), slug ? 120.0 : 200.0));
+            in.beams.push_back({tt[0], tt[1], tt[2], hh[0], hh[1], hh[2], slug ? 1.0f : 0.5f, slug ? 0.72f : 0.82f, slug ? 0.4f : 1.0f,
+                                1.0f, slug ? 0.3f : 0.7f, slug ? 3.0f : 4.0f});
+        }
+        const auto m = rel(muzzle), h = rel(head);
         in.beams.push_back({m[0], m[1], m[2], h[0], h[1], h[2], slug ? 1.0f : 0.5f, slug ? 0.72f : 0.82f, slug ? 0.4f : 1.0f,
                             float(1.1 * std::pow(f, 1.2)), slug ? 0.1f : 0.14f, 3.0f, true});
     }
@@ -323,8 +349,7 @@ void GameWindow::cycleTarget() {
     // Live hostiles, nearest first; T steps to the next one and locks it.
     const Vec3 pod = world_.ship.bodyOrigin();
     std::vector<std::pair<double, int>> list;
-    if (world_.target.alive) list.push_back({norm(world_.target.pos - pod), kTargetId});
-    for (const RemoteShip& r : world_.remotes) if (r.st.alive) list.push_back({norm(r.pos - pod), r.id});
+    for (const RemoteShip& r : world_.remotes) if (world_.hostile(r.id)) list.push_back({norm(r.pos - pod), r.id});
     if (list.empty()) return;
     std::sort(list.begin(), list.end());
     size_t next = 0;
@@ -333,7 +358,7 @@ void GameWindow::cycleTarget() {
     world_.focusId = list[next].second;
     focusLocked_ = true;
     const RemoteShip* r = world_.remote(world_.focusId);
-    toast(QString("Target: %1").arg(r ? QString::fromStdString(r->name) : QString("drone")), 2.0);
+    toast(QString("Target: %1").arg(r ? QString::fromStdString(r->name) : QString("?")), 2.0);
 }
 
 void GameWindow::updateFocus() {
@@ -342,8 +367,7 @@ void GameWindow::updateFocus() {
     const Ship& s = world_.ship;
     const Vec3 pod = s.bodyOrigin(), F = s.podForward();
     std::vector<std::pair<int, Vec3>> hostiles;
-    if (world_.target.alive) hostiles.push_back({kTargetId, world_.target.pos});
-    for (const RemoteShip& r : world_.remotes) if (r.st.alive) hostiles.push_back({r.id, r.pos});
+    for (const RemoteShip& r : world_.remotes) if (world_.hostile(r.id)) hostiles.push_back({r.id, r.pos});
     int best = -999;
     double bestCos = std::cos(15 * kDeg);
     for (auto& [id, p] : hostiles) {
@@ -360,7 +384,6 @@ void GameWindow::updateFocus() {
 void GameWindow::processEvents() {
     auto nameOf = [this](int id) -> QString {
         if (id == world_.localId) return "You";
-        if (id == kTargetId) return "the drone";
         if (id == kEnvironmentId) return "Io";
         const RemoteShip* r = world_.remote(id);
         return r ? QString::fromStdString(r->name) : QString("pilot %1").arg(id);
@@ -378,7 +401,7 @@ void GameWindow::processEvents() {
         if (e.type == EventType::Hit) {
             // Shockwaves for hits we did not fire ourselves (our own appear immediately on impact).
             if (e.shooter != world_.localId && e.kind != Weapon::Impact) {
-                Vec3 vv = world_.target.vel;
+                Vec3 vv = world_.ship.vel;
                 if (e.victim == world_.localId) vv = world_.ship.vel;
                 else if (const RemoteShip* r = world_.remote(e.victim)) vv = r->vel;
                 world_.impacts.push_back({e.point, vv, e.dir, 0.0, e.kind});
@@ -390,7 +413,7 @@ void GameWindow::processEvents() {
             if (e.shooter == kEnvironmentId) msg = QString("%1 crashed into Io").arg(nameOf(e.victim));
             else if (e.shooter == e.victim) msg = e.victim == world_.localId ? QString("You ejected") : QString("%1 ejected").arg(nameOf(e.victim));
             else msg = QString("%1 destroyed %2").arg(nameOf(e.shooter), nameOf(e.victim));
-            if (e.victim != kTargetId || e.shooter != world_.localId) toast(msg);
+            toast(msg);
             qInfo("event: %s", qPrintable(msg));
         }
     }
@@ -443,6 +466,17 @@ void GameWindow::updateAlerts(double dt) {
     // Coilgun empty
     if (s.coilDry > seenCoilDry_) say(VoiceLine::CoilgunEmpty, false, "Coilgun empty");
     seenCoilDry_ = s.coilDry;
+    // Friendly fire
+    friendlyCooldown_ -= dt;
+    if (world_.friendlyHits > seenFriendlyHits_ && friendlyCooldown_ <= 0) { friendlyCooldown_ = 5; say(VoiceLine::FriendlyFire, true, "CHECK FIRE — FRIENDLY"); }
+    seenFriendlyHits_ = world_.friendlyHits;
+    // Drone difficulty
+    if (world_.levelUps > seenLevelUps_) {
+        seenLevelUps_ = world_.levelUps;
+        say(VoiceLine::DroneLevelUp, false, "Drone threat increasing");
+        toast(QString("Drones now level %1: sharper aim, harder thrust, more of them").arg(world_.droneLevel), 5.0);
+        qInfo("drone level %d (%d destroyed)", world_.droneLevel, world_.dronesDestroyed);
+    }
     // Detection: a hostile newly alive within range
     const Vec3 pod = s.bodyOrigin();
     auto detect = [&](int id, bool alive, const Vec3& p) {
@@ -451,8 +485,7 @@ void GameWindow::updateAlerts(double dt) {
         if (inRange && !was) say(VoiceLine::TargetDetected, false);
         was = inRange;
     };
-    detect(kTargetId, world_.target.alive, world_.target.pos);
-    for (const RemoteShip& r : world_.remotes) detect(r.id, r.st.alive, r.pos);
+    for (const RemoteShip& r : world_.remotes) detect(r.id, world_.hostile(r.id), r.pos);
     // Acquisition: aim held on the focused hostile within range
     if (world_.focusAlive()) {
         const Vec3 to = world_.focusPos() - pod;
@@ -671,8 +704,17 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
         say(radDeploy_ ? VoiceLine::RadiatorsDeployed : VoiceLine::RadiatorsStowed);
         break;
     case Qt::Key_V: ref_ = RefFrame((int(ref_) + 1) % 3); break;
-    case Qt::Key_F5:   // practice respawn (only when alone; in a shared game the host decides)
-        if (world_.remotes.empty()) { world_.reset(); toast("Respawned"); }
+    case Qt::Key_F5: {  // practice restart (only when alone; in a shared game the host decides)
+        bool humans = false;
+        for (const RemoteShip& r : world_.remotes) humans |= !r.drone;
+        if (!humans) { world_.reset(); toast("Restarted: drones back to level 1"); }
+        break;
+    }
+    case Qt::Key_F2:
+        world_.localFaction = (world_.localFaction + 1) % kFactionCount;
+        focusLocked_ = false;
+        toast(QString("Faction: %1 — same-faction pilots are allies (green)").arg(factionName(world_.localFaction)), 3.0);
+        qInfo("faction %s", factionName(world_.localFaction));
         break;
     case Qt::Key_Home: orbitYaw_ = orbitPitch_ = 0; break;
     case Qt::Key_PageUp: exhaustKms_ = std::min(300.0, exhaustKms_ + 10); break;

@@ -21,7 +21,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3034;   // "SJ04"
+constexpr quint32 kMagic = 0x534A3035;   // "SJ05"
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are drawn kInterpDelay behind the shared (host-synchronised) game clock, using the
@@ -171,8 +171,9 @@ void NetSession::becomeHost(const QString& why, int voice) {
     myShots_.clear();
     relay_.clear();
     hostName_.clear();
+    w_.drones.clear();
+    w_.droneSpawnIn = 1.0;
     if (!w_.self.alive) w_.spawnLocal();
-    w_.spawnTarget();
     lastAnnounce_ = -100;
     if (!why.isEmpty()) notices_.push_back({why, voice});
 }
@@ -272,6 +273,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         w_.authority = false;
         w_.localId = id;
         w_.remotes.clear();
+        w_.drones.clear();
         w_.events.clear();
         w_.outReports.clear();
         w_.time = hostTime;
@@ -290,7 +292,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
     }
     case ShipState: {
         if (role_ != Role::Host) return;
-        qint32 id; quint32 seq; Sample smp; bool alive;
+        qint32 id; quint32 seq; Sample smp; bool alive; quint8 faction;
         s >> id >> seq;
         smp.t = readTime(s);   // the guest's (host-synchronised) game time when it sent this
         smp.pos = readAbs(s);
@@ -298,7 +300,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         smp.q = readQuat(s);
         smp.qPod = readQuat(s);
         const ShipVisual vis = readVis(s);
-        s >> alive;
+        s >> alive >> faction;
         quint8 nShots;
         s >> nShots;
         std::vector<ShotEvent> shots;
@@ -315,6 +317,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         RemoteShip* r = w_.remote(id);
         if (!r) return;
         r->vis = vis;
+        r->faction = std::min<int>(faction, kFactionCount - 1);
         if (r->st.respawnIn > 1e8) {   // first state: in the game
             r->st.alive = true; r->st.respawnIn = 0;
             r->pos = smp.pos; r->vel = smp.vel; r->q = smp.q; r->qPod = smp.qPod;
@@ -360,8 +363,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         if (std::fabs(hostTime - w_.time) > 1.0) w_.time = hostTime;
         else w_.time += (hostTime - w_.time) * 0.05;
         for (int i = 0; i < n; ++i) {
-            qint32 id; quint8 flags; QString name; Sample smp; float health; quint16 kills, deaths;
-            s >> id >> flags;
+            qint32 id; quint8 flags, faction; QString name; Sample smp; float health; quint16 kills, deaths;
+            s >> id >> flags >> faction;
             if (flags & 2) s >> name;
             smp.pos = origin + readVec(s);
             smp.vel = readVec(s);
@@ -390,11 +393,14 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
                 nr.name = "pilot " + std::to_string(id);
                 nr.pos = smp.pos; nr.vel = smp.vel; nr.q = smp.q; nr.qPod = smp.qPod;   // usable before interpolation
                 nr.st.alive = alive;
+                nr.drone = flags & 4;
                 w_.remotes.push_back(nr);
                 r = &w_.remotes.back();
             }
             if (flags & 2) r->name = name.toStdString();
             r->vis = vis;
+            r->faction = faction;
+            r->drone = flags & 4;
             if (r->st.alive && !alive) w_.explode(r->pos, r->vel);
             r->st.health = health; r->st.alive = alive; r->st.kills = kills; r->st.deaths = deaths;
             smp.t = hostTime;
@@ -404,23 +410,12 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             while (buf.size() > 32) buf.pop_front();
         }
         if (chunk == 0) {
-            // Drone
-            Sample t;
-            t.pos = readAbs(s);
-            t.vel = readVec(s);
-            t.q = readQuat(s);
-            float th; bool talive;
-            s >> th >> talive;
+            quint8 level; quint16 destroyed;
+            s >> level >> destroyed;
             if (s.status() != QDataStream::Ok) return;
-            if (w_.target.alive && !talive) w_.explode(w_.target.pos, w_.target.vel);
-            if (th < w_.target.health && talive) w_.target.flash = 0.35;
-            w_.target.health = th;
-            w_.target.alive = talive;
-            t.t = hostTime;
-            if (interp_[kTargetId].s.empty()) { w_.target.pos = t.pos; w_.target.vel = t.vel; w_.target.q = t.q; }
-            auto& tb = interp_[kTargetId].s;
-            if (tb.empty() || t.t > tb.back().t) tb.push_back(t);
-            while (tb.size() > 32) tb.pop_front();
+            if (level > w_.droneLevel) ++w_.levelUps;
+            w_.droneLevel = level;
+            w_.dronesDestroyed = destroyed;
             // Events (the last few, repeated every snapshot so losses do not drop them)
             quint8 ne;
             s >> ne;
@@ -474,15 +469,15 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
 void NetSession::sendSnapshot() {
     ++snapSeq_;
     const bool names = snapSeq_ % 30 == 1;   // names once a second
-    struct Entry { qint32 id; QString name; Vec3 pos, vel; Quat q, qPod; ShipVisual vis; double health; bool alive; int kills, deaths; };
+    struct Entry { qint32 id; QString name; Vec3 pos, vel; Quat q, qPod; ShipVisual vis; double health; bool alive; int kills, deaths; int faction; bool drone; };
     std::vector<Entry> all;
     const Ship& me = w_.ship;
     all.push_back({qint32(w_.localId), name_, me.bodyOrigin(), me.vel, me.q, me.qPod, w_.localVisual(convergeRange_),
-                   w_.self.health, w_.self.alive, w_.self.kills, w_.self.deaths});
+                   w_.self.health, w_.self.alive, w_.self.kills, w_.self.deaths, w_.localFaction, false});
     for (const RemoteShip& r : w_.remotes)
         if (r.st.respawnIn < 1e8 || r.st.alive)
             all.push_back({qint32(r.id), QString::fromStdString(r.name), r.pos, r.vel, r.q, r.qPod, r.vis,
-                           r.st.health, r.st.alive, r.st.kills, r.st.deaths});
+                           r.st.health, r.st.alive, r.st.kills, r.st.deaths, r.faction, r.drone});
     const Vec3 origin = me.bodyOrigin();
     const int chunks = int((all.size() + kPlayersPerChunk - 1) / kPlayersPerChunk);
     for (int c = 0; c < chunks; ++c) {
@@ -496,7 +491,7 @@ void NetSession::sendSnapshot() {
         s << quint8(e - b);
         for (size_t i = b; i < e; ++i) {
             const Entry& en = all[i];
-            s << en.id << quint8((en.alive ? 1 : 0) | (names ? 2 : 0));
+            s << en.id << quint8((en.alive ? 1 : 0) | (names ? 2 : 0) | (en.drone ? 4 : 0)) << quint8(en.faction);
             if (names) s << en.name;
             writeVec(s, en.pos - origin);
             writeVec(s, en.vel);
@@ -506,10 +501,7 @@ void NetSession::sendSnapshot() {
             s << float(en.health) << quint16(en.kills) << quint16(en.deaths);
         }
         if (c == 0) {
-            writeAbs(s, w_.target.pos);
-            writeVec(s, w_.target.vel);
-            writeQuat(s, w_.target.q);
-            s << float(w_.target.health) << w_.target.alive;
+            s << quint8(std::min(w_.droneLevel, 255)) << quint16(w_.dronesDestroyed);
             const size_t ne = std::min<size_t>(w_.events.size(), 16);
             s << quint8(ne);
             for (size_t i = w_.events.size() - ne; i < w_.events.size(); ++i) {
@@ -549,7 +541,7 @@ void NetSession::sendShipState() {
     writeQuat(s, me.q);
     writeQuat(s, me.qPod);
     writeVis(s, w_.localVisual(convergeRange_));
-    s << w_.self.alive;
+    s << w_.self.alive << quint8(w_.localFaction);
     const size_t n = std::min<size_t>(myShots_.size(), 24);
     s << quint8(n);
     for (size_t i = 0; i < n; ++i) { writeShot(s, myShots_[i].e); --myShots_[i].sendsLeft; }
@@ -606,9 +598,6 @@ void NetSession::applyInterpolation(double now) {
         if (it != interp_.end() && sample(it->second, t, smp)) { r.pos = smp.pos; r.vel = smp.vel; r.q = smp.q; r.qPod = smp.qPod; }
     }
     if (role_ == Role::Guest) {
-        Sample smp;
-        auto it = interp_.find(kTargetId);
-        if (it != interp_.end() && sample(it->second, t, smp)) { w_.target.pos = smp.pos; w_.target.vel = smp.vel; w_.target.q = smp.q; }
         // Pilots no longer in snapshots have left the game.
         for (size_t i = 0; i < w_.remotes.size();) {
             const auto seen = remoteSeen_.find(w_.remotes[i].id);

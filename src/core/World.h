@@ -4,13 +4,17 @@
 // The other Galilean moons are not modelled yet.
 //
 // Multiplayer model: every client simulates its own ship. The host ("authority") referees:
-// it owns health, kills, respawns and the practice drone, and records GameEvents that the
-// network layer replicates.
+// it owns health, kills and respawns, flies the AI drones, and records GameEvents that the
+// network layer replicates. Drones are ordinary ships to everyone else: the host mirrors them
+// into `remotes` and they travel in snapshots like players.
 //
 // Damage is reported by BOTH sides: the shooter reports hits its projectiles land (its
 // projectiles are "live"), and the victim independently hit-tests incoming projectiles against
 // its own ship and reports damage taken. The host applies damage on the shooter's report and
-// reconciles the two streams, logging unconfirmed claims and unclaimed damage per player.
+// reconciles the two streams between human players, logging unconfirmed claims and unclaimed damage.
+//
+// Factions: pilots of the same faction are allies (friendly fire does no damage). Drones are
+// their own hostile faction.
 
 #include "core/Ship.h"
 
@@ -21,15 +25,26 @@
 
 namespace sj {
 
-inline constexpr int kTargetId = -1;      // victim id for the practice drone
-inline constexpr int kEnvironmentId = -2; // shooter id for impacts with Io
-inline constexpr double kTargetHealth = 100, kShipHealth = 100;
+inline constexpr int kNoTarget = -999;
+inline constexpr int kEnvironmentId = -2;   // shooter id for impacts with Io
+inline constexpr int kDroneIdBase = 1000;    // drone ids start here (assigned by the host)
+inline bool isDroneId(int id) { return id >= kDroneIdBase; }
+
+inline constexpr int kFactionCount = 4, kDroneFaction = 4;
+inline const char* factionName(int f) {
+    static const char* names[] = {"Io", "Europa", "Ganymede", "Callisto", "Drones"};
+    return f >= 0 && f <= kDroneFaction ? names[f] : "?";
+}
+
+inline constexpr double kShipHealth = 100;
 inline constexpr double kBoltDamage = 4, kSlugDamage = 34;
-inline constexpr double kRespawnDelay = 4, kShipRespawnDelay = 5;
+inline constexpr double kShipRespawnDelay = 5, kDroneSpawnDelay = 4;
+inline constexpr int kDronesPerLevel = 3;       // difficulty rises every 3 drones destroyed
 inline constexpr double kImpactLife = 0.9;
 inline constexpr double kReconcileWindow = 2.0;   // s to match shooter and victim reports
 // Other players see us this far in the past (interpolation delay plus a typical LAN delay), so the
-// victim side also tests incoming shots against where it was then.
+// victim side also tests incoming shots against where it was then. Other players' projectiles are
+// drawn with the same delay so they leave the (delayed) ship they came from.
 inline constexpr double kShooterViewLag = 0.12;
 
 enum class Weapon : unsigned char { Plasma = 0, Slug = 1, Impact = 2 };
@@ -39,7 +54,7 @@ struct Bolt {
     double life;
     int owner;
     Weapon kind;
-    bool live;           // our own projectile: registers hits we inflict
+    bool live;           // simulated here as the shooter: registers hits it inflicts
     bool nearMissed = false;
     Vec3 origin, originVel;   // muzzle position and shooter velocity at firing (for drawing)
     double age = 0;
@@ -48,17 +63,6 @@ struct Bolt {
 
 // A projectile as replicated over the network: everyone simulates the same shot exactly.
 struct ShotEvent { int owner; unsigned seq; Weapon kind; double time; Vec3 origin, vel, originVel; };
-
-// The practice target is an unpiloted Metis: pos is its pod (body origin), q its attitude.
-struct Target {
-    Vec3 pos, vel;
-    Quat q;
-    Vec3 w;
-    double health = kTargetHealth;
-    bool alive = true;
-    double respawnIn = 0;
-    double flash = 0;
-};
 
 struct PlayerStatus {
     double health = kShipHealth;
@@ -81,7 +85,20 @@ struct RemoteShip {
     Quat q, qPod;
     ShipVisual vis;
     PlayerStatus st;
+    int faction = 0;
+    bool drone = false;
 };
+
+// AI pilot state for one drone (host only).
+struct DroneAI {
+    int target = kNoTarget;
+    double retarget = 0, burst = 0, pause = 0, evade = 0, retreat = 0, coilCD = 4, noiseT = 0;
+    Vec3 jink, noise, noiseGoal;
+    double lastHealth = kShipHealth;
+    int coilTrigger = 0;
+    bool retreated = false;
+};
+struct Drone { int id; Ship ship; DroneAI ai; };
 
 // A damage report. fromVictim distinguishes "I hit X" (shooter) from "X hit me" (victim).
 // shot identifies the projectile (with shooter), so both sides' reports match exactly.
@@ -97,7 +114,7 @@ struct Debris { Vec3 pos, vel; double life, maxLife; };
 struct Impact { Vec3 pos, vel, dir; double age; Weapon kind; };
 struct Explosion { Vec3 pos, vel; double age; };
 // The fading glow a projectile leaves from its muzzle to where it ended up (outlives the bolt).
-struct Tracer { Vec3 origin, originVel, head; double age; Weapon kind; };
+struct Tracer { Vec3 origin, originVel, head; double age; Weapon kind; int owner; double deathAge; };
 inline constexpr double kPlasmaTrailLife = 0.3, kSlugTrailLife = 0.5;
 
 enum class RefFrame { Target = 0, CircularOrbit = 1, IoCentered = 2 };
@@ -105,7 +122,7 @@ enum class RefFrame { Target = 0, CircularOrbit = 1, IoCentered = 2 };
 class World {
 public:
     World();
-    void reset();                              // fresh single-player world (keeps localId/authority)
+    void reset();                              // fresh single-player world (keeps localId/authority/faction)
     void step(double dt, const Controls& c, const Vec3& convergeHint = {});
 
     Vec3 jupiterPos() const;
@@ -120,34 +137,44 @@ public:
     // Another player's projectile (from the network): simulated exactly, advanced to the present.
     void addRemoteShot(const ShotEvent& e);
     static double plasmaBloom(double age);   // m: proximity radius of an expanding plasmoid
-    void spawnTarget();
     // Scuttle the ship and respawn (counts as a death, no kill credit). The only way out when dry.
     void eject();
-    // Place the local ship near the action (other players / the drone) and restore it.
+    // Place the local ship near the action and restore it.
     void spawnLocal();
+    // Host: launch a drone near the human pilots.
+    void spawnDrone();
     // Visual-only: an explosion with debris (also used for replicated deaths).
     void explode(const Vec3& pos, const Vec3& vel);
 
     RemoteShip* remote(int id);
     const RemoteShip* remote(int id) const;
+    int factionOf(int id) const;
+    bool hostile(int id) const;                // alive and of another faction than ours
     Vec3 focusPos() const;
     Vec3 focusVel() const;
     bool focusAlive() const;
-    bool hostileAlive(int id) const;
     ShipVisual localVisual(double convergeRange) const;
+    static ShipVisual visualOf(const Ship& s, bool alive, double convergeRange);
 
     // State
     double time = 0;
     int localId = 0;
+    int localFaction = 0;
     bool authority = true;
     bool tides = true;
-    double targetStartRange = 3000;
+    double targetStartRange = 3000;            // first drone's distance ahead
     std::string localName = "Pilot";
     Ship ship;
     PlayerStatus self;
-    Target target;
-    std::vector<RemoteShip> remotes;
-    int focusId = kTargetId;                   // what "TARGET" means for HUD and velocity frame
+    std::vector<RemoteShip> remotes;           // other pilots and (mirrored) drones
+    int focusId = kNoTarget;                   // what "TARGET" means for HUD and velocity frame
+
+    // Drones (host)
+    std::vector<Drone> drones;
+    bool dronesEnabled = true;
+    bool dronesPassive = false;                // testing: drones fly straight and never shoot
+    int droneLevel = 1, dronesDestroyed = 0, levelUps = 0;
+    double droneSpawnIn = kDroneSpawnDelay;
 
     std::vector<Bolt> bolts;
     std::vector<Debris> debris;
@@ -155,7 +182,7 @@ public:
     std::vector<Explosion> explosions;
     std::vector<Tracer> tracers;
     std::vector<HitReport> outReports;         // guest: reports for the host (net layer drains)
-    std::vector<ShotEvent> outShots;           // our projectiles fired since the net layer last drained
+    std::vector<ShotEvent> outShots;           // shots we (and, on the host, our drones) fired
     unsigned nextShotSeq = 1;
     std::vector<GameEvent> events;             // replicated log (host appends; guests mirror)
     unsigned nextEventId = 1;
@@ -163,16 +190,18 @@ public:
     std::vector<std::string> integrityLog;     // host: human-readable discrepancies (app drains)
 
     // Counters for sound / alerts
-    int shotsFired = 0, slugsFired = 0, hits = 0, nearMisses = 0, spawns = 0;
+    int shotsFired = 0, slugsFired = 0, hits = 0, nearMisses = 0, spawns = 0, friendlyHits = 0;
     Vec3 sunDir;
 
 private:
     struct Claim { HitReport h; double t; bool matched; };
+    struct PendingShot { Shot s; Weapon kind; int owner; Vec3 originVel; };
     std::vector<Claim> claims_;
     std::map<int, std::vector<unsigned>> seenShots_;
-    std::vector<std::pair<Shot, Weapon>> newShots;
+    std::vector<PendingShot> newShots_;
     struct PoseSample { double t; Vec3 pos; Quat q; };
     std::vector<PoseSample> poseHistory_;   // our own recent poses (for lag-tolerant victim checks)
+    int nextDroneId_ = kDroneIdBase;
     bool pastPose(double t, Vec3& pos, Quat& q) const;
     unsigned rng_ = 12345;
     double rand01();
@@ -184,7 +213,10 @@ private:
     void creditKill(int shooter);
     void expireClaims();
     std::string nameOf(int id) const;
-    Vec3 actionCentre(bool includeSelf, Vec3* vel) const;
+    Vec3 actionCentre(bool includeSelf, Vec3* vel, bool humansOnly) const;
+    void stepDrones(double dt);
+    Controls droneControls(Drone& d, const RemoteShip& self, double dt);
+    Drone* drone(int id);
 };
 
 } // namespace sj

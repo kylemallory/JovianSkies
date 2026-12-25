@@ -42,7 +42,10 @@ int main(int argc, char** argv) {
     QCommandLineOption connectTo("connect", "Join a game directly by address (e.g. over a VPN).", "host[:port]");
     QCommandLineOption offline("offline", "Disable networking.");
     QCommandLineOption noAuto("no-autojoin", "Do not automatically join a game found on the LAN at startup.");
-    parser.addOptions({shot, frames, cockpit, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto});
+    QCommandLineOption faction("faction", "Starting faction: 0 Io, 1 Europa, 2 Ganymede, 3 Callisto (F2 changes it in game).", "n", "0");
+    QCommandLineOption noDrones("no-drones", "Host without AI drones.");
+    QCommandLineOption passive("passive-drones", "Drones fly straight and never shoot (testing).");
+    parser.addOptions({shot, frames, cockpit, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive});
     parser.process(app);
 
     Options opt;
@@ -58,6 +61,9 @@ int main(int argc, char** argv) {
     opt.connect = parser.value(connectTo);
     opt.network = !parser.isSet(offline);
     opt.autoJoin = !parser.isSet(noAuto);
+    opt.faction = parser.value(faction).toInt();
+    opt.drones = !parser.isSet(noDrones);
+    opt.passiveDrones = parser.isSet(passive);
 
     GameWindow w(opt);
     w.resize(1600, 900);

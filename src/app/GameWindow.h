@@ -27,6 +27,9 @@ struct Options {
     QString connect;         // host[:port] to join directly (e.g. over a VPN)
     bool network = true;
     bool autoJoin = true;
+    int faction = 0;         // 0 Io, 1 Europa, 2 Ganymede, 3 Callisto
+    bool drones = true;
+    bool passiveDrones = false;  // testing: drones do not fight
 };
 
 class GameWindow : public QOpenGLWindow {
@@ -98,7 +101,8 @@ private:
     double lastHealth_ = sj::kShipHealth, hullDamageCooldown_ = 0, incomingCooldown_ = 0;
     bool heatWarned_ = false, heatCritWarned_ = false, propLowWarned_ = false, propCritWarned_ = false;
     bool hullCritWarned_ = false, altitudeWarned_ = false;
-    int acquiredId_ = -999;
+    int acquiredId_ = -999, seenLevelUps_ = 0, seenFriendlyHits_ = 0;
+    double friendlyCooldown_ = 0;
     double onTargetTime_ = 0, offTargetTime_ = 0;
     std::map<int, bool> detected_;
     struct Toast { QString text; double until; };

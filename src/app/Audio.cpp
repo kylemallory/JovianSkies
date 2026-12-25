@@ -271,7 +271,7 @@ static const char* kVoiceFiles[int(VoiceLine::Count)] = {
     "target_detected", "target_acquired", "target_destroyed", "ship_destroyed", "hull_damage", "hull_critical",
     "heat_warning", "heat_critical", "propellant_low", "propellant_critical", "altitude_warning",
     "radiators_deployed", "radiators_stowed", "incoming_fire", "coilgun_empty",
-    "pilot_joined", "pilot_left", "connected", "connection_lost"};
+    "pilot_joined", "pilot_left", "connected", "connection_lost", "drone_level_up", "friendly_fire"};
 
 Audio::Audio() : d_(std::make_unique<Impl>()) {
     for (int& c : d_->clip) c = -1;
