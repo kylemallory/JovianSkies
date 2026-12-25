@@ -10,6 +10,7 @@
 #include "app/Renderer.h"
 #include "app/Settings.h"
 #include "assets/Assembly.h"
+#include "bus/Bus.h"
 #include "core/World.h"
 
 #include <QElapsedTimer>
@@ -43,6 +44,7 @@ struct Options {
     int msaa = -1;           // testing: override anti-aliasing samples
     QString aim;             // testing: aim at "sun" or "jupiter" at start
     QString cmd;             // commands to run at startup (after config.cfg and autoexec.cfg)
+    QString bus;             // ship bus socket path; empty = default; "off" = no bus
     bool hud = true;         // testing / screenshots: false hides the HUD
     QSize window;            // testing / screenshots: window size (else settings or 1600x900)
     double orbitPitchDeg = 0;
@@ -95,6 +97,11 @@ private:
     QString configDir() const;
     void toggleConsole();
     void savePendingShot();
+    // Ship bus (GameBus.cpp)
+    void setupBus();
+    void startBus();
+    void busEvent(const QJsonObject& e);
+    bool sharedGame() const;   // another human is in the game
     QString bindContext() const { return hangar_ ? QStringLiteral("hangar") : QString(); }
     Menu::Page buildMenu(const QString& id);
     void openMenu();
@@ -113,6 +120,9 @@ private:
     Console console_{cmd_};
     bool loadingConfig_ = false;
     QString pendingShot_;            // "screenshot" command: save the next frame here
+    std::unique_ptr<sj::bus::Bus> bus_;
+    QString busFlight_ = "solo";
+    int busTcpPort_ = 0;
     Settings settings_;
     bool settingsWritable_ = true;   // false for --screenshot runs (deterministic, never saved)
     Menu menu_;

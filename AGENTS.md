@@ -42,6 +42,7 @@ ctest --test-dir build                 # sj_core_tests (simulation) + sj_asset_t
 - **Screenshots for checking visuals:**
   - `--screenshot out.png --frames N` renders at a fixed 60 Hz and exits. Combine it with `--cockpit`, `--hold W`, `--orbit-yaw`, `--offline` and `--no-drones`.
   - In the hangar, combine it with `--hangar --ship <id> --skin <n>`.
+  - A running game can be driven and watched through the ship bus: `tools/jsbus.py "<commands>"`, `tools/jsbus.py --sub ship.state`. Use `--bus <short path>` for a test instance (Unix socket paths must stay under ~100 characters).
   - Prefer `--cmd "..."` to drive the game: any console command, e.g. `--cmd "console; hangar.open thebe; video.preset low"`. Older testing flags (`--menu`, `--render-height`, `--msaa`, `--hold`, `--aim`) still work.
   - Screenshot runs never read or write the settings file (`~/.config/JovianSkies/JovianSkies.ini`).
   - For framing hero shots, add `--no-hud --window 1920x1080 --aim sun|jupiter|antisun --orbit-yaw/--orbit-pitch`, and `--epoch-hours` to change the lighting.
@@ -57,6 +58,7 @@ ctest --test-dir build                 # sj_core_tests (simulation) + sj_asset_t
 |---|---|
 | `src/core/` | Simulation: ship, flight computer, thruster allocation, gravity, world, drones, factions (Qt-free) |
 | `src/cmd/` | Command system: typed variables, commands, held actions, aliases, key binds (Qt Core only) |
+| `src/bus/` | Ship bus: local socket (commands + topic subscriptions), protocol in `docs/ship-bus.md` |
 | `src/assets/` | Shape library, OBJ/MTL, part and ship files, assembly, skins (Qt Core/Gui, no OpenGL) |
 | `src/app/` | Qt client: renderer, HUD, input, `GameWindow`, LAN networking (`Net`), audio |
 | `assets/` | `palette.json`, `parts/`, `ships/`, `voice/`. Embedded as Qt resources. |
@@ -69,6 +71,8 @@ ctest --test-dir build                 # sj_core_tests (simulation) + sj_asset_t
 - **Everything is a command.** New settings are console variables (`GameCommands.cpp`) with a description, limits and options; mark saved ones `Archive`. New player actions are commands or held actions with a default bind.
   - Menus build their rows from variables (`Menu::Item::var`), so the UI and the console never disagree.
   - Don't read keys directly: bind them.
+- **Ship bus topics are a public interface** (`GameBus.cpp`, `docs/ship-bus.md`). Adding fields is fine. Removing or renaming one bumps `sj::bus::kProtocol`. Keep the doc in step with the code.
+  - Mark commands and variables that fly the ship with `sj::cmd::Flight`, so `bus.flight_input` can limit apps.
 - Match the surrounding style: 4-space indents, long lines are fine (~140 columns), `sj` namespace (`sj::asset` for assets).
 - Comments explain *why*, or give a physical quantity and its unit.
 - Every behaviour change in `src/core` or `src/assets` gets a test in `tests/`. Keep all tests passing.

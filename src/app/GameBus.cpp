@@ -1,0 +1,126 @@
+// The ship bus in the game: topics about the player and their ship, game events, and the policy for
+// flight input from apps (see docs/ship-bus.md and src/bus/Bus.h).
+
+#include "app/GameWindow.h"
+
+#include "core/Constants.h"
+#include "core/ShipDesign.h"
+
+#include <QJsonArray>
+
+using namespace sj;
+
+namespace {
+double round3(double x) { return std::round(x * 1000) / 1000; }
+QJsonArray arr3(const Vec3& v, double scale = 1) { return QJsonArray{round3(v.x * scale), round3(v.y * scale), round3(v.z * scale)}; }
+}
+
+bool GameWindow::sharedGame() const {
+    for (const RemoteShip& r : world_.remotes) if (!r.drone) return true;
+    return false;
+}
+
+void GameWindow::setupBus() {
+    // Variables
+    cmd_.addChoice("bus.flight_input", "Whether apps on the ship bus may fly the ship (thrust, aim, fire): solo = only when no other "
+                   "human is in the game.",
+                   [] { return QVector<sj::cmd::Option>{{"solo", "Solo games only"}, {"always", "Always"}, {"never", "Never"}}; },
+                   [this] { return busFlight_; }, [this](const QString& v) { busFlight_ = v; if (!loadingConfig_) saveSettings(); },
+                   sj::cmd::Archive);
+    cmd_.addNumber("bus.tcp_port", "Also serve the ship bus on this localhost TCP port (0: off). Any local user could connect.",
+                   sj::cmd::Type::Int, 0, 65535, 1, [this] { return double(busTcpPort_); },
+                   [this](double v) { busTcpPort_ = int(v); if (!loadingConfig_) saveSettings(); }, sj::cmd::Archive | sj::cmd::Restart);
+    cmd_.addCommand("bus.status", "", "Where the ship bus listens, and how many apps are connected.", [this](const QStringList&) {
+        if (!bus_) return QString("the ship bus is off");
+        QString s = QString("ship bus: %1").arg(bus_->socketPath().isEmpty() ? QString("no socket") : bus_->socketPath());
+        if (bus_->tcpPort()) s += QString(", tcp 127.0.0.1:%1").arg(bus_->tcpPort());
+        return s + QString(", %1 app(s) connected, flight input: %2").arg(bus_->clientCount()).arg(busFlight_);
+    });
+}
+
+void GameWindow::startBus() {
+    if (opt_.bus == "off") return;
+    bus_ = std::make_unique<sj::bus::Bus>(cmd_);
+    const QString path = opt_.bus.isEmpty() ? sj::bus::Bus::defaultSocketPath() : opt_.bus;
+    if (!bus_->listen(path, quint16(busTcpPort_))) {
+        qWarning("ship bus: %s", qPrintable(bus_->error()));
+        bus_.reset();
+        return;
+    }
+    if (!bus_->error().isEmpty()) qWarning("ship bus: %s", qPrintable(bus_->error()));
+    qInfo("ship bus: %s%s", qPrintable(bus_->socketPath()), bus_->tcpPort() ? qPrintable(QString(" and tcp 127.0.0.1:%1").arg(bus_->tcpPort())) : "");
+    bus_->setHello([this] {
+        return QJsonObject{{"build", QString(SJ_BUILD_ID)}, {"pilot", QString::fromStdString(world_.localName)}, {"id", world_.localId}};
+    });
+    bus_->setFlightPolicy([this]() -> QString {
+        if (busFlight_ == "always") return {};
+        if (busFlight_ == "never") return "error: flight input from apps is off (bus.flight_input never)";
+        return sharedGame() ? QString("error: flight input from apps is off in shared games (bus.flight_input)") : QString();
+    });
+
+    bus_->addTopic({"ship.state", "Position, velocity and attitude of your ship (Io-centred frame, metres and m/s).", 10, 60, [this] {
+        const Ship& s = world_.ship;
+        const Vec3 rel = world_.relativeVelocity(ref_);
+        return QJsonObject{
+            {"alive", world_.self.alive}, {"time", world_.time},
+            {"pos_m", arr3(s.pos)}, {"vel_ms", arr3(s.vel)}, {"altitude_m", round3(norm(s.pos) - env::kRIo)}, {"speed_ms", round3(norm(s.vel))},
+            {"ref", cmd_.var("view.ref")->get()}, {"rel_vel_ms", arr3(rel)}, {"rel_speed_ms", round3(norm(rel))},
+            {"aim", arr3(s.podForward())}, {"aim_up", arr3(s.qPod.rotate({0, 1, 0}))}, {"body_forward", arr3(s.bodyForward())},
+            {"q_pod", QJsonArray{s.qPod.w, s.qPod.x, s.qPod.y, s.qPod.z}}, {"q_body", QJsonArray{s.q.w, s.q.x, s.q.y, s.q.z}},
+            {"burning", s.tel.burning}, {"throttle", round3(s.tel.throttle)}, {"accel_g", round3(norm(s.tel.accel) / env::kG0)},
+            {"thrust_cmd", arr3(s.tel.thrustCmdWorld)}, {"gimbal_locked", gimbalLocked_}, {"view", cockpit_ ? "cockpit" : "chase"},
+        };
+    }});
+    bus_->addTopic({"ship.systems", "Hull, propellant, heat, radiators, weapons and drive settings.", 2, 10, [this] {
+        const Ship& s = world_.ship;
+        return QJsonObject{
+            {"hull", world_.self.health}, {"propellant_kg", round3(s.prop)}, {"propellant_max_kg", metis::kPropMax},
+            {"dry", s.tel.dry}, {"heat", round3(s.heat / metis::kHeatMax)}, {"heat_j", s.heat}, {"waste_w", s.tel.waste}, {"reject_w", s.tel.reject},
+            {"radiators", round3(s.radExt)}, {"radiators_deployed", radDeploy_}, {"exhaust_kms", exhaustKms_},
+            {"coilgun_rounds", QJsonArray{s.ammo[0], s.ammo[1]}}, {"repeaters_firing", s.tel.firing},
+            {"faction", cmd_.var("player.faction")->get()}, {"kills", world_.self.kills}, {"deaths", world_.self.deaths},
+        };
+    }});
+    bus_->addTopic({"radar.contacts", "Every other ship within 30 km: range, bearing from your aim, closing speed, faction.", 5, 30, [this] {
+        const Ship& s = world_.ship;
+        const Vec3 me = s.bodyOrigin();
+        QJsonArray list;
+        for (const RemoteShip& r : world_.remotes) {
+            if (!r.st.alive) continue;
+            const Vec3 d = r.pos - me;
+            const double range = norm(d);
+            if (range > 30000) continue;
+            const Vec3 local = s.qPod.conj().rotate(d);   // pod frame: +Z aim, +Y up, +X left
+            const double az = std::atan2(-local.x, local.z) / kDeg, el = std::atan2(local.y, std::hypot(local.x, local.z)) / kDeg;
+            list.append(QJsonObject{
+                {"id", r.id}, {"name", QString::fromStdString(r.name)}, {"faction", r.faction == kDroneFaction ? QString("drones") : QString(factionName(r.faction)).toLower()},
+                {"drone", r.drone}, {"hostile", world_.hostile(r.id)}, {"hull", r.st.health}, {"range_m", round3(range)},
+                {"closing_ms", round3(-dot(r.vel - s.vel, d / std::max(range, 1e-9)))}, {"bearing_deg", round3(az)}, {"elevation_deg", round3(el)},
+                {"rel_pos_m", arr3(d)}, {"rel_vel_ms", arr3(r.vel - s.vel)}, {"focused", r.id == world_.focusId},
+            });
+        }
+        return QJsonObject{{"range_m", 30000}, {"contacts", list}};
+    }});
+    bus_->addTopic({"nav", "Orbit around Io, the Sun and Jupiter, the drone zone and wave.", 1, 10, [this] {
+        const Ship& s = world_.ship;
+        const double r = norm(s.pos), v = norm(s.vel), mu = env::kMuIo;
+        const double a = 1.0 / (2.0 / r - v * v / mu);
+        const Vec3 h = cross(s.pos, s.vel);
+        const Vec3 ev = cross(s.vel, h) / mu - s.pos / r;
+        const double e = norm(ev);
+        const Vec3 toJ = world_.jupiterPos() - s.pos;
+        QJsonObject o{
+            {"orbit_body", "io"}, {"eccentricity", round3(e)}, {"periapsis_alt_m", round3(a * (1 - e) - env::kRIo)},
+            {"apoapsis_alt_m", a > 0 && e < 1 ? round3(a * (1 + e) - env::kRIo) : QJsonValue()}, {"escaping", a <= 0 || e >= 1},
+            {"orbital_speed_ms", round3(v)}, {"circular_speed_ms", round3(std::sqrt(mu / r))},
+            {"sun_dir", arr3(world_.sunDir)}, {"jupiter_dir", arr3(toJ / norm(toJ))}, {"jupiter_dist_m", round3(norm(toJ))},
+            {"julian_date", world_.jd()}, {"wave", world_.wave + 1}, {"drone_level", world_.droneLevel},
+        };
+        if (world_.zoneActive) o["zone"] = QJsonObject{{"pos_m", arr3(world_.zonePos)}, {"range_m", round3(norm(world_.zonePos - s.bodyOrigin()))}};
+        return o;
+    }});
+}
+
+void GameWindow::busEvent(const QJsonObject& e) {
+    if (bus_) bus_->publish("events", e);
+}

@@ -51,6 +51,14 @@ if(SJ_BUILD_APP)
   target_link_libraries(sj_cmd_tests PRIVATE sj_cmd)
   add_test(NAME commands COMMAND sj_cmd_tests)
 
+  # Ship bus: local socket for companion apps and automation (commands + subscriptions)
+  add_library(sj_bus STATIC src/bus/Bus.cpp)
+  target_include_directories(sj_bus PUBLIC src)
+  target_link_libraries(sj_bus PUBLIC sj_cmd Qt6::Network)
+  add_executable(sj_bus_tests tests/test_bus.cpp)
+  target_link_libraries(sj_bus_tests PRIVATE sj_bus)
+  add_test(NAME bus COMMAND sj_bus_tests)
+
   # Asset validation: every part and ship in assets/ loads and assembles cleanly.
   add_executable(sj_asset_tests tests/test_assets.cpp)
   target_link_libraries(sj_asset_tests PRIVATE sj_assets)
@@ -71,6 +79,7 @@ if(SJ_BUILD_APP)
     src/app/main.cpp
     src/app/Audio.cpp
     src/app/Console.cpp
+    src/app/GameBus.cpp
     src/app/GameCommands.cpp
     src/app/GameWindow.cpp
     src/app/Hud.cpp
@@ -81,7 +90,7 @@ if(SJ_BUILD_APP)
     src/app/Settings.cpp
     src/app/Textures.cpp
   )
-  target_link_libraries(jovian-skies PRIVATE sj_core sj_assets sj_cmd Qt6::Core Qt6::Gui Qt6::OpenGL Qt6::Network)
+  target_link_libraries(jovian-skies PRIVATE sj_core sj_assets sj_cmd sj_bus Qt6::Core Qt6::Gui Qt6::OpenGL Qt6::Network)
   # Ship assets are embedded (":/assets/..."); --assets <dir> loads them from disk instead.
   file(GLOB_RECURSE SJ_ASSET_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS
        ${CMAKE_CURRENT_SOURCE_DIR}/assets/palette.json
@@ -101,7 +110,7 @@ if(SJ_BUILD_APP)
   if(NOT SJ_BUILD_ID)
     set(SJ_BUILD_ID "dev")
   endif()
-  set_source_files_properties(src/app/Net.cpp PROPERTIES COMPILE_DEFINITIONS "SJ_BUILD_ID=\"${SJ_BUILD_ID}\"")
+  set_source_files_properties(src/app/Net.cpp src/app/GameBus.cpp PROPERTIES COMPILE_DEFINITIONS "SJ_BUILD_ID=\"${SJ_BUILD_ID}\"")
   # Sound is optional: built when Qt Multimedia is available, silent otherwise.
   find_package(Qt6 6.5 QUIET OPTIONAL_COMPONENTS Multimedia)
   if(TARGET Qt6::Multimedia)
@@ -117,7 +126,7 @@ if(SJ_BUILD_APP)
     qt_add_resources(jovian-skies "voice" PREFIX "/" FILES ${SJ_VOICE_FILES})
   endif()
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    foreach(t jovian-skies sj_assets sj_asset_tests sj_partgen sj_cmd sj_cmd_tests)
+    foreach(t jovian-skies sj_assets sj_asset_tests sj_partgen sj_cmd sj_cmd_tests sj_bus sj_bus_tests)
       target_compile_options(${t} PRIVATE -Wall -Wextra)
     endforeach()
   endif()

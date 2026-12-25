@@ -144,6 +144,24 @@ static void testActionsAndBinds() {
     CHECK(f.s.execute("loop").contains("nested"));
 }
 
+static void testGuardAndChanges() {
+    Fixture f;
+    f.s.addCommand("coilgun.fire", "", "Fire.", [](const QStringList&) { return QString("bang"); }).flags = Flight;
+    CHECK(f.s.isFlight("+fire") && f.s.isFlight("-fire") && f.s.isFlight("coilgun.fire") && !f.s.isFlight("ui.hud"));
+    QStringList changed;
+    f.s.addChangeListener([&](const Var& v) { changed << v.name + "=" + v.get(); });
+    f.s.execute("ui.hud 0; ui.hud 0; video.fov 90");
+    CHECK(changed == (QStringList{"ui.hud=0", "video.fov=90"}));   // no event when the value doesn't change
+    f.s.setGuard([&f](const QString& n) { return f.s.isFlight(n) ? QString("error: blocked") : QString(); });
+    CHECK(f.s.execute("+fire") == "error: blocked" && !f.s.actionDown("fire"));
+    CHECK(f.s.execute("coilgun.fire") == "error: blocked");
+    f.s.execute("alias shoot +fire");
+    CHECK(f.s.execute("shoot") == "error: blocked");                 // aliases can't smuggle it past
+    CHECK(f.s.execute("toggle ui.hud").isEmpty() && f.hud);           // non-flight still works
+    f.s.setGuard({});
+    CHECK(f.s.execute("coilgun.fire") == "bang");
+}
+
 static void testArchiveRoundTrip() {
     Fixture a;
     a.s.execute("video.fov 85; audio.master 0.35; video.preset low; player.name \"A B\"; ui.hud 0");
@@ -176,6 +194,7 @@ int main() {
     testVariables();
     testDescribeAndComplete();
     testActionsAndBinds();
+    testGuardAndChanges();
     testArchiveRoundTrip();
     testKeyNames();
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }

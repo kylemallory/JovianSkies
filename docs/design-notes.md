@@ -4,6 +4,31 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-25: The ship bus (phase 2 of the command layer)**
+
+- **A local socket for companion apps and automation (`src/bus`).** It carries the same commands as the console, plus subscriptions to streams about the player and their ship, like a car's CAN bus.
+- **Transport:**
+  - Default: a Unix socket at `$XDG_RUNTIME_DIR/jovian-skies/bus.sock`, owner-only. A second running game gets `bus-<pid>.sock`.
+  - Optional localhost TCP (`bus.tcp_port`, off by default, since any local user could connect).
+- **Protocol:** one message per line.
+  - A line starting with `{` is a JSON request; replies carry its `id`. Anything else runs as console commands and gets plain-text output, so `socat` and `nc` work by hand.
+  - Requests: `cmd`, `describe`, `list`, `complete`, `subscribe` (with `hz`), `unsubscribe`, `topics`.
+  - Topic messages are `{"topic", "t", "data"}`.
+- **Topics (version 1):**
+  - Sampled at the rate each client asks for: `ship.state`, `ship.systems`, `radar.contacts`, `nav`.
+  - Pushed as they happen: `events` (hits, kills, waves, toasts, voice), `settings` (any variable change), `console` (command output).
+  - Reference: `docs/ship-bus.md`.
+- **Cheating (raised 2026-12-25).** The bus could carry a bot, so it must never be the easiest way to cheat.
+  - **Not a defence against cheaters:** the client-side `bus.flight_input` only keeps honest players honest. Anyone can change it, and the source is open.
+  - **Data parity:** topics expose only what the HUD shows (contacts within detection range, nothing hidden). A bot reading the bus then gains nothing over a screen-reader.
+  - **Host rules (next):** the host decides whether apps may send flight input and which topics apps get (all, HUD-equivalent, none). Rules go to guests on join, and guests enforce and display them. Guests also report when a flight-input app is connected, so the scoreboard can mark "assisted" pilots and honest tools stay visible and legitimate.
+  - **Host-side checks (the real defence, since each client simulates its own ship):**
+    - validate each guest's reported motion against its ship's limits (acceleration, turn rate, propellant use, heat);
+    - check fire rate and ammunition;
+    - log impossible states in the integrity log, building on hit-report reconciliation; kick later.
+  - **Later, with dedicated servers:** server authority over movement, statistical aim analysis, recorded replays for community review, and per-client interest management (send only ships a client could detect).
+- **Fairness:** flight inputs (held actions, flight commands, ship variables) from apps follow `bus.flight_input`. The default `solo` allows them only when no other human is in the game; `always` and `never` are the other choices. Read-only use is always allowed. A host-level policy comes with dedicated servers.
+
 **2026-12-25: Console and commands (phase 1 of the command layer)**
 
 - **Everything goes through one command system (`src/cmd`, Qt Core only).**

@@ -182,7 +182,9 @@ QString System::setVar(const QString& name, const QString& value) {
     QString canon;
     const QString e = validate(v, value, &canon);
     if (!e.isEmpty()) return e;
+    const QString before = v.get();
     v.set(canon);
+    if (v.get() != before) for (auto& f : changeListeners_) f(v);
     return (v.flags & Restart) ? name + " takes effect the next time the game starts" : QString();
 }
 
@@ -203,10 +205,22 @@ QString System::describeText(const Var& v) const {
     return s;
 }
 
+bool System::isFlight(const QString& name) const {
+    if ((name.startsWith('+') || name.startsWith('-')) && actions_.count(name.mid(1))) return true;
+    if (const Command* c = command(name)) return c->flags & Flight;
+    if (const Var* v = var(name)) return v->flags & Flight;
+    return false;
+}
+
 QString System::runOne(const QStringList& t) {
     if (t.isEmpty()) return {};
     const QString name = t[0];
     const QStringList args = t.mid(1);
+    if (guard_) {   // apps: the target of set/toggle/cycle/inc/reset counts, not the verb
+        const bool verb = name == "set" || name == "toggle" || name == "cycle" || name == "inc" || name == "reset";
+        const QString e = guard_(verb && !args.isEmpty() ? args[0] : name);
+        if (!e.isEmpty()) return e;
+    }
     // Actions: +name / -name
     if ((name.startsWith('+') || name.startsWith('-')) && name.size() > 1) {
         const QString a = name.mid(1);

@@ -45,6 +45,7 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
               int(lib_.materials().size()), qPrintable(root));
     }
     registerCommands();
+    setupBus();
     if (opt.hangar) {
         savedView_ = {chaseDist_, orbitYaw_, orbitPitch_, cockpit_};
         hangar_ = true;
@@ -71,6 +72,7 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
     world_.localName = qEnvironmentVariable("USER", QHostInfo::localHostName()).left(24).toStdString();
     // The saved configuration (config.cfg, autoexec.cfg); command-line options win.
     loadConfig();
+    startBus();
     if (!opt.name.isEmpty()) world_.localName = opt.name.left(24).toStdString();
     if (opt.faction >= 0) world_.localFaction = std::clamp(opt.faction, 0, kFactionCount - 1);
     if (opt.renderHeight >= 0) settings_.renderHeight = opt.renderHeight;
@@ -192,11 +194,13 @@ void GameWindow::initializeGL() {
 }
 
 void GameWindow::toast(const QString& text, double seconds) {
+    busEvent(QJsonObject{{"type", "toast"}, {"text", text}});
     toasts_.push_back({text, lastT_ + seconds});
     if (toasts_.size() > 5) toasts_.erase(toasts_.begin());
 }
 
 void GameWindow::say(VoiceLine line, bool urgent, const QString& text) {
+    busEvent(QJsonObject{{"type", "voice"}, {"line", int(line)}, {"urgent", urgent}});
     audio_.say(line, urgent);
     if (!text.isEmpty()) toast(text);
 }
@@ -482,6 +486,12 @@ void GameWindow::processEvents() {
     for (const GameEvent& e : world_.events) {
         if (e.id <= seenEvent_) continue;
         seenEvent_ = e.id;
+        if (bus_) {
+            const char* weapon = e.kind == Weapon::Plasma ? "plasma" : e.kind == Weapon::Slug ? "coilgun" : "impact";
+            busEvent(QJsonObject{{"type", e.type == EventType::Hit ? "hit" : "kill"}, {"shooter", e.shooter}, {"victim", e.victim},
+                                 {"shooter_name", nameOf(e.shooter)}, {"victim_name", nameOf(e.victim)}, {"weapon", weapon},
+                                 {"you_shot", e.shooter == world_.localId}, {"you_were_hit", e.victim == world_.localId}});
+        }
         if (e.type == EventType::Hit && e.victim == world_.localId && e.kind != Weapon::Impact) {
             // Taking a hit: shake and a loud structure-borne impact, distinct per weapon.
             const bool slug = e.kind == Weapon::Slug;
@@ -579,6 +589,7 @@ void GameWindow::updateAlerts(double dt) {
                   .arg(n > 1 ? "s" : "").arg(fmt1(norm(world_.zonePos - s.bodyOrigin()) / 1000))
                   .arg(up ? " — sharper aim, harder thrust" : ""), 6.0);
         qInfo("drone wave %d: %d x L%d (%d destroyed so far)", world_.wave + 1, n, world_.droneLevel, world_.dronesDestroyed);
+        busEvent(QJsonObject{{"type", "wave"}, {"wave", world_.wave + 1}, {"drones", n}, {"level", world_.droneLevel}});
     }
     // Detection: a hostile newly alive within range
     const Vec3 pod = s.bodyOrigin();
@@ -677,6 +688,7 @@ void GameWindow::paintGL() {
             if (n.voice >= 0) audio_.say(VoiceLine(n.voice));
         }
     }
+    if (bus_) bus_->tick(world_.time);
     for (const std::string& l : world_.integrityLog) { qInfo("integrity: %s", l.c_str()); integrity_.push_back(l); }
     {   // Host: a per-minute summary, to judge the confirmation rate rather than just the misses.
         static double lastSummary = 0;

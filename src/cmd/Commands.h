@@ -25,7 +25,7 @@
 namespace sj::cmd {
 
 enum class Type { Bool, Int, Float, Choice, String };
-enum Flag { Archive = 1, Restart = 2, ReadOnly = 4 };
+enum Flag { Archive = 1, Restart = 2, ReadOnly = 4, Flight = 8 };   // Flight: flies the ship (apps may be limited)
 
 struct Option { QString value, label; };
 
@@ -48,6 +48,7 @@ struct Var {
 
 struct Command {
     QString name, usage, description;           // usage: "<ship> [skin]"
+    int flags = 0;                              // Flight
     std::function<QString(const QStringList& args)> run;   // returns output; errors start with "error: "
     std::function<QStringList(int arg, const QString& partial)> complete;   // optional argument completion
 };
@@ -67,7 +68,7 @@ public:
     Var& addString(const QString& name, const QString& desc, std::function<QString()> get, std::function<void(const QString&)> set,
                    int flags = 0);
     Command& addCommand(const QString& name, const QString& usage, const QString& desc, std::function<QString(const QStringList&)> run);
-    void addAction(const QString& name, const QString& desc, std::function<void(bool down)> changed = {});
+    void addAction(const QString& name, const QString& desc, std::function<void(bool down)> changed = {});   // actions are Flight inputs
 
     // Running text: any number of ';'- or newline-separated commands. Returns the output.
     QString execute(const QString& text);
@@ -80,6 +81,14 @@ public:
     bool actionDown(const QString& name) const;
     QStringList names() const;                                   // every variable, command, action and alias
     QJsonObject describe(const QString& name) const;             // {} if unknown
+    bool isFlight(const QString& name) const;                    // "+x"/"-x" actions, Flight commands and variables
+
+    // A guard sees every command about to run (including inside aliases) and may refuse it with an
+    // error message. Used while running commands from apps; local keys and the console run unguarded.
+    using Guard = std::function<QString(const QString& name)>;
+    void setGuard(Guard g) { guard_ = std::move(g); }
+    // Called after any variable changes value through a command.
+    void addChangeListener(std::function<void(const Var&)> f) { changeListeners_.push_back(std::move(f)); }
     QStringList complete(const QString& line) const;             // candidates for the last word
     static QString commonPrefix(const QStringList& words);
 
@@ -118,6 +127,8 @@ private:
     std::map<QString, QString> binds_;              // "context:KEY" (context may be empty) -> command
     std::map<QString, QStringList> heldBy_;         // key id -> actions it pressed
     std::vector<std::function<void(const QString&)>> listeners_;
+    std::vector<std::function<void(const Var&)>> changeListeners_;
+    Guard guard_;
     QString defaultBinds_;
     int depth_ = 0;
 };

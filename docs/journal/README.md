@@ -12,5 +12,5 @@ Update it every session (see `AGENTS.md`).
 
 | Date | Summary |
 |---|---|
-| [2026-12-25](2026-12-25.md) | Ships assembled from components: OBJ/MTL, joints, skins, six hulls, hangar viewer. Renamed to Jovian Skies; GitHub repo. Esc menu with saved video, audio and control settings, render resolution, and the hangar in game. Real ephemeris, NASA/USGS sky and planet imagery, HDR lighting with shadows, eye adaptation, glare and lens flare; hero screenshots. Glare, iris and dust fixes from playtest recordings. Console and command system: every setting, action and key. |
+| [2026-12-25](2026-12-25.md) | Ships assembled from components: OBJ/MTL, joints, skins, six hulls, hangar viewer. Renamed to Jovian Skies; GitHub repo. Esc menu with saved video, audio and control settings, render resolution, and the hangar in game. Real ephemeris, NASA/USGS sky and planet imagery, HDR lighting with shadows, eye adaptation, glare and lens flare; hero screenshots. Glare, iris and dust fixes from playtest recordings. Console and command system: every setting, action and key. The ship bus: local socket with commands and live topics. |
 | [2026-12-24](2026-12-24.md) | From concept to playable LAN co-op: flight model, Metis, weapons, multiplayer, AI drones, waves, radar, factions. |

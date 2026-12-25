@@ -32,6 +32,7 @@ ctest --test-dir build        # simulation-core and asset tests
 - `src/core/` — simulation: rigid-body ship, flight computer, thruster allocation, gravity. Plain C++20, no Qt, so a headless server can reuse it.
 - `src/assets/` — ship assembly: shape library, OBJ/MTL loading, part and ship files, skins (Qt Core/Gui, no OpenGL).
 - `src/cmd/` — command system: variables, commands, actions, binds (Qt Core only).
+- `src/bus/` — the ship bus: local socket carrying commands and topic subscriptions (Qt Network).
 - `src/app/` — Qt client: OpenGL renderer, HUD, console, menus, networking, sound.
 - `assets/` — palette, ship parts (OBJ + JSON), ship assemblies, skins, voice clips. Embedded in the binary.
 - `tools/partgen/` — the generator that wrote the built-in ships out as part files.
@@ -58,6 +59,8 @@ bind F6 "cycle video.preset"    bind keys (hangar:S binds in the hangar)
 describe video.shadows          type, value, options and limits as JSON
 list video / help bind / binds  find things
 ```
+
+Apps can do the same through the **ship bus**, a local socket at `$XDG_RUNTIME_DIR/jovian-skies/bus.sock`. They can also subscribe to live streams (ship state, systems, radar, navigation, events) for companion displays. See [docs/ship-bus.md](docs/ship-bus.md); `tools/jsbus.py` is a reference client.
 
 Settings and binds are saved to `~/.config/JovianSkies/config.cfg`. Put your own commands in `autoexec.cfg` next to it. `--cmd "a; b"` runs commands at startup.
 
