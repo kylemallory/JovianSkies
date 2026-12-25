@@ -349,9 +349,12 @@ void GameWindow::processEvents() {
         } else {
             if (e.shooter == world_.localId && e.victim != world_.localId) say(VoiceLine::TargetDestroyed, false);
             if (e.victim == world_.localId) say(VoiceLine::ShipDestroyed, true);
-            if (e.victim != kTargetId || e.shooter != world_.localId)
-                toast(e.shooter == kEnvironmentId ? QString("%1 crashed into Io").arg(nameOf(e.victim))
-                                                  : QString("%1 destroyed %2").arg(nameOf(e.shooter), nameOf(e.victim)));
+            QString msg;
+            if (e.shooter == kEnvironmentId) msg = QString("%1 crashed into Io").arg(nameOf(e.victim));
+            else if (e.shooter == e.victim) msg = e.victim == world_.localId ? QString("You ejected") : QString("%1 ejected").arg(nameOf(e.victim));
+            else msg = QString("%1 destroyed %2").arg(nameOf(e.shooter), nameOf(e.victim));
+            if (e.victim != kTargetId || e.shooter != world_.localId) toast(msg);
+            qInfo("event: %s", qPrintable(msg));
         }
     }
 }
@@ -473,6 +476,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
         hc.netStatus = "OFFLINE";
     }
     hc.coilCooldown = world_.ship.coilCooldown;
+    hc.ejectHold = ejectHold_ / 1.5;
     return hc;
 }
 
@@ -506,6 +510,18 @@ void GameWindow::paintGL() {
     if (headReturning_) {   // camera holds the view while the pod swings to it
         headReturn_ = world_.ship.qPod.conj() * podTarget_;
         if (angleBetween(world_.ship.qPod, podTarget_) < 0.3 * kDeg) headReturning_ = false;
+    }
+    // Eject: hold Backspace for 1.5 s (a deliberate action, so it cannot happen by accident).
+    if (keys_.contains(Qt::Key_Backspace) && world_.self.alive) {
+        ejectHold_ += dt;
+        if (ejectHold_ >= 1.5) {
+            qInfo("eject (propellant %.0f kg)", world_.ship.prop);
+            world_.eject();
+            ejectHold_ = 0;
+            keys_.remove(Qt::Key_Backspace);
+        }
+    } else {
+        ejectHold_ = 0;
     }
     updateFocus();
     processEvents();

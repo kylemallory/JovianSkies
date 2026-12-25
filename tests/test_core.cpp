@@ -251,6 +251,19 @@ static void testGimbalLockPointsBodyAtAim() {
     CHECK(norm(eulerXYZ(w.ship.q.conj() * w.ship.qPod)) < 2 * kDeg);
 }
 
+static void testEjectRespawnsWithoutCredit() {
+    World w;
+    w.eject();
+    CHECK(!w.self.alive);
+    CHECK(w.self.deaths == 1);
+    CHECK(w.self.kills == 0);
+    CHECK(w.integrity.empty() || w.integrity[0].victimReports == 0);   // not a damage report to reconcile
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < int(240 * (kShipRespawnDelay + 0.2)); ++i) w.step(1.0 / 240, c);
+    CHECK(w.self.alive);
+    CHECK_NEAR(w.ship.prop, metis::kPropMax, 1e-9);   // fresh ship, full tank
+}
+
 int main() {
     testQuaternions();
     testMassModel();
@@ -268,6 +281,7 @@ int main() {
     testRemoteShotsHitVictimExactly();
     testDryTankMeansNoRcs();
     testGimbalLockPointsBodyAtAim();
+    testEjectRespawnsWithoutCredit();
     if (g_failures == 0) std::printf("All core tests passed.\n");
     return g_failures == 0 ? 0 : 1;
 }

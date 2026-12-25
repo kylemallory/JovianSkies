@@ -115,6 +115,8 @@ public:
     void addRemoteShot(const ShotEvent& e);
     static double plasmaBloom(double age);   // m: proximity radius of an expanding plasmoid
     void spawnTarget();
+    // Scuttle the ship and respawn (counts as a death, no kill credit). The only way out when dry.
+    void eject();
     // Place the local ship near the action (other players / the drone) and restore it.
     void spawnLocal();
     // Visual-only: an explosion with debris (also used for replicated deaths).

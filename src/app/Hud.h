@@ -34,6 +34,7 @@ struct HudContext {
     QStringList netGames;     // discovered games, numbered for joining
     QStringList netLog;       // damage-report integrity (host)
     double coilCooldown = 0;
+    double ejectHold = 0;     // 0..1 while Backspace is held
 };
 
 void drawHud(QPainter& p, const HudContext& c);

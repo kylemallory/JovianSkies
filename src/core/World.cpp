@@ -146,6 +146,12 @@ void World::spawnLocal() {
     ++spawns;
 }
 
+void World::eject() {
+    if (!self.alive) return;
+    report({localId, localId, Weapon::Impact, ship.bodyOrigin(), normalized(ship.vel), true});
+    if (!authority) { self.alive = false; explode(ship.bodyOrigin(), ship.vel); }   // the host confirms
+}
+
 void World::explode(const Vec3& pos, const Vec3& vel) {
     explosions.push_back({pos, vel, 0.0});
     for (int k = 0; k < 90; ++k) {
@@ -252,7 +258,7 @@ void World::report(const HitReport& h) {
 // Host: match shooter claims with victim reports. Damage applies on the shooter's claim
 // (immediate feedback); discrepancies are counted and logged for review.
 void World::receiveReport(const HitReport& h) {
-    const bool checkable = h.victim != kTargetId && h.shooter != kEnvironmentId;
+    const bool checkable = h.victim != kTargetId && h.shooter != kEnvironmentId && h.kind != Weapon::Impact;
     if (!h.fromVictim) {
         applyHit(h);
         if (!checkable) return;
@@ -308,7 +314,7 @@ void World::applyHit(const HitReport& h) {
         if (target.health <= 0) {
             target.alive = false;
             target.respawnIn = kRespawnDelay;
-            creditKill(h.shooter);
+            if (h.shooter != h.victim) creditKill(h.shooter);   // no credit for ejecting
             explode(target.pos, target.vel);
             addEvent(EventType::Kill, h);
         }
@@ -321,7 +327,7 @@ void World::applyHit(const HitReport& h) {
             self.alive = false;
             self.respawnIn = kShipRespawnDelay;
             ++self.deaths;
-            creditKill(h.shooter);
+            if (h.shooter != h.victim) creditKill(h.shooter);   // no credit for ejecting
             explode(ship.bodyOrigin(), ship.vel);
             addEvent(EventType::Kill, h);
         }
@@ -334,7 +340,7 @@ void World::applyHit(const HitReport& h) {
             r->st.alive = false;
             r->st.respawnIn = kShipRespawnDelay;
             ++r->st.deaths;
-            creditKill(h.shooter);
+            if (h.shooter != h.victim) creditKill(h.shooter);   // no credit for ejecting
             explode(r->pos, r->vel);
             addEvent(EventType::Kill, h);
         }
