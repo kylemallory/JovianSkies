@@ -1,0 +1,85 @@
+# AGENTS.md
+
+Guidance for AI coding agents (and humans) working on Jovian Skies.
+
+## The project
+
+Jovian Skies is a physics-first, multiplayer 3D space fighter. The battle is in low orbit around Io. The player flies the SJ-2 Metis, a gimballed-pod fighter.
+
+- C++20, Qt 6 and CMake. Keyboard and mouse only.
+- Shipped to testers as an AppImage.
+- Repository: https://github.com/kylemallory/JovianSkies. Day-to-day work goes on `develop`.
+
+**Read first:**
+- `docs/design-notes.md`: every design decision, newest first, plus parked ideas.
+- `docs/journal/`: what happened each session.
+- `docs/ship-parts.md`: the ship part and assembly formats, and the Blender workflow.
+
+## Principles (decided; don't drift from them)
+
+- **Physics is the primary rule.** Newtonian 6-DOF flight, real gravity (Io plus Jupiter's tide), finite propellant, waste heat, pilot g-limits.
+  - Liberties are taken only in drive power, shields and weapons. The notes list each one.
+  - The flight computer flies real actuators; it never bends physics.
+- **Minimal dependencies.** CMake, C++20 and Qt 6 (Core, Gui, OpenGL, Network; Multimedia optional). Nothing else.
+  - Write small dependency-free code (the OBJ reader, the JSON writer in the generator) before reaching for a library.
+- **`src/core` has no Qt,** so a headless server can reuse it. The simulation is a fixed 240 Hz step with SI units throughout.
+- **Tone:** about 3 on a 1 (hard science) to 10 (magic sci-fi) scale.
+- **Scope discipline.** The ship workshop (component damage, debris, salvage, customisation, community content) sprawls easily.
+  - Follow the scope guard in the design notes: each deferred item is its own milestone with its own design note.
+  - Don't add format fields for future milestones early.
+
+## Build, run, test
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build                 # sj_core_tests (simulation) + sj_asset_tests (parts and ships)
+./build/jovian-skies                   # the game (LAN multiplayer by default; --offline to disable)
+./build/jovian-skies --hangar          # ship viewer
+./build/jovian-skies --check-assets    # validate assets/ (add --assets assets to read from disk)
+```
+
+- **Screenshots for checking visuals:**
+  - `--screenshot out.png --frames N` renders at a fixed 60 Hz and exits. Combine it with `--cockpit`, `--hold W`, `--orbit-yaw`, `--offline` and `--no-drones`.
+  - In the hangar, combine it with `--hangar --ship <id> --skin <n>`.
+- **New voice clips:** run `tools/make_voice.sh` (needs espeak-ng), then re-run cmake so the clips get embedded.
+- **New or changed asset files** are picked up by cmake's glob on the next build. The game embeds `assets/`, so rebuild after editing them, or run with `--assets assets`.
+- **Built-in ships:** `sj_partgen --out assets` writes them from code (`tools/partgen`). It keeps existing files unless given `--force`; never use `--force` on parts someone has edited by hand.
+- **Releases:** `tools/make_appimage.sh` builds `dist/Jovian_Skies-<git describe>-x86_64.AppImage`. Keep only the newest AppImage in `dist/`.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/core/` | Simulation: ship, flight computer, thruster allocation, gravity, world, drones, factions (Qt-free) |
+| `src/assets/` | Shape library, OBJ/MTL, part and ship files, assembly, skins (Qt Core/Gui, no OpenGL) |
+| `src/app/` | Qt client: renderer, HUD, input, `GameWindow`, LAN networking (`Net`), audio |
+| `assets/` | `palette.json`, `parts/`, `ships/`, `voice/`. Embedded as Qt resources. |
+| `tools/` | `partgen/` (ship generator), `make_voice.sh`, `make_appimage.sh` |
+| `tests/` | `test_core.cpp`, `test_assets.cpp` (plain asserts, no framework) |
+| `docs/` | Design notes, journal, ship-parts reference, mockups |
+
+## Conventions
+
+- Match the surrounding style: 4-space indents, long lines are fine (~140 columns), `sj` namespace (`sj::asset` for assets).
+- Comments explain *why*, or give a physical quantity and its unit.
+- Every behaviour change in `src/core` or `src/assets` gets a test in `tests/`. Keep all tests passing.
+- **Multiplayer:**
+  - Games refuse to join a different build (git describe).
+  - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ06`).
+- **Logging:** log lines are timestamped. Gameplay events worth analysing after a playtest go to the log (waves, kills, ejects and their reasons, propellant, hit-confirmation integrity).
+- **Copy:** user-facing text (HUD, toasts, voice, docs) is plain and short.
+- **Git:**
+  - Commit and push only when asked. Work on `develop`.
+  - Commit messages have a one-line summary, then a body explaining what and why.
+
+## Documentation duties
+
+- **Design decisions** go in `docs/design-notes.md` under a dated heading at the top of "Decisions". Ideas we're not doing yet go under "Parked ideas".
+- **The journal must be updated every session.** Add or extend `docs/journal/YYYY-MM-DD.md` for the session date. Record:
+  - what was built or changed, with commits;
+  - playtest results and the numbers behind them;
+  - decisions made and why, linking to the design notes rather than repeating them;
+  - problems found and how they were fixed;
+  - open issues and what's next.
+  - Update `docs/journal/README.md` (the index) too. Do this before ending the session or committing the session's work.
