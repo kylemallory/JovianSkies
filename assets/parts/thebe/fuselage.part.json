@@ -1,0 +1,19 @@
+{
+  "format": "sj-part/1",
+  "id": "thebe/fuselage",
+  "name": "Needle fuselage",
+  "category": "structure",
+  "description": "Faceted octagonal fuselage with the cockpit under a bubble canopy in the nose. Light structure, little armour: speed is the protection.",
+  "specs": {"mass_kg": 2600},
+  "geometry": [{"mesh": "fuselage.obj"}, {"mesh": "fuselage.exterior.obj", "visible": "exterior"}],
+  "sockets": [
+    {"id": "drive", "type": "drive.core", "pos": [0, 0, -4.2]},
+    {"id": "tank_L", "type": "tank.water", "pos": [1.18, -0.1, -0.4]},
+    {"id": "tank_R", "type": "tank.water", "pos": [-1.18, -0.1, -0.4]},
+    {"id": "repeater_L", "type": "weapon.repeater", "pos": [0.34, -0.66, 3.7]},
+    {"id": "repeater_R", "type": "weapon.repeater", "pos": [-0.34, -0.66, 3.7]},
+    {"id": "coilgun", "type": "weapon.coilgun", "pos": [0, -1.05, 0.6]},
+    {"id": "fin_L", "type": "radiator.fin", "pos": [0.72, 0.1, -2.4]},
+    {"id": "fin_R", "type": "radiator.fin", "pos": [-0.72, 0.1, -2.4]}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "format": "sj-part/1",
+  "id": "himalia/spinal_coilgun",
+  "name": "Spinal coilgun",
+  "category": "weapon",
+  "description": "A 20 m coilgun that is the ship's spine: 10 kg slugs at 14 km/s. Everything else is bolted to it, and the whole ship aims it.",
+  "specs": {"mass_kg": 9000, "length_m": 20, "slug_kg": 10, "muzzle_velocity_km_s": 14},
+  "geometry": [{"mesh": "spinal_coilgun.obj"}],
+  "sockets": [
+    {"id": "cab", "type": "cockpit.cab", "pos": [0, 1.3, 3]},
+    {"id": "capacitor_L", "type": "power.capacitor.large", "pos": [1.05, -0.1, 0.5]},
+    {"id": "capacitor_R", "type": "power.capacitor.large", "pos": [-1.05, -0.1, 0.5]},
+    {"id": "wing_L", "type": "radiator.wing", "pos": [0.55, 0, -2.5]},
+    {"id": "wing_R", "type": "radiator.wing", "pos": [-0.55, 0, -2.5]},
+    {"id": "muzzle", "type": "muzzle", "pos": [0, 0, 14.7]}
+  ]
+}

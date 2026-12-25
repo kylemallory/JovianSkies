@@ -1,7 +1,8 @@
-# Skies of Jupiter
+# Jovian Skies
 
 Physics-first multiplayer space combat in the Jovian system. You fly the SJ-2 "Metis",
-a gimballed-pod fighter, in low orbit around Io. Design notes: [docs/design-notes.md](docs/design-notes.md).
+a gimballed-pod fighter, in low orbit around Io. Design notes: [docs/design-notes.md](docs/design-notes.md);
+progress journal: [docs/journal/](docs/journal/).
 
 ## Build
 
@@ -11,8 +12,8 @@ Qt Multimedia is optional: with it you get sound, without it the game builds sil
 ```sh
 cmake -S . -B build -G Ninja
 cmake --build build
-ctest --test-dir build        # simulation-core tests
-./build/skies
+ctest --test-dir build        # simulation-core and asset tests
+./build/jovian-skies
 ```
 
 `-DSJ_BUILD_APP=OFF` builds only the Qt-free simulation core and its tests.
@@ -20,8 +21,18 @@ ctest --test-dir build        # simulation-core tests
 ## Layout
 
 - `src/core/` — simulation: rigid-body ship, flight computer, thruster allocation, gravity. Plain C++20, no Qt, so a headless server can reuse it.
-- `src/app/` — Qt client: OpenGL renderer, HUD, input.
+- `src/assets/` — ship assembly: shape library, OBJ/MTL loading, part and ship files, skins (Qt Core/Gui, no OpenGL).
+- `src/app/` — Qt client: OpenGL renderer, HUD, input, networking, sound.
+- `assets/` — palette, ship parts (OBJ + JSON), ship assemblies, skins, voice clips. Embedded in the binary.
+- `tools/partgen/` — the generator that wrote the built-in ships out as part files.
 - `docs/mockups/` — browser mockups of the ship designs.
+
+## Ships and the hangar
+
+Ships are assembled at startup from parts declared in `assets/` (format and Blender workflow:
+[docs/ship-parts.md](docs/ship-parts.md)). `./build/jovian-skies --hangar` shows all six hulls with their
+joints and skins; `--assets assets` loads parts from disk instead of the embedded copy, and
+`--check-assets` validates them.
 
 Press F1 in game for controls and a legend of every HUD marker.
 
@@ -38,5 +49,5 @@ leave) and **K** for the scoreboard.
 
 ## Testing helpers
 
-`./build/skies --screenshot out.png --frames 150 --hold W [--cockpit] [--no-help]` simulates at a fixed 60 Hz with keys held, saves a frame, and exits.
+`./build/jovian-skies --screenshot out.png --frames 150 --hold W [--cockpit] [--no-help]` simulates at a fixed 60 Hz with keys held, saves a frame, and exits.
 On Wayland the client runs through XWayland (mouse capture needs cursor warping).

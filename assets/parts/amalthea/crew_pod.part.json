@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/crew_pod",
+  "name": "Crew pod",
+  "category": "cockpit",
+  "attach": "cockpit.pod",
+  "description": "Octagonal pressure pod in the nose, couch reclined ~30 deg. A 1.5 t water jacket doubles as radiation shielding and drains last.",
+  "specs": {"mass_kg": 2200, "jacket_water_kg": 1500, "crew": 1},
+  "geometry": [{"mesh": "crew_pod.obj"}, {"mesh": "crew_pod.exterior.obj", "visible": "exterior"}]
+}

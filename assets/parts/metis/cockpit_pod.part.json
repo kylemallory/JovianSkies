@@ -1,0 +1,14 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/cockpit_pod",
+  "name": "Soccer-ball cockpit pod",
+  "category": "cockpit",
+  "description": "Truncated-icosahedron cage with glass panels; a hexagon faces straight ahead. Rear and floor panels are opaque. The pilot's eye is at the centre. A 600 kg water jacket doubles as radiation shielding.",
+  "specs": {"mass_kg": 1900, "jacket_water_kg": 600, "crew": 1},
+  "geometry": [{"mesh": "cockpit_pod.obj"}, {"mesh": "cockpit_pod.exterior.obj", "visible": "exterior"}],
+  "sockets": [
+    {"id": "repeater_L", "type": "weapon.repeater", "pos": [0.5, -1.02, 0]},
+    {"id": "repeater_R", "type": "weapon.repeater", "pos": [-0.5, -1.02, 0]},
+    {"id": "interior", "type": "cockpit.interior", "pos": [0, 0, 0]}
+  ]
+}

@@ -1,0 +1,261 @@
+{
+  "format": "sj-ship/1",
+  "id": "carme",
+  "name": "SJ-6 Carme",
+  "class": "Armed tanker and escort",
+  "flyable": false,
+  "description": "Six spherical tanks on a truss, a refuelling boom, two Metis drives on outriggers and a pair of laser turrets. It carries 18 t of water to the line: the answer to fighters running dry.",
+  "specs": {"length_m": 21, "mass_dry_kg": 17000, "propellant_kg": 6000, "cargo_water_kg": 18000},
+  "channels": [
+    {
+      "name": "boom.deploy",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "note": "Refuelling boom: 0 stowed along the truss, 1 lowered and extended"
+    },
+    {
+      "name": "turret.yaw",
+      "min": -150,
+      "max": 150,
+      "default": 0,
+      "note": "Laser turrets about their mount axis, deg"
+    },
+    {
+      "name": "radiator.extension",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "note": "Radiator panels: 0 stowed, 1 extended"
+    }
+  ],
+  "skins": [
+    {
+      "id": "worn",
+      "name": "Battle-worn",
+      "description": "Months on the line: grime streaks, chipped paint, scorched armour.",
+      "materials": [
+        {
+          "name": "HullWorn",
+          "color": "#5d636b",
+          "metal": 0.35,
+          "rough": 0.7,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "ArmorWorn",
+          "color": "#2d3238",
+          "metal": 0.25,
+          "rough": 0.85,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "PipeWorn",
+          "color": "#6d7279",
+          "metal": 0.6,
+          "rough": 0.6,
+          "texture": "skins/wear.png"
+        }
+      ],
+      "swap": {"Hull": "HullWorn", "HullLight": "HullWorn", "Armor": "ArmorWorn", "Pipe": "PipeWorn"}
+    },
+    {
+      "id": "livery",
+      "name": "Callisto Logistics",
+      "description": "Faction paint over the worn hull.",
+      "materials": [
+        {
+          "name": "Paint",
+          "color": "#c58a2a",
+          "metal": 0.3,
+          "rough": 0.6,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "ArmorWorn",
+          "color": "#2d3238",
+          "metal": 0.25,
+          "rough": 0.85,
+          "texture": "skins/wear.png"
+        }
+      ],
+      "swap": {"Hull": "Paint", "HullLight": "Paint", "Armor": "ArmorWorn"}
+    }
+  ],
+  "nodes": [
+    {"id": "truss", "part": "carme/truss_frame", "note": "Ship frame: +Z forward."},
+    {"id": "pod", "parent": "truss", "part": "amalthea/crew_pod", "pos": [0, 0, 7]},
+    {"id": "coil", "parent": "truss", "part": "amalthea/deflector_coil", "pos": [0, 0, 8.3]},
+    {
+      "id": "tank_1",
+      "parent": "truss",
+      "part": "carme/sphere_tank",
+      "pos": [0, 2, 3],
+      "rot": [0, 0, 90]
+    },
+    {
+      "id": "tank_2",
+      "parent": "truss",
+      "part": "carme/sphere_tank",
+      "pos": [-1.73205, -1, 3],
+      "rot": [0, 0, 210]
+    },
+    {
+      "id": "tank_3",
+      "parent": "truss",
+      "part": "carme/sphere_tank",
+      "pos": [1.73205, -1, 3],
+      "rot": [0, 0, 330]
+    },
+    {
+      "id": "tank_4",
+      "parent": "truss",
+      "part": "carme/sphere_tank",
+      "pos": [1.73205, 1, -1],
+      "rot": [0, 0, 30]
+    },
+    {
+      "id": "tank_5",
+      "parent": "truss",
+      "part": "carme/sphere_tank",
+      "pos": [-1.73205, 1, -1],
+      "rot": [0, 0, 150]
+    },
+    {
+      "id": "tank_6",
+      "parent": "truss",
+      "part": "carme/sphere_tank",
+      "pos": [0, -2, -1],
+      "rot": [0, 0, 270]
+    },
+    {"id": "outrigger_L", "parent": "truss", "part": "carme/outrigger", "pos": [0.7, 0, -6]},
+    {"id": "drive_L", "parent": "outrigger_L", "part": "metis/drive_nacelle", "socket": "nacelle"},
+    {
+      "id": "drive_L_nozzle",
+      "parent": "drive_L",
+      "part": "metis/magnetic_nozzle",
+      "socket": "nozzle"
+    },
+    {
+      "id": "radiator_L",
+      "parent": "truss",
+      "part": "amalthea/radiator_housing",
+      "pos": [0.98, 0, -3]
+    },
+    {
+      "id": "radiator_panel_L",
+      "parent": "radiator_L",
+      "part": "amalthea/radiator_panel",
+      "socket": "panel",
+      "joint": {"type": "stretch", "axis": [1, 0, 0], "channel": "radiator.extension", "min": 0.02, "max": 1}
+    },
+    {"id": "rcs_fore_L", "parent": "truss", "part": "amalthea/rcs_station", "pos": [0.95, 0, 5.6]},
+    {
+      "id": "rcs_aft_L",
+      "parent": "outrigger_L",
+      "part": "amalthea/rcs_station",
+      "pos": [2.9, 0, 2.3]
+    },
+    {
+      "id": "outrigger_R",
+      "parent": "truss",
+      "part": "carme/outrigger",
+      "pos": [-0.7, 0, -6],
+      "mirror": "x"
+    },
+    {"id": "drive_R", "parent": "outrigger_R", "part": "metis/drive_nacelle", "socket": "nacelle"},
+    {
+      "id": "drive_R_nozzle",
+      "parent": "drive_R",
+      "part": "metis/magnetic_nozzle",
+      "socket": "nozzle"
+    },
+    {
+      "id": "radiator_R",
+      "parent": "truss",
+      "part": "amalthea/radiator_housing",
+      "pos": [-0.98, 0, -3],
+      "mirror": "x"
+    },
+    {
+      "id": "radiator_panel_R",
+      "parent": "radiator_R",
+      "part": "amalthea/radiator_panel",
+      "socket": "panel",
+      "joint": {"type": "stretch", "axis": [1, 0, 0], "channel": "radiator.extension", "min": 0.02, "max": 1}
+    },
+    {
+      "id": "rcs_fore_R",
+      "parent": "truss",
+      "part": "amalthea/rcs_station",
+      "pos": [-0.95, 0, 5.6],
+      "mirror": "x"
+    },
+    {
+      "id": "rcs_aft_R",
+      "parent": "outrigger_R",
+      "part": "amalthea/rcs_station",
+      "pos": [2.9, 0, 2.3]
+    },
+    {
+      "id": "turret_dorsal",
+      "parent": "truss",
+      "part": "amalthea/laser_turret",
+      "pos": [0, 0.78, 4.6],
+      "joint": {
+        "type": "revolute",
+        "axis": [0, 1, 0],
+        "channel": "turret.yaw",
+        "min": -150,
+        "max": 150,
+        "maxRate": 90
+      }
+    },
+    {
+      "id": "turret_ventral",
+      "parent": "truss",
+      "part": "amalthea/laser_turret",
+      "pos": [0, -0.78, 4.6],
+      "mirror": "y",
+      "joint": {
+        "type": "revolute",
+        "axis": [0, 1, 0],
+        "channel": "turret.yaw",
+        "scale": -1,
+        "min": -150,
+        "max": 150,
+        "maxRate": 90
+      }
+    },
+    {
+      "id": "boom",
+      "parent": "truss",
+      "part": "carme/boom_base",
+      "pos": [0, -0.95, -4.6],
+      "joint": {
+        "type": "revolute",
+        "axis": [1, 0, 0],
+        "channel": "boom.deploy",
+        "scale": -35,
+        "min": -35,
+        "max": 0,
+        "maxRate": 10
+      }
+    },
+    {
+      "id": "boom_extension",
+      "parent": "boom",
+      "part": "carme/boom_extension",
+      "socket": "extension",
+      "joint": {
+        "type": "prismatic",
+        "axis": [0, 0, -1],
+        "channel": "boom.deploy",
+        "scale": 3.5,
+        "min": 0,
+        "max": 3.5,
+        "maxRate": 0.5
+      }
+    }
+  ]
+}

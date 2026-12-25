@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/reactor",
+  "name": "Fusion reactor",
+  "category": "power",
+  "attach": "power.reactor",
+  "description": "Fusion reactor and drive core: 39 GW of jet power, >99.9% into the exhaust (a liberty).",
+  "specs": {"mass_kg": 4200, "jet_power_W": 3.9e+10},
+  "geometry": [{"mesh": "reactor.obj"}]
+}

@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Skies of Jupiter
+Name=Jovian Skies
 Comment=Physics-first space combat in orbit around Io
-Exec=skies
-Icon=skies-of-jupiter
+Exec=jovian-skies
+Icon=jovian-skies
 Categories=Game;Simulation;
 Terminal=false

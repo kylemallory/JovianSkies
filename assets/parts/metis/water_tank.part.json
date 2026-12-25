@@ -1,0 +1,53 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/water_tank",
+  "name": "Water tank",
+  "category": "tank",
+  "attach": "tank.water",
+  "description": "Gold-foil insulated water propellant tank. Four straddle the centre of mass so it does not move as they drain.",
+  "specs": {"mass_kg": 120, "capacity_kg": 1850},
+  "geometry": [
+    {
+      "shape": "cylinder",
+      "material": "Gold",
+      "r": 0.45,
+      "length": 2.3,
+      "segments": 24,
+      "caps": false
+    },
+    {
+      "shape": "sphere",
+      "material": "Gold",
+      "r": 0.45,
+      "segments": 24,
+      "rings": 12,
+      "pos": [0, 0, 1.15]
+    },
+    {
+      "shape": "sphere",
+      "material": "Gold",
+      "r": 0.45,
+      "segments": 24,
+      "rings": 12,
+      "pos": [0, 0, -1.15]
+    },
+    {
+      "shape": "torus",
+      "material": "Dark",
+      "R": 0.46,
+      "r": 0.025,
+      "sides": 6,
+      "segments": 24,
+      "pos": [0, 0, -0.6]
+    },
+    {
+      "shape": "torus",
+      "material": "Dark",
+      "R": 0.46,
+      "r": 0.025,
+      "sides": 6,
+      "segments": 24,
+      "pos": [0, 0, 0.6]
+    }
+  ]
+}

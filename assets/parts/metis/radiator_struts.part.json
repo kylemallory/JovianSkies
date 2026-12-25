@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/radiator_struts",
+  "name": "Radiator slider struts",
+  "category": "thermal",
+  "attach": "radiator.deploy",
+  "description": "Telescoping struts that carry the collector out along +X. Modelled at full extension.",
+  "specs": {"mass_kg": 40, "length_m": 4.5},
+  "geometry": [{"mesh": "radiator_struts.obj"}]
+}

@@ -1,0 +1,389 @@
+// SJ-2 Metis: the procedural design from the original renderer, split into parts.
+// Geometry constants come from core/ShipDesign.h (physics shares them).
+
+#include "PartGen.h"
+
+#include "core/ShipDesign.h"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace sj::metis;
+
+namespace mgen {
+struct Polyhedron {
+    std::vector<QVector3D> verts;
+    std::vector<std::pair<int, int>> edges;
+    std::vector<std::vector<int>> faces;
+    std::vector<QVector3D> centers;
+};
+static void crescentArm(MeshData& m, double th0, double th1);
+#include "MetisShapes.inc"
+} // namespace mgen
+
+namespace {
+const char* kFam = "metis";
+QString pid(const char* n) { return QString(kFam) + "/" + n; }
+}
+
+void buildMetis(Out& out) {
+    const float tz = float(tankZ());
+    const float L = float(kRadLength);
+
+    {   // Crescent arm (the +X arm; the other is mirrored). Origin: the body origin.
+        Part p;
+        p.id = pid("crescent_arm");
+        p.name = "Crescent thrust arm";
+        p.category = "structure";
+        p.attach = "structure.arm";
+        p.description = "One arm of the boomerang thrust body. Carries a drive nacelle, two water tanks, a coilgun, "
+                        "a droplet radiator emitter and a gimbal yoke bearing. Origin at the gimbal centre.";
+        p.specs.set("mass_kg", 950);
+        MeshData arm;
+        mgen::crescentArm(arm, -90 + kArcGapDeg, kArcEndDeg);
+        p.add("Hull", arm);
+        p.add("Armor", gen::box(1.1f, 0.06f, 2.6f), T(3.0f, 0.4f, -1.6f) * rotY(31.5f));
+        for (double th : {20.0, 10.0}) {
+            const double a = th * sj::kDeg, r = crescentOuter(th) - 0.1;
+            p.add("Accent", gen::box(0.05f, 0.04f, 0.45f), T(float(r * std::cos(a)), 0.38f, float(r * std::sin(a))) * rotY(float(90 - th)));
+        }
+        p.add("Lens", gen::sphere(0.13f, 12, 8), T(2.45f, 0.05f, 1.85f));
+        p.socket("nacelle", "drive.nacelle", {float(kNacelleX), 0, 0});
+        p.socket("tank_dorsal", "tank.water", {2.95f, 0.55f, tz});
+        p.socket("tank_ventral", "tank.water", {2.95f, -0.55f, tz});
+        p.socket("coilgun", "weapon.coilgun", {4.85f, -0.15f, 0.9f});
+        p.socket("radiator", "radiator.droplet", {float(kRadEmitterX), float(kRadEmitterY), 0});
+        p.socket("yoke", "gimbal.yoke", {float(kRin - 0.05), 0, 0});
+        out.write(p);
+    }
+    {   // Drive nacelle
+        Part p;
+        p.id = pid("drive_nacelle");
+        p.name = "Fusion drive nacelle";
+        p.category = "drive";
+        p.attach = "drive.nacelle";
+        p.description = "Variable-exhaust fusion drive and reactor in an armoured nacelle, with a foil-wrapped "
+                        "superconducting ring and a tungsten shadow plate on the inboard side.";
+        p.specs.set("mass_kg", 1900);
+        p.specs.set("jet_power_W", 19.5e9);
+        p.specs.set("exhaust_velocity_km_s", J::arr({50, 300}));
+        p.add("Hull", gen::cylinderZ(0.7f, 0.7f, 4.4f, 24, false), T(0, 0, -0.2f));
+        p.add("Armor", gen::cylinderZ(0.7f, 0.06f, 0.9f, 24, true), T(0, 0, 2.45f));
+        p.add("Foil", gen::torus(0.8f, 0.26f, 14, 32), T(0, 0, 0.9f));
+        p.add("Tungsten", gen::box(0.14f, 1.1f, 1.5f), T(-0.88f, 0, 0.9f));
+        for (float z : {-1.4f, -0.4f}) p.add("Dark", gen::torus(0.71f, 0.04f, 6, 24), T(0, 0, z));
+        p.socket("nozzle", "nozzle.magnetic", {0, 0, -2.55f});
+        p.socket("rcs", "rcs.block", {0, 0, 3.05f});
+        out.write(p);
+    }
+    {   // Magnetic nozzle cage
+        Part p;
+        p.id = pid("magnetic_nozzle");
+        p.name = "Magnetic nozzle";
+        p.category = "drive";
+        p.attach = "nozzle.magnetic";
+        p.description = "Copper field coils that shape the exhaust plasma, held by six struts.";
+        p.specs.set("mass_kg", 650);
+        p.add("Copper", gen::torus(0.4f, 0.11f, 10, 28));
+        const float rings[4][2] = {{0.5f, -0.5f}, {0.66f, -0.85f}, {0.82f, -1.2f}, {0.98f, -1.55f}};
+        for (auto& r : rings) p.add("Copper", gen::torus(r[0], 0.05f, 8, 36), T(0, 0, 0.15f + r[1]));
+        for (int k = 0; k < 6; ++k) {
+            const float a = k * 3.14159265f / 3;
+            const QVector3D p0(std::cos(a) * 0.42f, std::sin(a) * 0.42f, 0), p1(std::cos(a) * 0.98f, std::sin(a) * 0.98f, -1.4f);
+            p.add("Pipe", gen::box(0.05f, 0.05f, (p1 - p0).length()), orientZ((p0 + p1) / 2, p1 - p0));
+        }
+        out.write(p);
+    }
+    {   // Water tank: declared with inline shapes (the shape library, no OBJ)
+        Part p;
+        p.id = pid("water_tank");
+        p.name = "Water tank";
+        p.category = "tank";
+        p.attach = "tank.water";
+        p.description = "Gold-foil insulated water propellant tank. Four straddle the centre of mass so it does not move as they drain.";
+        p.specs.set("mass_kg", 120);
+        p.specs.set("capacity_kg", 1850);
+        {
+            J& s = p.shape("cylinder", "Gold");
+            s.set("r", 0.45); s.set("length", 2.3); s.set("segments", 24); s.set("caps", false);
+        }
+        for (float z : {1.15f, -1.15f}) {
+            J& s = p.shape("sphere", "Gold");
+            s.set("r", 0.45); s.set("segments", 24); s.set("rings", 12); s.set("pos", v3(0, 0, z));
+        }
+        for (float z : {-0.6f, 0.6f}) {
+            J& s = p.shape("torus", "Dark");
+            s.set("R", 0.46); s.set("r", 0.025); s.set("sides", 6); s.set("segments", 24); s.set("pos", v3(0, 0, z));
+        }
+        out.write(p);
+    }
+    {   // Coilgun
+        Part p;
+        p.id = pid("coilgun");
+        p.name = "Coilgun";
+        p.category = "weapon";
+        p.attach = "weapon.coilgun";
+        p.description = "Body-fixed electromagnetic slug thrower with its capacitor bank. Real recoil; ammunition mass counts.";
+        p.specs.set("mass_kg", 750);
+        p.specs.set("slug_kg", 2); p.specs.set("muzzle_velocity_km_s", 8); p.specs.set("rounds", 24);
+        p.specs.set("damage", 34); p.specs.set("recharge_s", 1.2);
+        p.add("Pipe", gen::cylinderZ(0.1f, 0.1f, 5.6f, 12, false));
+        for (float z = -1.6f; z <= 3.41f; z += 0.5f) p.add("Copper", gen::torus(0.15f, 0.04f, 6, 14), T(0, 0, z - 0.9f));
+        p.add("Armor", gen::cylinderZ(0.17f, 0.17f, 0.3f, 12, true), T(0, 0, 2.8f));
+        p.add("Dark", gen::box(0.4f, 0.5f, 1.8f), T(-0.3f, -0.1f, -1.9f));
+        p.socket("muzzle", "muzzle", {0, 0, 3.0f});
+        out.write(p);
+    }
+    {   // Droplet radiator emitter, struts and collector
+        Part e;
+        e.id = pid("droplet_emitter");
+        e.name = "Droplet radiator emitter";
+        e.category = "thermal";
+        e.attach = "radiator.droplet";
+        e.description = "Magnetically guided droplet radiator: a sheet of molten droplets at ~1,800 K flies to the collector. Fragile; stow for combat.";
+        e.specs.set("mass_kg", 250); e.specs.set("rejection_W", 15e6); e.specs.set("temperature_K", 1800);
+        e.add("Armor", gen::box(0.2f, 0.14f, 3.5f));
+        e.add("Cyan", gen::box(0.06f, 0.06f, 3.3f), T(0.1f, 0.02f, 0));
+        e.socket("deploy", "radiator.deploy", {0, 0, 0});
+        out.write(e);
+        Part s;
+        s.id = pid("radiator_struts");
+        s.name = "Radiator slider struts";
+        s.category = "thermal";
+        s.attach = "radiator.deploy";
+        s.description = "Telescoping struts that carry the collector out along +X. Modelled at full extension.";
+        s.specs.set("mass_kg", 40); s.specs.set("length_m", L);
+        for (float z : {-1.72f, 1.72f}) s.add("Pipe", gen::box(L, 0.05f, 0.05f), T(L / 2, 0, z));
+        out.write(s);
+        Part c;
+        c.id = pid("radiator_collector");
+        c.name = "Droplet collector";
+        c.category = "thermal";
+        c.attach = "radiator.deploy";
+        c.description = "Catches the droplet sheet and returns the coolant.";
+        c.specs.set("mass_kg", 150);
+        c.add("Armor", gen::box(0.16f, 0.12f, 3.5f));
+        out.write(c);
+    }
+    {   // Gimbal yoke post: from the arm's inner edge to the outer ring's pitch bearing
+        Part p;
+        p.id = pid("gimbal_yoke_post");
+        p.name = "Gimbal yoke post";
+        p.category = "structure";
+        p.attach = "gimbal.yoke";
+        p.description = "Pitch-axis post and bearing joining the arm to the outer gimbal ring.";
+        p.specs.set("mass_kg", 60);
+        const float x0 = float(kRin - 0.05);
+        p.add("Pipe", gen::cylinderZ(0.11f, 0.11f, float(kRin - kRingOuter) + 0.15f, 12, true), T(float(kRingOuter + kRin) / 2 - x0, 0, 0) * rotY(90));
+        p.add("Dark", gen::cylinderZ(0.2f, 0.2f, 0.3f, 16, true), rotY(90));
+        out.write(p);
+    }
+    {   // Sight ring
+        Part p;
+        p.id = pid("sight_ring");
+        p.name = "Sight ring and avionics";
+        p.category = "structure";
+        p.attach = "structure.bridge";
+        p.description = "Rear-centre ring joining the arms. Its 2.5 m opening lets the pilot see and shoot straight back past the drives. "
+                        "Avionics bays sit above and below.";
+        p.specs.set("mass_kg", 900);
+        const float rz = float(kSightRingZ), rr = float(kSightRingR);
+        p.add("Hull", gen::torus(rr, float(kSightRingTube), 16, 72));
+        p.add("Dark", gen::torus(float(kSightHoleR) + 0.02f, 0.045f, 8, 72));
+        p.add("Accent", gen::torus(rr, 0.02f, 6, 72), T(0, 0, float(kSightRingTube)));
+        for (float sy : {-1.f, 1.f}) p.add("Armor", gen::box(0.8f, 0.42f, 0.62f), T(0, sy * (rr + 0.2f), 0));
+        for (float sx : {-1.f, 1.f}) {
+            const double a = (-90 + sx * kArcGapDeg) * sj::kDeg, r = (kRin + crescentOuter(-90 + sx * kArcGapDeg)) / 2;
+            const QVector3D p0(float(r * std::cos(a)), 0, float(r * std::sin(a)) - rz), p1(sx * (rr + 0.12f), 0, 0);
+            p.add("Armor", gen::box(0.34f, 0.5f, (p1 - p0).length() + 0.3f), orientZ((p0 + p1) / 2, p1 - p0));
+        }
+        p.socket("rcs_L", "rcs.block", {1.7f, 0, -3.25f - rz});
+        p.socket("rcs_R", "rcs.block", {-1.7f, 0, -3.25f - rz});
+        out.write(p);
+    }
+    {   // RCS block (+X version; mirror for -X)
+        Part p;
+        p.id = pid("rcs_block");
+        p.name = "RCS block";
+        p.category = "rcs";
+        p.attach = "rcs.block";
+        p.description = "Five-nozzle reaction control station: up, down, outboard (+X), fore and aft.";
+        p.specs.set("mass_kg", 45); p.specs.set("nozzles", 5); p.specs.set("thrust_N_each", 80e3); p.specs.set("exhaust_velocity_m_s", 5000);
+        p.add("Armor", gen::box(0.28f, 0.28f, 0.28f));
+        const QVector3D ex[5] = {{0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+        for (const QVector3D& e : ex) p.add("Dark", gen::cylinderZ(0.03f, 0.07f, 0.13f, 10, false), orientZ(e * 0.2f, e));
+        out.write(p);
+    }
+    {   // Gimbal: outer ring (pitch), yaw yoke, pod
+        Part o;
+        o.id = pid("gimbal_outer_ring");
+        o.name = "Outer gimbal ring";
+        o.category = "gimbal";
+        o.description = "Pitch ring. Doubles as the superconducting deflector coil.";
+        o.specs.set("mass_kg", 400);
+        o.add("Ring", gen::torus(float(kRingOuter), 0.09f, 10, 64));
+        o.add("Copper", gen::torus(float(kRingOuter), 0.035f, 6, 64), T(0, 0, 0.1f));
+        for (float sy : {-1.f, 1.f})
+            o.add("Pipe", gen::cylinderZ(0.08f, 0.08f, float(kRingOuter - kRingMiddle) + 0.1f, 10, true), T(0, sy * float(kRingOuter + kRingMiddle) / 2, 0) * rotX(90));
+        out.write(o);
+        Part m;
+        m.id = pid("gimbal_yaw_yoke");
+        m.name = "Yaw yoke";
+        m.category = "gimbal";
+        m.description = "Rear half-ring carrying the roll bearing.";
+        m.specs.set("mass_kg", 250);
+        m.add("Ring", gen::torus(float(kRingMiddle), 0.08f, 10, 40, 3.14159265f), rotY(90) * rotZ(-90));
+        m.add("Dark", gen::cylinderZ(0.32f, 0.28f, float(kRingMiddle - kPodR) + 0.05f, 16, true), T(0, 0, -float(kRingMiddle + kPodR) / 2));
+        out.write(m);
+
+        Part p;
+        p.id = pid("cockpit_pod");
+        p.name = "Soccer-ball cockpit pod";
+        p.category = "cockpit";
+        p.description = "Truncated-icosahedron cage with glass panels; a hexagon faces straight ahead. Rear and floor panels are opaque. "
+                        "The pilot's eye is at the centre. A 600 kg water jacket doubles as radiation shielding.";
+        p.specs.set("mass_kg", 1900); p.specs.set("jacket_water_kg", 600); p.specs.set("crew", 1);
+        const mgen::Polyhedron P = mgen::soccerBall();
+        const float R = float(kPodR);
+        for (auto [i, j] : P.edges) {
+            const QVector3D a = P.verts[size_t(i)] * (R + 0.01f), b = P.verts[size_t(j)] * (R + 0.01f);
+            p.add("Ring", gen::box(0.034f, 0.034f, (b - a).length() + 0.02f), orientZ((a + b) / 2, b - a));
+        }
+        for (const QVector3D& v : P.verts) p.add("Pipe", gen::sphere(0.03f, 8, 6), T(v * (R + 0.01f)));
+        for (size_t f = 0; f < P.faces.size(); ++f) {
+            const QVector3D c = P.centers[f];
+            const bool opaque = c.z() < -0.35f || (c.y() < -0.55f && c.z() < 0.35f);
+            MeshData face, inner;
+            const auto& idx = P.faces[f];
+            QVector3D mid;
+            for (int k : idx) mid += P.verts[size_t(k)];
+            mid = mid / float(idx.size());
+            for (size_t k = 0; k < idx.size(); ++k) {
+                const QVector3D a = P.verts[size_t(idx[k])], b = P.verts[size_t(idx[(k + 1) % idx.size()])];
+                face.tri(mid * R, a * R, b * R, c);
+                inner.tri(mid * (R - 0.03f), a * (R - 0.03f), b * (R - 0.03f), -c);
+            }
+            if (opaque) { p.add("Hull", face); p.add("Wall", inner); }
+            else p.add("Glass", face, QMatrix4x4(), Vis::Exterior);   // from the seat you look out through the cage
+        }
+        p.add("Dark", gen::cylinderZ(0.42f, 0.42f, 0.1f, 24, true), T(0, 0, -R - 0.02f));
+        p.socket("repeater_L", "weapon.repeater", {0.5f, -1.02f, 0});
+        p.socket("repeater_R", "weapon.repeater", {-0.5f, -1.02f, 0});
+        p.socket("interior", "cockpit.interior", {0, 0, 0});
+        out.write(p);
+    }
+    {   // Plasma repeater (under the pod's chin)
+        Part p;
+        p.id = pid("plasma_repeater");
+        p.name = "Plasmoid repeater";
+        p.category = "weapon";
+        p.attach = "weapon.repeater";
+        p.description = "Pod-mounted rapid-fire plasmoid gun. Reactor powered, no ammunition, heat limited.";
+        p.specs.set("mass_kg", 90); p.specs.set("rate_hz", 8); p.specs.set("bolt_speed_km_s", 20); p.specs.set("damage", 4);
+        p.add("Armor", gen::box(0.26f, 0.16f, 0.5f), T(0, 0.04f, 0.3f));
+        p.add("Pipe", gen::cylinderZ(0.085f, 0.07f, 1.1f, 12, false), T(0, 0, 0.9f));
+        for (float z : {0.65f, 0.9f, 1.15f}) p.add("Copper", gen::torus(0.1f, 0.03f, 6, 14), T(0, 0, z));
+        p.add("Cyan", gen::sphere(0.065f, 10, 8), T(0, 0, 1.47f));
+        p.socket("muzzle", "muzzle", {0, 0, 1.55f});
+        out.write(p);
+    }
+    {   // Cockpit interior: display bezels, the three screens and armrests
+        Part p;
+        p.id = pid("cockpit_interior");
+        p.name = "Cockpit interior";
+        p.category = "cockpit";
+        p.attach = "cockpit.interior";
+        p.description = "Seen only from the seat: three displays (systems left, ship diagram on the centre console, navigation right) "
+                        "kept out of the band the repeater fire rises through, and the armrests.";
+        for (int i = 0; i < 3; ++i) {
+            const float azs[3] = {40.f, 0.f, -40.f}, es[3] = {-22.f, -50.f, -22.f};
+            const float az = azs[i], e = es[i], rr = 0.82f, d = float(sj::kDeg);
+            QMatrix4x4 m = T(std::sin(az * d) * std::cos(e * d) * rr, std::sin(e * d) * rr + 0.05f, std::cos(az * d) * std::cos(e * d) * rr);
+            m.rotate(az, 0, 1, 0); m.rotate(-e, 1, 0, 0);
+            QMatrix4x4 bez = m; bez.translate(0, 0, 0.015f);
+            p.add("Frame", gen::box(0.38f, 0.26f, 0.02f), bez);
+            QMatrix4x4 sm = m; sm.rotate(180, 0, 1, 0); sm.rotate(90, 1, 0, 0);
+            p.add(QString("Display%1").arg(i), gen::quadXZ(0.34f, 0.2125f), sm);
+        }
+        for (float sx : {-1.f, 1.f}) p.add("Frame", gen::box(0.22f, 0.1f, 0.5f), T(sx * 0.48f, -0.45f, 0.2f));
+        out.write(p);
+    }
+
+    // ---------------- Assembly ----------------
+    Ship s;
+    s.id = "metis";
+    s.name = "SJ-2 Metis";
+    s.cls = "Gimballed-pod fighter";
+    s.flyable = true;
+    s.description = "The crew pod sits in a three-axis gimbal at the centre of mass, inside a crescent thrust body. "
+                    "The pilot aims the pod; the flight computer swings the body so the drives point where thrust is commanded.";
+    s.specs.set("mass_dry_kg", 12000); s.specs.set("propellant_kg", kPropMax); s.specs.set("span_m", 10.6);
+    s.specs.set("note", "Flight model, mass and hit volume come from core/ShipDesign.h for now.");
+    s.channel("gimbal.pitch", -40, 40, 0, "Outer ring about X, deg (game: pod attitude relative to the body)");
+    s.channel("gimbal.yaw", -30, 30, 0, "Yaw yoke about Y, deg");
+    s.channel("gimbal.roll", -90, 90, 0, "Pod about Z, deg");
+    s.channel("radiator.extension", 0, 1, 1, "Droplet radiators: 0 stowed, 1 deployed");
+    standardSkins(s, "Io Guard", "#a88a34");
+    s.node("body").set("note", "Body frame: origin at the gimbal centre, +Z thrust.");
+    for (int side = 0; side < 2; ++side) {
+        const QString X = side == 0 ? "L" : "R";
+        J& arm = s.node("arm_" + X, "body", pid("crescent_arm"));
+        if (side) arm.set("mirror", "x");
+        s.node("nacelle_" + X, "arm_" + X, pid("drive_nacelle")).set("socket", "nacelle");
+        s.node("nozzle_" + X, "nacelle_" + X, pid("magnetic_nozzle")).set("socket", "nozzle");
+        s.node("rcs_fore_" + X, "nacelle_" + X, pid("rcs_block")).set("socket", "rcs");
+        s.node("tank_dorsal_" + X, "arm_" + X, pid("water_tank")).set("socket", "tank_dorsal");
+        s.node("tank_ventral_" + X, "arm_" + X, pid("water_tank")).set("socket", "tank_ventral");
+        s.node("coilgun_" + X, "arm_" + X, pid("coilgun")).set("socket", "coilgun");
+        s.node("radiator_" + X, "arm_" + X, pid("droplet_emitter")).set("socket", "radiator");
+        {
+            J& n = s.node("radiator_struts_" + X, "radiator_" + X, pid("radiator_struts"));
+            n.set("socket", "deploy");
+            J j = joint("stretch", {1, 0, 0}, "radiator.extension");
+            j.set("min", 0.01); j.set("max", 1); j.set("maxRate", 0.5);
+            n.set("joint", j);
+        }
+        {
+            J& n = s.node("radiator_collector_" + X, "radiator_" + X, pid("radiator_collector"));
+            n.set("socket", "deploy");
+            J j = joint("prismatic", {1, 0, 0}, "radiator.extension");
+            j.set("scale", L); j.set("min", 0); j.set("max", L); j.set("maxRate", 2.25);
+            n.set("joint", j);
+        }
+        s.node("yoke_post_" + X, "arm_" + X, pid("gimbal_yoke_post")).set("socket", "yoke");
+    }
+    s.node("sight_ring", "body", pid("sight_ring")).set("pos", v3(0, 0, float(kSightRingZ)));
+    s.node("rcs_aft_L", "sight_ring", pid("rcs_block")).set("socket", "rcs_L");
+    {
+        J& n = s.node("rcs_aft_R", "sight_ring", pid("rcs_block"));
+        n.set("socket", "rcs_R"); n.set("mirror", "x");
+    }
+    {
+        J& n = s.node("gimbal_outer", "body", pid("gimbal_outer_ring"));
+        J j = joint("revolute", {1, 0, 0}, "gimbal.pitch");
+        j.set("maxRate", 300);
+        n.set("joint", j);
+    }
+    {
+        J& n = s.node("gimbal_yaw", "gimbal_outer", pid("gimbal_yaw_yoke"));
+        J j = joint("revolute", {0, 1, 0}, "gimbal.yaw");
+        j.set("maxRate", 300);
+        n.set("joint", j);
+    }
+    {
+        J& n = s.node("pod", "gimbal_yaw", pid("cockpit_pod"));
+        J j = joint("revolute", {0, 0, 1}, "gimbal.roll");
+        j.set("maxRate", 300);
+        n.set("joint", j);
+    }
+    s.node("repeater_L", "pod", pid("plasma_repeater")).set("socket", "repeater_L");
+    {
+        J& n = s.node("repeater_R", "pod", pid("plasma_repeater"));
+        n.set("socket", "repeater_R"); n.set("mirror", "x");
+    }
+    {
+        J& n = s.node("interior", "pod", pid("cockpit_interior"));
+        n.set("socket", "interior"); n.set("visible", "interior");
+    }
+    out.write(s);
+}

@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "carme/boom_base",
+  "name": "Refuelling boom (outer tube)",
+  "category": "utility",
+  "description": "Hinged ventral boom. Swings down and telescopes aft to pass water to a ship holding station behind and below.",
+  "specs": {"mass_kg": 400, "transfer_kg_s": 25},
+  "geometry": [{"mesh": "boom_base.obj"}],
+  "sockets": [{"id": "extension", "type": "boom.extension", "pos": [0, 0, -5.6]}]
+}

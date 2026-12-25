@@ -28,7 +28,24 @@ constexpr double kDetectRange = 30000, kAcquireRange = 8000;
 } // namespace
 
 GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), help_(opt.help) {
-    setTitle("Skies of Jupiter");
+    setTitle("Jovian Skies");
+    {   // Ship assets: embedded, or from disk with --assets (for iterating on parts in Blender)
+        const QString root = opt.assets.isEmpty() ? QStringLiteral(":/assets") : opt.assets;
+        lib_.load(root);
+        for (const QString& e : lib_.errors()) qCritical("assets: %s", qPrintable(e));
+        for (const QString& w : lib_.warnings()) qWarning("assets: %s", qPrintable(w));
+        qInfo("assets: %d parts, %zu ships, %d materials from %s", lib_.partCount(), lib_.ships().size(),
+              int(lib_.materials().size()), qPrintable(root));
+    }
+    if (opt.hangar) {
+        hangar_ = true;
+        cockpit_ = false;
+        const auto ships = lib_.ships();
+        for (size_t i = 0; i < ships.size(); ++i) if (ships[i]->def->id == opt.ship) hangarIdx_ = int(i);
+        hangarSkin_ = std::max(0, opt.skin);
+        if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
+        orbitYaw_ = opt.orbitYawDeg * kDeg;
+    }
     QRandomGenerator rng(11);
     for (int i = 0; i < kDustCount; ++i)
         dust_.push_back({rng.generateDouble() * kDustBox, rng.generateDouble() * kDustBox, rng.generateDouble() * kDustBox});
@@ -107,7 +124,7 @@ void GameWindow::setCaptured(bool on) {
 }
 
 void GameWindow::initializeGL() {
-    renderer_.init();
+    renderer_.init(&lib_);
     clock_.start();
 }
 
@@ -172,6 +189,16 @@ CameraState GameWindow::camera() const {
     CameraState cam;
     cam.aspect = float(width()) / std::max(1, height());
     const Vec3 pod = s.bodyOrigin();
+    if (hangar_) {   // orbit the showcase ship (it sits at the ship's position, in the ship's frame)
+        const Quat qc = s.q * Quat::fromAxisAngle({0, 1, 0}, orbitYaw_ + 2.4) * Quat::fromAxisAngle({1, 0, 0}, orbitPitch_ + 0.3);
+        cam.pos = s.pos + qc.rotate({0, 0, -chaseDist_});
+        const Vec3 fwd = normalized(s.pos - cam.pos);
+        const Vec3 X = normalized(cross(qc.rotate({0, 1, 0}), fwd));
+        cam.q = Quat::fromBasis(X, cross(fwd, X), fwd);
+        cam.fovDeg = 45;
+        if (hud_) cam.pos += X * (0.16 * chaseDist_);   // keep the ship clear of the info panel on the left
+        return cam;
+    }
     if (cockpit_) {
         const Quat head = headQuat();
         const Quat tilt = Quat::fromAxisAngle({1, 0, 0}, headTilt_.x) * Quat::fromAxisAngle({0, 1, 0}, headTilt_.y) *
@@ -574,7 +601,7 @@ void GameWindow::paintGL() {
     if (dt > 0) fps_ = fps_ * 0.95 + 0.05 / dt;
 
     const Controls c = buildControls(dt);
-    if (!paused_) {
+    if (!paused_ && !hangar_) {
         accum_ += dt;
         int n = 0;
         while (accum_ >= kStep && n < 60) { world_.step(kStep, c); accum_ -= kStep; ++n; }
@@ -621,6 +648,44 @@ void GameWindow::paintGL() {
         }
     } else {
         ejectHold_ = 0;
+    }
+    if (hangar_) {
+        RenderInput in;
+        in.world = &world_;
+        in.cam = camera();
+        in.hangar = true;
+        if (const auto* m = hangarShip()) {
+            if (hangarSpin_) hangarAngle_ += 0.25 * dt;
+            hangarChannels_ = m->defaults();
+            if (hangarAnim_)   // sweep every joint through its declared range
+                for (size_t i = 0; i < m->def->channels.size(); ++i) {
+                    const auto& c = m->def->channels[i];
+                    hangarChannels_[i] = 0.5 * (c.min + c.max) + 0.5 * (c.max - c.min) * std::sin(now * 0.6 + double(i) * 1.7);
+                }
+            ShipDraw sd;
+            sd.model = m;
+            sd.pos = world_.ship.pos;
+            sd.q = world_.ship.q * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_);
+            sd.channels = hangarChannels_;
+            sd.skin = std::min(hangarSkin_, int(m->skins.size()) - 1);
+            in.showcase.push_back(sd);
+        }
+        const qreal dpr = devicePixelRatio();
+        renderer_.render(in, int(width() * dpr), int(height() * dpr));
+        if (hud_) { QPainter p(this); drawHangar(p); }
+        ++frame_;
+        if (fixed && frame_ >= opt_.frames) {
+            const int fw = int(width() * dpr), fh = int(height() * dpr);
+            QImage img(fw, fh, QImage::Format_RGBA8888);
+            auto* f = context()->functions();
+            f->glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            f->glReadPixels(0, 0, fw, fh, GL_RGBA, GL_UNSIGNED_BYTE, img.bits());
+            img.flipped(Qt::Vertical).save(opt_.screenshot);
+            QTimer::singleShot(0, this, [this] { close(); });
+            return;
+        }
+        update();
+        return;
     }
     updateFocus();
     processEvents();
@@ -686,6 +751,7 @@ void GameWindow::paintGL() {
 void GameWindow::keyPressEvent(QKeyEvent* e) {
     if (e->isAutoRepeat()) return;
     const int k = e->key();
+    if (hangar_) { hangarKey(k); return; }
     keys_.insert(k);
     // Network panel: number keys join a listed game, L leaves.
     if (showNet_ && net_) {
@@ -748,6 +814,7 @@ void GameWindow::keyReleaseEvent(QKeyEvent* e) {
 }
 
 void GameWindow::mousePressEvent(QMouseEvent* e) {
+    if (hangar_) { orbiting_ = true; lastMouse_ = e->position(); return; }
     if (e->button() == Qt::LeftButton) {
         if (!captured_) { setCaptured(true); help_ = false; }
         else mouseFire_ = true;
@@ -758,6 +825,7 @@ void GameWindow::mousePressEvent(QMouseEvent* e) {
 }
 
 void GameWindow::mouseReleaseEvent(QMouseEvent* e) {
+    if (hangar_) { orbiting_ = false; return; }
     if (e->button() == Qt::LeftButton) mouseFire_ = false;
     if (e->button() == Qt::RightButton) orbiting_ = false;
 }
@@ -791,7 +859,7 @@ void GameWindow::wheelEvent(QWheelEvent* e) {
         double& f = cockpit_ ? fovCockpit_ : fovChase_;
         f = std::clamp(f - steps * 5, 20.0, 120.0);
     } else {
-        chaseDist_ = std::clamp(chaseDist_ * std::pow(0.88, steps), 8.0, 400.0);
+        chaseDist_ = std::clamp(chaseDist_ * std::pow(0.88, steps), hangar_ ? 3.0 : 8.0, 400.0);
     }
 }
 
@@ -801,4 +869,101 @@ void GameWindow::focusOutEvent(QFocusEvent*) {
     if (captured_) setCaptured(false);
     mouseFire_ = false;
     orbiting_ = false;
+}
+
+// ---------------- Hangar viewer ----------------
+
+const asset::ShipModel* GameWindow::hangarShip() const {
+    const auto ships = lib_.ships();
+    if (ships.empty()) return nullptr;
+    return ships[size_t(std::clamp(hangarIdx_, 0, int(ships.size()) - 1))];
+}
+
+void GameWindow::hangarKey(int k) {
+    const int n = int(lib_.ships().size());
+    switch (k) {
+    case Qt::Key_Right: case Qt::Key_BracketRight: case Qt::Key_D:
+    case Qt::Key_Left: case Qt::Key_BracketLeft: case Qt::Key_A:
+        if (n) {
+            const bool next = k == Qt::Key_Right || k == Qt::Key_BracketRight || k == Qt::Key_D;
+            hangarIdx_ = (hangarIdx_ + (next ? 1 : n - 1)) % n;
+            hangarSkin_ = 0;
+            if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
+        }
+        break;
+    case Qt::Key_S:
+        if (const auto* m = hangarShip()) hangarSkin_ = (hangarSkin_ + 1) % int(m->skins.size());
+        break;
+    case Qt::Key_J: hangarAnim_ = !hangarAnim_; break;
+    case Qt::Key_Space: hangarSpin_ = !hangarSpin_; break;
+    case Qt::Key_Home: orbitYaw_ = orbitPitch_ = 0; hangarAngle_ = 0; break;
+    case Qt::Key_H: hud_ = !hud_; break;
+    case Qt::Key_Escape: case Qt::Key_Q: close(); break;
+    default: break;
+    }
+}
+
+void GameWindow::drawHangar(QPainter& p) {
+    const asset::ShipModel* m = hangarShip();
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor text(220, 228, 235), dim(140, 152, 162), accent(233, 168, 76);
+    QFont f = p.font();
+    const int W = std::min(460, width() / 2 - 20);
+    const QRect panel(16, 16, W, height() - 32);
+    p.fillRect(panel, QColor(8, 11, 14, 200));
+    int y = panel.top() + 12;
+    const int x = panel.left() + 14, w = panel.width() - 28;
+    auto line = [&](const QString& s, const QColor& c, int px, bool bold = false, int flags = Qt::TextWordWrap) {
+        f.setPixelSize(px); f.setBold(bold); p.setFont(f); p.setPen(c);
+        const QString t = flags & Qt::TextSingleLine ? p.fontMetrics().elidedText(s, Qt::ElideRight, w) : s;
+        const QRect r = p.boundingRect(QRect(x, y, w, 2000), flags, t);
+        p.drawText(QRect(x, y, w, r.height()), flags, t);
+        y += r.height() + 4;
+    };
+    if (!m) {
+        line("No ships loaded. See the log for asset errors.", accent, 16, true);
+        return;
+    }
+    const asset::ShipDef& d = *m->def;
+    line("HANGAR", dim, 12, true);
+    line(d.name, text, 26, true);
+    line(d.cls + (d.flyable ? "  ·  flyable" : "  ·  visual only (flight model not yet)"), accent, 14);
+    y += 4;
+    line(d.description, text, 13);
+    y += 6;
+    const int skin = std::min(hangarSkin_, int(m->skins.size()) - 1);
+    line(QString("Skin: %1 (%2/%3)").arg(m->skins[size_t(skin)].name).arg(skin + 1).arg(m->skins.size()), text, 13, true);
+    if (!m->skins[size_t(skin)].description.isEmpty()) line(m->skins[size_t(skin)].description, dim, 12);
+    y += 6;
+    line("Joints", dim, 12, true);
+    for (size_t i = 0; i < d.channels.size(); ++i) {
+        const double v = i < hangarChannels_.size() ? hangarChannels_[i] : d.channels[i].def;
+        line(QString("%1  %2   %3").arg(d.channels[i].name, -20).arg(v, 6, 'f', 2).arg(d.channels[i].note), text, 12, false, Qt::TextSingleLine);
+    }
+    y += 6;
+    // Parts, grouped by part type
+    std::map<QString, int> counts;
+    double mass = 0;
+    for (const auto& n : m->nodes) {
+        if (n.part.isEmpty()) continue;
+        ++counts[n.part];
+        if (const asset::PartDef* pd = lib_.part(n.part)) mass += pd->specs.value("mass_kg").toDouble();
+    }
+    line(QString("Parts: %1 placed, %2 kinds  ·  declared mass %3 t  ·  %4 triangles, %5 rigid groups")
+             .arg(m->nodes.size()).arg(counts.size()).arg(mass / 1000, 0, 'f', 1).arg(m->triangles).arg(m->groups.size()),
+         dim, 12, true);
+    std::vector<std::pair<QString, QString>> rows;   // category, text
+    for (const auto& [id, c] : counts) {
+        const asset::PartDef* pd = lib_.part(id);
+        rows.push_back({pd ? pd->category : QString(), QString("%1×  %2  (%3)").arg(c).arg(pd ? pd->name : id, id)});
+    }
+    std::sort(rows.begin(), rows.end());
+    for (const auto& r : rows) {
+        if (y > panel.bottom() - 60) { line("…", dim, 12); break; }
+        line(r.first.leftJustified(10, ' ') + r.second, text, 12, false, Qt::TextSingleLine);
+    }
+    f.setPixelSize(12); f.setBold(false); p.setFont(f); p.setPen(dim);
+    p.drawText(QRect(x, panel.bottom() - 40, w, 36), Qt::TextWordWrap,
+               QString("←/→ ship (%1/%2)   S skin   J joints %3   Space spin   drag orbit   wheel zoom   H panel   Esc quit")
+                   .arg(hangarIdx_ + 1).arg(lib_.ships().size()).arg(hangarAnim_ ? "on" : "off"));
 }

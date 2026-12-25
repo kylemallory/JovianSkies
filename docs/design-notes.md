@@ -1,8 +1,56 @@
-# Skies of Jupiter: Design Notes
+# Jovian Skies: Design Notes
 
 Living record of design decisions and parked ideas. Newest decisions at the top of each section.
 
 ## Decisions
+
+**2026-12-25: Renamed to Jovian Skies.** Repository: github.com/kylemallory/JovianSkies. The executable is `jovian-skies`. The internal `sj` code prefix and the "SJ-n" hull designations stay.
+
+**2026-12-25: Ships assembled from components (milestone 1 of the workshop)**
+
+Ships are built from **parts** (components) declared in data files. At startup each ship is assembled from its parts. Everything rigidly attached is merged into one mesh per material, and each moving assembly (gimbal rings, pod, radiator sliders, nozzles) gets its own merged mesh.
+
+- **Parts** (`assets/parts/<family>/<name>.part.json`): name, category, description, declared specs, the socket type the part attaches by, its sockets (named mount points with a compatibility type), and geometry.
+  - Geometry is any mix of OBJ meshes (from Blender) and shape-library primitives (box, cylinder, sphere, torus, lathe, quad, annulus) declared inline.
+- **Ships** (`assets/ships/<id>.ship.json`): a flat list of nodes forming one tree. Each node places a part (or is an empty frame) relative to its parent or to one of the parent part's sockets, and may carry a joint.
+- **Joints and constraints:**
+  - `revolute`: pivot, axis, limits, max rate, max torque, optional torsion stiffness and damping.
+  - `prismatic`: axis, travel, max rate, max force.
+  - `stretch`: scales along an axis, for telescoping struts.
+  - `fixed`: the default.
+  - Joints are driven by named **channels** that the game supplies per ship, e.g. `gimbal.pitch` or `radiator.extension`. Limits are applied when drawing. Rates, torques, forces and stiffness are declared only: physics does not read them yet.
+- **Materials and skins (added mid-milestone, at the user's request, so contributors can make worn or painted ships).**
+  - Palette names (`assets/palette.json`) always mean the shared material.
+  - Any other `usemtl` name comes from the part's own `.mtl`: colour, PBR roughness and metalness, emission, and an albedo texture that multiplies the colour.
+  - Ships declare **skins**: named material swaps that may define textured materials. Every hull ships with "Battle-worn" and a faction livery, sharing one procedural wear texture.
+  - The generator gives its parts box-projected UVs (2 m per tile) so textures have even density.
+  - `Display0`–`Display2` are the cockpit screens.
+- Full format reference and Blender workflow: `docs/ship-parts.md`.
+- **Blender convention:** 1 unit = 1 m. Nose toward −Y (it faces you in Front view, numpad 1), up +Z, part origin at its attach point. Export OBJ with the default axes (Forward −Z, Up Y), normals on, and materials named after palette entries.
+- **Bootstrap:** `sj_partgen` (tools/partgen) wrote the procedural Metis and Amalthea designs, and the four new hulls, out as part OBJs and assembly files. From then on the files are the source of truth. The generator never overwrites existing files without `--force`, so Blender edits are safe.
+- **Loading:** the parts are embedded in the binary; `--assets <dir>` loads from disk instead (for Blender iteration). `--check-assets` validates everything and exits; the asset test does the same in ctest.
+- **Hangar viewer:** `--hangar` shows each ship on a turntable with its joints animated, plus its part list and specs.
+- **Six hulls, one technology base** (fusion drives with magnetic nozzles, water propellant, droplet or panel radiators, coilguns, plasma repeaters, deflector coils):
+  - SJ-1 Amalthea: hard-science baseline, nose cockpit.
+  - SJ-2 Metis: gimballed pod.
+  - SJ-3 Thebe: needle interceptor, single oversized drive.
+  - SJ-4 Adrastea: ring-hull gunship, four drives around a turret pod.
+  - SJ-5 Himalia: lancer built around a 20 m spinal coilgun.
+  - SJ-6 Carme: armed tanker and escort, a cluster of spherical tanks and a refuelling boom.
+  - Only Metis is flyable. The other five are visual only for now.
+
+**Scope guard (read before extending this).** The workshop idea easily sprawls, so each item below is its own later milestone with its own design note, and no format fields are added for it until then. The free-form `specs` object is the only placeholder.
+
+- In milestone 1 (this one): the formats, OBJ/MTL loading, the shape library, assembly with joints, merged meshes, albedo textures and skins, the six hulls, the hangar viewer and validation. Nothing more.
+- Deferred, one milestone each, in rough order:
+  1. Per-ship flight models (mass, thrusters and hit volume from parts, so the other five become flyable).
+  2. Component criticality (hits damage individual parts, with dynamic effects).
+  3. Debris (destroyed ships break into their parts, plus particles and shrapnel).
+  4. Salvage (intact parts can be picked up).
+  5. The workshop UI and a mount-compatibility matrix. For now a socket type must simply equal the part's attach type, and a mismatch is only a warning.
+  6. Community content packaging (part packs, versioning, trust, multiplayer consistency).
+- Also deferred: normal, roughness and metal maps; decals; choosing a skin in multiplayer (part of the settings UI); LOD; glTF.
+- Rule: physics never reads part data until milestone 1 of that list says how.
 
 **2026-12-24: Multiplayer (first cut), coilgun, cockpit voice**
 
@@ -117,6 +165,11 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 - **Remote projectiles are drawn on the same delay as remote ships.** Ships are interpolated 120 ms in the past, so their bolts are drawn 120 ms in the past too and leave the ship you see. Hit testing still uses true positions.
 
 ## Parked ideas
+
+### Next up, after ship assembly (requested 2026-12-25)
+
+1. **Procedural textures and terrain for the moons and Jupiter.** Each body has a seed, either hard-coded or sent by the host on join. Terrain detail is regenerated in the background for the visible region, with LOD and caching tuned by play-testing (a trade-off between detail and cost). Main motive: altitude is very hard to judge over a smooth sphere, so crashing into Io is far too easy.
+2. **Game UI for settings and player setup.** Game settings: audio, video, controls. Player settings: ship selection, name, faction, display colours, HUD layout. All in-game menus, replacing command-line flags and hotkeys.
 
 ### Refuelling: stations and salvage (planned)
 

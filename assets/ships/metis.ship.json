@@ -1,0 +1,216 @@
+{
+  "format": "sj-ship/1",
+  "id": "metis",
+  "name": "SJ-2 Metis",
+  "class": "Gimballed-pod fighter",
+  "flyable": true,
+  "description": "The crew pod sits in a three-axis gimbal at the centre of mass, inside a crescent thrust body. The pilot aims the pod; the flight computer swings the body so the drives point where thrust is commanded.",
+  "specs": {
+    "mass_dry_kg": 12000,
+    "propellant_kg": 8000,
+    "span_m": 10.6,
+    "note": "Flight model, mass and hit volume come from core/ShipDesign.h for now."
+  },
+  "channels": [
+    {
+      "name": "gimbal.pitch",
+      "min": -40,
+      "max": 40,
+      "default": 0,
+      "note": "Outer ring about X, deg (game: pod attitude relative to the body)"
+    },
+    {"name": "gimbal.yaw", "min": -30, "max": 30, "default": 0, "note": "Yaw yoke about Y, deg"},
+    {"name": "gimbal.roll", "min": -90, "max": 90, "default": 0, "note": "Pod about Z, deg"},
+    {
+      "name": "radiator.extension",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "note": "Droplet radiators: 0 stowed, 1 deployed"
+    }
+  ],
+  "skins": [
+    {
+      "id": "worn",
+      "name": "Battle-worn",
+      "description": "Months on the line: grime streaks, chipped paint, scorched armour.",
+      "materials": [
+        {
+          "name": "HullWorn",
+          "color": "#5d636b",
+          "metal": 0.35,
+          "rough": 0.7,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "ArmorWorn",
+          "color": "#2d3238",
+          "metal": 0.25,
+          "rough": 0.85,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "PipeWorn",
+          "color": "#6d7279",
+          "metal": 0.6,
+          "rough": 0.6,
+          "texture": "skins/wear.png"
+        }
+      ],
+      "swap": {"Hull": "HullWorn", "HullLight": "HullWorn", "Armor": "ArmorWorn", "Pipe": "PipeWorn"}
+    },
+    {
+      "id": "livery",
+      "name": "Io Guard",
+      "description": "Faction paint over the worn hull.",
+      "materials": [
+        {
+          "name": "Paint",
+          "color": "#a88a34",
+          "metal": 0.3,
+          "rough": 0.6,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "ArmorWorn",
+          "color": "#2d3238",
+          "metal": 0.25,
+          "rough": 0.85,
+          "texture": "skins/wear.png"
+        }
+      ],
+      "swap": {"Hull": "Paint", "HullLight": "Paint", "Armor": "ArmorWorn"}
+    }
+  ],
+  "nodes": [
+    {"id": "body", "note": "Body frame: origin at the gimbal centre, +Z thrust."},
+    {"id": "arm_L", "parent": "body", "part": "metis/crescent_arm"},
+    {"id": "nacelle_L", "parent": "arm_L", "part": "metis/drive_nacelle", "socket": "nacelle"},
+    {"id": "nozzle_L", "parent": "nacelle_L", "part": "metis/magnetic_nozzle", "socket": "nozzle"},
+    {"id": "rcs_fore_L", "parent": "nacelle_L", "part": "metis/rcs_block", "socket": "rcs"},
+    {"id": "tank_dorsal_L", "parent": "arm_L", "part": "metis/water_tank", "socket": "tank_dorsal"},
+    {
+      "id": "tank_ventral_L",
+      "parent": "arm_L",
+      "part": "metis/water_tank",
+      "socket": "tank_ventral"
+    },
+    {"id": "coilgun_L", "parent": "arm_L", "part": "metis/coilgun", "socket": "coilgun"},
+    {"id": "radiator_L", "parent": "arm_L", "part": "metis/droplet_emitter", "socket": "radiator"},
+    {
+      "id": "radiator_struts_L",
+      "parent": "radiator_L",
+      "part": "metis/radiator_struts",
+      "socket": "deploy",
+      "joint": {
+        "type": "stretch",
+        "axis": [1, 0, 0],
+        "channel": "radiator.extension",
+        "min": 0.01,
+        "max": 1,
+        "maxRate": 0.5
+      }
+    },
+    {
+      "id": "radiator_collector_L",
+      "parent": "radiator_L",
+      "part": "metis/radiator_collector",
+      "socket": "deploy",
+      "joint": {
+        "type": "prismatic",
+        "axis": [1, 0, 0],
+        "channel": "radiator.extension",
+        "scale": 4.5,
+        "min": 0,
+        "max": 4.5,
+        "maxRate": 2.25
+      }
+    },
+    {"id": "yoke_post_L", "parent": "arm_L", "part": "metis/gimbal_yoke_post", "socket": "yoke"},
+    {"id": "arm_R", "parent": "body", "part": "metis/crescent_arm", "mirror": "x"},
+    {"id": "nacelle_R", "parent": "arm_R", "part": "metis/drive_nacelle", "socket": "nacelle"},
+    {"id": "nozzle_R", "parent": "nacelle_R", "part": "metis/magnetic_nozzle", "socket": "nozzle"},
+    {"id": "rcs_fore_R", "parent": "nacelle_R", "part": "metis/rcs_block", "socket": "rcs"},
+    {"id": "tank_dorsal_R", "parent": "arm_R", "part": "metis/water_tank", "socket": "tank_dorsal"},
+    {
+      "id": "tank_ventral_R",
+      "parent": "arm_R",
+      "part": "metis/water_tank",
+      "socket": "tank_ventral"
+    },
+    {"id": "coilgun_R", "parent": "arm_R", "part": "metis/coilgun", "socket": "coilgun"},
+    {"id": "radiator_R", "parent": "arm_R", "part": "metis/droplet_emitter", "socket": "radiator"},
+    {
+      "id": "radiator_struts_R",
+      "parent": "radiator_R",
+      "part": "metis/radiator_struts",
+      "socket": "deploy",
+      "joint": {
+        "type": "stretch",
+        "axis": [1, 0, 0],
+        "channel": "radiator.extension",
+        "min": 0.01,
+        "max": 1,
+        "maxRate": 0.5
+      }
+    },
+    {
+      "id": "radiator_collector_R",
+      "parent": "radiator_R",
+      "part": "metis/radiator_collector",
+      "socket": "deploy",
+      "joint": {
+        "type": "prismatic",
+        "axis": [1, 0, 0],
+        "channel": "radiator.extension",
+        "scale": 4.5,
+        "min": 0,
+        "max": 4.5,
+        "maxRate": 2.25
+      }
+    },
+    {"id": "yoke_post_R", "parent": "arm_R", "part": "metis/gimbal_yoke_post", "socket": "yoke"},
+    {"id": "sight_ring", "parent": "body", "part": "metis/sight_ring", "pos": [0, 0, -3.15]},
+    {"id": "rcs_aft_L", "parent": "sight_ring", "part": "metis/rcs_block", "socket": "rcs_L"},
+    {
+      "id": "rcs_aft_R",
+      "parent": "sight_ring",
+      "part": "metis/rcs_block",
+      "socket": "rcs_R",
+      "mirror": "x"
+    },
+    {
+      "id": "gimbal_outer",
+      "parent": "body",
+      "part": "metis/gimbal_outer_ring",
+      "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "gimbal.pitch", "maxRate": 300}
+    },
+    {
+      "id": "gimbal_yaw",
+      "parent": "gimbal_outer",
+      "part": "metis/gimbal_yaw_yoke",
+      "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "gimbal.yaw", "maxRate": 300}
+    },
+    {
+      "id": "pod",
+      "parent": "gimbal_yaw",
+      "part": "metis/cockpit_pod",
+      "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "gimbal.roll", "maxRate": 300}
+    },
+    {"id": "repeater_L", "parent": "pod", "part": "metis/plasma_repeater", "socket": "repeater_L"},
+    {
+      "id": "repeater_R",
+      "parent": "pod",
+      "part": "metis/plasma_repeater",
+      "socket": "repeater_R",
+      "mirror": "x"
+    },
+    {
+      "id": "interior",
+      "parent": "pod",
+      "part": "metis/cockpit_interior",
+      "socket": "interior",
+      "visible": "interior"
+    }
+  ]
+}

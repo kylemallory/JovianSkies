@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "carme/boom_extension",
+  "name": "Refuelling boom (extension and drogue)",
+  "category": "utility",
+  "attach": "boom.extension",
+  "description": "Telescoping inner tube and the drogue the receiving ship docks its probe into.",
+  "specs": {"mass_kg": 150},
+  "geometry": [{"mesh": "boom_extension.obj"}]
+}

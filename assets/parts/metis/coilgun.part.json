@@ -1,0 +1,18 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/coilgun",
+  "name": "Coilgun",
+  "category": "weapon",
+  "attach": "weapon.coilgun",
+  "description": "Body-fixed electromagnetic slug thrower with its capacitor bank. Real recoil; ammunition mass counts.",
+  "specs": {
+    "mass_kg": 750,
+    "slug_kg": 2,
+    "muzzle_velocity_km_s": 8,
+    "rounds": 24,
+    "damage": 34,
+    "recharge_s": 1.2
+  },
+  "geometry": [{"mesh": "coilgun.obj"}],
+  "sockets": [{"id": "muzzle", "type": "muzzle", "pos": [0, 0, 3]}]
+}

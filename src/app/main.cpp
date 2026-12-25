@@ -1,10 +1,13 @@
-// Skies of Jupiter: client entry point.
+// Jovian Skies: client entry point.
 
 #include "app/GameWindow.h"
+#include "assets/Assembly.h"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QSurfaceFormat>
+
+#include <cstdio>
 
 int main(int argc, char** argv) {
     // Mouse capture recentres the cursor, which native Wayland does not allow; use XWayland there.
@@ -25,10 +28,10 @@ int main(int argc, char** argv) {
     // Timestamp every log line.
     qSetMessagePattern("%{time yyyy-MM-dd hh:mm:ss.zzz} %{if-warning}WARNING %{endif}%{if-critical}CRITICAL %{endif}%{message}");
     QGuiApplication app(argc, argv);
-    QGuiApplication::setApplicationName("Skies of Jupiter");
+    QGuiApplication::setApplicationName("Jovian Skies");
 
     QCommandLineParser parser;
-    parser.setApplicationDescription("Skies of Jupiter: physics-first space combat around Io.");
+    parser.setApplicationDescription("Jovian Skies: physics-first space combat around Io.");
     parser.addHelpOption();
     QCommandLineOption shot("screenshot", "Render at a fixed 60 Hz, save a PNG after --frames frames, and quit.", "file");
     QCommandLineOption frames("frames", "Frames to simulate before the screenshot (default 120).", "n", "120");
@@ -45,8 +48,28 @@ int main(int argc, char** argv) {
     QCommandLineOption faction("faction", "Starting faction: 0 Io, 1 Europa, 2 Ganymede, 3 Callisto (F2 changes it in game).", "n", "0");
     QCommandLineOption noDrones("no-drones", "Host without AI drones.");
     QCommandLineOption passive("passive-drones", "Drones fly straight and never shoot (testing).");
-    parser.addOptions({shot, frames, cockpit, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive});
+    QCommandLineOption assets("assets", "Load ship assets (palette, parts, ships) from this directory instead of the built-in copy.", "dir");
+    QCommandLineOption check("check-assets", "Validate the ship assets (see --assets), print a report, and exit.");
+    QCommandLineOption hangar("hangar", "Open the hangar viewer: every ship on a turntable, with joints and skins.");
+    QCommandLineOption ship("ship", "Hangar: ship id to show first (e.g. metis, thebe).", "id");
+    QCommandLineOption skin("skin", "Hangar: skin number to show first (0 = as built).", "n", "0");
+    parser.addOptions({shot, frames, cockpit, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
+                       assets, check, hangar, ship, skin});
     parser.process(app);
+
+    if (parser.isSet(check)) {
+        sj::asset::Library lib;
+        const QString root = parser.isSet(assets) ? parser.value(assets) : QStringLiteral(":/assets");
+        const bool ok = lib.load(root);
+        for (const QString& e : lib.errors()) std::fprintf(stderr, "error: %s\n", qPrintable(e));
+        for (const QString& w : lib.warnings()) std::fprintf(stderr, "warning: %s\n", qPrintable(w));
+        std::printf("%s: %d parts, %zu ships, %zu materials\n", qPrintable(root), lib.partCount(), lib.ships().size(), lib.materials().size());
+        for (const sj::asset::ShipModel* m : lib.ships())
+            std::printf("  %-10s %-16s %6d triangles, %2zu nodes, %zu rigid groups, %zu skins\n", qPrintable(m->def->id), qPrintable(m->def->name),
+                        m->triangles, m->nodes.size(), m->groups.size(), m->skins.size());
+        std::printf("%s\n", ok ? (lib.warnings().isEmpty() ? "OK" : "OK (with warnings)") : "FAILED");
+        return ok ? 0 : 1;
+    }
 
     Options opt;
     opt.screenshot = parser.value(shot);
@@ -64,6 +87,11 @@ int main(int argc, char** argv) {
     opt.faction = parser.value(faction).toInt();
     opt.drones = !parser.isSet(noDrones);
     opt.passiveDrones = parser.isSet(passive);
+    opt.assets = parser.value(assets);
+    opt.hangar = parser.isSet(hangar);
+    opt.ship = parser.value(ship);
+    opt.skin = parser.value(skin).toInt();
+    if (opt.hangar) { opt.network = false; opt.drones = false; opt.help = false; }
 
     GameWindow w(opt);
     w.resize(1600, 900);

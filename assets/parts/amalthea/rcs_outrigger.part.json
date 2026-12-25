@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/rcs_outrigger",
+  "name": "RCS outrigger",
+  "category": "structure",
+  "attach": "rcs.station",
+  "description": "Arm from the spine out to an aft RCS station (origin at the station).",
+  "specs": {"mass_kg": 25},
+  "geometry": [{"mesh": "rcs_outrigger.obj"}]
+}

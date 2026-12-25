@@ -1,0 +1,18 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/crescent_arm",
+  "name": "Crescent thrust arm",
+  "category": "structure",
+  "attach": "structure.arm",
+  "description": "One arm of the boomerang thrust body. Carries a drive nacelle, two water tanks, a coilgun, a droplet radiator emitter and a gimbal yoke bearing. Origin at the gimbal centre.",
+  "specs": {"mass_kg": 950},
+  "geometry": [{"mesh": "crescent_arm.obj"}],
+  "sockets": [
+    {"id": "nacelle", "type": "drive.nacelle", "pos": [3.9, 0, 0]},
+    {"id": "tank_dorsal", "type": "tank.water", "pos": [2.95, 0.55, -0.186578]},
+    {"id": "tank_ventral", "type": "tank.water", "pos": [2.95, -0.55, -0.186578]},
+    {"id": "coilgun", "type": "weapon.coilgun", "pos": [4.85, -0.15, 0.9]},
+    {"id": "radiator", "type": "radiator.droplet", "pos": [4.75, 0.48, 0]},
+    {"id": "yoke", "type": "gimbal.yoke", "pos": [2.55, 0, 0]}
+  ]
+}

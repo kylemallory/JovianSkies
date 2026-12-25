@@ -6,6 +6,7 @@
 #include "app/Hud.h"
 #include "app/Net.h"
 #include "app/Renderer.h"
+#include "assets/Assembly.h"
 #include "core/World.h"
 
 #include <QElapsedTimer>
@@ -30,7 +31,13 @@ struct Options {
     int faction = 0;         // 0 Io, 1 Europa, 2 Ganymede, 3 Callisto
     bool drones = true;
     bool passiveDrones = false;  // testing: drones do not fight
+    QString assets;          // load ship assets from this directory instead of the embedded copy
+    bool hangar = false;     // hangar viewer instead of the game
+    QString ship;            // hangar: ship id to show first
+    int skin = 0;            // hangar: skin index to show first
 };
+
+class QPainter;
 
 class GameWindow : public QOpenGLWindow {
     Q_OBJECT
@@ -68,8 +75,13 @@ private:
     void toast(const QString& text, double seconds = 4.0);
     void say(VoiceLine line, bool urgent = false, const QString& text = {});
     HudContext hudContext(const CameraState& cam) const;
+    // Hangar viewer
+    const sj::asset::ShipModel* hangarShip() const;
+    void hangarKey(int key);
+    void drawHangar(QPainter& p);
 
     Options opt_;
+    sj::asset::Library lib_;
     sj::World world_;
     Renderer renderer_;
     Audio audio_;
@@ -111,4 +123,9 @@ private:
     std::vector<std::string> integrity_;
     std::vector<sj::Vec3> dust_;
     sj::Vec3 dustShift_;
+    // Hangar viewer
+    bool hangar_ = false, hangarAnim_ = true, hangarSpin_ = true;
+    int hangarIdx_ = 0, hangarSkin_ = 0;
+    double hangarAngle_ = 0;
+    std::vector<double> hangarChannels_;
 };

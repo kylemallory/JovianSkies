@@ -22,6 +22,6 @@ export VERSION LINUXDEPLOY_OUTPUT_VERSION="$VERSION"
 export APPIMAGE_EXTRACT_AND_RUN=1
 cd dist
 "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir ../build-release/AppDir \
-    --desktop-file ../packaging/skies-of-jupiter.desktop --icon-file ../packaging/skies-of-jupiter.png \
+    --desktop-file ../packaging/jovian-skies.desktop --icon-file ../packaging/jovian-skies.png \
     --plugin qt --output appimage
 ls -la "$PWD"/*.AppImage

@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/radiator_panel",
+  "name": "Radiator panel",
+  "category": "thermal",
+  "attach": "radiator.panel",
+  "description": "Retractable 1,500 K radiator (~9 MW per side). Modelled fully extended along +X.",
+  "specs": {"mass_kg": 320, "rejection_W": 9e+06, "temperature_K": 1500},
+  "geometry": [{"mesh": "radiator_panel.obj"}]
+}

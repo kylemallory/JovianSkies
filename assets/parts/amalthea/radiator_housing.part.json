@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/radiator_housing",
+  "name": "Radiator housing",
+  "category": "thermal",
+  "attach": "radiator.housing",
+  "description": "Armoured housing the radiator panel retracts into.",
+  "specs": {"mass_kg": 180},
+  "geometry": [{"mesh": "radiator_housing.obj"}],
+  "sockets": [{"id": "panel", "type": "radiator.panel", "pos": [0, 0, 0]}]
+}

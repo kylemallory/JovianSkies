@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(SkiesOfJupiter VERSION 0.1.0 LANGUAGES CXX)
+project(JovianSkies VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,7 +32,33 @@ add_test(NAME core COMMAND sj_core_tests)
 if(SJ_BUILD_APP)
   find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui OpenGL Network)
   qt_standard_project_setup()
-  qt_add_executable(skies
+
+  # Ship assets: shape library, OBJ/MTL, part and ship assembly files (Qt Core/Gui, no OpenGL)
+  add_library(sj_assets STATIC
+    src/assets/Assembly.cpp
+    src/assets/Obj.cpp
+    src/assets/Shapes.cpp
+  )
+  target_include_directories(sj_assets PUBLIC src)
+  target_link_libraries(sj_assets PUBLIC Qt6::Core Qt6::Gui)
+
+  # Asset validation: every part and ship in assets/ loads and assembles cleanly.
+  add_executable(sj_asset_tests tests/test_assets.cpp)
+  target_link_libraries(sj_asset_tests PRIVATE sj_assets)
+  target_compile_definitions(sj_asset_tests PRIVATE SJ_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+  add_test(NAME assets COMMAND sj_asset_tests)
+
+  # Bootstrap generator: wrote the built-in hulls out as part OBJs and assembly files (dev tool).
+  add_executable(sj_partgen
+    tools/partgen/main.cpp
+    tools/partgen/PartGen.cpp
+    tools/partgen/Metis.cpp
+    tools/partgen/Amalthea.cpp
+    tools/partgen/NewHulls.cpp
+  )
+  target_include_directories(sj_partgen PRIVATE tools/partgen)
+  target_link_libraries(sj_partgen PRIVATE sj_assets sj_core)
+  qt_add_executable(jovian-skies
     src/app/main.cpp
     src/app/Audio.cpp
     src/app/GameWindow.cpp
@@ -42,7 +68,15 @@ if(SJ_BUILD_APP)
     src/app/Renderer.cpp
     src/app/Textures.cpp
   )
-  target_link_libraries(skies PRIVATE sj_core Qt6::Core Qt6::Gui Qt6::OpenGL Qt6::Network)
+  target_link_libraries(jovian-skies PRIVATE sj_core sj_assets Qt6::Core Qt6::Gui Qt6::OpenGL Qt6::Network)
+  # Ship assets are embedded (":/assets/..."); --assets <dir> loads them from disk instead.
+  file(GLOB_RECURSE SJ_ASSET_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS
+       ${CMAKE_CURRENT_SOURCE_DIR}/assets/palette.json
+       ${CMAKE_CURRENT_SOURCE_DIR}/assets/parts/*
+       ${CMAKE_CURRENT_SOURCE_DIR}/assets/ships/*)
+  if(SJ_ASSET_FILES)
+    qt_add_resources(jovian-skies "ship_assets" PREFIX "/" FILES ${SJ_ASSET_FILES})
+  endif()
   # Build id (git commit) so games refuse to join a different build.
   execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                   OUTPUT_VARIABLE SJ_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -53,22 +87,24 @@ if(SJ_BUILD_APP)
   # Sound is optional: built when Qt Multimedia is available, silent otherwise.
   find_package(Qt6 6.5 QUIET OPTIONAL_COMPONENTS Multimedia)
   if(TARGET Qt6::Multimedia)
-    target_link_libraries(skies PRIVATE Qt6::Multimedia)
-    target_compile_definitions(skies PRIVATE SJ_HAVE_AUDIO)
-    message(STATUS "Skies of Jupiter: sound enabled (Qt Multimedia)")
+    target_link_libraries(jovian-skies PRIVATE Qt6::Multimedia)
+    target_compile_definitions(jovian-skies PRIVATE SJ_HAVE_AUDIO)
+    message(STATUS "Jovian Skies: sound enabled (Qt Multimedia)")
   else()
-    message(STATUS "Skies of Jupiter: Qt Multimedia not found, building without sound")
+    message(STATUS "Jovian Skies: Qt Multimedia not found, building without sound")
   endif()
   # Voice clips (generated once by tools/make_voice.sh; embedded so nothing is needed at runtime)
   file(GLOB SJ_VOICE_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/voice/*.wav)
   if(SJ_VOICE_FILES)
-    qt_add_resources(skies "voice" PREFIX "/" FILES ${SJ_VOICE_FILES})
+    qt_add_resources(jovian-skies "voice" PREFIX "/" FILES ${SJ_VOICE_FILES})
   endif()
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(skies PRIVATE -Wall -Wextra)
+    foreach(t jovian-skies sj_assets sj_asset_tests sj_partgen)
+      target_compile_options(${t} PRIVATE -Wall -Wextra)
+    endforeach()
   endif()
   include(GNUInstallDirs)
-  install(TARGETS skies RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-  install(FILES packaging/skies-of-jupiter.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-  install(FILES packaging/skies-of-jupiter.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+  install(TARGETS jovian-skies RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES packaging/jovian-skies.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+  install(FILES packaging/jovian-skies.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
 endif()

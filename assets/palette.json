@@ -1,0 +1,86 @@
+{
+  "format": "sj-palette/1",
+  "note": "Shared materials. OBJ usemtl names that match these use them; any other name must be defined in the part's .mtl. Display0-2 are the cockpit screens.",
+  "materials": [
+    {"name": "Hull", "color": "#5d636b", "metal": 0.4, "rough": 0.55},
+    {"name": "HullLight", "color": "#a9aeb4", "metal": 0.35, "rough": 0.5},
+    {"name": "Armor", "color": "#2d3238", "metal": 0.3, "rough": 0.75},
+    {"name": "Dark", "color": "#191c20", "metal": 0.25, "rough": 0.85},
+    {"name": "Gold", "color": "#c79c3e", "metal": 0.95, "rough": 0.36},
+    {"name": "Foil", "color": "#b2b6bc", "metal": 0.9, "rough": 0.3},
+    {"name": "Copper", "color": "#a2643b", "metal": 0.95, "rough": 0.34},
+    {"name": "Tungsten", "color": "#4a4d52", "metal": 0.8, "rough": 0.5},
+    {"name": "Pipe", "color": "#6d7279", "metal": 0.7, "rough": 0.45},
+    {
+      "name": "Glass",
+      "color": "#0c1820",
+      "metal": 0.9,
+      "rough": 0.05,
+      "emissive": "#3a2a10",
+      "emissiveScale": 0.25
+    },
+    {"name": "Ring", "color": "#8a8f96", "metal": 0.85, "rough": 0.35},
+    {"name": "Radiator", "color": "#101215", "metal": 0.15, "rough": 0.9},
+    {
+      "name": "Accent",
+      "color": "#000000",
+      "metal": 0,
+      "rough": 1,
+      "emissive": "#e9a84c",
+      "emissiveScale": 1.4
+    },
+    {
+      "name": "Cyan",
+      "color": "#000000",
+      "metal": 0,
+      "rough": 1,
+      "emissive": "#8fe3ff",
+      "emissiveScale": 1.4
+    },
+    {
+      "name": "Lens",
+      "color": "#061418",
+      "metal": 0.3,
+      "rough": 0.35,
+      "emissive": "#2a8fb0",
+      "emissiveScale": 0.15
+    },
+    {"name": "Wall", "color": "#23272c", "metal": 0.2, "rough": 0.85},
+    {"name": "Frame", "color": "#15181b", "metal": 0.4, "rough": 0.6},
+    {
+      "name": "Screen",
+      "color": "#05080a",
+      "metal": 0.1,
+      "rough": 0.3,
+      "emissive": "#1d4a5a",
+      "emissiveScale": 0.6
+    },
+    {
+      "name": "Display0",
+      "color": "#05080a",
+      "metal": 0.1,
+      "rough": 0.3,
+      "emissive": "#1d4a5a",
+      "emissiveScale": 0.6,
+      "display": 0
+    },
+    {
+      "name": "Display1",
+      "color": "#05080a",
+      "metal": 0.1,
+      "rough": 0.3,
+      "emissive": "#1d4a5a",
+      "emissiveScale": 0.6,
+      "display": 1
+    },
+    {
+      "name": "Display2",
+      "color": "#05080a",
+      "metal": 0.1,
+      "rough": 0.3,
+      "emissive": "#1d4a5a",
+      "emissiveScale": 0.6,
+      "display": 2
+    }
+  ]
+}

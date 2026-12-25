@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/keel_coilgun",
+  "name": "Keel coilgun",
+  "category": "weapon",
+  "attach": "weapon.coilgun.spinal",
+  "description": "~11 m ventral coilgun on its keel beam. The whole ship aims it.",
+  "specs": {"mass_kg": 1600, "length_m": 11.4},
+  "geometry": [{"mesh": "keel_coilgun.obj"}],
+  "sockets": [{"id": "muzzle", "type": "muzzle", "pos": [0, 0, 5.9]}]
+}

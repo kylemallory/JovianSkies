@@ -13,13 +13,6 @@ using namespace sj;
 
 namespace {
 
-enum Mat { Hull, Armor, Dark, Gold, Foil, Copper, Tungsten, Pipe, Glass, Ring, Accent, Cyan, Lens, Wall, Frame, Screen,
-           DroneHull, DroneLight, MatCount };
-
-QVector3D srgb(int hex) {
-    auto c = [](int v) { return float(std::pow(v / 255.0, 2.2)); };
-    return {c((hex >> 16) & 255), c((hex >> 8) & 255), c(hex & 255)};
-}
 QVector3D qv(const Vec3& v) { return {float(v.x), float(v.y), float(v.z)}; }
 
 QMatrix4x4 T(float x, float y, float z) { QMatrix4x4 m; m.translate(x, y, z); return m; }
@@ -36,17 +29,6 @@ QMatrix4x4 pose(const Vec3& rel, const Quat& q) {
                       0, 0, 0, 1);
 }
 
-struct Builder {
-    std::map<int, MeshData> byMat;
-    void add(int mat, const MeshData& m, const QMatrix4x4& xf = QMatrix4x4()) { byMat[mat].append(m, xf); }
-    template <class PL> void finish(QOpenGLExtraFunctions* f, PL& out) {
-        for (auto& [mat, data] : byMat) {
-            auto mesh = std::make_unique<GpuMesh>();
-            mesh->upload(f, data);
-            out.push_back({std::move(mesh), mat});
-        }
-    }
-};
 
 const char* kMeshVS = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec2 aUv;
@@ -58,6 +40,7 @@ void main() { vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vN = uNormalMat
 const char* kMeshFS = R"(#version 330 core
 in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
 uniform vec3 uColor; uniform float uMetal; uniform float uRough; uniform vec3 uEmissive;
+uniform sampler2D uAlbedo; uniform int uUseTex;
 uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uL1Dir; uniform vec3 uL1Col; uniform vec3 uL2Dir; uniform vec3 uL2Col;
 uniform vec3 uUp; uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uPointPos; uniform vec3 uPointCol;
 vec3 tonemap(vec3 x) { vec3 a = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14); return pow(clamp(a, 0.0, 1.0), vec3(1.0 / 2.2)); }
@@ -69,7 +52,9 @@ vec3 lit(vec3 N, vec3 V, vec3 L, vec3 col, vec3 diff, vec3 spec, float sh) {
 void main() {
     vec3 N = normalize(vN); vec3 V = normalize(-vPos);
     if (dot(N, V) < 0.0) N = -N;
-    vec3 diff = uColor * (1.0 - uMetal); vec3 spec = mix(vec3(0.04), uColor, uMetal);
+    vec3 base = uColor;
+    if (uUseTex == 1) base *= pow(texture(uAlbedo, vUv).rgb, vec3(2.2));   // paint and wear multiply the colour
+    vec3 diff = base * (1.0 - uMetal); vec3 spec = mix(vec3(0.04), base, uMetal);
     float sh = mix(256.0, 6.0, uRough);
     vec3 c = lit(N, V, uSunDir, uSunCol, diff, spec, sh) + lit(N, V, uL1Dir, uL1Col, diff, spec, sh) + lit(N, V, uL2Dir, uL2Col, diff, spec, sh);
     vec3 Lp = uPointPos - vPos; float d2 = dot(Lp, Lp);
@@ -187,7 +172,8 @@ QMatrix4x4 Renderer::shipProjection(float fovDeg, float aspect) {
     QMatrix4x4 p; p.perspective(fovDeg, aspect, 0.05f, 2.0e5f); return p;
 }
 
-void Renderer::init() {
+void Renderer::init(const asset::Library* lib) {
+    lib_ = lib;
     initializeOpenGLFunctions();
     compile(meshProg_, kMeshVS, kMeshFS);
     compile(planetProg_, kMeshVS, kPlanetFS);
@@ -197,27 +183,17 @@ void Renderer::init() {
     compile(screenProg_, kMeshVS, kScreenFS);
     compile(beamProg_, kBeamVS, kBeamFS);
 
-    materials_.resize(MatCount);
-    materials_[Hull] = {srgb(0x5d636b), 0.4f, 0.55f, {}};
-    materials_[Armor] = {srgb(0x2d3238), 0.3f, 0.75f, {}};
-    materials_[Dark] = {srgb(0x191c20), 0.25f, 0.85f, {}};
-    materials_[Gold] = {srgb(0xc79c3e), 0.95f, 0.36f, {}};
-    materials_[Foil] = {srgb(0xb2b6bc), 0.9f, 0.3f, {}};
-    materials_[Copper] = {srgb(0xa2643b), 0.95f, 0.34f, {}};
-    materials_[Tungsten] = {srgb(0x4a4d52), 0.8f, 0.5f, {}};
-    materials_[Pipe] = {srgb(0x6d7279), 0.7f, 0.45f, {}};
-    materials_[Glass] = {srgb(0x0c1820), 0.9f, 0.05f, srgb(0x3a2a10) * 0.25f};
-    materials_[Ring] = {srgb(0x8a8f96), 0.85f, 0.35f, {}};
-    materials_[Accent] = {srgb(0x000000), 0, 1, srgb(0xe9a84c) * 1.4f};
-    materials_[Cyan] = {srgb(0x000000), 0, 1, srgb(0x8fe3ff) * 1.4f};
-    materials_[Lens] = {srgb(0x061418), 0.3f, 0.35f, srgb(0x2a8fb0) * 0.15f};
-    materials_[Wall] = {srgb(0x23272c), 0.2f, 0.85f, {}};
-    materials_[Frame] = {srgb(0x15181b), 0.4f, 0.6f, {}};
-    materials_[Screen] = {srgb(0x05080a), 0.1f, 0.3f, srgb(0x1d4a5a) * 0.6f};
-    materials_[DroneHull] = {srgb(0x3b4047), 0.5f, 0.6f, {}};
-    materials_[DroneLight] = {srgb(0x000000), 0, 1, {}};
-
-    buildShip();
+    if (lib_)
+        for (const asset::ShipModel* m : lib_->ships()) uploadShip(*m);
+    metis_ = lib_ ? lib_->ship("metis") : nullptr;
+    if (metis_) {
+        chPitch_ = metis_->channelIndex("gimbal.pitch");
+        chYaw_ = metis_->channelIndex("gimbal.yaw");
+        chRoll_ = metis_->channelIndex("gimbal.roll");
+        chRad_ = metis_->channelIndex("radiator.extension");
+    } else {
+        qCritical("renderer: ship model \"metis\" is missing; ships will not be drawn");
+    }
     buildPlanets();
 
     {   // FX meshes
@@ -261,161 +237,78 @@ void Renderer::init() {
     dynVbo_.setUsagePattern(QOpenGLBuffer::StreamDraw);
 }
 
-void Renderer::buildShip() {
-    using namespace metis;
-    const float tz = float(tankZ());
-    {   // Thrust body
-        Builder b;
-        b.add(Hull, gen::crescent());
-        for (float sx : {-1.f, 1.f}) {
-            QMatrix4x4 m = T(sx * 3.0f, 0.4f, -1.6f); m.rotate(sx * 31.5f, 0, 1, 0);
-            b.add(Armor, gen::box(1.1f, 0.06f, 2.6f), m);
-            for (double th : {20.0, 10.0}) {
-                const double deg = sx > 0 ? th : 180 - th, a = deg * kDeg, r = crescentOuter(deg) - 0.1;
-                QMatrix4x4 am = T(float(r * std::cos(a)), 0.38f, float(r * std::sin(a)));
-                am.rotate(float(90 - deg), 0, 1, 0);
-                b.add(Accent, gen::box(0.05f, 0.04f, 0.45f), am);
+GLuint Renderer::texture(const QString& path) {
+    auto it = textures_.find(path);
+    if (it != textures_.end()) return it->second;
+    QImage img(path);
+    GLuint id = 0;
+    if (img.isNull()) {
+        qWarning("renderer: cannot load texture %s", qPrintable(path));
+    } else {
+        const QImage im = img.convertToFormat(QImage::Format_RGBA8888);
+        glGenTextures(1, &id);
+        glBindTexture(GL_TEXTURE_2D, id);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, im.width(), im.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, im.constBits());
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
+    textures_[path] = id;
+    return id;
+}
+
+void Renderer::uploadShip(const asset::ShipModel& m) {
+    GpuShip g;
+    g.model = &m;
+    for (const auto& grp : m.groups) {
+        std::vector<GPart> parts;
+        for (const asset::Piece& pc : grp.pieces) {
+            if (pc.mesh.empty()) continue;
+            GPart gp;
+            gp.mesh = std::make_unique<GpuMesh>();
+            gp.mesh->upload(this, pc.mesh);
+            gp.mat = pc.material;
+            gp.vis = pc.vis;
+            parts.push_back(std::move(gp));
+        }
+        g.groups.push_back(std::move(parts));
+    }
+    ships_[&m] = std::move(g);
+}
+
+void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, const std::vector<double>& channels, int skin,
+                        bool cockpit, std::vector<DisplayDraw>* displays) {
+    auto it = ships_.find(&model);
+    if (it == ships_.end() || !lib_) return;
+    const GpuShip& g = it->second;
+    const auto& mats = lib_->materials();
+    const std::vector<int>* remap = skin > 0 && size_t(skin) < model.skins.size() ? &model.skins[size_t(skin)].remap : nullptr;
+    model.pose(root, channels, poses_);
+    for (size_t gi = 0; gi < g.groups.size(); ++gi) {
+        const QMatrix4x4& M = poses_[gi];
+        meshProg_.setUniformValue("uModel", M);
+        meshProg_.setUniformValue("uNormalMat", M.normalMatrix());
+        for (const GPart& p : g.groups[gi]) {
+            if (p.vis == asset::Vis::Interior && !cockpit) continue;
+            if (p.vis == asset::Vis::Exterior && cockpit) continue;
+            const int mi = remap && size_t(p.mat) < remap->size() ? (*remap)[size_t(p.mat)] : p.mat;
+            const asset::Material& m = mats[size_t(mi)];
+            if (m.display >= 0) {   // cockpit screens: drawn afterwards with their live textures
+                if (displays) displays->push_back({M, p.mesh.get(), m.display});
+                continue;
             }
-            const float nx = sx * float(kNacelleX);
-            b.add(Hull, gen::cylinderZ(0.7f, 0.7f, 4.4f, 24, false), T(nx, 0, -0.2f));
-            b.add(Armor, gen::cylinderZ(0.7f, 0.06f, 0.9f, 24, true), T(nx, 0, 2.45f));
-            b.add(Foil, gen::torus(0.8f, 0.26f, 14, 32), T(nx, 0, 0.9f));
-            b.add(Tungsten, gen::box(0.14f, 1.1f, 1.5f), T(nx - sx * 0.88f, 0, 0.9f));
-            for (float z : {-1.4f, -0.4f}) b.add(Dark, gen::torus(0.71f, 0.04f, 6, 24), T(nx, 0, z));
-            // Magnetic nozzle cage
-            b.add(Copper, gen::torus(0.4f, 0.11f, 10, 28), T(nx, 0, -2.55f));
-            const float rings[4][2] = {{0.5f, -0.5f}, {0.66f, -0.85f}, {0.82f, -1.2f}, {0.98f, -1.55f}};
-            for (auto& r : rings) b.add(Copper, gen::torus(r[0], 0.05f, 8, 36), T(nx, 0, -2.4f + r[1]));
-            for (int k = 0; k < 6; ++k) {
-                const float a = k * float(kPi) / 3;
-                const QVector3D p0(nx + std::cos(a) * 0.42f, std::sin(a) * 0.42f, -2.55f), p1(nx + std::cos(a) * 0.98f, std::sin(a) * 0.98f, -3.95f);
-                b.add(Pipe, gen::box(0.05f, 0.05f, (p1 - p0).length()), orientZ((p0 + p1) / 2, p1 - p0));
-            }
-            // Water tanks, dorsal and ventral, centred on the CoM plane
-            for (float sy : {-1.f, 1.f}) {
-                const float x = sx * 2.95f, y = sy * 0.55f;
-                b.add(Gold, gen::cylinderZ(0.45f, 0.45f, 2.3f, 24, false), T(x, y, tz));
-                b.add(Gold, gen::sphere(0.45f, 24, 12), T(x, y, tz + 1.15f));
-                b.add(Gold, gen::sphere(0.45f, 24, 12), T(x, y, tz - 1.15f));
-                for (float z : {-0.6f, 0.6f}) b.add(Dark, gen::torus(0.46f, 0.025f, 6, 24), T(x, y, tz + z));
-            }
-            // Coilgun (secondary weapon; not yet active)
-            b.add(Pipe, gen::cylinderZ(0.1f, 0.1f, 5.6f, 12, false), T(sx * 4.85f, -0.15f, 0.9f));
-            for (float z = -1.6f; z <= 3.41f; z += 0.5f) b.add(Copper, gen::torus(0.15f, 0.04f, 6, 14), T(sx * 4.85f, -0.15f, z));
-            b.add(Armor, gen::cylinderZ(0.17f, 0.17f, 0.3f, 12, true), T(sx * 4.85f, -0.15f, 3.7f));
-            b.add(Dark, gen::box(0.4f, 0.5f, 1.8f), T(sx * 4.55f, -0.25f, -1.0f));
-            b.add(Lens, gen::sphere(0.13f, 12, 8), T(sx * 2.45f, 0.05f, 1.85f));
-            // Droplet radiator emitter
-            b.add(Armor, gen::box(0.2f, 0.14f, 3.5f), T(sx * float(kRadEmitterX), float(kRadEmitterY), 0));
-            b.add(Cyan, gen::box(0.06f, 0.06f, 3.3f), T(sx * float(kRadEmitterX + 0.1), float(kRadEmitterY) + 0.02f, 0));
-            // Yoke: pitch-axis posts from the arms to the outer gimbal ring
-            QMatrix4x4 ym = T(sx * float(kRingOuter + kRin) / 2, 0, 0); ym.rotate(90, 0, 1, 0);
-            b.add(Pipe, gen::cylinderZ(0.11f, 0.11f, float(kRin - kRingOuter) + 0.15f, 12, true), ym);
-            QMatrix4x4 bm = T(sx * float(kRin - 0.05), 0, 0); bm.rotate(90, 0, 1, 0);
-            b.add(Dark, gen::cylinderZ(0.2f, 0.2f, 0.3f, 16, true), bm);
+            meshProg_.setUniformValue("uColor", m.color);
+            meshProg_.setUniformValue("uMetal", m.metal);
+            meshProg_.setUniformValue("uRough", m.rough);
+            meshProg_.setUniformValue("uEmissive", m.emissive);
+            const GLuint tex = m.texture.isEmpty() ? 0 : texture(m.texture);
+            meshProg_.setUniformValue("uUseTex", tex ? 1 : 0);
+            if (tex) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tex); }
+            p.mesh->draw(this);
         }
-        {   // Rear-centre sight ring joining the two arms, with avionics bays top and bottom
-            const float rz = float(kSightRingZ), rr = float(kSightRingR);
-            b.add(Hull, gen::torus(rr, float(kSightRingTube), 16, 72), T(0, 0, rz));
-            b.add(Dark, gen::torus(float(kSightHoleR) + 0.02f, 0.045f, 8, 72), T(0, 0, rz));
-            b.add(Accent, gen::torus(rr, 0.02f, 6, 72), T(0, 0, rz + float(kSightRingTube)));
-            for (float sy : {-1.f, 1.f}) b.add(Armor, gen::box(0.8f, 0.42f, 0.62f), T(0, sy * (rr + 0.2f), rz));
-            for (float sx : {-1.f, 1.f}) {
-                const double a = (-90 + sx * kArcGapDeg) * kDeg, r = (kRin + crescentOuter(-90 + sx * kArcGapDeg)) / 2;
-                const QVector3D p0(float(r * std::cos(a)), 0, float(r * std::sin(a))), p1(sx * (rr + 0.12f), 0, rz);
-                b.add(Armor, gen::box(0.34f, 0.5f, (p1 - p0).length() + 0.3f), orientZ((p0 + p1) / 2, p1 - p0));
-            }
-        }
-        for (const Vec3& s : kRcsStations) b.add(Armor, gen::box(0.28f, 0.28f, 0.28f), T(s));
-        for (const Thruster& t : rcsThrusters())
-            b.add(Dark, gen::cylinderZ(0.03f, 0.07f, 0.13f, 10, false), orientZ(qv(t.pos), -qv(t.force)));
-        b.finish(this, body_);
-    }
-    {   // Outer gimbal ring (pitch, doubles as the deflector coil)
-        Builder b;
-        b.add(Ring, gen::torus(float(kRingOuter), 0.09f, 10, 64));
-        b.add(Copper, gen::torus(float(kRingOuter), 0.035f, 6, 64), T(0, 0, 0.1f));
-        for (float sy : {-1.f, 1.f}) {
-            QMatrix4x4 m = T(0, sy * float(kRingOuter + kRingMiddle) / 2, 0); m.rotate(90, 1, 0, 0);
-            b.add(Pipe, gen::cylinderZ(0.08f, 0.08f, float(kRingOuter - kRingMiddle) + 0.1f, 10, true), m);
-        }
-        b.finish(this, outer_);
-    }
-    {   // Middle yoke (yaw): rear half-ring carrying the roll bearing
-        Builder b;
-        QMatrix4x4 m; m.rotate(90, 0, 1, 0); m.rotate(-90, 0, 0, 1);
-        b.add(Ring, gen::torus(float(kRingMiddle), 0.08f, 10, 40, float(kPi)), m);
-        b.add(Dark, gen::cylinderZ(0.32f, 0.28f, float(kRingMiddle - kPodR) + 0.05f, 16, true), T(0, 0, -float(kRingMiddle + kPodR) / 2));
-        b.finish(this, middle_);
-    }
-    {   // Pod: soccer-ball cage. Struts and opaque panels (rear and floor) are always drawn;
-        // glass panels only from outside, so from the seat you look out through the cage.
-        const gen::Polyhedron P = gen::soccerBall();
-        const float R = float(kPodR);
-        Builder cage, glass;
-        for (auto [i, j] : P.edges) {
-            const QVector3D a = P.verts[i] * (R + 0.01f), bb = P.verts[j] * (R + 0.01f);
-            cage.add(Ring, gen::box(0.034f, 0.034f, (bb - a).length() + 0.02f), orientZ((a + bb) / 2, bb - a));
-        }
-        for (const QVector3D& v : P.verts) cage.add(Pipe, gen::sphere(0.03f, 8, 6), T(v.x() * (R + 0.01f), v.y() * (R + 0.01f), v.z() * (R + 0.01f)));
-        for (size_t f = 0; f < P.faces.size(); ++f) {
-            const QVector3D c = P.centers[f];
-            // Solid behind and beneath the seat; glass forward and forward-low, so the pilot can see
-            // the repeaters under the chin and their muzzle flashes.
-            const bool opaque = c.z() < -0.35f || (c.y() < -0.55f && c.z() < 0.35f);
-            MeshData face, inner;
-            const auto& idx = P.faces[f];
-            QVector3D mid;
-            for (int k : idx) mid += P.verts[k];
-            mid = mid / float(idx.size());
-            for (size_t k = 0; k < idx.size(); ++k) {
-                const QVector3D a = P.verts[idx[k]], bb = P.verts[idx[(k + 1) % idx.size()]];
-                face.tri(mid * R, a * R, bb * R, c);
-                inner.tri(mid * (R - 0.03f), a * (R - 0.03f), bb * (R - 0.03f), -c);
-            }
-            if (opaque) { cage.add(Hull, face); cage.add(Wall, inner); }
-            else glass.add(Glass, face);
-        }
-        cage.add(Dark, gen::cylinderZ(0.42f, 0.42f, 0.1f, 24, true), T(0, 0, -R - 0.02f));
-        cage.finish(this, podCage_);
-        glass.finish(this, podShell_);
-    }
-    {   // Plasmoid repeaters under the pod's chin (visible from inside too)
-        Builder b;
-        for (float sx : {-1.f, 1.f}) {
-            b.add(Armor, gen::box(0.26f, 0.16f, 0.5f), T(sx * 0.5f, -0.98f, 0.3f));
-            b.add(Pipe, gen::cylinderZ(0.085f, 0.07f, 1.1f, 12, false), T(sx * 0.5f, -1.02f, 0.9f));
-            for (float z : {0.65f, 0.9f, 1.15f}) b.add(Copper, gen::torus(0.1f, 0.03f, 6, 14), T(sx * 0.5f, -1.02f, z));
-            b.add(Cyan, gen::sphere(0.065f, 10, 8), T(sx * 0.5f, -1.02f, 1.47f));
-        }
-        b.finish(this, podAlways_);
-    }
-    {   // Cockpit interior
-        Builder b;
-        // Displays sit outside the band the repeater fire rises through (the muzzles are about 18 deg
-        // either side of centre, 33 deg down): systems left, navigation right, and the ship diagram
-        // on the centre console below and between the muzzles (look down with Alt; the HUD mirrors it).
-        for (int i = 0; i < 3; ++i) {
-            const float azs[3] = {40.f, 0.f, -40.f}, es[3] = {-22.f, -50.f, -22.f};
-            const float az = azs[i], e = es[i], rr = 0.82f, d = float(kDeg);
-            QMatrix4x4 m = T(std::sin(az * d) * std::cos(e * d) * rr, std::sin(e * d) * rr + 0.05f, std::cos(az * d) * std::cos(e * d) * rr);
-            m.rotate(az, 0, 1, 0); m.rotate(-e, 1, 0, 0);
-            QMatrix4x4 bez = m; bez.translate(0, 0, 0.015f);
-            b.add(Frame, gen::box(0.38f, 0.26f, 0.02f), bez);
-            QMatrix4x4 sm = m; sm.rotate(180, 0, 1, 0); sm.rotate(90, 1, 0, 0);
-            MeshData q; q.append(gen::quadXZ(0.34f, 0.2125f), sm);
-            screenMesh_[i].upload(this, q);
-        }
-        for (float sx : {-1.f, 1.f}) b.add(Frame, gen::box(0.22f, 0.1f, 0.5f), T(sx * 0.48f, -0.45f, 0.2f));
-        b.finish(this, interior_);
-    }
-    for (int i = 0; i < 2; ++i) {   // Radiator slider struts (scaled by extension) and collector bar
-        const float sx = i == 0 ? 1.f : -1.f;
-        Builder s, c;
-        for (float z : {-1.72f, 1.72f}) s.add(Pipe, gen::box(float(kRadLength), 0.05f, 0.05f), T(sx * float(kRadLength) / 2, 0, z));
-        c.add(Armor, gen::box(0.16f, 0.12f, 3.5f));
-        s.finish(this, slider_[i]);
-        c.finish(this, collector_[i]);
     }
 }
 
@@ -456,19 +349,6 @@ void Renderer::setScreen(int i, const QImage& img) {
     if (im.width() != kScreenW || im.height() != kScreenH) return;
     glBindTexture(GL_TEXTURE_2D, screenTex_[i]);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kScreenW, kScreenH, GL_RGBA, GL_UNSIGNED_BYTE, im.constBits());
-}
-
-void Renderer::drawParts(const PartList& parts, const QMatrix4x4& model) {
-    meshProg_.setUniformValue("uModel", model);
-    meshProg_.setUniformValue("uNormalMat", model.normalMatrix());
-    for (const Part& p : parts) {
-        const Material& m = materials_[p.mat];
-        meshProg_.setUniformValue("uColor", m.color);
-        meshProg_.setUniformValue("uMetal", m.metal);
-        meshProg_.setUniformValue("uRough", m.rough);
-        meshProg_.setUniformValue("uEmissive", m.emissive);
-        p.mesh->draw(this);
-    }
 }
 
 void Renderer::setLights(const World& w, const Vec3& camPos, const QVector3D& plumePos, const QVector3D& plumeCol) {
@@ -589,7 +469,7 @@ void Renderer::render(const RenderInput& in, int fbW, int fbH) {
         std::array<float, 20> rcs{};
     };
     std::vector<MetisInst> ships;
-    if (w.self.alive) {
+    if (w.self.alive && !in.hangar) {
         MetisInst m;
         m.bodyM = pose(s.bodyOrigin() - cam, s.q);
         m.gimbal = eulerXYZ(s.q.conj() * s.qPod);
@@ -603,7 +483,7 @@ void Renderer::render(const RenderInput& in, int fbW, int fbH) {
         ships.push_back(m);
     }
     for (const RemoteShip& r : w.remotes) {
-        if (!r.st.alive) continue;
+        if (!r.st.alive || in.hangar) continue;
         MetisInst m;
         m.bodyM = pose(r.pos - cam, r.q);
         m.gimbal = eulerXYZ(r.q.conj() * r.qPod);
@@ -621,44 +501,42 @@ void Renderer::render(const RenderInput& in, int fbW, int fbH) {
 
     meshProg_.bind();
     meshProg_.setUniformValue("uViewProj", vp);
+    meshProg_.setUniformValue("uAlbedo", 0);
     {   // Plume light from our own drives (the closest bright source)
         QVector3D lp, lc;
-        if (w.self.alive && s.tel.burning) {
+        if (w.self.alive && s.tel.burning && !ships.empty()) {
             lp = ships.front().bodyM.map(QVector3D(0, 0, -6));
             lc = plumeColour(float(s.exhaustVel)) * float(3.0 * std::sqrt(std::max(0.0, s.tel.throttle)));
         }
         setLights(w, cam, lp, lc);
     }
-    QMatrix4x4 cockpitPodM;
-    bool haveCockpit = false;
-    for (const MetisInst& m : ships) {
-        QMatrix4x4 outerM = m.bodyM; outerM.rotate(float(m.gimbal.x / kDeg), 1, 0, 0);
-        QMatrix4x4 middleM = outerM; middleM.rotate(float(m.gimbal.y / kDeg), 0, 1, 0);
-        QMatrix4x4 podM = middleM; podM.rotate(float(m.gimbal.z / kDeg), 0, 0, 1);
-        drawParts(body_, m.bodyM);
-        drawParts(outer_, outerM);
-        drawParts(middle_, middleM);
-        drawParts(podAlways_, podM);
-        drawParts(podCage_, podM);
-        if (m.cockpit) { drawParts(interior_, podM); cockpitPodM = podM; haveCockpit = true; }
-        else drawParts(podShell_, podM);
-        for (int i = 0; i < 2; ++i) {
-            const float sx = i == 0 ? 1.f : -1.f;
-            const QMatrix4x4 sm = m.bodyM * T(sx * float(metis::kRadEmitterX), float(metis::kRadEmitterY), 0);
-            QMatrix4x4 slide = sm; slide.scale(std::max(0.01f, m.radExt), 1, 1);
-            if (m.radExt > 0.02f) drawParts(slider_[i], slide);
-            drawParts(collector_[i], sm * T(sx * float(metis::kRadLength) * m.radExt, 0, 0));
+    std::vector<DisplayDraw> displays;
+    if (metis_) {
+        std::vector<double> ch = metis_->defaults();
+        auto setCh = [&ch](int i, double v) { if (i >= 0) ch[size_t(i)] = v; };
+        for (const MetisInst& m : ships) {
+            setCh(chPitch_, m.gimbal.x / kDeg);
+            setCh(chYaw_, m.gimbal.y / kDeg);
+            setCh(chRoll_, m.gimbal.z / kDeg);
+            setCh(chRad_, m.radExt);
+            drawShip(*metis_, m.bodyM, ch, 0, m.cockpit, m.cockpit ? &displays : nullptr);
         }
     }
+    for (const ShipDraw& sd : in.showcase)
+        if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr);
 
-    if (haveCockpit) {   // Cockpit displays
+    if (!displays.empty()) {   // Cockpit displays
         screenProg_.bind();
         screenProg_.setUniformValue("uViewProj", vp);
-        screenProg_.setUniformValue("uModel", cockpitPodM);
-        screenProg_.setUniformValue("uNormalMat", cockpitPodM.normalMatrix());
         screenProg_.setUniformValue("uTex", 0);
         glActiveTexture(GL_TEXTURE0);
-        for (int i = 0; i < 3; ++i) { glBindTexture(GL_TEXTURE_2D, screenTex_[i]); screenMesh_[i].draw(this); }
+        for (const DisplayDraw& d : displays) {
+            if (d.screen < 0 || d.screen > 2) continue;
+            screenProg_.setUniformValue("uModel", d.model);
+            screenProg_.setUniformValue("uNormalMat", d.model.normalMatrix());
+            glBindTexture(GL_TEXTURE_2D, screenTex_[d.screen]);
+            d.mesh->draw(this);
+        }
     }
 
     // ---------------- Additive effects ----------------

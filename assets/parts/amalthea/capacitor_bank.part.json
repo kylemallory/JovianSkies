@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/capacitor_bank",
+  "name": "Capacitor bank",
+  "category": "power",
+  "attach": "power.capacitor",
+  "description": "Pulse capacitors for the coilgun.",
+  "specs": {"mass_kg": 600},
+  "geometry": [{"mesh": "capacitor_bank.obj"}]
+}

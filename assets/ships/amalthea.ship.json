@@ -1,0 +1,201 @@
+{
+  "format": "sj-ship/1",
+  "id": "amalthea",
+  "name": "SJ-1 Amalthea",
+  "class": "Hard-science fighter (concept)",
+  "flyable": false,
+  "description": "The baseline: a 16 m spine with the crew pod in the nose, the reactor and a single gimballed magnetic nozzle at the tail, a ventral coilgun and a dorsal laser. Main thrust and rotation both load the pilot eyeballs-in.",
+  "specs": {
+    "length_m": 16,
+    "mass_dry_kg": 12000,
+    "mass_wet_kg": 20000,
+    "propellant_kg": 8000,
+    "jet_power_W": 3.9e+10
+  },
+  "channels": [
+    {
+      "name": "radiator.extension",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "note": "Radiator panels: 0 stowed, 1 extended"
+    },
+    {
+      "name": "nozzle.pitch",
+      "min": -8,
+      "max": 8,
+      "default": 0,
+      "note": "Nozzle gimbal about X, deg (keeps thrust through the CoM)"
+    },
+    {
+      "name": "turret.yaw",
+      "min": -120,
+      "max": 120,
+      "default": 0,
+      "note": "Laser turret about Y, deg"
+    }
+  ],
+  "skins": [
+    {
+      "id": "worn",
+      "name": "Battle-worn",
+      "description": "Months on the line: grime streaks, chipped paint, scorched armour.",
+      "materials": [
+        {
+          "name": "HullWorn",
+          "color": "#5d636b",
+          "metal": 0.35,
+          "rough": 0.7,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "ArmorWorn",
+          "color": "#2d3238",
+          "metal": 0.25,
+          "rough": 0.85,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "PipeWorn",
+          "color": "#6d7279",
+          "metal": 0.6,
+          "rough": 0.6,
+          "texture": "skins/wear.png"
+        }
+      ],
+      "swap": {"Hull": "HullWorn", "HullLight": "HullWorn", "Armor": "ArmorWorn", "Pipe": "PipeWorn"}
+    },
+    {
+      "id": "livery",
+      "name": "Callisto Watch",
+      "description": "Faction paint over the worn hull.",
+      "materials": [
+        {
+          "name": "Paint",
+          "color": "#4a5a6e",
+          "metal": 0.3,
+          "rough": 0.6,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "ArmorWorn",
+          "color": "#2d3238",
+          "metal": 0.25,
+          "rough": 0.85,
+          "texture": "skins/wear.png"
+        }
+      ],
+      "swap": {"Hull": "Paint", "HullLight": "Paint", "Armor": "ArmorWorn"}
+    }
+  ],
+  "nodes": [
+    {"id": "spine", "part": "amalthea/spine_truss", "note": "Ship frame: +Z toward the nose."},
+    {"id": "pod", "parent": "spine", "part": "amalthea/crew_pod", "socket": "pod"},
+    {"id": "coil", "parent": "spine", "part": "amalthea/deflector_coil", "socket": "coil"},
+    {"id": "tank_L", "parent": "spine", "part": "amalthea/propellant_tank", "socket": "tank_L"},
+    {
+      "id": "tank_R",
+      "parent": "spine",
+      "part": "amalthea/propellant_tank",
+      "socket": "tank_R",
+      "mirror": "x"
+    },
+    {
+      "id": "turret",
+      "parent": "spine",
+      "part": "amalthea/laser_turret",
+      "socket": "turret",
+      "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "turret.yaw", "maxRate": 90}
+    },
+    {"id": "mast", "parent": "spine", "part": "amalthea/sensor_mast", "socket": "mast"},
+    {"id": "gun", "parent": "spine", "part": "amalthea/keel_coilgun", "socket": "gun"},
+    {"id": "capacitor", "parent": "spine", "part": "amalthea/capacitor_bank", "socket": "capacitor"},
+    {"id": "reactor", "parent": "spine", "part": "amalthea/reactor", "socket": "reactor"},
+    {"id": "shield", "parent": "spine", "part": "amalthea/shadow_shield", "socket": "shield"},
+    {
+      "id": "radiator_L",
+      "parent": "spine",
+      "part": "amalthea/radiator_housing",
+      "socket": "radiator_L"
+    },
+    {
+      "id": "radiator_panel_L",
+      "parent": "radiator_L",
+      "part": "amalthea/radiator_panel",
+      "socket": "panel",
+      "joint": {
+        "type": "stretch",
+        "axis": [1, 0, 0],
+        "channel": "radiator.extension",
+        "min": 0.02,
+        "max": 1,
+        "maxRate": 0.4
+      }
+    },
+    {"id": "rcs_fore_L", "parent": "spine", "part": "amalthea/rcs_station", "socket": "rcs_fore_L"},
+    {"id": "rcs_aft_L", "parent": "spine", "part": "amalthea/rcs_station", "socket": "rcs_aft_L"},
+    {
+      "id": "rcs_outrigger_L",
+      "parent": "spine",
+      "part": "amalthea/rcs_outrigger",
+      "socket": "rcs_aft_L"
+    },
+    {
+      "id": "radiator_R",
+      "parent": "spine",
+      "part": "amalthea/radiator_housing",
+      "socket": "radiator_R",
+      "mirror": "x"
+    },
+    {
+      "id": "radiator_panel_R",
+      "parent": "radiator_R",
+      "part": "amalthea/radiator_panel",
+      "socket": "panel",
+      "joint": {
+        "type": "stretch",
+        "axis": [1, 0, 0],
+        "channel": "radiator.extension",
+        "min": 0.02,
+        "max": 1,
+        "maxRate": 0.4
+      }
+    },
+    {
+      "id": "rcs_fore_R",
+      "parent": "spine",
+      "part": "amalthea/rcs_station",
+      "socket": "rcs_fore_R",
+      "mirror": "x"
+    },
+    {
+      "id": "rcs_aft_R",
+      "parent": "spine",
+      "part": "amalthea/rcs_station",
+      "socket": "rcs_aft_R",
+      "mirror": "x"
+    },
+    {
+      "id": "rcs_outrigger_R",
+      "parent": "spine",
+      "part": "amalthea/rcs_outrigger",
+      "socket": "rcs_aft_R",
+      "mirror": "x"
+    },
+    {
+      "id": "nozzle",
+      "parent": "spine",
+      "part": "amalthea/magnetic_nozzle",
+      "socket": "nozzle",
+      "joint": {
+        "type": "revolute",
+        "axis": [1, 0, 0],
+        "channel": "nozzle.pitch",
+        "min": -8,
+        "max": 8,
+        "maxRate": 20,
+        "maxTorque": 200000
+      }
+    }
+  ]
+}
