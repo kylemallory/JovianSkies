@@ -17,6 +17,7 @@ add_library(sj_core STATIC
   src/core/Ephemeris.cpp
   src/core/Ship.cpp
   src/core/ShipDesign.cpp
+  src/core/Terrain.cpp
   src/core/World.cpp
 )
 target_include_directories(sj_core PUBLIC src)
@@ -87,6 +88,7 @@ if(SJ_BUILD_APP)
     src/app/Mesh.cpp
     src/app/Net.cpp
     src/app/Renderer.cpp
+  src/app/TerrainRenderer.cpp
     src/app/Settings.cpp
     src/app/Textures.cpp
   )

@@ -13,6 +13,7 @@ struct Settings {
     double fovChase = 60, fovCockpit = 80;
     int shadows = 2048;          // sun shadow map size; 0 = off
     bool glare = true, lensFlare = true, eyeAdaptation = true;
+    int terrainDetail = 2;     // 0 off, 1 low, 2 medium, 3 high
     QString gpu = "auto";        // auto (prefer a discrete NVIDIA GPU), integrated, discrete; applied at startup
     // Audio
     bool muted = false;

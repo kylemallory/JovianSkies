@@ -21,7 +21,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3036;   // "SJ06"
+constexpr quint32 kMagic = 0x534A3037;   // "SJ07": join carries the terrain seed and epoch
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are drawn kInterpDelay behind the shared (host-synchronised) game clock, using the
@@ -256,6 +256,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         o << qint32(id);
         writeTime(o, w_.time);
         o << name_;
+        o << quint32(w_.terrainSeed) << w_.epochJD;   // everyone must agree where the ground is, and where the moons are
         send(r, from, fromPort);
         break;
     }
@@ -265,7 +266,9 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         s >> id;
         const double hostTime = readTime(s);
         QString hostName;
-        s >> hostName;
+        quint32 seed = 0;
+        double epoch = 0;
+        s >> hostName >> seed >> epoch;
         if (s.status() != QDataStream::Ok) return;
         role_ = Role::Guest;
         hostName_ = hostName;
@@ -279,6 +282,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         w_.events.clear();
         w_.outReports.clear();
         w_.time = hostTime;
+        w_.terrainSeed = seed;
+        if (epoch > 0) w_.epochJD = epoch;
         interp_.clear();
         remoteSeen_.clear();
         lastEventId_ = 0;

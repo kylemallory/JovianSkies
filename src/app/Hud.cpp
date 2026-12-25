@@ -161,6 +161,8 @@ std::vector<Row> navRows(const World& w, RefFrame ref) {
         {"Reference [V]", refFrameName(ref), kCyan},
         {"Rel. velocity", fmt(norm(w.relativeVelocity(ref)), 1) + " m/s"},
         {"Altitude (" + o.body + ")", std::fabs(o.alt) >= 1000 ? fmt(o.alt, 0) + " km" : fmt(o.alt, 2) + " km"},
+        {"Above ground", [&] { const double g = w.heightAboveGround(s.pos); return g < 100e3 ? fmt(g, 0) + " m" : QString("—"); }(),
+         w.heightAboveGround(s.pos) < 1000 ? kWarn : kText},
         {"Orbital speed", fmt(o.speed, 3) + " km/s"},
         {"Periapsis", o.peri, o.periLow ? kWarn : kText},
         {"Apoapsis", o.apo},

@@ -398,6 +398,7 @@ void Renderer::init(const asset::Library* lib) {
     compile(skyProg_, kPresentVS, kSkyFS);
     compile(depthProg_, kMeshVS, kDepthFS);
     compile(adaptProg_, kPresentVS, kAdaptFS);
+    terrain_.init(this, "#version 330 core\n", "#version 330 core\n");
     compile(flareProg_, kPresentVS, kFlareFS);
     compile(bloomDownProg_, kPresentVS, kBloomDownFS);
     compile(bloomUpProg_, kPresentVS, kBloomUpFS);
@@ -711,6 +712,10 @@ void Renderer::ensureTargets(int w, int h, int samples) {
 void Renderer::setQuality(const RenderQuality& q) {
     quality_ = q;
     flareOn_ = q.flare;
+    terrainDetail_ = std::clamp(q.terrainDetail, 0, 3);
+    static const double lodK[4] = {0, 2.0, 3.0, 4.5};
+    static const int maxLevel[4] = {0, 12, 14, 16};
+    terrain_.setDetail(lodK[terrainDetail_], maxLevel[terrainDetail_]);
     const int size = q.shadowSize <= 0 ? 0 : std::clamp(q.shadowSize, 512, 8192);
     if (size != shadowSize_) {
         if (shadowFbo_) { glDeleteFramebuffers(1, &shadowFbo_); shadowFbo_ = 0; }
@@ -946,7 +951,10 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_PROGRAM_POINT_SIZE);
 
-    // ---------------- Background: sky and Sun, then Jupiter and Io (kilometres) ----------------
+    int terrainBody = -1;
+    TerrainLook terrainLook;
+    TerrainLighting terrainLight;
+    // ---------------- Background: sky and Sun, then the planet and moons (kilometres) ----------------
     const float tanY = std::tan(in.cam.fovDeg * 0.5f * float(kDeg));
     {
         glDisable(GL_DEPTH_TEST);
@@ -984,11 +992,18 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         std::array<int, kBodyCount> order{kJupiter, kIo, kEuropa, kGanymede, kCallisto};
         std::sort(order.begin(), order.end(), [&](int a, int b) { return norm(rel[size_t(a)]) > norm(rel[size_t(b)]); });
         const Vec3 jw = w.jupiterPos();
+        // Procedural terrain for the nearest moon within a few radii of the camera (drawn below)
+        terrainBody = -1;
+        for (int b : {kIo, kEuropa, kGanymede, kCallisto})
+            if (terrainDetail_ > 0 && norm(rel[size_t(b)]) * 1000 < 5 * kBodyInfo[b].radius &&
+                (terrainBody < 0 || norm(rel[size_t(b)]) < norm(rel[size_t(terrainBody)])))
+                terrainBody = b;
         for (int b : order) {
             const BodyInfo& info = kBodyInfo[b];
             const Vec3 r = rel[size_t(b)];
             const double dist = norm(r), R = info.radius / 1000;
             if (dist - R > 4.0e6) continue;   // too far to matter
+            const bool byTerrain = b == terrainBody && terrain_.covered(b);   // the terrain pass draws this one
             QMatrix4x4 proj;
             proj.perspective(in.cam.fovDeg, in.cam.aspect, float(std::max(0.5, dist - R * 1.2)), float(dist + R * 1.2));
             planetProg_.setUniformValue("uViewProj", proj * viewRot);
@@ -1017,6 +1032,16 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
                 const double sJ = env::kRJupiter / norm(dj);
                 shine = kJupiterTint * float(kSunE * kJupiterAlbedo * sJ * sJ * phaseLambert(aJ));
             }
+            if (b == terrainBody) {
+                terrainLook = {tex, srgb, albedoScale, tint, minnaert};
+                terrainLight.sunDir = qv(w.sunDir);
+                terrainLight.sunE = kSunColour * kSunE;
+                terrainLight.shinePos = qv(rel[kJupiter] * 1000.0);
+                terrainLight.shineE = shine;
+                terrainLight.occN = n;
+                for (int i = 0; i < n; ++i) { terrainLight.occPos[i] = occP[i] * 1000.0f; terrainLight.occR[i] = occR[i] * 1000.0f; }
+            }
+            if (byTerrain) continue;
             planetProg_.setUniformValue("uSrgb", srgb ? 1 : 0);
             planetProg_.setUniformValue("uAlbedoScale", albedoScale);
             planetProg_.setUniformValue("uTint", tint);
@@ -1036,9 +1061,24 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         }
     }
 
+    // ---------------- Terrain of the nearest moon (metres, camera-relative, logarithmic depth) ----------------
+    terrainDrawn_ = 0;
+    if (terrainBody >= 0) {
+        QMatrix4x4 proj;
+        proj.perspective(in.cam.fovDeg, in.cam.aspect, 0.5f, 2.0e7f);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glEnable(GL_DEPTH_TEST);
+        terrainDrawn_ = terrain_.draw(w, terrainBody, cam, proj * viewRot, float(1.0 / std::log2(2.0e7 + 1.0)), terrainLook, terrainLight);
+    }
+
     // ---------------- Ship pass (metres, camera-relative) ----------------
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
+    if (terrainDrawn_ > 0 && w.heightAboveGround(cam) < 100e3) {   // ground depth, so ships behind a ridge are hidden
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        terrain_.redraw(w, vp, 0.0f);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    }
     auto plumeColour = [](float ve) {
         const float vf = std::clamp((ve - 50e3f) / 250e3f, 0.0f, 1.0f);
         return QVector3D(1.0f, 0.68f, 0.42f) * (1 - vf) + QVector3D(0.55f, 0.62f, 1.0f) * vf;

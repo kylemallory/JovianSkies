@@ -761,7 +761,7 @@ void GameWindow::paintGL() {
             in.showcase.push_back(sd);
         }
         const qreal dpr = devicePixelRatio();
-        renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation});
+        renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation, settings_.terrainDetail});
         renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);
         if (hud_ || menu_.isOpen() || console_.isOpen()) {
             QPainter p(this);
@@ -827,7 +827,7 @@ void GameWindow::paintGL() {
         qInfo("interp t=%.4f rel=%.3f %.3f %.3f", world_.time, d.x, d.y, d.z);
     }
     const qreal dpr = devicePixelRatio();
-    renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation});
+    renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation, settings_.terrainDetail});
         renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);
     if (hud_ || menu_.isOpen() || console_.isOpen()) {
         QPainter p(this);

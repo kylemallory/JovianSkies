@@ -91,7 +91,8 @@ Units: metres, seconds, m/s.
 
 ### `nav` (sampled, 1 Hz, max 10)
 
-- **Orbit around Io:** `orbit_body` (`io`), `eccentricity`, `periapsis_alt_m`, `apoapsis_alt_m` (null when escaping), `escaping`, `orbital_speed_ms`, `circular_speed_ms`.
+- **Orbit around the dominant body** (the moon whose sphere of influence you're in, else Jupiter): `orbit_body` (`io`, `europa`, `ganymede`, `callisto` or `jupiter`), `altitude_m` (above its mean radius), `ground_alt_m` (above its terrain; above the cloud tops for Jupiter), `eccentricity`, `periapsis_alt_m`, `apoapsis_alt_m` (null when escaping), `escaping`, `orbital_speed_ms`, `circular_speed_ms`.
+- **Every body:** `bodies`, one entry each with `name`, `dir` (unit vector from you), `range_m`, `altitude_m` (above its mean radius) and `rel_vel_ms` (your velocity relative to it).
 - **Sun and Jupiter:** `sun_dir`, `jupiter_dir`, `jupiter_dist_m`, `julian_date`.
 - **Drones:** `wave`, `drone_level`, and `zone` (`pos_m`, `range_m`) while a drone zone is active.
 

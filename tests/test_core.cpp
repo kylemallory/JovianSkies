@@ -3,7 +3,10 @@
 #include "core/Allocator.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
+#include "core/Terrain.h"
 #include "core/World.h"
+
+#include <chrono>
 
 #include <cstdio>
 
@@ -555,9 +558,53 @@ static void testMoons() {
     CHECK(isEnvironment(bodyShooterId(kCallisto)) && !isEnvironment(5));
 }
 
+// Terrain: deterministic, continuous, bounded, distinct per moon and seed; collisions follow it.
+static void testTerrain() {
+    const Vec3 d = normalized(Vec3{0.3, 0.5, -0.8});
+    for (int b : {kIo, kEuropa, kGanymede, kCallisto}) {
+        const double h = terrain::height(b, d, 42);
+        CHECK(h == terrain::height(b, d, 42));                                  // deterministic
+        CHECK(h != terrain::height(b, d, 43));                                  // the seed matters
+        const Vec3 d2 = normalized(d + Vec3{1e-7, 0, 0});                       // ~0.2 m away
+        CHECK(std::fabs(terrain::height(b, d2, 42) - h) < 5.0);                 // continuous
+    }
+    CHECK(terrain::height(kJupiter, d, 42) == 0);
+    // Relief: within bounds; Callisto far rougher than Europa
+    auto spread = [](int b) {
+        double lo = 1e9, hi = -1e9, sum2 = 0;
+        int n = 0;
+        for (int i = 0; i < 4000; ++i) {
+            const double z = -1 + 2 * ((i * 0.618034) - std::floor(i * 0.618034)), ph = i * 2.39996;
+            const double rr = std::sqrt(1 - z * z);
+            const double h = terrain::height(b, {rr * std::cos(ph), z, rr * std::sin(ph)}, 7);
+            lo = std::min(lo, h); hi = std::max(hi, h); sum2 += h * h; ++n;
+        }
+        CHECK(lo > -terrain::maxRelief(b) && hi < terrain::maxRelief(b));
+        return std::sqrt(sum2 / n);
+    };
+    const double sIo = spread(kIo), sEu = spread(kEuropa), sGa = spread(kGanymede), sCa = spread(kCallisto);
+    CHECK(sEu < sGa && sEu < sCa && sEu < sIo);
+    std::printf("  terrain RMS relief: Io %.0f m, Europa %.0f m, Ganymede %.0f m, Callisto %.0f m\n", sIo, sEu, sGa, sCa);
+    // Collisions follow the ground, which turns with the moon
+    QuietWorld w;
+    const Vec3 c = w.bodyPos(kCallisto), up = normalized(c - w.jupiterPos());
+    const double g = w.groundRadius(kCallisto, c + up * 3e6);
+    CHECK(w.insideBody(c + up * (g - 1)) == kCallisto && w.insideBody(c + up * (g + 1)) == -1);
+    CHECK_NEAR(w.heightAboveGround(c + up * (g + 250)), 250, 1e-3);
+    w.time += 3600;   // an hour later Callisto has turned: the same world direction sees other ground
+    CHECK(std::fabs(w.groundRadius(kCallisto, w.bodyPos(kCallisto) + up * 3e6) - g) > 1e-6);
+    // Speed: patches need ~1,000 heights each
+    const auto t0 = std::chrono::steady_clock::now();
+    double acc = 0;
+    for (int i = 0; i < 20000; ++i) acc += terrain::height(kCallisto, normalized(Vec3{std::sin(i * 0.1), std::cos(i * 0.37), 0.5}), 1);
+    const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 20000;
+    std::printf("  terrain height: %.1f us per sample (Callisto, the most expensive)%s\n", us, acc == 12345 ? "!" : "");
+}
+
 int main() {
     testQuaternions();
     testMoons();
+    testTerrain();
     testJupiterAtmosphere();
     testEphemeris();
     testMassModel();

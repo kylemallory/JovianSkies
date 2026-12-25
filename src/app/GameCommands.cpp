@@ -128,6 +128,10 @@ void GameWindow::registerCommands() {
               [this, changed](bool b) { settings_.glare = b; changed(); }, A);
     c.addBool("video.lens_flare", "Lens flare from the Sun.", [this] { return settings_.lensFlare; },
               [this, changed](bool b) { settings_.lensFlare = b; changed(); }, A);
+    c.addChoice("video.terrain_detail", "How finely the ground of a moon is drawn up close. Higher costs more CPU and video memory.",
+                [] { return QVector<Option>{{"off", "Off"}, {"low", "Low"}, {"medium", "Medium"}, {"high", "High"}}; },
+                [this] { static const char* n[4] = {"off", "low", "medium", "high"}; return QString(n[std::clamp(settings_.terrainDetail, 0, 3)]); },
+                [this, changed](const QString& v) { settings_.terrainDetail = v == "off" ? 0 : v == "low" ? 1 : v == "high" ? 3 : 2; changed(); }, A);
     c.addBool("video.eye_adaptation", "Your eyes adjust: bright views hide the stars, deep space brings the Milky Way out. Off: fixed exposure.",
               [this] { return settings_.eyeAdaptation; }, [this, changed](bool b) { settings_.eyeAdaptation = b; changed(); }, A);
 
@@ -289,7 +293,7 @@ void GameWindow::registerCommands() {
         saveSettings();
         return "saved " + configDir() + "/config.cfg";
     });
-    c.addCommand("ship.teleport", "<body> [altitude_km]", "Solo testing: put your ship in a circular orbit around a body (io, europa, ganymede, callisto, jupiter).",
+    c.addCommand("ship.teleport", "<body> [altitude_km] [sun_elevation_deg]", "Solo testing: put your ship in a circular orbit around a body (io, europa, ganymede, callisto, jupiter).",
                  [this](const QStringList& a) -> QString {
         if (sharedGame()) return "error: teleporting is for solo games";
         if (a.isEmpty()) return "error: usage: ship.teleport <body> [altitude_km]";
@@ -299,7 +303,10 @@ void GameWindow::registerCommands() {
         const double alt = a.size() > 1 ? a[1].toDouble() * 1000 : (b == kJupiter ? 5000e3 : 300e3);
         const Vec3 c0 = world_.bodyPos(b);
         // Over the body's day side, on an orbit in the plane holding the Sun direction and +Y
-        const Vec3 out = normalized(world_.sunDir - Vec3{0, world_.sunDir.y, 0} + Vec3{0, 0.3, 0});
+        // Over the day side with the Sun this many degrees above the horizon (low sun shows relief)
+        const double elev = (a.size() > 2 ? a[2].toDouble() : 60.0) * kDeg;
+        const Vec3 sunH = normalized(world_.sunDir - Vec3{0, world_.sunDir.y, 0});
+        const Vec3 out = normalized(sunH * std::sin(elev) + normalized(cross(Vec3{0, 1, 0}, sunH)) * std::cos(elev));
         const double r = kBodyInfo[b].radius + alt;
         const Vec3 pos = c0 + out * r;
         const Vec3 along = normalized(cross(Vec3{0, 1, 0}, out));
@@ -413,6 +420,7 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
         v.push_back(var("video.shadows", "Shadows"));
         v.push_back(var("video.glare", "Glare"));
         v.push_back(var("video.lens_flare", "Lens flare"));
+        v.push_back(var("video.terrain_detail", "Terrain detail"));
         v.push_back(var("video.eye_adaptation", "Eye adaptation"));
         v.push_back(var("video.vsync", "Vertical sync", "Locks the frame rate to the display. Takes effect the next time the game starts."));
         v.push_back(var("video.gpu", "Graphics chip", "Automatic picks the faster discrete GPU on hybrid laptops. Takes effect the next time the game starts."));

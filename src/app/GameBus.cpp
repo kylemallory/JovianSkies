@@ -114,7 +114,8 @@ void GameWindow::startBus() {
                                       {"rel_vel_ms", arr3(s.vel - world_.bodyVel(b))}});
         }
         QJsonObject o{
-            {"orbit_body", QString(kBodyInfo[ob.body].name).toLower()}, {"altitude_m", round3(ob.altitude)}, {"eccentricity", round3(ob.ecc)},
+            {"orbit_body", QString(kBodyInfo[ob.body].name).toLower()}, {"altitude_m", round3(ob.altitude)},
+            {"ground_alt_m", round3(world_.heightAboveGround(s.pos))}, {"eccentricity", round3(ob.ecc)},
             {"periapsis_alt_m", round3(ob.periAlt)}, {"apoapsis_alt_m", ob.escaping ? QJsonValue() : QJsonValue(round3(ob.apoAlt))},
             {"escaping", ob.escaping}, {"orbital_speed_ms", round3(ob.speed)}, {"circular_speed_ms", round3(std::sqrt(kBodyInfo[ob.body].mu / rb))},
             {"bodies", bodies},

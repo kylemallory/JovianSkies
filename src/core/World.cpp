@@ -3,6 +3,7 @@
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
 #include "core/ShipDesign.h"
+#include "core/Terrain.h"
 
 namespace sj {
 
@@ -288,12 +289,34 @@ double World::bodyRotation(int b) const {
     return ephem::moonLongitude(b, moonDays()) + kPi;
 }
 
+Vec3 World::toBodyFrame(int b, const Vec3& d) const {   // undo the body's spin about +Y
+    const double a = -bodyRotation(b), c = std::cos(a), s = std::sin(a);
+    return {c * d.x + s * d.z, d.y, -s * d.x + c * d.z};
+}
+
+double World::groundRadius(int b, const Vec3& p) const {
+    const Vec3 off = p - bodyPos(b);
+    return kBodyInfo[b].radius + terrain::height(b, toBodyFrame(b, normalized(off)), terrainSeed);
+}
+
 int World::insideBody(const Vec3& p) const {
-    if (norm(p) < env::kRIo) return kIo;
     if (insideJupiter(p)) return kJupiter;
-    for (int b : {kEuropa, kGanymede, kCallisto})
-        if (norm(p - bodyPos(b)) < kBodyInfo[b].radius) return b;
+    for (int b : {kIo, kEuropa, kGanymede, kCallisto}) {
+        const double r = norm(p - bodyPos(b));
+        if (r > kBodyInfo[b].radius + terrain::maxRelief(b)) continue;   // well above any terrain: no need to look
+        if (r < groundRadius(b, p)) return b;
+    }
     return -1;
+}
+
+double World::heightAboveGround(const Vec3& p) const {
+    const int b = dominantBody(p);
+    if (b == kJupiter) {
+        const Vec3 d = p - jupiterPos();
+        const double f = (d.x * d.x + d.z * d.z) / (env::kRJupiter * env::kRJupiter) + d.y * d.y / (env::kRJupiterPolar * env::kRJupiterPolar);
+        return norm(d) * (1 - 1 / std::sqrt(f));
+    }
+    return norm(p - bodyPos(b)) - groundRadius(b, p);
 }
 
 int World::dominantBody(const Vec3& p) const {

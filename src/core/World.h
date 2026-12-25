@@ -21,6 +21,7 @@
 #include "core/Ship.h"
 
 #include <array>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -162,7 +163,11 @@ public:
     Vec3 bodyPos(int b) const;
     Vec3 bodyVel(int b) const;
     double bodyRotation(int b) const;          // spin about +Y; moons are tidally locked (longitude 0 faces Jupiter)
-    int insideBody(const Vec3& p) const;       // the body p is inside, or -1
+    int insideBody(const Vec3& p) const;       // the body p is inside (below its terrain), or -1
+    Vec3 toBodyFrame(int b, const Vec3& worldDir) const;   // a direction in the moon's rotating, body-fixed frame
+    double groundRadius(int b, const Vec3& p) const;       // distance from the body's centre to its ground below p, m
+    double heightAboveGround(const Vec3& p) const;         // above the dominant body's terrain (Jupiter: its cloud tops)
+    uint32_t terrainSeed = 0x10C0FFEEu;        // procedural terrain (core/Terrain.h); the host sends it to guests
     int dominantBody(const Vec3& p) const;     // the moon whose sphere of influence holds p, else Jupiter
     struct OrbitInfo { int body = kIo; double altitude = 0, speed = 0, periAlt = 0, apoAlt = 0, ecc = 0; bool escaping = false; };
     OrbitInfo orbitAbout(const Vec3& p, const Vec3& v) const;   // two-body orbit about the dominant body

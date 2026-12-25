@@ -53,6 +53,7 @@ void Settings::load() {
     shadows = std::clamp(s.value("video/shadows", shadows).toInt(), 0, 8192);
     glare = s.value("video/glare", glare).toBool();
     lensFlare = s.value("video/lensFlare", lensFlare).toBool();
+    terrainDetail = std::clamp(s.value("video/terrainDetail", terrainDetail).toInt(), 0, 3);
     eyeAdaptation = s.value("video/eyeAdaptation", eyeAdaptation).toBool();
     muted = s.value("audio/muted", muted).toBool();
     master = std::clamp(s.value("audio/master", master).toDouble(), 0.0, 1.0);
@@ -75,6 +76,7 @@ void Settings::save() const {
     s.setValue("video/shadows", shadows);
     s.setValue("video/glare", glare);
     s.setValue("video/lensFlare", lensFlare);
+    s.setValue("video/terrainDetail", terrainDetail);
     s.setValue("video/eyeAdaptation", eyeAdaptation);
     s.setValue("audio/muted", muted);
     s.setValue("audio/master", master);

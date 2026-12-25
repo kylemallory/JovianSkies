@@ -21,7 +21,14 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
   - **Burning up:** past a full sink, the hull burns through, and after 2 GJ more you burn up ("burned up in Jupiter's atmosphere").
   - **The window:** a straight dive at 55 km/s gives ~4.6 s of serious heating and ends ~175 km above the cloud tops. Grazing entries give much longer.
   - The HUD shows heating, drag and burn-through. The 1-bar level stays an instant end.
-- **`ship.teleport <body> [km]`:** solo-only, for testing travel.
+- **`ship.teleport <body> [km] [sun elevation]`:** solo-only, for testing travel.
+- **Procedural terrain on all four moons** (4.2), from one height function in `core/Terrain` used by both physics and rendering. It is deterministic from a seed; the host sends the seed (and the epoch) when you join (protocol SJ07).
+  - **Character per moon:** Io has plains, tall blocky mountains and paterae, with no impact craters. Europa is flat ice with double ridges and few craters. Ganymede mixes dark cratered terrain with bright grooved terrain. Callisto is craters on craters.
+  - **Collisions** are against the terrain, which turns with the moon. The HUD and the bus show height above the ground.
+  - **Rendering:** a cube-sphere quadtree of 32×32 patches, built on worker threads and cached (the oldest are evicted past 3,000). The patches are skirted to hide cracks and drawn with logarithmic depth. The colour comes from the global map.
+  - **Ship occlusion:** the terrain is drawn a second time, depth only, into the ship pass, so ships behind a ridge are hidden.
+  - **`video.terrain_detail`:** off, low, medium or high (patch levels 12, 14 or 16; about 2 m triangles at high).
+  - **Not done yet:** fine detail texturing close up; patches don't shadow the ship or each other.
 
 **2026-12-25: The ship bus (phase 2 of the command layer)**
 
@@ -267,6 +274,14 @@ Ships are built from **parts** (components) declared in data files. At startup e
 - **Remote projectiles are drawn on the same delay as remote ships.** Ships are interpolated 120 ms in the past, so their bolts are drawn 120 ms in the past too and leave the ship you see. Hit testing still uses true positions.
 
 ## Parked ideas
+
+**Configurable displays: cockpit screens and HUD slots** (user, 2026-12-25)
+
+- **A fixed set of displays,** hard-coded for now (perhaps part of ship definitions later): Radar, Thrust vectors, Ship systems, Navigation, and so on.
+- **Cockpit screens:** any display can show on any physical screen. A bind command cycles a screen's content.
+- **HUD:** any display can also be a HUD element in one of 9 positions (a 3×3 grid), so the pilot chooses what is visible and where, both on physical screens and on the HUD.
+- **Everything through commands** (e.g. `screen.set <n> <display>`, `hud.slot <pos> <display>`), so menus, binds and ship-bus apps can drive it.
+- **Bus apps:** an auxiliary app could switch layouts by context, e.g. inter-body navigation vs combat. Needs a bus topic and command for the layout.
 
 ### Command console, scripting and the ship bus (proposed 2026-12-25; phases 1-2 built, see "Console and commands" and "The ship bus" above)
 

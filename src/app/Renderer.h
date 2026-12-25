@@ -9,6 +9,7 @@
 #include "core/World.h"
 
 #include <QOpenGLExtraFunctions>
+#include "app/TerrainRenderer.h"
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLShaderProgram>
 
@@ -28,6 +29,7 @@ struct RenderQuality {
     bool glare = true;         // bloom from bright light
     bool flare = true;         // lens flare from the Sun
     bool adaptation = true;    // eye adaptation (off: fixed exposure)
+    int terrainDetail = 2;     // moon terrain: 0 off, 1 low, 2 medium, 3 high
 };
 
 // Camera attitude uses the ship convention: +Z forward, +Y up, +X left.
@@ -130,6 +132,9 @@ private:
     std::vector<QMatrix4x4> poses_;
     GpuMesh plume_[3], puff_, sheet_[2], flash_, planet_, ring_;
     GLuint texJupiter_ = 0, texIo_ = 0, texMoon_[3] = {0, 0, 0};   // Europa, Ganymede, Callisto
+    TerrainRenderer terrain_;
+    int terrainDetail_ = 2;        // 0 off, 1 low, 2 medium, 3 high
+    int terrainDrawn_ = 0;
     QOpenGLVertexArrayObject dynVao_;
     QOpenGLBuffer dynVbo_{QOpenGLBuffer::VertexBuffer};
     QMatrix4x4 viewProj_;
