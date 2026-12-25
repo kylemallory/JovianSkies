@@ -84,6 +84,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Parked ideas
 
+### Refuelling: stations and salvage (planned)
+
+Propellant cannot be scooped in the Jovian system: Io has no water (sulphur and SO2 frost, a nanobar SO2 atmosphere); Europa, Ganymede and Callisto have ice only on their surfaces under near-vacuum atmospheres; Jupiter's atmosphere is far beyond our delta-v and deep in the radiation belts. So propellant comes from logistics and combat:
+
+- **Stations and tankers (primary).** Each faction keeps an orbiting station (see moon factions below) and may field tankers in nearby orbits. Refuelling (and rearming the coilguns) requires a real rendezvous: match position and velocity within docking tolerances (e.g. < 50 m and < 1 m/s), then hold while propellant transfers at a finite rate. Players respawn at their station. Tankers and stations are high-value targets in their own right.
+- **Salvage (secondary).** A destroyed ship leaves drifting propellant canisters (part of its remaining water, plus coilgun rounds) on its debris trajectory. Matching velocity with a canister and touching it transfers the contents. Rewards kills and keeps fights going without breaking the physics; canisters age out after a few minutes.
+- **Also considered:** melting surface ice on the icy moons (a slow, exposed risk/reward option; Io would offer only SO2 frost as low-grade reaction mass). Plume skimming was rejected: even real plumes are far too thin without a near-magical scoop.
+- **Eject** (hold Backspace) is the current escape hatch when a tank runs dry: scuttle and respawn.
+
+
 ### Four moon factions (to explore later)
 
 - Four factions, one tied to each Galilean moon: Io, Europa, Ganymede, Callisto.
