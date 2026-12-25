@@ -218,7 +218,9 @@ void GameWindow::registerCommands() {
                      return QString();
                  }).complete = [](int, const QString&) { return QStringList{"main", "settings", "close"}; };
     c.addCommand("console", "", "Show or hide this console.", [this](const QStringList&) { toggleConsole(); return QString(); });
-    c.addCommand("hangar.open", "[ship]", "Open the hangar (the ship viewer).", [this](const QStringList& a) {
+    c.addCommand("hangar.open", "[ship]", "Open the hangar (the ship viewer). In a shared game, only when you're not flying.",
+                 [this](const QStringList& a) {
+        if (!hangarAllowed()) return QString("error: the hangar is for when you're not flying: after you're destroyed or eject (or in a solo game)");
         enterHangar();
         return a.isEmpty() ? QString() : cmd_.setVar("hangar.ship", a[0]);
     }).complete = [this](int, const QString&) { QStringList l; for (const auto* m : lib_.ships()) l << m->def->id; return l; };
@@ -357,17 +359,22 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
     };
     auto run = [this](const QString& command) { return [this, command] { const QString o = cmd_.execute(command); if (!o.isEmpty()) toast(o, 3.0); }; };
     if (id == "main") {
-        page.title = "Jovian Skies";
-        page.width = 520;
+        page.title = menu_.overlay() ? "In flight" : "Jovian Skies";
+        page.width = menu_.overlay() ? 440 : 520;
         std::vector<Item> v;
         v.push_back(Item::button(hangar_ ? "Back to the hangar" : "Resume", run("menu close")));
         if (hangar_) v.push_back(Item::button("Leave the hangar", run("hangar.close; menu close"), "Back to your ship."));
-        else v.push_back(Item::button("Hangar", run("hangar.open; menu close"), "View every ship: joints, skins and parts. ←/→ changes ship, S changes skin."));
+        else {
+            v.push_back(Item::button("Hangar", run("hangar.open; menu close"), "View every ship: joints, skins and parts. ←/→ changes ship, S changes skin."));
+            v.back().enabled = [this] { return hangarAllowed(); };
+            v.back().hint = "View every ship. In a shared game: after you're destroyed or eject, since the battle doesn't wait.";
+        }
         v.push_back(Item::button("Settings", run("menu settings"), "Video, audio, controls and your pilot."));
         v.push_back(Item::button("Console", run("menu close; console"), "Every setting and action as a command. Also: the ` key."));
         v.push_back(Item::button("Quit", run("quit")));
         v.push_back(Item::info("", [this] {
-            return simFrozen() ? QStringLiteral("Paused.") : QStringLiteral("Multiplayer: the battle goes on while this menu is open.");
+            return simFrozen() ? QStringLiteral("Paused.")
+                               : QStringLiteral("Shared game: you're still flying. Controls work.");
         }));
         page.lists.push_back(v);
         return page;

@@ -726,6 +726,11 @@ void GameWindow::paintGL() {
     } else {
         ejectHold_ = 0;
     }
+    if (hangar_ && world_.self.alive && !wasAlive_ && sharedGame()) {   // respawned while in the hangar
+        exitHangar();
+        toast("Respawned: back to your ship", 3.0);
+    }
+    if (hangar_) wasAlive_ = world_.self.alive;
     if (hangar_) {
         if (!simFrozen()) {   // in a shared game the battle goes on: keep the alerts coming
             updateFocus();
@@ -783,6 +788,7 @@ void GameWindow::paintGL() {
     updateAlerts(dt);
     updateAudio(dt);
     updateHeadMotion(dt);
+    wasAlive_ = world_.self.alive;
 
     RenderInput in;
     in.world = &world_;
@@ -851,9 +857,10 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
     if (console_.isOpen()) { console_.key(e); return; }   // typing repeats
     if (e->isAutoRepeat()) return;
     if (menu_.isOpen()) {
-        menu_.key(k, e->modifiers() & Qt::ShiftModifier);
+        const bool used = menu_.key(k, e->modifiers() & Qt::ShiftModifier);
         if (!menu_.isOpen()) closeMenu();
-        return;
+        if (used || k == Qt::Key_Escape) return;
+        // An overlay menu passes the other keys on: keep flying
     }
     if (k == Qt::Key_Escape) {
         if (showNet_) showNet_ = false;
@@ -1027,6 +1034,8 @@ void GameWindow::openMenu() {
     cmd_.releaseAllActions();
     orbiting_ = false;
     help_ = false;
+    // In a shared game the battle doesn't wait: the menu becomes a panel and the ship stays flyable.
+    menu_.setOverlay(sharedGame() && !hangar_);
     menu_.open("main");
 }
 

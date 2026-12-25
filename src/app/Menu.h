@@ -59,6 +59,10 @@ public:
     void close();
     void rebuild();                  // after something changes which items exist
     void setTab(int t);
+    // Overlay mode (shared games): a panel docked at the right, no dimming, and only navigation keys are
+    // taken, so the rest still fly the ship. key() returns false for keys the menu leaves alone.
+    void setOverlay(bool on) { overlay_ = on; }
+    bool overlay() const { return overlay_; }
 
     void draw(QPainter& p, const QSize& size);
     bool key(int key, bool shift);   // true if consumed
@@ -78,6 +82,7 @@ private:
     std::vector<QString> stack_;
     Page page_;
     int tab_ = 0, focus_ = -1, hover_ = -1, drag_ = -1;
+    bool overlay_ = false;
     // Hit areas from the last draw
     std::vector<QRectF> rows_, controls_, tabRects_;
     QRectF panel_;

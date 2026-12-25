@@ -102,6 +102,7 @@ private:
     void startBus();
     void busEvent(const QJsonObject& e);
     bool sharedGame() const;   // another human is in the game
+    bool hangarAllowed() const { return hangar_ || !sharedGame() || !world_.self.alive; }
     QString bindContext() const { return hangar_ ? QStringLiteral("hangar") : QString(); }
     Menu::Page buildMenu(const QString& id);
     void openMenu();
@@ -119,6 +120,7 @@ private:
     sj::cmd::System cmd_;
     Console console_{cmd_};
     bool loadingConfig_ = false;
+    bool wasAlive_ = true;           // last frame's alive state (respawn detection)
     QString pendingShot_;            // "screenshot" command: save the next frame here
     std::unique_ptr<sj::bus::Bus> bus_;
     QString busFlight_ = "solo";

@@ -147,6 +147,8 @@ bool Menu::key(int k, bool shift) {
     if (!isOpen()) return false;
     auto& v = items();
     Item* f = focus_ >= 0 && size_t(focus_) < v.size() ? &v[size_t(focus_)] : nullptr;
+    if (overlay_ && (k == Qt::Key_W || k == Qt::Key_S || k == Qt::Key_A || k == Qt::Key_D || k == Qt::Key_Space || k == Qt::Key_Backspace))
+        return false;   // in flight these belong to the ship
     switch (k) {
     case Qt::Key_Escape: case Qt::Key_Backspace: back(); return true;
     case Qt::Key_Up: case Qt::Key_W: moveFocus(-1); return true;
@@ -164,7 +166,7 @@ bool Menu::key(int k, bool shift) {
             moveFocus(+1);
         }
         return true;
-    default: return true;   // the menu has the keyboard while open
+    default: return !overlay_;   // a full menu has the keyboard; an overlay passes other keys on
     }
 }
 
@@ -209,14 +211,15 @@ void Menu::draw(QPainter& p, const QSize& size) {
     if (!isOpen()) return;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(QRect(QPoint(0, 0), size), QColor(0, 0, 0, 110));
+    if (!overlay_) p.fillRect(QRect(QPoint(0, 0), size), QColor(0, 0, 0, 110));
     auto& v = items();
     // Panel height from its content
     double contentH = 0;
     for (const Item& it : v) contentH += it.kind == Item::Info ? 30 : kRowH;
     const double W = std::min<double>(page_.width, size.width() - 32);
     const double H = std::min<double>(size.height() - 32, 70 + (page_.tabs.isEmpty() ? 0 : 46) + contentH + 86);
-    panel_ = QRectF((size.width() - W) / 2, (size.height() - H) / 2, W, H);
+    panel_ = overlay_ ? QRectF(size.width() - W - 24, std::min(70.0, (size.height() - H) / 2), W, H)
+                      : QRectF((size.width() - W) / 2, (size.height() - H) / 2, W, H);
     p.setPen(kBorder);
     p.setBrush(kPanel);
     p.drawRoundedRect(panel_, 10, 10);
