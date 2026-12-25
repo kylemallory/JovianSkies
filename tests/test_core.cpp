@@ -131,53 +131,92 @@ static void testFullThrustTowardAim() {
     CHECK(dv > 60 && dv < 80);   // ~7 g for one second (gravity is tiny over 1 s)
 }
 
-// A passive drone ahead: shoot it down; it is replaced, and every 3 kills raise the drone level.
-static void testDroneDestroyedAndReplaced() {
+static void killDrone(World& w, int id) { for (int j = 0; j < 3; ++j) w.receiveReport({0, id, Weapon::Slug, {}, {0, 0, 1}, false}); }
+static void run(World& w, double seconds, const Controls& c) { for (int i = 0; i < int(240 * seconds); ++i) w.step(1.0 / 240, c); }
+
+// Waves: 1, 2, 3 level-1 drones, then 1 level-2. Each arrives well clear of the pilots.
+static void testDroneWaves() {
     World w;
     w.dronesPassive = true;
     w.reset();
-    CHECK(w.drones.size() == 1 && w.remotes.size() == 1 && w.remotes[0].drone);
-    Controls c;
-    int kills = 0;
-    for (int i = 0; i < 240 * 12 && kills == 0; ++i) {
-        const Vec3 tp = w.remotes.empty() ? w.ship.pos + Vec3{0, 0, 1} : w.remotes[0].pos;
-        const Vec3 to = normalized(tp - w.ship.pos);
-        const Vec3 up = normalized(w.ship.pos);
-        const Vec3 X = normalized(cross(up, to));
-        c.podTarget = Quat::fromBasis(X, cross(to, X), to);
-        c.fire = true;
-        c.convergeRange = norm(tp - w.ship.pos);
-        w.step(1.0 / 240, c);
-        kills = w.self.kills;
+    Controls c = holdAttitude(w.ship);
+    CHECK(w.drones.empty());
+    run(w, kFirstWaveDelay + 0.2, c);
+    CHECK(w.wave == 0 && w.drones.size() == 1 && w.zoneActive);
+    CHECK(std::fabs(norm(w.zonePos - w.ship.bodyOrigin()) - kZoneOffset) < 300);
+    for (int expect : {2, 3, 1}) {
+        for (const Drone& d : w.drones) CHECK(norm(d.ship.bodyOrigin() - w.ship.bodyOrigin()) >= kSpawnClear - 1);
+        std::vector<int> ids;
+        for (const Drone& d : w.drones) ids.push_back(d.id);
+        // The next wave waits for every drone of this one.
+        if (ids.size() > 1) { killDrone(w, ids[0]); run(w, kWaveDelay + 1, c); CHECK(w.drones.size() == ids.size() - 1); }
+        for (int id : ids) if (w.remote(id) && w.remote(id)->st.alive) killDrone(w, id);
+        run(w, kWaveDelay + 0.5, c);
+        CHECK(int(w.drones.size()) == expect);
     }
-    CHECK(kills == 1);
-    CHECK(!w.debris.empty());
-    c.fire = false;
-    for (int i = 0; i < int(240 * (kDroneSpawnDelay + 1.5)); ++i) w.step(1.0 / 240, c);
-    CHECK(w.dronesDestroyed == 1);
-    CHECK(w.drones.size() == 1);
-    if (!w.drones.empty()) {
-        const double range = norm(w.remote(w.drones[0].id)->pos - w.ship.pos);
-        CHECK(range > 4000 && range < 8000);
-    }
-    // Two more kills: level 2
-    for (int k = 0; k < 2; ++k) {
-        const int id = w.drones[0].id;
-        for (int j = 0; j < 3; ++j) w.receiveReport({0, id, Weapon::Slug, {}, {0, 0, 1}, false});
-        for (int i = 0; i < int(240 * (kDroneSpawnDelay + 0.5)); ++i) w.step(1.0 / 240, c);
-    }
-    CHECK(w.dronesDestroyed == 3);
-    CHECK(w.droneLevel == 2);
+    CHECK(w.wave == 3 && w.droneLevel == 2 && w.levelUps == 1);
+    CHECK(w.dronesDestroyed == 6);
+    CHECK(w.drones[0].level == 2);
 }
 
-// An active drone closes in, fires at us, and hits.
-static void testDroneAttacks() {
+// A drone crashing (or scuttling) is not a kill.
+static void testDroneCrashNotCounted() {
     World w;
-    w.targetStartRange = 4000;
+    w.dronesPassive = true;
+    w.reset();
+    w.startWave();
+    w.receiveReport({kEnvironmentId, w.drones[0].id, Weapon::Impact, {}, {0, 0, 1}, false});
+    CHECK(w.dronesDestroyed == 0);
+    CHECK(w.self.kills == 0);
+}
+
+// Drones fly to their zone and wait; they attack once we enter it.
+static void testDroneLoitersThenEngages() {
+    World w;
     w.reset();
     Controls c = holdAttitude(w.ship);
+    run(w, kFirstWaveDelay + 60, c);
+    CHECK(w.drones.size() == 1);
+    CHECK(w.self.health == kShipHealth);
+    CHECK(!w.drones.empty() && w.drones[0].ai.mode == DroneMode::Loiter);
+    CHECK(!w.drones.empty() && norm(w.drones[0].ship.bodyOrigin() - w.zonePos) < 2000);
+    // Fly into the zone.
+    w.ship.reset(w.zonePos + Vec3{0, 0, 2500}, w.zoneVel, w.ship.q);
     for (int i = 0; i < 240 * 40 && w.self.health >= kShipHealth; ++i) w.step(1.0 / 240, c);
     CHECK(w.self.health < kShipHealth);
+    CHECK(!w.drones.empty() && w.drones[0].ai.mode == DroneMode::Engage);
+}
+
+// A drone on a path into Io pulls up.
+static void testDroneAvoidsIo() {
+    World w;
+    w.reset();
+    w.startWave();
+    Drone& d = w.drones[0];
+    const double r = env::kRIo + 60e3;
+    const Vec3 pos{r, 0, 0};
+    d.ship.reset(pos, Vec3{0, 0, std::sqrt(env::kMuIo / r)} + Vec3{-60, 0, 0}, d.ship.q);
+    run(w, 90, holdAttitude(w.ship));
+    const RemoteShip* rs = w.remote(d.id);
+    CHECK(rs && rs->st.alive);
+    if (rs) CHECK(norm(rs->pos) - env::kRIo > 20e3);
+}
+
+// Respawns land clear of the zone and of hostiles.
+static void testRespawnClearOfThreats() {
+    QuietWorld w;
+    w.zoneActive = true;
+    w.zonePos = w.ship.pos + Vec3{0, 0, 3000};
+    w.zoneVel = w.ship.vel;
+    RemoteShip h; h.id = 1500; h.name = "drone"; h.faction = kDroneFaction; h.drone = true;
+    h.pos = w.ship.pos + Vec3{2000, 0, 0}; h.vel = w.ship.vel;
+    w.remotes.push_back(h);
+    w.eject();
+    run(w, kShipRespawnDelay + 0.2, holdAttitude(w.ship));
+    CHECK(w.self.alive);
+    const Vec3 p = w.ship.bodyOrigin();
+    CHECK(norm(p - w.zonePos) >= kSpawnClear - 1);
+    CHECK(norm(p - w.remote(1500)->pos) >= kSpawnClear - 1);
 }
 
 // Same faction: no damage, shots absorbed; other faction: damage.
@@ -332,8 +371,11 @@ int main() {
     testPodSnapIsCompensated();
     testInhibit();
     testFullThrustTowardAim();
-    testDroneDestroyedAndReplaced();
-    testDroneAttacks();
+    testDroneWaves();
+    testDroneCrashNotCounted();
+    testDroneLoitersThenEngages();
+    testDroneAvoidsIo();
+    testRespawnClearOfThreats();
     testFactions();
     testCoilgunRecoilAndAmmo();
     testDualReportReconciliation();

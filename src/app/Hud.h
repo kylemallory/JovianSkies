@@ -35,6 +35,8 @@ struct HudContext {
     QStringList netLog;       // damage-report integrity (host)
     double coilCooldown = 0;
     double ejectHold = 0;     // 0..1 while Backspace is held
+    struct Attacker { int id; double age; };   // who hit us recently (s ago)
+    std::vector<Attacker> attackers;
 };
 
 void drawHud(QPainter& p, const HudContext& c);

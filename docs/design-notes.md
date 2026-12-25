@@ -88,16 +88,24 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 - **Drone AI:**
   - Offence: target the nearest enemy pilot, hold a preferred range, aim with lead plus a wandering aim error measured as a miss distance at the target, fire in bursts, and use the coilgun from level 2.
   - Defence: jink across the line of sight when hit; break off and open the range below 35% hull.
-- **Difficulty rises every 3 drones destroyed.**
-
-  | Parameter | Level 1 | Per level | Limit |
-  |---|---|---|---|
-  | Aim error (max miss distance) | 55 m | 55 m ÷ level | 4 m minimum |
-  | Thrust | 3 g | +1 g | 7 g |
-  | Preferred range | 2.2 km | −300 m | 0.9 km |
-
-  - Bursts get longer, coilgun shots more frequent, and dodges harder as the level rises.
-  - Drone count is about one per human pilot, plus one more for every two levels above 1 (max 6).
+- **Waves (revised after the first co-op test, where three drones at level 3–4 killed us every ~5 s).**
+  - Waves go 1, 2, 3 level-1 drones, then 1, 2, 3 level-2 drones, and so on.
+  - The next wave starts 6 s after the current one is wiped out.
+  - Each drone carries its own level, so mixed waves (for example 2 × L1 + 1 × L2) can be added later.
+  - Crashes and scuttles don't count as kills.
+- **Level scaling.** Aim error starts at up to 55 m and shrinks 20% per level, never below 4 m. Thrust is 3 g, plus 1 g per level, up to 7 g. Preferred range is 2.2 km, closing by 300 m per level to 0.9 km.
+- **Drone zone (engagement zone).**
+  - Each wave places a free-falling point 5 km from the pilots, at their altitude.
+  - Drones spawn 12 km or more out (at least 10 km from every pilot) and fly in (Transit), then hold station there (Loiter), watching the nearest pilot.
+  - They engage pilots who enter the zone (4 km radius), come within 3.5 km, or shoot them (chased for 10 s).
+  - Pilots respawn at least 10 km from the zone and every hostile, near allies when that's possible, and drones ignore them for 3 s after spawning.
+  - So the pilots choose when to start a fight.
+  - The zone shows on the HUD (amber dashed circle) and on the radar.
+  - We considered detecting zones dynamically (hostile factions near each other plus recent fire). That's for later, when factions fight each other.
+- **Drones avoid Io:** they pull up whenever their path would take them below 100 km.
+- **Situational awareness:**
+  - Radar scope: you at the centre, your aim up, square-root range scale out to 20 km, and height shown as stems.
+  - When you take a hit, the attacker is flagged: a red wedge around the centre of view points at it, plus "HIT BY" brackets (or an edge arrow when it's off screen) and a flashing radar blip.
 - **Factions (first cut).** Each pilot has a faction (Io, Europa, Ganymede or Callisto; F2 cycles it); drones are their own faction.
   - Allies show as green diamonds; hostiles as red boxes.
   - Targeting (T, auto-focus) only picks hostiles.

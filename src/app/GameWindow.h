@@ -101,7 +101,8 @@ private:
     double lastHealth_ = sj::kShipHealth, hullDamageCooldown_ = 0, incomingCooldown_ = 0;
     bool heatWarned_ = false, heatCritWarned_ = false, propLowWarned_ = false, propCritWarned_ = false;
     bool hullCritWarned_ = false, altitudeWarned_ = false;
-    int acquiredId_ = -999, seenLevelUps_ = 0, seenFriendlyHits_ = 0;
+    int acquiredId_ = -999, seenLevelUps_ = 0, seenWaveUps_ = 0, seenFriendlyHits_ = 0;
+    std::map<int, double> hitBy_;   // attacker id -> game time of its last hit on us
     double friendlyCooldown_ = 0;
     double onTargetTime_ = 0, offTargetTime_ = 0;
     std::map<int, bool> detected_;

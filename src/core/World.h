@@ -38,8 +38,16 @@ inline const char* factionName(int f) {
 
 inline constexpr double kShipHealth = 100;
 inline constexpr double kBoltDamage = 4, kSlugDamage = 34;
-inline constexpr double kShipRespawnDelay = 5, kDroneSpawnDelay = 4;
-inline constexpr int kDronesPerLevel = 3;       // difficulty rises every 3 drones destroyed
+inline constexpr double kShipRespawnDelay = 5;
+// Drone waves: 1, 2, 3 drones of level 1, then 1, 2, 3 of level 2, ... A wave starts kWaveDelay after
+// the previous one is wiped out. Each wave holds a "drone zone": a free-falling point near the pilots.
+// Drones arrive from kDroneSpawnDist out, loiter in the zone, and engage pilots who enter it (or come
+// close, or shoot them). Pilots respawn at least kSpawnClear from the zone and every hostile.
+inline constexpr double kWaveDelay = 6, kFirstWaveDelay = 3;
+inline constexpr double kZoneOffset = 5000, kZoneRadius = 4000, kDefendRadius = 3500;
+inline constexpr double kDroneSpawnDist = 12000, kSpawnClear = 10000, kSpawnProtect = 3, kAggroTime = 10;
+inline int waveLevel(int wave) { return wave / 3 + 1; }
+inline int waveSize(int wave) { return wave % 3 + 1; }
 inline constexpr double kImpactLife = 0.9;
 inline constexpr double kReconcileWindow = 2.0;   // s to match shooter and victim reports
 // Other players see us this far in the past (interpolation delay plus a typical LAN delay), so the
@@ -69,6 +77,7 @@ struct PlayerStatus {
     bool alive = true;
     double respawnIn = 0;
     int kills = 0, deaths = 0;
+    double spawnedAt = -100;   // host: drones leave freshly spawned pilots alone for kSpawnProtect
 };
 
 // What other clients need to draw a ship and reproduce its shots.
@@ -90,15 +99,19 @@ struct RemoteShip {
 };
 
 // AI pilot state for one drone (host only).
+enum class DroneMode : unsigned char { Transit, Loiter, Engage };
 struct DroneAI {
+    DroneMode mode = DroneMode::Transit;
     int target = kNoTarget;
+    int aggroId = kNoTarget;     // who last shot us (chased for kAggroTime)
+    double aggroUntil = 0;
     double retarget = 0, burst = 0, pause = 0, evade = 0, retreat = 0, coilCD = 4, noiseT = 0;
     Vec3 jink, noise, noiseGoal;
     double lastHealth = kShipHealth;
     int coilTrigger = 0;
     bool retreated = false;
 };
-struct Drone { int id; Ship ship; DroneAI ai; };
+struct Drone { int id; int level; Ship ship; DroneAI ai; };
 
 // A damage report. fromVictim distinguishes "I hit X" (shooter) from "X hit me" (victim).
 // shot identifies the projectile (with shooter), so both sides' reports match exactly.
@@ -141,8 +154,8 @@ public:
     void eject();
     // Place the local ship near the action and restore it.
     void spawnLocal();
-    // Host: launch a drone near the human pilots.
-    void spawnDrone();
+    // Host: place the next wave's zone and launch its drones.
+    void startWave();
     // Visual-only: an explosion with debris (also used for replicated deaths).
     void explode(const Vec3& pos, const Vec3& vel);
 
@@ -173,8 +186,11 @@ public:
     std::vector<Drone> drones;
     bool dronesEnabled = true;
     bool dronesPassive = false;                // testing: drones fly straight and never shoot
-    int droneLevel = 1, dronesDestroyed = 0, levelUps = 0;
-    double droneSpawnIn = kDroneSpawnDelay;
+    int wave = -1;                             // current wave (0-based); -1 before the first
+    int droneLevel = 1, dronesDestroyed = 0, levelUps = 0, waveUps = 0;
+    double waveSpawnIn = kFirstWaveDelay;
+    bool zoneActive = false;
+    Vec3 zonePos, zoneVel;                     // the current wave's drone zone (free fall)
 
     std::vector<Bolt> bolts;
     std::vector<Debris> debris;
@@ -214,6 +230,7 @@ private:
     void expireClaims();
     std::string nameOf(int id) const;
     Vec3 actionCentre(bool includeSelf, Vec3* vel, bool humansOnly) const;
+    std::vector<Vec3> humanPositions() const;
     void stepDrones(double dt);
     Controls droneControls(Drone& d, const RemoteShip& self, double dt);
     Drone* drone(int id);

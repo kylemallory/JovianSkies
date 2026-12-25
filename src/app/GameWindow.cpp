@@ -23,6 +23,7 @@ constexpr double kMouseSens = 0.0022;      // rad per pixel
 constexpr double kKeyAimRate = 70 * kDeg;  // rad/s
 // Neck limits for free-look (pod frame). Pitch is positive looking down.
 constexpr double kHeadYawMax = 110 * kDeg, kHeadPitchDown = 80 * kDeg, kHeadPitchUp = 65 * kDeg;
+QString fmt1(double v) { return QString::number(v, 'f', 1); }
 constexpr double kDetectRange = 30000, kAcquireRange = 8000;
 } // namespace
 
@@ -396,6 +397,7 @@ void GameWindow::processEvents() {
             const bool slug = e.kind == Weapon::Slug;
             trauma_ = std::min(1.0, trauma_ + (slug ? 0.9 : 0.3));
             audio_.impact(slug);
+            if (e.shooter != kEnvironmentId && e.shooter != world_.localId) hitBy_[e.shooter] = world_.time;
             headOffVel_ += Vec3{0, 0, slug ? -1.2 : -0.25};
         }
         if (e.type == EventType::Hit) {
@@ -470,12 +472,17 @@ void GameWindow::updateAlerts(double dt) {
     friendlyCooldown_ -= dt;
     if (world_.friendlyHits > seenFriendlyHits_ && friendlyCooldown_ <= 0) { friendlyCooldown_ = 5; say(VoiceLine::FriendlyFire, true, "CHECK FIRE — FRIENDLY"); }
     seenFriendlyHits_ = world_.friendlyHits;
-    // Drone difficulty
-    if (world_.levelUps > seenLevelUps_) {
+    // Drone waves
+    if (world_.waveUps > seenWaveUps_ && world_.wave >= 0) {
+        seenWaveUps_ = world_.waveUps;
+        const bool up = world_.levelUps > seenLevelUps_;
         seenLevelUps_ = world_.levelUps;
-        say(VoiceLine::DroneLevelUp, false, "Drone threat increasing");
-        toast(QString("Drones now level %1: sharper aim, harder thrust, more of them").arg(world_.droneLevel), 5.0);
-        qInfo("drone level %d (%d destroyed)", world_.droneLevel, world_.dronesDestroyed);
+        say(up ? VoiceLine::DroneLevelUp : VoiceLine::DronesInbound, false, up ? "Drone threat increasing" : "Drones inbound");
+        const int n = waveSize(world_.wave);
+        toast(QString("Wave %1: %2 level-%3 drone%4 inbound to the zone %5 km away%6").arg(world_.wave + 1).arg(n).arg(world_.droneLevel)
+                  .arg(n > 1 ? "s" : "").arg(fmt1(norm(world_.zonePos - s.bodyOrigin()) / 1000))
+                  .arg(up ? " — sharper aim, harder thrust" : ""), 6.0);
+        qInfo("drone wave %d: %d x L%d (%d destroyed so far)", world_.wave + 1, n, world_.droneLevel, world_.dronesDestroyed);
     }
     // Detection: a hostile newly alive within range
     const Vec3 pod = s.bodyOrigin();
@@ -520,6 +527,8 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     hc.audio = audio_.available();
     hc.fps = fps_;
     for (const Toast& t : toasts_) hc.toasts << t.text;
+    for (const auto& [id, t] : hitBy_)
+        if (world_.time - t < 4.0) hc.attackers.push_back({id, world_.time - t});
     hc.showScores = showScores_;
     hc.showNet = showNet_;
     if (net_) {

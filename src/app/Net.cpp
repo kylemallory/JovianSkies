@@ -21,7 +21,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3035;   // "SJ05"
+constexpr quint32 kMagic = 0x534A3036;   // "SJ06"
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are drawn kInterpDelay behind the shared (host-synchronised) game clock, using the
@@ -171,8 +171,10 @@ void NetSession::becomeHost(const QString& why, int voice) {
     myShots_.clear();
     relay_.clear();
     hostName_.clear();
+    // Taking over as host: rerun the wave that was in progress (its drones were the old host's).
     w_.drones.clear();
-    w_.droneSpawnIn = 1.0;
+    w_.wave = std::max(-1, w_.wave - 1);
+    w_.waveSpawnIn = 2.0;
     if (!w_.self.alive) w_.spawnLocal();
     lastAnnounce_ = -100;
     if (!why.isEmpty()) notices_.push_back({why, voice});
@@ -319,7 +321,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         r->vis = vis;
         r->faction = std::min<int>(faction, kFactionCount - 1);
         if (r->st.respawnIn > 1e8) {   // first state: in the game
-            r->st.alive = true; r->st.respawnIn = 0;
+            r->st.alive = true; r->st.respawnIn = 0; r->st.spawnedAt = w_.time;
             r->pos = smp.pos; r->vel = smp.vel; r->q = smp.q; r->qPod = smp.qPod;
         }
         auto& buf = interp_[id].s;
@@ -410,12 +412,20 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             while (buf.size() > 32) buf.pop_front();
         }
         if (chunk == 0) {
-            quint8 level; quint16 destroyed;
-            s >> level >> destroyed;
+            qint16 wave; quint16 destroyed; bool zone;
+            s >> wave >> destroyed >> zone;
+            const Vec3 zp = origin + readVec(s), zv = readVec(s);
             if (s.status() != QDataStream::Ok) return;
-            if (level > w_.droneLevel) ++w_.levelUps;
-            w_.droneLevel = level;
+            if (wave != w_.wave && wave >= 0) {
+                ++w_.waveUps;
+                if (waveLevel(wave) > w_.droneLevel) ++w_.levelUps;
+                w_.droneLevel = waveLevel(wave);
+            }
+            w_.wave = wave;
             w_.dronesDestroyed = destroyed;
+            w_.zoneActive = zone;
+            w_.zonePos = zp;
+            w_.zoneVel = zv;
             // Events (the last few, repeated every snapshot so losses do not drop them)
             quint8 ne;
             s >> ne;
@@ -501,7 +511,9 @@ void NetSession::sendSnapshot() {
             s << float(en.health) << quint16(en.kills) << quint16(en.deaths);
         }
         if (c == 0) {
-            s << quint8(std::min(w_.droneLevel, 255)) << quint16(w_.dronesDestroyed);
+            s << qint16(w_.wave) << quint16(w_.dronesDestroyed) << w_.zoneActive;
+            writeVec(s, w_.zonePos - origin);
+            writeVec(s, w_.zoneVel);
             const size_t ne = std::min<size_t>(w_.events.size(), 16);
             s << quint8(ne);
             for (size_t i = w_.events.size() - ne; i < w_.events.size(); ++i) {

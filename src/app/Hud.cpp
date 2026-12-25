@@ -378,6 +378,133 @@ void drawMarkers(QPainter& p, const HudContext& c) {
     }
 }
 
+// Radar scope (cockpit: top right, clear of the screens; chase view: bottom right): seen from above your seat, your aim straight up. Range rings at 2, 5,
+// 10 and 20 km on a square-root scale; contacts sit on stems showing height above or below you.
+void drawRadar(QPainter& p, const HudContext& c) {
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const double R = 100, kMax = 20000;
+    const QPointF ctr = c.cockpit ? QPointF(c.size.width() - R - 22, R + 74) : QPointF(c.size.width() - R - 22, c.size.height() - R - 30);
+    const Quat qi = s.qPod.conj();
+    const Vec3 pod = s.bodyOrigin();
+    auto scale = [&](double d) { return R * std::sqrt(std::min(d, kMax) / kMax); };
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QColor(60, 90, 100, 190));
+    p.setBrush(QColor(3, 7, 10, 215));
+    p.drawEllipse(ctr, R, R);
+    p.setBrush(Qt::NoBrush);
+    for (double km : {2.0, 5.0, 10.0}) {
+        p.setPen(QPen(QColor(60, 90, 100, 110), 1, Qt::DotLine));
+        p.drawEllipse(ctr, scale(km * 1000), scale(km * 1000));
+        label(p, ctr + QPointF(3, -scale(km * 1000) + 10), QString::number(km, 'g', 2), QColor(90, 130, 140, 170), 8);
+    }
+    label(p, ctr + QPointF(-R, -R + 4), "RADAR 20 km", QColor(120, 200, 230, 200), 9, true);
+    // Field of view wedge
+    const double half = std::atan(std::tan(c.fov * kDeg / 2) * c.size.width() / std::max(1, c.size.height()));
+    p.setPen(QPen(QColor(120, 200, 230, 70), 1));
+    p.drawLine(ctr, ctr + QPointF(std::sin(half), -std::cos(half)) * R);
+    p.drawLine(ctr, ctr + QPointF(-std::sin(half), -std::cos(half)) * R);
+    p.setPen(QPen(kAmber, 1.5));
+    p.drawLine(ctr + QPointF(-4, 3), ctr + QPointF(0, -5));
+    p.drawLine(ctr + QPointF(4, 3), ctr + QPointF(0, -5));
+    auto place = [&](const Vec3& world, QPointF& base, QPointF& blip, bool& rim) {
+        const Vec3 l = qi.rotate(world - pod);
+        const double dh = std::hypot(l.x, l.z), a = std::atan2(-l.x, l.z);
+        rim = dh > kMax;
+        base = ctr + QPointF(std::sin(a), -std::cos(a)) * scale(dh);
+        const double stem = (l.y >= 0 ? 1 : -1) * 0.5 * scale(std::fabs(l.y));
+        blip = base - QPointF(0, stem);
+    };
+    QPointF base, blip;
+    bool rim;
+    if (w.zoneActive) {
+        place(w.zonePos, base, blip, rim);
+        p.setPen(QPen(QColor(255, 190, 80, 170), 1.2, Qt::DashLine));
+        const double zr = std::max(4.0, scale(norm(w.zonePos - pod) + kZoneRadius) - scale(norm(w.zonePos - pod)));
+        p.drawEllipse(blip, zr, zr);
+        p.drawLine(base, blip);
+    }
+    const double pulse = 0.5 + 0.5 * std::sin(w.time * 12);
+    for (const RemoteShip& r : w.remotes) {
+        if (!r.st.alive) continue;
+        place(r.pos, base, blip, rim);
+        const bool ally = r.faction == w.localFaction;
+        bool attacker = false;
+        for (const auto& a : c.attackers) attacker |= a.id == r.id;
+        QColor col = ally ? QColor(110, 235, 140) : kRed;
+        if (attacker) col = QColor(255, int(80 + 175 * pulse), int(80 + 175 * pulse));
+        p.setPen(QPen(col, 1));
+        p.drawLine(base, blip);
+        p.setBrush(col);
+        const double sz = r.id == w.focusId ? 4.5 : 3.0;
+        if (ally) p.drawPolygon(QPolygonF({blip + QPointF(0, -sz), blip + QPointF(sz, 0), blip + QPointF(0, sz), blip + QPointF(-sz, 0)}));
+        else p.drawRect(QRectF(blip - QPointF(sz, sz), QSizeF(2 * sz, 2 * sz)));
+        p.setBrush(Qt::NoBrush);
+        if (r.id == w.focusId) { p.setPen(QPen(kRed, 1)); p.drawEllipse(blip, 8, 8); }
+        if (attacker) { p.setPen(QPen(col, 1.5)); p.drawEllipse(blip, 6 + 6 * pulse, 6 + 6 * pulse); }
+    }
+    if (w.zoneActive) {
+        const double dz = norm(w.zonePos - pod);
+        label(p, ctr + QPointF(-R, R + 18), dz < kZoneRadius ? QString("IN DRONE ZONE") : QString("ZONE %1 km").arg(fmt(dz / 1000, 1)),
+              dz < kZoneRadius ? kWarn : QColor(255, 190, 80), 10, true);
+    }
+    p.restore();
+}
+
+// The drone zone in view, and who just hit us.
+void drawThreats(QPainter& p, const HudContext& c) {
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const Projector pr{c};
+    const Vec3 pod = s.bodyOrigin();
+    QPointF sp;
+    if (w.zoneActive) {
+        const double dz = norm(w.zonePos - pod);
+        const QColor zc(255, 190, 80, 190);
+        if (dz > kZoneRadius) {
+            if (pr.toScreen(w.zonePos, sp)) {
+                p.setPen(QPen(zc, 1.3, Qt::DashLine));
+                p.setBrush(Qt::NoBrush);
+                const double ang = std::atan(kZoneRadius / dz);
+                const double rpx = std::clamp(ang / (c.fov * kDeg / 2) * c.size.height() / 2, 10.0, 600.0);
+                p.drawEllipse(sp, rpx, rpx);
+                label(p, sp + QPointF(-40, -rpx - 6), QString("DRONE ZONE %1 km").arg(fmt(dz / 1000, 1)), zc, 10, true);
+            } else {
+                edgeArrow(p, c.size, sp, zc, "ZONE");
+            }
+        }
+    }
+    const QPointF ctr(c.size.width() / 2.0, c.size.height() / 2.0);
+    for (const auto& a : c.attackers) {
+        const RemoteShip* r = w.remote(a.id);
+        if (!r || !r->st.alive) continue;
+        const double fade = std::clamp(1.0 - a.age / 4.0, 0.0, 1.0);
+        const QColor col(255, 70, 50, int(255 * fade));
+        const QString name = QString::fromStdString(r->name).toUpper();
+        const double range = norm(r->pos - pod);
+        const bool on = pr.toScreen(r->pos, sp);
+        // Damage-direction wedge around the centre of view
+        const QPointF d = sp - ctr;
+        const double ang = std::atan2(d.y(), d.x()) / kDeg;
+        p.setPen(QPen(col, 5, Qt::SolidLine, Qt::FlatCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawArc(QRectF(ctr - QPointF(90, 90), QSizeF(180, 180)), int((-ang - 22) * 16), int(44 * 16));
+        if (on) {
+            const double r0 = 22 + 4 * std::sin(w.time * 14);
+            p.setPen(QPen(col, 2));
+            for (int qx : {-1, 1}) for (int qy : {-1, 1}) {
+                const QPointF k = sp + QPointF(qx * r0, qy * r0);
+                p.drawLine(k, k - QPointF(qx * 9, 0));
+                p.drawLine(k, k - QPointF(0, qy * 9));
+            }
+            label(p, sp + QPointF(-r0, -r0 - 6), "HIT BY " + name, col, 11, true);
+        } else {
+            edgeArrow(p, c.size, sp, col, QString("HIT: %1 %2 km").arg(name).arg(fmt(range / 1000, 1)));
+        }
+    }
+}
+
 void drawStatusLine(QPainter& p, const HudContext& c) {
     p.setFont(mono(13, true));
     const QRectF r(c.size.width() / 2.0 - 380, 12, 760, 24);
@@ -435,6 +562,8 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "Green X          retrograde. Thrust here to slow.",
         "Red box          hostile: range, closing rate, health.",
         "Green diamond    ally (same faction: no friendly fire).",
+        "Radar            you at centre, aim up; stems = height.",
+        "Amber dashes     drone zone: drones wait there.",
         "P / C circles    lead: aim here for plasma / coilgun.",
         "Cockpit screens  left: systems   centre: your ship",
         "                 vs. your aim   right: navigation",
@@ -493,6 +622,8 @@ void drawHud(QPainter& p, const HudContext& c) {
     p.setRenderHint(QPainter::TextAntialiasing);
 
     drawMarkers(p, c);
+    drawThreats(p, c);
+    drawRadar(p, c);
     drawStatusLine(p, c);
     if (c.cockpit) {   // eye-line: the centre of your view
         p.setPen(QPen(QColor(235, 90, 255), 1.4));
@@ -601,8 +732,8 @@ void drawHud(QPainter& p, const HudContext& c) {
                 rs.push_back({QString("%1 [%2]").arg(QString::fromStdString(r.name), factionName(r.faction)),
                               QString("%1 / %2%3").arg(r.st.kills).arg(r.st.deaths).arg(r.st.alive ? "" : "  (down)"),
                               r.faction == w.localFaction ? QColor(110, 235, 140) : kText});
-        rs.push_back({QString("Drones: level %1").arg(w.droneLevel),
-                      QString("%1 destroyed, next level in %2").arg(w.dronesDestroyed).arg(kDronesPerLevel - w.dronesDestroyed % kDronesPerLevel), kRed});
+        rs.push_back({w.wave < 0 ? QString("Drones: first wave soon") : QString("Drone wave %1: %2 × L%3").arg(w.wave + 1).arg(waveSize(w.wave)).arg(waveLevel(w.wave)),
+                      QString("%1 destroyed").arg(w.dronesDestroyed), kRed});
         panel(p, QPointF(W / 2.0 - 230, 120), 460, "SCOREBOARD — kills / deaths   [K]", rs);
     }
     if (c.showNet) {
