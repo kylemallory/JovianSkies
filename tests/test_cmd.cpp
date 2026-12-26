@@ -175,7 +175,24 @@ static void testArchiveRoundTrip() {
     CHECK(b.hud);                                       // not archived
     CHECK(b.s.bindingFor("W") == "+fire");
     CHECK(b.s.bindingFor("S", "hangar") == "hangar.ship thebe");
-    CHECK(b.s.bindingFor("Q").isEmpty());               // unbindall first
+    CHECK(b.s.bindingFor("Q").isEmpty());               // back to the defaults (none here) first
+    // Only differences from the defaults are saved, so a default added later still arrives
+    {
+        Fixture c;
+        c.s.setDefaultBinds("bind Q echo q; bind E echo e");
+        c.s.unbind("E");
+        c.s.bind("Q", "echo mine");
+        const QString saved = c.s.archiveText();
+        Fixture d;
+        d.s.setDefaultBinds("bind Q echo q; bind E echo e; bind J echo new");
+        d.s.execute(saved);
+        CHECK(d.s.bindingFor("Q") == "echo mine" && d.s.bindingFor("E").isEmpty() && d.s.bindingFor("J") == "echo new");
+        // An old-format config (bare unbindall plus every bind) gets new defaults whose key and command are free
+        Fixture o;
+        o.s.setDefaultBinds("bind Q echo q; bind J echo new; bind K echo k");
+        o.s.execute("unbindall; bind Q \"echo q\"; bind K \"echo other\"; bind L \"echo k\"");
+        CHECK(o.s.addMissingDefaultBinds() == 1 && o.s.bindingFor("J") == "echo new" && o.s.bindingFor("K") == "echo other");
+    }
     b.s.setDefaultBinds("bind Q echo default");
     b.s.execute("unbindall default");
     CHECK(b.s.bindingFor("Q") == "echo default" && b.s.bindingFor("W").isEmpty());

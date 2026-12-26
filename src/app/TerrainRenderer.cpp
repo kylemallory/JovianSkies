@@ -14,14 +14,14 @@ namespace {
 
 constexpr int kGrid = 33;                     // vertices per patch edge (32 x 32 quads), plus a skirt ring
 constexpr int kVertsPerSide = kGrid + 2;      // the outer ring is the skirt that hides cracks between levels
-constexpr int kFloats = 9;                    // pos 3, normal 3, body-frame direction 3
+constexpr int kFloats = 12;                   // pos 3, normal 3, body-frame direction 3, close-up colour 3
 
 const char* kTerrainVS = R"(
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec3 aDir;
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec3 aDir; layout(location=3) in vec3 aCol;
 uniform mat4 uModel; uniform mat4 uViewProj; uniform mat3 uNormalMat;
-out vec3 vPos; out vec3 vN; out vec3 vDir; out float vW;
+out vec3 vPos; out vec3 vN; out vec3 vDir; out vec3 vCol; out float vW;
 void main() {
-    vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vN = uNormalMat * aNormal; vDir = aDir;
+    vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vN = uNormalMat * aNormal; vDir = aDir; vCol = aCol;
     gl_Position = uViewProj * wp; vW = gl_Position.w;
 }
 )";
@@ -30,7 +30,7 @@ void main() {
 // map for colour and fine detail from the geometry itself. Depth is logarithmic so the ground 100 m
 // below and the horizon 1,000 km away share one depth buffer.
 const char* kTerrainFS = R"(
-in vec3 vPos; in vec3 vN; in vec3 vDir; in float vW; out vec4 frag;
+in vec3 vPos; in vec3 vN; in vec3 vDir; in vec3 vCol; in float vW; out vec4 frag;
 uniform sampler2D uTex; uniform int uSrgb; uniform float uAlbedoScale; uniform vec3 uTint; uniform float uMinnaert;
 uniform vec3 uSunDir; uniform vec3 uSunE; uniform vec3 uShinePos; uniform vec3 uShineE;
 uniform vec3 uOccPos[4]; uniform float uOccR[4]; uniform int uOccN;
@@ -56,7 +56,9 @@ void main() {
     if (abs(dxB.x) < abs(dx.x)) dx.x = dxB.x;
     if (abs(dyB.x) < abs(dy.x)) dy.x = dyB.x;
     vec3 t = textureGrad(uTex, uv, dx, dy).rgb;
-    vec3 albedo = (uSrgb == 1 ? pow(t, vec3(2.2)) : t) * uAlbedoScale * uTint;
+    // Close up, the procedural colour (which follows the relief) takes over from the coarse global map
+    float near = 1.0 - smoothstep(400e3, 2500e3, length(vPos));
+    vec3 albedo = (uSrgb == 1 ? pow(t, vec3(2.2)) : t) * uAlbedoScale * uTint * mix(vec3(1.0), vCol, near);
     vec3 N = normalize(vN); vec3 V = normalize(-vPos);
     float mu0 = max(dot(N, uSunDir), 0.0), mu = max(dot(N, V), 0.02);
     float minn = pow(mu0, uMinnaert) * pow(mu, uMinnaert - 1.0);
@@ -156,8 +158,9 @@ TerrainRenderer::PatchData TerrainRenderer::build(const Key& k, uint32_t seed) {
             if (isSkirt) p = p - dd * skirt;
             const Vec3 rel = p - d.center;
             d.radius = std::max(d.radius, norm(rel));
+            const Vec3 col = terrain::albedo(k.body, dd, seed);
             d.verts.insert(d.verts.end(), {float(rel.x), float(rel.y), float(rel.z), float(nn.x), float(nn.y), float(nn.z),
-                                           float(dd.x), float(dd.y), float(dd.z)});
+                                           float(dd.x), float(dd.y), float(dd.z), float(col.x), float(col.y), float(col.z)});
         }
     return d;
 }
@@ -214,7 +217,7 @@ void TerrainRenderer::uploadReady(int budget) {
         p.vbo->bind();
         p.vbo->allocate(d.verts.data(), int(d.verts.size() * sizeof(float)));
         ibo_.bind();
-        for (int a = 0; a < 3; ++a) {
+        for (int a = 0; a < 4; ++a) {
             gl_->glEnableVertexAttribArray(GLuint(a));
             gl_->glVertexAttribPointer(GLuint(a), 3, GL_FLOAT, GL_FALSE, kFloats * sizeof(float), reinterpret_cast<void*>(size_t(a * 3) * sizeof(float)));
         }

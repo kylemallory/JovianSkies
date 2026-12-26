@@ -29,6 +29,7 @@ bind ALT +freelook; bind BACKSPACE +eject
 bind T target.cycle; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
 bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
 bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
+bind . "cycle time.warp"; bind , "time.warp 1"; bind J "cycle nav.target"
 bind HOME view.home; bind PGUP "inc ship.exhaust_kms 10"; bind PGDN "inc ship.exhaust_kms -10"
 bind = "view.zoom -5"; bind + "view.zoom -5"; bind - "view.zoom 5"
 bind hangar:RIGHT hangar.next; bind hangar:D hangar.next; bind hangar:] hangar.next
@@ -38,6 +39,12 @@ bind hangar:HOME view.home; bind hangar:H "toggle ui.hud"; bind hangar:F1 "toggl
 )";
 
 QString lc(const char* s) { return QString(s).toLower(); }
+
+QString fmtHours(double s) {   // "3 h 20 min", "12 min"
+    if (s < 0) s = 0;
+    const int m = int(s / 60 + 0.5);
+    return m >= 60 ? QString("%1 h %2 min").arg(m / 60).arg(m % 60) : QString("%1 min").arg(m);
+}
 
 } // namespace
 
@@ -176,7 +183,10 @@ void GameWindow::registerCommands() {
     c.addChoice("view.ref", "Velocity reference frame for the HUD markers, the dust and the match-velocity assist.",
                 [] { return QVector<Option>{{"target", "Target"}, {"orbit", "Circular orbit"}, {"io", "Io-centred"}}; },
                 [this] { return QString(ref_ == RefFrame::Target ? "target" : ref_ == RefFrame::CircularOrbit ? "orbit" : "io"); },
-                [this](const QString& v) { ref_ = v == "target" ? RefFrame::Target : v == "orbit" ? RefFrame::CircularOrbit : RefFrame::IoCentered; });
+                [this](const QString& v) {
+                    ref_ = v == "target" ? RefFrame::Target : v == "orbit" ? RefFrame::CircularOrbit : RefFrame::IoCentered;
+                    if (!loadingConfig_) toast("Velocity reference: " + refFrameName(ref_));
+                });
     c.addBool("ship.radiators", "Droplet radiators deployed (stow them for combat).", [this] { return radDeploy_; }, [this](bool b) {
         if (b == radDeploy_) return;
         radDeploy_ = b;
@@ -293,6 +303,50 @@ void GameWindow::registerCommands() {
         saveSettings();
         return "saved " + configDir() + "/config.cfg";
     });
+    c.addChoice("nav.target", "Body to navigate to: shows a transfer plan (window, flight time, delta-v) and highlights it.",
+                [] {
+                    QVector<Option> o{{"none", "None"}};
+                    for (int b = kJupiter; b < kBodyCount; ++b) o << Option{lc(kBodyInfo[b].name), kBodyInfo[b].name};
+                    return o;
+                },
+                [this] { return navTarget_ < 0 ? QString("none") : lc(kBodyInfo[navTarget_].name); },
+                [this](const QString& v) {
+                    navTarget_ = -1;
+                    for (int b = kJupiter; b < kBodyCount; ++b) if (lc(kBodyInfo[b].name) == v) navTarget_ = b;
+                    planAt_ = -1e9;
+                    if (!loadingConfig_) toast(navTarget_ < 0 ? QString("Navigation off") : QString("Navigate to %1").arg(kBodyInfo[navTarget_].name));
+                });
+    c.addChoice("time.warp", "Time compression for long flights: solo only, and not with hostiles nearby.",
+                [] { return QVector<Option>{{"1", "1×"}, {"10", "10×"}, {"25", "25×"}, {"100", "100×"}}; },
+                [this] { return QString::number(warp_); },
+                [this](const QString& v) {
+                    const int want = v.toInt();
+                    if (want > 1 && sharedGame()) { toast("Time warp is for solo flights"); return; }
+                    if (want > 1 && !warpSafe()) { toast("Can't warp: hostiles nearby"); return; }
+                    if (want != warp_) qInfo("time warp %dx", want);
+                    warp_ = std::max(1, want);
+                });
+    c.addCommand("autopilot.goto", "<moon> [altitude_km]", "Fly to a moon and settle into a circular orbit (solo testing aid). Combine with time.warp.",
+                 [this](const QStringList& a) -> QString {
+        if (sharedGame()) return "error: the autopilot is for solo flights";
+        if (a.isEmpty()) return "error: usage: autopilot.goto <moon> [altitude_km]";
+        int b = -1;
+        for (int i = kIo; i < kBodyCount; ++i) if (QString(kBodyInfo[i].name).compare(a[0], Qt::CaseInsensitive) == 0) b = i;
+        if (b < 0) return "error: no moon called " + a[0];
+        const double alt = a.size() > 1 ? a[1].toDouble() * 1000 : 300e3;
+        navTarget_ = b;
+        autopilot_.engage(world_, b, alt, plan_.ok && plan_.to == b ? &plan_ : nullptr);
+        logAutopilot("engaged");
+        if (autopilot_.phase() == sj::nav::Autopilot::Phase::Failed) return "error: " + QString::fromStdString(autopilot_.status());
+        const auto& p = autopilot_.plan();
+        if (autopilot_.phase() == sj::nav::Autopilot::Phase::Arrive) return QString("autopilot: arriving at %1").arg(kBodyInfo[b].name);
+        return QString("autopilot: to %1, departing in %2, flight %3, delta-v %4 m/s")
+            .arg(kBodyInfo[b].name, fmtHours(p.tDepart - world_.time), fmtHours(p.tof)).arg(p.dv(), 0, 'f', 0);
+    }).flags = sj::cmd::Flight;
+    c.addCommand("autopilot.off", "", "Disengage the autopilot.", [this](const QStringList&) -> QString {
+        if (autopilot_.active()) { autopilot_.disengage(); logAutopilot("disengaged"); }
+        return "autopilot off";
+    }).flags = sj::cmd::Flight;
     c.addCommand("ship.teleport", "<body> [altitude_km] [sun_elevation_deg]", "Solo testing: put your ship in a circular orbit around a body (io, europa, ganymede, callisto, jupiter).",
                  [this](const QStringList& a) -> QString {
         if (sharedGame()) return "error: teleporting is for solo games";
@@ -348,6 +402,11 @@ void GameWindow::loadConfig() {
         if (QFile::exists(cfg)) {
             const QString out = errorsOnly(cmd_.execute(QString("exec \"%1\"").arg(cfg)));
             if (!out.isEmpty()) { cmd_.print(out); qWarning("config.cfg: %s", qPrintable(out)); }
+            QFile f(cfg);
+            if (f.open(QIODevice::ReadOnly) && (f.readAll() + "\n").contains("\nunbindall\n")) {   // the old format: every bind after a bare unbindall
+                const int n = cmd_.addMissingDefaultBinds();
+                if (n) qInfo("config.cfg: added %d new default key binds", n);
+            }
         } else {
             settings_.load();   // first run with commands: migrate the old .ini (if any)
             fovChase_ = settings_.fovChase;

@@ -382,8 +382,13 @@ QString System::archiveText() const {
     QStringList l{"// Jovian Skies settings, written by the game. Put your own commands in autoexec.cfg."};
     for (const auto& [n, v] : vars_)
         if (v.flags & Archive) l << QString("set %1 %2").arg(n, quoted(v.get()));
-    l << "unbindall";
+    // Binds: back to the defaults, then only the differences, so defaults added in later versions still arrive.
+    l << "unbindall default";
+    for (const auto& [k, c] : defaultBindMap_)
+        if (!binds_.count(k)) l << QString("unbind %1").arg(k.startsWith(':') ? k.mid(1) : k);
     for (const auto& [k, c] : binds_) {
+        const auto d = defaultBindMap_.find(k);
+        if (d != defaultBindMap_.end() && d->second == c) continue;
         const QString key = k.startsWith(':') ? k.mid(1) : k;
         l << QString("bind %1 %2").arg(key, quoted(c));
     }
@@ -392,7 +397,20 @@ QString System::archiveText() const {
 
 void System::setDefaultBinds(const QString& script) {
     defaultBinds_ = script;
+    const auto before = binds_;
+    binds_.clear();
     execute(script);
+    defaultBindMap_ = binds_;
+    for (const auto& [k, c] : before) binds_.emplace(k, c);   // anything bound earlier stays
+}
+
+int System::addMissingDefaultBinds() {
+    std::set<QString> bound;
+    for (const auto& [k, c] : binds_) bound.insert(c);
+    int n = 0;
+    for (const auto& [k, c] : defaultBindMap_)
+        if (!binds_.count(k) && !bound.count(c)) { binds_[k] = c; ++n; }
+    return n;
 }
 
 void System::addBuiltins() {

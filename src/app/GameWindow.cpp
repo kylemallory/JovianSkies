@@ -665,6 +665,33 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
         hc.netStatus = "OFFLINE";
     }
     hc.coilCooldown = world_.ship.coilCooldown;
+    hc.navTarget = navTarget_;
+    hc.warp = warp_;
+    if (navTarget_ >= 0) {
+        const Ship& s = world_.ship;
+        auto hm = [](double sec) { sec = std::max(0.0, sec); const int m = int(sec / 60 + 0.5); return m >= 60 ? QString("%1 h %2 min").arg(m / 60).arg(m % 60, 2, 10, QChar('0')) : QString("%1 min").arg(m); };
+        const Vec3 d = world_.bodyPos(navTarget_) - s.pos;
+        hc.nav.push_back({"Target", kBodyInfo[navTarget_].name});
+        hc.nav.push_back({"Range", QString("%1 km").arg((norm(d) - kBodyInfo[navTarget_].radius) / 1000, 0, 'f', 0)});
+        hc.nav.push_back({"Closing", QString("%1 m/s").arg(-dot(s.vel - world_.bodyVel(navTarget_), d / norm(d)), 0, 'f', 0)});
+        // Re-plan every 10 s of wall clock (a plan searches a whole synodic period)
+        const double nowS = clock_.elapsed() / 1000.0;
+        if (!autopilot_.active() && world_.dominantBody(s.pos) != navTarget_ && (nowS - planAt_ > 10 || plan_.to != navTarget_)) {
+            planAt_ = nowS;
+            plan_ = sj::nav::planTransfer(world_, navTarget_, world_.time, std::max(0.0, world_.orbitAbout(s.pos, s.vel).altitude), 300e3);
+        }
+        const sj::nav::Transfer& p = autopilot_.active() ? autopilot_.plan() : plan_;
+        if (p.ok && p.to == navTarget_) {
+            hc.nav.push_back({"Window", p.tDepart > world_.time ? "in " + hm(p.tDepart - world_.time) : QString("now")});
+            hc.nav.push_back({"Flight time", hm(p.tof)});
+            hc.nav.push_back({"Delta-v", QString("%1 + %2 m/s").arg(p.dvDepart, 0, 'f', 0).arg(p.dvArrive, 0, 'f', 0)});
+            hc.nav.push_back({"Arrival", "in " + hm(p.tDepart + p.tof - world_.time)});
+        }
+        hc.nav.push_back({"Autopilot", autopilot_.active() || autopilot_.phase() == sj::nav::Autopilot::Phase::Done
+                                           ? QString::fromStdString(autopilot_.status()) : QString("off")});
+        if (autopilot_.active() && autopilot_.toGain() > 0.5) hc.nav.push_back({"Delta-v to go", QString("%1 m/s").arg(autopilot_.toGain(), 0, 'f', 0)});
+        hc.nav.push_back({"Time warp [. ,]", QString("%1×").arg(warp_)});
+    }
     hc.ejectHold = ejectHold_ / 1.5;
     return hc;
 }
@@ -678,10 +705,29 @@ void GameWindow::paintGL() {
     if (dt > 0) fps_ = fps_ * 0.95 + 0.05 / dt;
 
     const Controls c = buildControls(dt);
+    // Pilot input takes the ship back from the autopilot
+    if (autopilot_.active() && (norm(c.thrustCmd) > 0 || c.useWorldThrust)) { autopilot_.disengage(); logAutopilot("disengaged by the pilot"); toast("Autopilot off"); }
+    if (warp_ > 1 && (sharedGame() || !warpSafe() || !world_.self.alive)) { warp_ = 1; toast("Time warp off"); qInfo("time warp off (shared game, hostiles or ship lost)"); }
     if (!paused_ && !simFrozen()) {
-        accum_ += dt;
+        accum_ += dt * warp_;
         int n = 0;
-        while (accum_ >= kStep && n < 60) { world_.step(kStep, c); accum_ -= kStep; ++n; }
+        const QElapsedTimer budget = [] { QElapsedTimer t; t.start(); return t; }();
+        while (accum_ >= kStep && n < 60 * warp_) {
+            Controls cs = c;
+            if (autopilot_.active()) autopilot_.control(world_, cs);
+            world_.step(kStep, cs);
+            accum_ -= kStep;
+            ++n;
+            if ((n & 255) == 0 && budget.elapsed() > 40) { accum_ = 0; break; }   // the machine can't keep up: run slower than asked
+        }
+        if (autopilot_.phase() != lastApPhase_) {
+            lastApPhase_ = autopilot_.phase();
+            logAutopilot("phase");
+            if (!autopilot_.active() && autopilot_.phase() != sj::nav::Autopilot::Phase::Off) {
+                toast(QString("Autopilot: %1").arg(QString::fromStdString(autopilot_.status())));
+                if (warp_ > 1) { warp_ = 1; qInfo("time warp 1x (autopilot finished)"); }
+            }
+        }
     }
     if (net_) {
         net_->update(clock_.elapsed() / 1000.0, convergeRange_);
@@ -1083,3 +1129,16 @@ void GameWindow::applySettings() {
 }
 
 
+
+bool GameWindow::warpSafe() const {
+    for (const Drone& d : world_.drones) if (norm(d.ship.pos - world_.ship.pos) < 200e3) return false;
+    for (const RemoteShip& r : world_.remotes) if (r.st.alive && r.id != world_.localId && norm(r.pos - world_.ship.pos) < 200e3) return false;
+    return true;
+}
+
+void GameWindow::logAutopilot(const char* what) {
+    const World::OrbitInfo o = world_.orbitAbout(world_.ship.pos, world_.ship.vel);
+    qInfo("autopilot %s: %s (target %s, %s); propellant %.0f kg; %s alt %.0f km; warp %dx", what,
+          sj::nav::Autopilot::phaseName(autopilot_.phase()), autopilot_.target() >= 0 ? kBodyInfo[autopilot_.target()].name : "-",
+          autopilot_.status().c_str(), world_.ship.prop, kBodyInfo[o.body].name, o.altitude / 1000, warp_);
+}

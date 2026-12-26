@@ -15,6 +15,11 @@ namespace sj::terrain {
 // Height above the body's mean radius, m. Jupiter has none (returns 0).
 double height(int body, const Vec3& dirBody, uint32_t seed);
 
+// Close-up surface colour, as a multiplier on the body's global map (mean ~1): Europa's ice and
+// reddish-brown ridges, Ganymede's bright and dark terrain, Callisto's dark ground and bright rims.
+// Follows the same features as height(), so colour and relief line up.
+Vec3 albedo(int body, const Vec3& dirBody, uint32_t seed);
+
 // The largest |height| a body's terrain can reach (bounds for culling and collision checks), m.
 double maxRelief(int body);
 

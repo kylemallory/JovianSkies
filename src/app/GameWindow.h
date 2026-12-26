@@ -11,6 +11,7 @@
 #include "app/Settings.h"
 #include "assets/Assembly.h"
 #include "bus/Bus.h"
+#include "core/Navigation.h"
 #include "core/World.h"
 
 #include <QElapsedTimer>
@@ -24,7 +25,7 @@ struct Options {
     int frames = 120;
     bool cockpit = false;
     QString hold;            // keys held from the start, e.g. "W" (testing)
-    bool help = true;
+    bool help = false;
     double headYawDeg = 0;   // initial head turn (testing the Alt free-look)
     double orbitYawDeg = 0;  // initial chase-camera orbit (testing)
     double targetRange = 3000;  // first target distance, m (testing)
@@ -102,6 +103,8 @@ private:
     void startBus();
     void busEvent(const QJsonObject& e);
     bool sharedGame() const;   // another human is in the game
+    bool warpSafe() const;     // no hostile ship within 200 km
+    void logAutopilot(const char* what);
     bool hangarAllowed() const { return hangar_ || !sharedGame() || !world_.self.alive; }
     QString bindContext() const { return hangar_ ? QStringLiteral("hangar") : QString(); }
     Menu::Page buildMenu(const QString& id);
@@ -175,4 +178,11 @@ private:
     double hangarAngle_ = 0;
     struct SavedView { double chaseDist, orbitYaw, orbitPitch; bool cockpit; } savedView_{};
     std::vector<double> hangarChannels_;
+    // Navigation (4.3) and the solo autopilot
+    int warp_ = 1;                 // time compression: 1, 10, 25 or 100
+    sj::nav::Autopilot autopilot_;
+    sj::nav::Autopilot::Phase lastApPhase_ = sj::nav::Autopilot::Phase::Off;
+    int navTarget_ = -1;           // body the navigation display plans for
+    mutable sj::nav::Transfer plan_;   // refreshed while building the HUD
+    mutable double planAt_ = -1e9; // wall-clock time of the last plan
 };

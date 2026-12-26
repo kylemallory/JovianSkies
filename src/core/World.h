@@ -160,8 +160,10 @@ public:
     Vec3 jupiterPos() const { return bodyPos(kJupiter); }   // Jupiter's centre, Io-centred world frame
     bool insideJupiter(const Vec3& p) const;   // below Jupiter's 1-bar cloud tops (an oblate spheroid, axis +Y)
     // Jupiter and the Galilean moons (core/Bodies.h), in the Io-centred world frame, now.
-    Vec3 bodyPos(int b) const;
-    Vec3 bodyVel(int b) const;
+    Vec3 bodyPos(int b) const { return bodyPosAt(b, time); }
+    Vec3 bodyVel(int b) const { return bodyVelAt(b, time); }
+    Vec3 bodyPosAt(int b, double t) const;     // at game time t, s (for prediction and planning)
+    Vec3 bodyVelAt(int b, double t) const;
     double bodyRotation(int b) const;          // spin about +Y; moons are tidally locked (longitude 0 faces Jupiter)
     int insideBody(const Vec3& p) const;       // the body p is inside (below its terrain), or -1
     Vec3 toBodyFrame(int b, const Vec3& worldDir) const;   // a direction in the moon's rotating, body-fixed frame
@@ -172,6 +174,7 @@ public:
     struct OrbitInfo { int body = kIo; double altitude = 0, speed = 0, periAlt = 0, apoAlt = 0, ecc = 0; bool escaping = false; };
     OrbitInfo orbitAbout(const Vec3& p, const Vec3& v) const;   // two-body orbit about the dominant body
     Vec3 gravity(const Vec3& p) const;
+    Vec3 gravityAt(const Vec3& p, double t, int skipBody = -1) const;   // in Io's frame at game time t (optionally without one body's pull)
     double ioRotation() const { return bodyRotation(kIo); }
     double jupiterRotation() const { return bodyRotation(kJupiter); }
     Vec3 relativeVelocity(RefFrame f) const;   // RefFrame::Target uses the focused target

@@ -18,6 +18,7 @@ add_library(sj_core STATIC
   src/core/Ship.cpp
   src/core/ShipDesign.cpp
   src/core/Terrain.cpp
+  src/core/Navigation.cpp
   src/core/World.cpp
 )
 target_include_directories(sj_core PUBLIC src)

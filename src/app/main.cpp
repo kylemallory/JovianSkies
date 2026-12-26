@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
     QCommandLineOption frames("frames", "Frames to simulate before the screenshot (default 120).", "n", "120");
     QCommandLineOption cockpit("cockpit", "Start in the cockpit view.");
     QCommandLineOption hold("hold", "Keys held from the start, e.g. W (testing).", "keys");
-    QCommandLineOption noHelp("no-help", "Do not show the help overlay at start.");
+    QCommandLineOption noHelp("no-help", "Do not show the help overlay at start (the default now; F1 shows it).");
     QCommandLineOption headYaw("head-yaw", "Initial free-look head turn in degrees (testing).", "deg", "0");
     QCommandLineOption orbitYaw("orbit-yaw", "Initial chase-camera orbit in degrees (testing).", "deg", "0");
     QCommandLineOption tgt("target-range", "First target distance in metres (testing).", "m", "3000");
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
     opt.frames = parser.value(frames).toInt();
     opt.cockpit = parser.isSet(cockpit);
     opt.hold = parser.value(hold);
-    opt.help = !parser.isSet(noHelp);
+    opt.help = false;   // hidden at start; F1 toggles it (--no-help kept for old scripts)
     opt.headYawDeg = parser.value(headYaw).toDouble();
     opt.orbitYawDeg = parser.value(orbitYaw).toDouble();
     opt.targetRange = parser.value(tgt).toDouble();

@@ -35,6 +35,9 @@ struct HudContext {
     QStringList netLog;       // damage-report integrity (host)
     double coilCooldown = 0;
     double ejectHold = 0;     // 0..1 while Backspace is held
+    int navTarget = -1;       // body chosen for navigation (core/Bodies.h), or -1
+    std::vector<std::pair<QString, QString>> nav;   // navigation panel rows (empty: hidden)
+    int warp = 1;
     struct Attacker { int id; double age; };   // who hit us recently (s ago)
     std::vector<Attacker> attackers;
 };

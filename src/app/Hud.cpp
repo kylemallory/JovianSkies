@@ -85,6 +85,29 @@ void rows(QPainter& p, const QRectF& area, const std::vector<Row>& rs, int px, d
     }
 }
 
+// Jupiter and the moons: a marker with name and range where each is on screen; the navigation target in cyan.
+void drawBodyMarkers(QPainter& p, const HudContext& c) {
+    const World& w = *c.world;
+    const Projector pr{c};
+    for (int b = 0; b < kBodyCount; ++b) {
+        const Vec3 bp = w.bodyPos(b);
+        const double range = norm(bp - c.camPos);
+        QPointF sp;
+        if (range < kBodyInfo[b].radius * 1.5 || !pr.toScreen(bp, sp)) continue;
+        const bool tgt = b == c.navTarget;
+        const QColor col = tgt ? kCyan : QColor(170, 180, 190, 190);
+        p.setPen(QPen(col, tgt ? 1.6 : 1.0));
+        p.setBrush(Qt::NoBrush);
+        const double s = tgt ? 7 : 5;
+        p.drawPolygon(QPolygonF{{sp.x(), sp.y() - s}, {sp.x() + s, sp.y()}, {sp.x(), sp.y() + s}, {sp.x() - s, sp.y()}});
+        const double km = (range - kBodyInfo[b].radius) / 1000;
+        const QString dist = km >= 1e5 ? QString("%1 Mm").arg(km / 1000, 0, 'f', 0) : km >= 1000 ? QString("%1 Mm").arg(km / 1000, 0, 'f', 1) : QString("%1 km").arg(km, 0, 'f', 0);
+        p.setFont(mono(11, tgt));
+        p.setPen(col);
+        p.drawText(QPointF(sp.x() + s + 4, sp.y() + 4), QString("%1  %2").arg(kBodyInfo[b].name, dist));
+    }
+}
+
 void panel(QPainter& p, QPointF topLeft, double width, const QString& title, const std::vector<Row>& rs) {
     const double lh = 17, h = 30 + rs.size() * lh + 6;
     const QRectF r(topLeft, QSizeF(width, h));
@@ -616,6 +639,7 @@ void drawHud(QPainter& p, const HudContext& c) {
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::TextAntialiasing);
 
+    drawBodyMarkers(p, c);
     drawMarkers(p, c);
     drawThreats(p, c);
     drawRadar(p, c);
@@ -661,7 +685,13 @@ void drawHud(QPainter& p, const HudContext& c) {
         p.drawText(QPointF(14, H - 14), QString("COCKPIT [Tab]  FOV %1° [+/-, wheel]   %2   %3 fps")
                    .arg(fmt(c.fov, 0)).arg(!c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]").arg(fmt(c.fps, 0)));
     } else {
-        panel(p, QPointF(14, 48), 250, QString("FLIGHT (vs. %1)").arg(kBodyInfo[w.dominantBody(w.ship.pos)].name), navRows(w, c.ref));
+        const std::vector<Row> fr = navRows(w, c.ref);
+        panel(p, QPointF(14, 48), 250, QString("FLIGHT (vs. %1)").arg(kBodyInfo[w.dominantBody(w.ship.pos)].name), fr);
+        if (!c.nav.empty()) {
+            std::vector<Row> nr;
+            for (const auto& [k, v] : c.nav) nr.push_back({k, v});
+            panel(p, QPointF(14, 48 + 30 + fr.size() * 17 + 6 + 10), 250, c.warp > 1 ? QString("NAVIGATION — WARP %1×").arg(c.warp) : QString("NAVIGATION"), nr);
+        }
         panel(p, QPointF(W - 14 - 270, 48), 270, "SHIP", systemsRows(s));
         const QRectF box(W / 2.0 - 150, H - 232, 300, 220);
         p.setPen(QColor(39, 48, 58));

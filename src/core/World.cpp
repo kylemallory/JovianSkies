@@ -269,16 +269,17 @@ void World::explode(const Vec3& pos, const Vec3& vel) {
     }
 }
 
-Vec3 World::bodyPos(int b) const {
-    const double d = moonDays();
+Vec3 World::bodyPosAt(int b, double t) const {
+    const double d = (epochJD - ephem::kMoonEpochJD) + t / 86400.0;
     return ephem::eclipticToWorld(ephem::moonJovicentric(b, d) - ephem::moonJovicentric(kIo, d));
 }
 
-Vec3 World::bodyVel(int b) const {   // circular orbits: omega x r, relative to Io
-    auto vel = [this](int m) {
+Vec3 World::bodyVelAt(int b, double t) const {   // circular orbits: omega x r, relative to Io
+    const double days = (epochJD - ephem::kMoonEpochJD) + t / 86400.0;
+    auto vel = [days](int m) {
         if (m == kJupiter) return Vec3{};
         const double w = kBodyInfo[m].rateDegDay * kDeg / 86400.0;
-        const Vec3 r = ephem::eclipticToWorld(ephem::moonJovicentric(m, moonDays()));
+        const Vec3 r = ephem::eclipticToWorld(ephem::moonJovicentric(m, days));
         return Vec3{-r.z, 0, r.x} * -w;   // +Y-axis rotation, counterclockwise seen from +Y
     };
     return vel(b) - vel(kIo);
@@ -394,14 +395,17 @@ void World::updateSun() {
     sunDir = normalized(-ephem::eclipticToWorld(ephem::jupiterHeliocentric(t) + ephem::moonJovicentric(kIo, moonDays())));
 }
 
-Vec3 World::gravity(const Vec3& p) const {
+Vec3 World::gravity(const Vec3& p) const { return gravityAt(p, time); }
+
+Vec3 World::gravityAt(const Vec3& p, double t, int skip) const {
     // Io-centred, non-rotating frame: every body pulls on p, and the frame itself accelerates with Io
     // (Io's own acceleration toward the others is subtracted). Exact for the bodies' positions.
     const double r = norm(p);
-    Vec3 g = p * (-env::kMuIo / (r * r * r));
+    Vec3 g = skip == kIo ? Vec3{} : p * (-env::kMuIo / (r * r * r));
     if (!tides) return g;
     for (int b : {kJupiter, kEuropa, kGanymede, kCallisto}) {
-        const Vec3 rb = bodyPos(b), d = rb - p;
+        if (b == skip) continue;   // (the frame's own acceleration toward it goes too: we only want its pull on us)
+        const Vec3 rb = bodyPosAt(b, t), d = rb - p;
         const double dn = norm(d), rn = norm(rb), mu = kBodyInfo[b].mu;
         g += d * (mu / (dn * dn * dn)) - rb * (mu / (rn * rn * rn));
     }

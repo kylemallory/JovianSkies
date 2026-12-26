@@ -162,4 +162,39 @@ double height(int body, const Vec3& dir, uint32_t seed0) {
     }
 }
 
+Vec3 albedo(int body, const Vec3& dir, uint32_t seed0) {
+    if (body == kJupiter || body == kIo || body < 0 || body >= kBodyCount) return {1, 1, 1};
+    const uint32_t seed = hash(body, 0, 0, seed0);
+    const Vec3 p = dir * kBodyInfo[body].radius;
+    auto mix = [](const Vec3& a, const Vec3& b, double t) { return a + (b - a) * std::clamp(t, 0.0, 1.0); };
+    switch (body) {
+    case kEuropa: {   // white-blue ice; double ridges stained reddish-brown (salts); mottled chaos regions
+        const double r1 = ridged(p / 55e3, 4, seed + 21), r2 = ridged(p / 23e3, 4, seed + 22);
+        const double lin = std::max(std::pow(r1, 6), 0.7 * std::pow(r2, 6));
+        const double chaos = smoothstep(0.5, 0.8, fbm(p / 300e3, 3, seed + 23));
+        Vec3 c = {1.04, 1.06, 1.12};
+        c = mix(c, {0.72, 0.52, 0.38}, smoothstep(0.25, 0.7, lin) * 0.85);
+        c = mix(c, {0.80, 0.66, 0.55}, chaos * (0.5 + 0.5 * fbm(p / 6e3, 3, seed + 24)));
+        return c * (0.94 + 0.06 * fbm(p / 2e3, 3, seed + 27));
+    }
+    case kGanymede: {   // bright grooved terrain against dark, older cratered terrain
+        const double bright = smoothstep(-0.1, 0.25, fbm(p / 700e3, 4, seed));
+        const double groove = std::pow(ridged(p / 18e3, 3, seed + 32), 3);
+        Vec3 c = mix(Vec3{0.62, 0.58, 0.54}, Vec3{1.22, 1.20, 1.18}, bright);
+        c = c * (1.0 + 0.15 * bright * (groove - 0.3));
+        const double rim = craters(p, 30e3, 0.4, 0.07, seed + 34) + craters(p, 7e3, 0.45, 0.08, seed + 35);
+        c = c * std::clamp(1.0 + rim / 1500.0, 0.75, 1.5);   // fresh crater rims and ejecta are bright ice
+        return c;
+    }
+    case kCallisto: {   // dark lag deposit; bright ice on crater rims and fresh ejecta
+        const double rim = craters(p, 40e3, 0.6, 0.06, seed + 42) + craters(p, 10e3, 0.65, 0.07, seed + 43) +
+                           craters(p, 2.5e3, 0.7, 0.08, seed + 44);
+        Vec3 c = Vec3{0.82, 0.78, 0.74} * (0.9 + 0.1 * fbm(p / 20e3, 4, seed + 46));
+        c = c * std::clamp(1.0 + rim / 600.0, 0.7, 2.2);
+        return c;
+    }
+    default: return {1, 1, 1};
+    }
+}
+
 } // namespace sj::terrain

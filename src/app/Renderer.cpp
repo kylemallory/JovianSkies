@@ -1023,7 +1023,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             else {
                 tex = texMoon_[b - kEuropa];
                 albedoScale = float(info.albedo / 0.5);   // maps are normalised to a mean of 0.5
-                tint = b == kEuropa ? QVector3D(1.0f, 0.94f, 0.84f) : b == kGanymede ? QVector3D(0.96f, 0.92f, 0.86f) : QVector3D(0.86f, 0.80f, 0.74f);
+                tint = b == kEuropa ? QVector3D(1.0f, 0.97f, 0.93f) : b == kGanymede ? QVector3D(0.96f, 0.92f, 0.86f) : QVector3D(0.86f, 0.80f, 0.74f);
                 minnaert = b == kEuropa ? 0.7f : 0.85f;
             }
             if (b != kJupiter) {   // Jupiter-shine on the moon's night side

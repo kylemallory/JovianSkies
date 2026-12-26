@@ -28,7 +28,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
   - **Rendering:** a cube-sphere quadtree of 32×32 patches, built on worker threads and cached (the oldest are evicted past 3,000). The patches are skirted to hide cracks and drawn with logarithmic depth. The colour comes from the global map.
   - **Ship occlusion:** the terrain is drawn a second time, depth only, into the ship pass, so ships behind a ridge are hidden.
   - **`video.terrain_detail`:** off, low, medium or high (patch levels 12, 14 or 16; about 2 m triangles at high).
-  - **Not done yet:** fine detail texturing close up; patches don't shadow the ship or each other.
+  - **Close-up colour:** procedural per moon, following the same features as the relief: Europa's lineae, Ganymede's bright and dark terrain, Callisto's bright crater rims. It takes over from the coarse global map within ~2,500 km. Without it, Europa and Callisto looked alike up close, because eye adaptation evens out their very different albedos.
+  - **Not done yet:** patches don't shadow the ship or each other.
+- **Navigation (4.3) and the solo autopilot,** all in `core/Navigation`. The autopilot only issues ordinary flight controls; it never moves the ship.
+  - **Planner:** Lambert about Jupiter, searching departure times over one synodic period and flight times from 0.6 to 1.3 × Hohmann. Patched-conic Δv from the parking orbit and into the arrival orbit.
+  - **Departure:** a differential corrector in the full gravity model (Newton iterations on the miss at arrival). Io keeps pulling for hours after you leave its sphere of influence, worth ~300 m/s, so two-body aiming misses Europa by 100,000+ km. The corrector re-solves every 5 s during the burn.
+  - **Coast:** no corrections near the departure moon (its pull is already in the solution). After that, aim-point iteration in the full model, correcting when more than 5 m/s is needed.
+  - **Arrival:** fall toward the moon at a speed it can still brake from, kill sideways motion, then build circular speed at the orbit's radius. This is crude and costly (~4.5 t from 8,000 km out); a proper capture burn is next.
+  - **Time warp** (1/10/25/100×) runs more 240 Hz steps per frame, so physics is unchanged. It's solo only, turns off with hostiles within 200 km, and runs slower rather than skipping steps when the machine can't keep up.
+  - **Navigation panel** (`nav.target`, `J`): target, range, closing speed, window, flight time, Δv, arrival, autopilot state. There are markers for every body.
+- **Key binds:** `config.cfg` now restores the defaults and then saves only your differences, so new default binds reach existing players. Old-format configs get new defaults whose key and command are both free.
 
 **2026-12-25: The ship bus (phase 2 of the command layer)**
 

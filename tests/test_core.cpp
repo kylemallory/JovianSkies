@@ -3,6 +3,7 @@
 #include "core/Allocator.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
+#include "core/Navigation.h"
 #include "core/Terrain.h"
 #include "core/World.h"
 
@@ -601,10 +602,117 @@ static void testTerrain() {
     std::printf("  terrain height: %.1f us per sample (Callisto, the most expensive)%s\n", us, acc == 12345 ? "!" : "");
 }
 
+// Navigation: Lambert, the transfer planner, prediction, and the autopilot flying a departure and an arrival.
+static void testNavigation() {
+    const double muJ = kBodyInfo[kJupiter].mu;
+    // Lambert: integrate the solution under two-body gravity and land on r2
+    {
+        const Vec3 r1{421.7e6, 0, 0}, r2{-300e6, 0, -560e6};
+        const double tof = 1.1e5;
+        const nav::Lambert l = nav::lambert(r1, r2, tof, muJ);
+        CHECK(l.ok);
+        Vec3 p = r1, v = l.v1;
+        const int n = 200000;
+        const double dt = tof / n;
+        for (int i = 0; i < n; ++i) {   // RK2 midpoint is plenty at this step
+            const Vec3 a1 = p * (-muJ / std::pow(norm(p), 3));
+            const Vec3 pm = p + v * (dt / 2), vm = v + a1 * (dt / 2);
+            p += vm * dt;
+            v += pm * (-muJ / std::pow(norm(pm), 3)) * dt;
+        }
+        CHECK(norm(p - r2) < 2000);           // 2 km after 560,000 km
+        CHECK(norm(v - l.v2) < 0.1);
+        CHECK(cross(r1, l.v1).y > 0);         // prograde, like the moons
+    }
+    // Planner: Io to Europa costs about what Hohmann says (v_inf ~1.9 km/s each end) and departs within a synodic period
+    QuietWorld w;
+    w.ship.reset({0, 0, env::kRIo + 300e3}, {std::sqrt(env::kMuIo / (env::kRIo + 300e3)), 0, 0}, Quat{});
+    const nav::Transfer t = nav::planTransfer(w, kEuropa, w.time, 300e3, 300e3);
+    CHECK(t.ok && t.from == kIo && t.to == kEuropa);
+    const double r1 = kBodyInfo[kIo].orbitRadius, r2 = kBodyInfo[kEuropa].orbitRadius;
+    const double vInfH = std::sqrt(muJ / r1) * (std::sqrt(2 * r2 / (r1 + r2)) - 1);
+    CHECK(t.vInfDepart < vInfH * 1.25 && t.vInfDepart > vInfH * 0.8);
+    CHECK(t.tDepart >= w.time && t.tDepart < w.time + 3.6 * 86400);
+    std::printf("  Io -> Europa: depart in %.1f h, flight %.1f h, v_inf %.0f / %.0f m/s, delta-v %.0f + %.0f m/s (Hohmann v_inf %.0f)\n",
+                (t.tDepart - w.time) / 3600, t.tof / 3600, t.vInfDepart, t.vInfArrive, t.dvDepart, t.dvArrive, vInfH);
+    // Prediction matches the simulation itself (a coasting ship), and finds impacts
+    {
+        const double r = env::kRIo + 300e3;
+        QuietWorld c;
+        c.ship.reset({0, 0, r}, {std::sqrt(env::kMuIo / r), 0, 30}, Quat{});
+        const Vec3 p0 = c.ship.pos, v0 = c.ship.vel;
+        const double t0 = c.time;
+        Vec3 dvThrust{};
+        for (int i = 0; i < 240 * 1200; ++i) { c.step(1.0 / 240, holdAttitude(c.ship)); dvThrust += c.ship.tel.accel / 240.0; }
+        std::printf("  thrust dv during coast: %.3f m/s\n", norm(dvThrust));
+        const nav::Prediction pr = nav::predict(c, p0, v0, t0, 1200, 2);
+        CHECK(pr.hitBody < 0);
+        std::printf("  prediction vs simulation after 20 min: %.1f m\n", norm(pr.points.back() - c.ship.pos));
+        CHECK(norm(pr.points.back() - c.ship.pos) < 200);
+        const nav::Prediction down = nav::predict(w, {0, 0, r}, {0, 0, -500}, w.time, 7000, 50);
+        CHECK(down.hitBody == kIo);
+    }
+    // The autopilot flies the departure: afterwards the ballistic path passes inside Europa's sphere of influence
+    {
+        nav::Autopilot ap;
+        w.time = t.tDepart - 600;   // skip most of the wait
+        w.ship.reset({0, 0, env::kRIo + 300e3}, {std::sqrt(env::kMuIo / (env::kRIo + 300e3)), 0, 0}, Quat{});
+        ap.engage(w, kEuropa, 300e3, &t);
+        CHECK(ap.phase() == nav::Autopilot::Phase::Wait && ap.plan().tDepart - w.time < 3600);
+        const double prop0 = w.ship.prop;
+        int steps = 0;
+        for (; steps < 240 * 4 * 3600 && w.self.alive && ap.phase() != nav::Autopilot::Phase::Coast; ++steps) {
+            Controls c = holdAttitude(w.ship);
+            ap.control(w, c);
+            w.step(1.0 / 240, c);
+        }
+        CHECK(w.self.alive && ap.phase() == nav::Autopilot::Phase::Coast);
+        {
+            const nav::Prediction p2 = nav::predict(w, w.ship.pos, w.ship.vel, w.time, ap.arrivalTime() - w.time, 2, -1, kEuropa);
+            std::printf("    burn end t+%.0f: |v rel Io| %.0f m/s at r %.0f km, togain %.1f; ballistic hit %d\n", steps / 240.0, norm(w.ship.vel), norm(w.ship.pos) / 1000, ap.toGain(), p2.hitBody);
+        }
+        // Corrections continue while Io's gravity drags on us: fly on until we've left its sphere of influence
+        int out = 0;
+        for (; steps < 240 * 6 * 3600 && w.self.alive && out < 240 * 300; ++steps) {
+            Controls c = holdAttitude(w.ship);
+            ap.control(w, c);
+            w.step(1.0 / 240, c);
+            if (norm(w.ship.pos) > 3.2 * soiRadius(kIo) && !ap.burning()) ++out;
+        }
+        const nav::Prediction pr = nav::predict(w, w.ship.pos, w.ship.vel, w.time, ap.arrivalTime() - w.time + 3 * 3600, 400, kEuropa);
+        std::printf("    end: %s, r from Io %.0f km, hit %d, phase %s\n", ap.status().c_str(), norm(w.ship.pos) / 1000, pr.hitBody, nav::Autopilot::phaseName(ap.phase()));
+        std::printf("  departure and escape flown in %.0f s using %.0f kg; predicted closest approach to Europa %.0f km (sphere of influence %.0f km)\n",
+                    steps / 240.0, prop0 - w.ship.prop, pr.closestTarget / 1000, soiRadius(kEuropa) / 1000);
+        CHECK(pr.hitBody < 0 || pr.hitBody == kEuropa);
+        CHECK(pr.closestTarget < soiRadius(kEuropa));
+        CHECK(prop0 - w.ship.prop < 2500);   // ~1.35 km/s of departure delta-v plus losses to Io's gravity
+    }
+    // Arrival: from 8,000 km out (inside the sphere of influence), drifting, the autopilot settles into a 300 km orbit around Europa
+    {
+        QuietWorld a;
+        const Vec3 e = a.bodyPos(kEuropa), out = normalized(e - a.jupiterPos());
+        a.ship.reset(e + normalized(out + Vec3{0, 0.2, 0.5}) * 8000e3, a.bodyVel(kEuropa) + Vec3{400, -100, 900}, Quat{});
+        nav::Autopilot ap;
+        ap.engage(a, kEuropa, 300e3);
+        CHECK(ap.phase() == nav::Autopilot::Phase::Arrive);
+        int steps = 0;
+        for (; steps < 240 * 6 * 3600 && a.self.alive && ap.active(); ++steps) {
+            Controls c = holdAttitude(a.ship);
+            ap.control(a, c);
+            a.step(1.0 / 240, c);
+        }
+        const World::OrbitInfo o = a.orbitAbout(a.ship.pos, a.ship.vel);
+        std::printf("  arrival: %s after %.0f min; orbit %.0f x %.0f km\n", ap.status().c_str(), steps / 240.0 / 60, o.periAlt / 1000, o.apoAlt / 1000);
+        CHECK(a.self.alive && ap.phase() == nav::Autopilot::Phase::Done);
+        CHECK(o.body == kEuropa && o.periAlt > 250e3 && o.apoAlt < 350e3);
+    }
+}
+
 int main() {
     testQuaternions();
     testMoons();
     testTerrain();
+    testNavigation();
     testJupiterAtmosphere();
     testEphemeris();
     testMassModel();

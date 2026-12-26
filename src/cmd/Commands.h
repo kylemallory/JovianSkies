@@ -102,7 +102,10 @@ public:
 
     // Saved state: archived variables and every bind, as commands (config.cfg).
     QString archiveText() const;
-    void setDefaultBinds(const QString& script);   // run now and by "unbindall default"
+    void setDefaultBinds(const QString& script);
+    // Old configs saved every bind after "unbindall": give them default binds added since, where the key is
+    // free and the command isn't bound elsewhere. Returns how many were added.
+    int addMissingDefaultBinds();   // run now and by "unbindall default"
 
     // Output: everything printed by commands also goes to these (console, log, socket).
     void addListener(std::function<void(const QString&)> f) { listeners_.push_back(std::move(f)); }
@@ -130,6 +133,7 @@ private:
     std::vector<std::function<void(const Var&)>> changeListeners_;
     Guard guard_;
     QString defaultBinds_;
+    std::map<QString, QString> defaultBindMap_;     // the binds the default script makes
     int depth_ = 0;
 };
 
