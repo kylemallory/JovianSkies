@@ -29,7 +29,7 @@ bind ALT +freelook; bind BACKSPACE +eject
 bind T target.cycle; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
 bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
 bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
-bind . "cycle time.warp"; bind , "time.warp 1"; bind J "cycle nav.target"
+bind . "cycle time.warp"; bind , "time.warp 1"; bind J "cycle nav.target"; bind U autopilot.toggle
 bind HOME view.home; bind PGUP "inc ship.exhaust_kms 10"; bind PGDN "inc ship.exhaust_kms -10"
 bind = "view.zoom -5"; bind + "view.zoom -5"; bind - "view.zoom 5"
 bind hangar:RIGHT hangar.next; bind hangar:D hangar.next; bind hangar:] hangar.next
@@ -181,11 +181,15 @@ void GameWindow::registerCommands() {
     c.addBool("ui.scores", "Show the scoreboard.", [this] { return showScores_; }, [this](bool b) { showScores_ = b; });
     c.addBool("view.cockpit", "Cockpit view (off: chase view).", [this] { return cockpit_; }, [this](bool b) { cockpit_ = b; });
     c.addChoice("view.ref", "Velocity reference frame for the HUD markers, the dust and the match-velocity assist.",
-                [] { return QVector<Option>{{"target", "Target"}, {"orbit", "Circular orbit"}, {"io", "Io-centred"}}; },
-                [this] { return QString(ref_ == RefFrame::Target ? "target" : ref_ == RefFrame::CircularOrbit ? "orbit" : "io"); },
+                [this] {
+                    QVector<Option> o{{"target", "Target"}, {"orbit", "Circular orbit"}, {"body", "Nearest body"}};
+                    if (world_.navBody >= 0) o << Option{"nav", "Navigation target"};
+                    return o;
+                },
+                [this] { return QString(ref_ == RefFrame::Target ? "target" : ref_ == RefFrame::CircularOrbit ? "orbit" : ref_ == RefFrame::NavBody ? "nav" : "body"); },
                 [this](const QString& v) {
-                    ref_ = v == "target" ? RefFrame::Target : v == "orbit" ? RefFrame::CircularOrbit : RefFrame::IoCentered;
-                    if (!loadingConfig_) toast("Velocity reference: " + refFrameName(ref_));
+                    ref_ = v == "target" ? RefFrame::Target : v == "orbit" ? RefFrame::CircularOrbit : v == "nav" ? RefFrame::NavBody : RefFrame::IoCentered;
+                    if (!loadingConfig_) toast("Velocity reference: " + refFrameName(ref_, &world_));
                 });
     c.addBool("ship.radiators", "Droplet radiators deployed (stow them for combat).", [this] { return radDeploy_; }, [this](bool b) {
         if (b == radDeploy_) return;
@@ -314,6 +318,9 @@ void GameWindow::registerCommands() {
                     navTarget_ = -1;
                     for (int b = kJupiter; b < kBodyCount; ++b) if (lc(kBodyInfo[b].name) == v) navTarget_ = b;
                     planAt_ = -1e9;
+                    world_.navBody = navTarget_;
+                    if (navTarget_ < 0 && ref_ == RefFrame::NavBody) ref_ = RefFrame::IoCentered;
+                    qInfo("nav target: %s", navTarget_ < 0 ? "none" : kBodyInfo[navTarget_].name);
                     if (!loadingConfig_) toast(navTarget_ < 0 ? QString("Navigation off") : QString("Navigate to %1").arg(kBodyInfo[navTarget_].name));
                 });
     c.addChoice("time.warp", "Time compression for long flights: solo only, and not with hostiles nearby.",
@@ -335,13 +342,21 @@ void GameWindow::registerCommands() {
         if (b < 0) return "error: no moon called " + a[0];
         const double alt = a.size() > 1 ? a[1].toDouble() * 1000 : 300e3;
         navTarget_ = b;
-        autopilot_.engage(world_, b, alt, plan_.ok && plan_.to == b ? &plan_ : nullptr);
+        world_.navBody = b;
+        autopilot_.engage(world_, b, alt, director_.plan().ok && director_.plan().to == b ? &director_.plan() : nullptr);
         logAutopilot("engaged");
         if (autopilot_.phase() == sj::nav::Autopilot::Phase::Failed) return "error: " + QString::fromStdString(autopilot_.status());
         const auto& p = autopilot_.plan();
         if (autopilot_.phase() == sj::nav::Autopilot::Phase::Arrive) return QString("autopilot: arriving at %1").arg(kBodyInfo[b].name);
         return QString("autopilot: to %1, departing in %2, flight %3, delta-v %4 m/s")
             .arg(kBodyInfo[b].name, fmtHours(p.tDepart - world_.time), fmtHours(p.tof)).arg(p.dv(), 0, 'f', 0);
+    }).flags = sj::cmd::Flight;
+    c.addCommand("autopilot.toggle", "", "Fly to the navigation target (J), or turn the autopilot off.", [this](const QStringList&) -> QString {
+        if (autopilot_.active()) { autopilot_.disengage(); logAutopilot("disengaged"); toast("Autopilot off"); return "autopilot off"; }
+        if (navTarget_ <= kJupiter) { toast("Pick a moon to fly to first [J]"); return "error: pick a moon with nav.target (J) first"; }
+        const QString r = cmd_.execute(QString("autopilot.goto %1").arg(lc(kBodyInfo[navTarget_].name)));
+        toast(r.startsWith("error") ? r.mid(7) : QString("Autopilot on: to %1").arg(kBodyInfo[navTarget_].name));
+        return r;
     }).flags = sj::cmd::Flight;
     c.addCommand("autopilot.off", "", "Disengage the autopilot.", [this](const QStringList&) -> QString {
         if (autopilot_.active()) { autopilot_.disengage(); logAutopilot("disengaged"); }
@@ -369,6 +384,22 @@ void GameWindow::registerCommands() {
         aimAt(-out);
         world_.ship.qPod = podTarget_;
         return QString("in orbit %1 km above %2").arg(alt / 1000, 0, 'f', 0).arg(kBodyInfo[b].name);
+    }).flags = sj::cmd::Flight;
+    c.addCommand("ship.aim_at", "<body|sun> [yaw_deg] [pitch_deg]", "Point your aim at a body (or the Sun), optionally offset (testing and screenshots).",
+                 [this](const QStringList& a) -> QString {
+        if (a.isEmpty()) return "error: usage: ship.aim_at <body|sun> [yaw_deg] [pitch_deg]";
+        Vec3 dir;
+        if (a[0].compare("sun", Qt::CaseInsensitive) == 0) dir = world_.sunDir;
+        else {
+            int b = -1;
+            for (int i = 0; i < kBodyCount; ++i) if (QString(kBodyInfo[i].name).compare(a[0], Qt::CaseInsensitive) == 0) b = i;
+            if (b < 0) return "error: no body called " + a[0];
+            dir = normalized(world_.bodyPos(b) - world_.ship.pos);
+        }
+        aimAt(dir);
+        const double yaw = a.size() > 1 ? a[1].toDouble() * kDeg : 0, pitch = a.size() > 2 ? a[2].toDouble() * kDeg : 0;
+        if (yaw != 0 || pitch != 0) rotateAim(yaw, pitch, 0);
+        return QString("aiming at %1").arg(a[0]);
     }).flags = sj::cmd::Flight;
     c.addCommand("ship.status", "", "Your ship's state as JSON (altitude, speed, hull, propellant, heat, weapons).", [this](const QStringList&) {
         const Ship& s = world_.ship;

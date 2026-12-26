@@ -103,7 +103,7 @@ private:
     void startBus();
     void busEvent(const QJsonObject& e);
     bool sharedGame() const;   // another human is in the game
-    bool warpSafe() const;     // no hostile ship within 200 km
+    bool warpSafe() const;     // no hostile ship within 100 km
     void logAutopilot(const char* what);
     bool hangarAllowed() const { return hangar_ || !sharedGame() || !world_.self.alive; }
     QString bindContext() const { return hangar_ ? QStringLiteral("hangar") : QString(); }
@@ -181,6 +181,9 @@ private:
     // Navigation (4.3) and the solo autopilot
     int warp_ = 1;                 // time compression: 1, 10, 25 or 100
     sj::nav::Autopilot autopilot_;
+    sj::nav::Autopilot director_;  // the same guidance, advisory: cues for flying it by hand
+    double warpDropFor_ = -1;      // burn time warp was last dropped for (once per burn)
+    const sj::nav::Autopilot& guide() const { return autopilot_.active() ? autopilot_ : director_; }
     sj::nav::Autopilot::Phase lastApPhase_ = sj::nav::Autopilot::Phase::Off;
     int navTarget_ = -1;           // body the navigation display plans for
     mutable sj::nav::Transfer plan_;   // refreshed while building the HUD

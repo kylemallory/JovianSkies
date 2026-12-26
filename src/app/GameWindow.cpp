@@ -667,29 +667,38 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     hc.coilCooldown = world_.ship.coilCooldown;
     hc.navTarget = navTarget_;
     hc.warp = warp_;
+    hc.navPhase = navTarget_ >= 0 && warpSafe();
     if (navTarget_ >= 0) {
         const Ship& s = world_.ship;
+        const sj::nav::Autopilot& g = guide();
+        using P = sj::nav::Autopilot::Phase;
         auto hm = [](double sec) { sec = std::max(0.0, sec); const int m = int(sec / 60 + 0.5); return m >= 60 ? QString("%1 h %2 min").arg(m / 60).arg(m % 60, 2, 10, QChar('0')) : QString("%1 min").arg(m); };
         const Vec3 d = world_.bodyPos(navTarget_) - s.pos;
-        hc.nav.push_back({"Target", kBodyInfo[navTarget_].name});
-        hc.nav.push_back({"Range", QString("%1 km").arg((norm(d) - kBodyInfo[navTarget_].radius) / 1000, 0, 'f', 0)});
-        hc.nav.push_back({"Closing", QString("%1 m/s").arg(-dot(s.vel - world_.bodyVel(navTarget_), d / norm(d)), 0, 'f', 0)});
-        // Re-plan every 10 s of wall clock (a plan searches a whole synodic period)
-        const double nowS = clock_.elapsed() / 1000.0;
-        if (!autopilot_.active() && world_.dominantBody(s.pos) != navTarget_ && (nowS - planAt_ > 10 || plan_.to != navTarget_)) {
-            planAt_ = nowS;
-            plan_ = sj::nav::planTransfer(world_, navTarget_, world_.time, std::max(0.0, world_.orbitAbout(s.pos, s.vel).altitude), 300e3);
+        const Vec3 vRel = s.vel - world_.bodyVel(navTarget_);
+        hc.nav.push_back({"Target [J]", kBodyInfo[navTarget_].name});
+        hc.nav.push_back({"Range", fmtDist(norm(d) - kBodyInfo[navTarget_].radius)});
+        hc.nav.push_back({"Speed vs. target", QString("%1 m/s").arg(norm(vRel), 0, 'f', 0)});
+        hc.nav.push_back({"Closing", QString("%1 m/s").arg(dot(vRel, d / norm(d)), 0, 'f', 0)});
+        const bool trip = g.phase() == P::Wait || g.phase() == P::Depart || g.phase() == P::Coast || g.phase() == P::Arrive;
+        if (trip) {
+            const double burnAt = g.nextBurnAt(world_);
+            const bool now = g.burning();
+            hc.nav.push_back({"Next burn", now ? QString("NOW") : burnAt >= 0 ? "in " + hm(burnAt - world_.time) : QString("none planned")});
+            hc.nav.push_back({now ? "Burn to go" : "Burn delta-v", QString("%1 m/s").arg(now ? g.toGain() : g.phase() == P::Wait ? g.plan().dvDepart : g.plan().dvArrive, 0, 'f', 0)});
+            if (g.phase() != P::Arrive) hc.nav.push_back({"Arrival", "in " + hm(g.arrivalTime() - world_.time)});
+            hc.cueDir = g.cue();
+            hc.cueDv = g.toGain();
+            if (g.phase() != P::Arrive && g.plan().ok) {   // where the target will be (about Jupiter) when we get there
+                const double tA = g.arrivalTime();
+                hc.intercept = world_.bodyPosAt(navTarget_, tA) - world_.bodyPosAt(kJupiter, tA) + world_.bodyPos(kJupiter);
+                hc.interceptIn = tA - world_.time;
+                hc.hasIntercept = true;
+            }
+        } else if (g.phase() == P::Done) {
+            hc.nav.push_back({"Status", QString::fromStdString(g.status())});
         }
-        const sj::nav::Transfer& p = autopilot_.active() ? autopilot_.plan() : plan_;
-        if (p.ok && p.to == navTarget_) {
-            hc.nav.push_back({"Window", p.tDepart > world_.time ? "in " + hm(p.tDepart - world_.time) : QString("now")});
-            hc.nav.push_back({"Flight time", hm(p.tof)});
-            hc.nav.push_back({"Delta-v", QString("%1 + %2 m/s").arg(p.dvDepart, 0, 'f', 0).arg(p.dvArrive, 0, 'f', 0)});
-            hc.nav.push_back({"Arrival", "in " + hm(p.tDepart + p.tof - world_.time)});
-        }
-        hc.nav.push_back({"Autopilot", autopilot_.active() || autopilot_.phase() == sj::nav::Autopilot::Phase::Done
-                                           ? QString::fromStdString(autopilot_.status()) : QString("off")});
-        if (autopilot_.active() && autopilot_.toGain() > 0.5) hc.nav.push_back({"Delta-v to go", QString("%1 m/s").arg(autopilot_.toGain(), 0, 'f', 0)});
+        hc.nav.push_back({"Delta-v in tank", QString("%1 km/s").arg(s.deltaV() / 1000, 0, 'f', 1)});
+        hc.nav.push_back({"Autopilot [U]", autopilot_.active() ? QString::fromStdString(autopilot_.status()) : QString("off")});
         hc.nav.push_back({"Time warp [. ,]", QString("%1×").arg(warp_)});
     }
     hc.ejectHold = ejectHold_ / 1.5;
@@ -715,6 +724,7 @@ void GameWindow::paintGL() {
         while (accum_ >= kStep && n < 60 * warp_) {
             Controls cs = c;
             if (autopilot_.active()) autopilot_.control(world_, cs);
+            world_.coastFast = warp_ > 1;
             world_.step(kStep, cs);
             accum_ -= kStep;
             ++n;
@@ -728,6 +738,25 @@ void GameWindow::paintGL() {
                 if (warp_ > 1) { warp_ = 1; qInfo("time warp 1x (autopilot finished)"); }
             }
         }
+    }
+    // Flight director: the autopilot's guidance, run as advice whenever a nav target is set
+    if (navTarget_ >= 0 && !autopilot_.active()) {
+        const double nowS = clock_.elapsed() / 1000.0;
+        const bool stale = director_.target() != navTarget_ || director_.phase() == sj::nav::Autopilot::Phase::Off ||
+                           director_.phase() == sj::nav::Autopilot::Phase::Failed;
+        if (stale && nowS - planAt_ > 5) { planAt_ = nowS; director_.engage(world_, navTarget_, 300e3); }
+        Controls scratch;
+        if (world_.self.alive) director_.control(world_, scratch);
+        // Flying by hand: warp drops to 1x ten minutes before each burn (once; you can warp again)
+        const double burnAt = director_.nextBurnAt(world_);
+        if (warp_ > 1 && burnAt >= 0 && burnAt - world_.time < 600 && std::fabs(burnAt - warpDropFor_) > 300) {
+            warpDropFor_ = burnAt;
+            warp_ = 1;
+            toast("Burn coming up: time warp off");
+            qInfo("time warp 1x: burn in %.0f s", burnAt - world_.time);
+        }
+    } else if (navTarget_ < 0 && director_.phase() != sj::nav::Autopilot::Phase::Off) {
+        director_.disengage();
     }
     if (net_) {
         net_->update(clock_.elapsed() / 1000.0, convergeRange_);
@@ -1131,8 +1160,8 @@ void GameWindow::applySettings() {
 
 
 bool GameWindow::warpSafe() const {
-    for (const Drone& d : world_.drones) if (norm(d.ship.pos - world_.ship.pos) < 200e3) return false;
-    for (const RemoteShip& r : world_.remotes) if (r.st.alive && r.id != world_.localId && norm(r.pos - world_.ship.pos) < 200e3) return false;
+    for (const Drone& d : world_.drones) if (norm(d.ship.pos - world_.ship.pos) < 100e3) return false;
+    for (const RemoteShip& r : world_.remotes) if (r.st.alive && r.id != world_.localId && norm(r.pos - world_.ship.pos) < 100e3) return false;
     return true;
 }
 

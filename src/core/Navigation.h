@@ -50,7 +50,12 @@ public:
     void engage(const World& w, int target, double altitude, const Transfer* plan = nullptr);
     void disengage() { phase_ = Phase::Off; status_ = "off"; }
     // Fills c (thrust only; the pod attitude is left to the pilot). Returns false when not flying.
+    // Also usable as a flight director: run it on a scratch Controls and show cue() to the pilot.
     bool control(const World& w, Controls& c);
+    Vec3 cue() const { return cue_; }            // world direction to thrust now (zero: coast)
+    // Game time of the next planned burn: the departure window, then the capture as we near the target
+    // (-1 while coasting with nothing planned). The capture estimate: sphere of influence over v_inf.
+    double nextBurnAt(const World& w) const;
     Phase phase() const { return phase_; }
     bool active() const { return phase_ == Phase::Wait || phase_ == Phase::Depart || phase_ == Phase::Coast || phase_ == Phase::Arrive; }
     bool burning() const { return burning_; }
@@ -63,6 +68,7 @@ public:
     static const char* phaseName(Phase p);
 
 private:
+    bool controlImpl(const World& w, Controls& c);
     bool transferControl(const World& w, Controls& c);
     bool arriveControl(const World& w, Controls& c);
     Phase phase_ = Phase::Off;
@@ -77,7 +83,13 @@ private:
     Vec3 aimOff_;                // aim-point shift that makes the two-body solution right in the full model
     double nextAim_ = -1;
     double toGain_ = 0;
+    Vec3 cue_;
+    Vec3 holdDir_;               // burn direction held steady while burning
+    bool holding_ = false;
     bool shot_ = false;          // the departure velocity has been found
+    bool descentDone_ = false;
+    enum : int { kManNone, kManRetro, kManDescent, kManTrim, kManCirc };
+    int man_ = kManNone;         // the arrival manoeuvre now burning   // arrival: the descent burn is done (no re-trims out in the tide)
     double nextShoot_ = -1;
     std::string status_ = "off";
 };

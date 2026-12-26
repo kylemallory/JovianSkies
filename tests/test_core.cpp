@@ -557,6 +557,12 @@ static void testMoons() {
     for (const GameEvent& ev : w.events) europa |= ev.type == EventType::Kill && ev.shooter == bodyShooterId(kEuropa);
     CHECK(europa);
     CHECK(isEnvironment(bodyShooterId(kCallisto)) && !isEnvironment(5));
+    // The navigation-target reference frame: velocity relative to that body, wherever we are
+    QuietWorld n;
+    n.navBody = kEuropa;
+    CHECK(norm(n.relativeVelocity(RefFrame::NavBody) - (n.ship.vel - n.bodyVel(kEuropa))) < 1e-9);
+    n.navBody = -1;   // none set: the dominant body
+    CHECK(norm(n.relativeVelocity(RefFrame::NavBody) - n.relativeVelocity(RefFrame::IoCentered)) < 1e-9);
 }
 
 // Terrain: deterministic, continuous, bounded, distinct per moon and seed; collisions follow it.
@@ -600,6 +606,38 @@ static void testTerrain() {
     for (int i = 0; i < 20000; ++i) acc += terrain::height(kCallisto, normalized(Vec3{std::sin(i * 0.1), std::cos(i * 0.37), 0.5}), 1);
     const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 20000;
     std::printf("  terrain height: %.1f us per sample (Callisto, the most expensive)%s\n", us, acc == 12345 ? "!" : "");
+}
+
+// Time warp's coasting shortcut: a settled ship coasts exactly as the full step would move it.
+static void testCoastShortcut() {
+    QuietWorld a, b;
+    for (World* w : {&a, &b}) w->ship.reset({0, 0, env::kRIo + 300e3}, {1676, 0, 20}, Quat{});
+    for (int i = 0; i < 240 * 5; ++i) { a.step(1.0 / 240, holdAttitude(a.ship)); b.step(1.0 / 240, holdAttitude(b.ship)); }   // settle
+    b.coastFast = true;
+    CHECK(b.ship.settled(holdAttitude(b.ship)));
+    for (int i = 0; i < 240 * 600; ++i) { a.step(1.0 / 240, holdAttitude(a.ship)); b.step(1.0 / 240, holdAttitude(b.ship)); }
+    std::printf("  coasting shortcut vs full step after 10 min: %.3f m\n", norm(a.ship.pos - b.ship.pos));
+    CHECK(norm(a.ship.pos - b.ship.pos) < 1.0);
+    Controls thrust = holdAttitude(b.ship);
+    thrust.thrustCmd = {0, 0, 1};
+    CHECK(!b.ship.settled(thrust));   // any thrust: the full model
+    // Without RCS assist, a burn that needs the body to swing round spends nothing until it's aligned
+    {
+        QuietWorld r;
+        r.ship.reset({0, 0, env::kRIo + 300e3}, {1676, 0, 0}, Quat{});
+        for (int i = 0; i < 240 * 3; ++i) r.step(1.0 / 240, holdAttitude(r.ship));
+        Controls c = holdAttitude(r.ship);
+        c.useWorldThrust = true;
+        c.thrustWorld = -r.ship.q.rotate({0, 0, 1});   // straight behind: a half turn first
+        c.rcsAssist = false;
+        c.bodyRateMax = 0.3;   // the autopilot's unhurried turn
+        const double p0 = r.ship.prop;
+        double firstBurn = -1;
+        for (int i = 0; i < 240 * 30 && firstBurn < 0; ++i) { r.step(1.0 / 240, c); if (r.ship.tel.burning) firstBurn = i / 240.0; }
+        const double used = p0 - r.ship.prop;
+        std::printf("  half turn before a main-drive burn: %.1f s, %.2f kg (attitude jets only)\n", firstBurn, used);
+        CHECK(firstBurn > 0 && used < 5.0);
+    }
 }
 
 // Navigation: Lambert, the transfer planner, prediction, and the autopilot flying a departure and an arrival.
@@ -696,13 +734,14 @@ static void testNavigation() {
         ap.engage(a, kEuropa, 300e3);
         CHECK(ap.phase() == nav::Autopilot::Phase::Arrive);
         int steps = 0;
-        for (; steps < 240 * 6 * 3600 && a.self.alive && ap.active(); ++steps) {
+        for (; steps < 240 * 10 * 3600 && a.self.alive && ap.active(); ++steps) {
             Controls c = holdAttitude(a.ship);
             ap.control(a, c);
             a.step(1.0 / 240, c);
         }
         const World::OrbitInfo o = a.orbitAbout(a.ship.pos, a.ship.vel);
-        std::printf("  arrival: %s after %.0f min; orbit %.0f x %.0f km\n", ap.status().c_str(), steps / 240.0 / 60, o.periAlt / 1000, o.apoAlt / 1000);
+        std::printf("  arrival: %s after %.0f min using %.0f kg; orbit %.0f x %.0f km\n", ap.status().c_str(), steps / 240.0 / 60, 8000 - a.ship.prop, o.periAlt / 1000, o.apoAlt / 1000);
+        CHECK(8000 - a.ship.prop < 1500);
         CHECK(a.self.alive && ap.phase() == nav::Autopilot::Phase::Done);
         CHECK(o.body == kEuropa && o.periAlt > 250e3 && o.apoAlt < 350e3);
     }
@@ -712,6 +751,7 @@ int main() {
     testQuaternions();
     testMoons();
     testTerrain();
+    testCoastShortcut();
     testNavigation();
     testJupiterAtmosphere();
     testEphemeris();

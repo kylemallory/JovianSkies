@@ -31,6 +31,17 @@ QString fmtTime(double s) {
     return fmt(s, 0) + " s";
 }
 
+} // namespace
+
+QString fmtDist(double m) {   // every distance on the HUD and screens: whole metres under 1 km, km under 1 Mm, then Mm
+    const double a = std::fabs(m);
+    if (a >= 1e6) return QString::number(m / 1e6, 'f', 3) + " Mm";
+    if (a >= 1e3) return QString::number(m / 1e3, 'f', 3) + " km";
+    return QString::number(m, 'f', 0) + " m";
+}
+
+namespace {
+
 struct Projector {
     const HudContext& c;
     bool toScreen(const Vec3& world, QPointF& out) const {
@@ -100,11 +111,55 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         p.setBrush(Qt::NoBrush);
         const double s = tgt ? 7 : 5;
         p.drawPolygon(QPolygonF{{sp.x(), sp.y() - s}, {sp.x() + s, sp.y()}, {sp.x(), sp.y() + s}, {sp.x() - s, sp.y()}});
-        const double km = (range - kBodyInfo[b].radius) / 1000;
-        const QString dist = km >= 1e5 ? QString("%1 Mm").arg(km / 1000, 0, 'f', 0) : km >= 1000 ? QString("%1 Mm").arg(km / 1000, 0, 'f', 1) : QString("%1 km").arg(km, 0, 'f', 0);
+        const QString dist = fmtDist(range - kBodyInfo[b].radius);
         p.setFont(mono(11, tgt));
         p.setPen(col);
         p.drawText(QPointF(sp.x() + s + 4, sp.y() + 4), QString("%1  %2").arg(kBodyInfo[b].name, dist));
+    }
+    const QPointF mid(c.size.width() / 2.0, c.size.height() / 2.0);
+    // Off screen: pin to the edge, pointing the way to turn
+    auto edge = [&](QPointF sp) {
+        const QPointF d = sp - mid;
+        const double sx = (c.size.width() / 2.0 - 40) / std::max(1e-6, std::fabs(d.x())), sy = (c.size.height() / 2.0 - 40) / std::max(1e-6, std::fabs(d.y()));
+        return mid + d * std::min(sx, sy);
+    };
+    // Where the navigation target will be when we arrive (about Jupiter)
+    if (c.hasIntercept) {
+        QPointF sp;
+        if (pr.toScreen(c.intercept, sp)) {
+            p.setPen(QPen(kCyan, 1.2, Qt::DashLine));
+            p.setBrush(Qt::NoBrush);
+            p.drawPolygon(QPolygonF{{sp.x(), sp.y() - 10}, {sp.x() + 10, sp.y()}, {sp.x(), sp.y() + 10}, {sp.x() - 10, sp.y()}});
+            p.setFont(mono(11));
+            p.setPen(kCyan);
+            p.drawText(QPointF(sp.x() + 14, sp.y() + 16), QString("%1 AT ARRIVAL  %2 h").arg(QString(kBodyInfo[c.navTarget].name).toUpper()).arg(c.interceptIn / 3600, 0, 'f', 1));
+        }
+    }
+    // Flight director: thrust this way (aim here and hold W until the delta-v runs out)
+    if (norm(c.cueDir) > 0.5) {
+        QPointF sp;
+        const bool on = pr.toScreen(c.camPos + c.cueDir * 1e7, sp);
+        const QColor col(255, 120, 230);
+        p.setBrush(Qt::NoBrush);
+        p.setFont(mono(13, true));
+        if (on) {
+            p.setPen(QPen(col, 2.0));
+            p.drawEllipse(sp, 14.0, 14.0);
+            p.drawLine(sp + QPointF(-22, 0), sp + QPointF(-8, 0)); p.drawLine(sp + QPointF(8, 0), sp + QPointF(22, 0));
+            p.drawLine(sp + QPointF(0, -22), sp + QPointF(0, -8)); p.drawLine(sp + QPointF(0, 8), sp + QPointF(0, 22));
+            p.setPen(col);
+            p.drawText(QPointF(sp.x() + 26, sp.y() - 8), QString("BURN  %1 m/s").arg(c.cueDv, 0, 'f', 0));
+        } else {
+            const QPointF e = edge(sp);
+            const QPointF dir = (e - mid) / std::max(1e-6, std::hypot(e.x() - mid.x(), e.y() - mid.y()));
+            const QPointF n(-dir.y(), dir.x());
+            p.setPen(QPen(col, 2.0));
+            p.setBrush(col);
+            p.drawPolygon(QPolygonF{e + dir * 14, e - dir * 6 + n * 9, e - dir * 6 - n * 9});
+            p.setBrush(Qt::NoBrush);
+            p.setPen(col);
+            p.drawText(e - dir * 30 + QPointF(-40, 4), QString("BURN %1").arg(c.cueDv, 0, 'f', 0));
+        }
     }
 }
 
@@ -134,8 +189,7 @@ void bar(QPainter& p, const QRectF& r, double frac, const QColor& col) {
 struct Orbit { QString body; double alt, speed; QString peri, apo; bool periLow; };
 Orbit orbitOf(const World& w) {   // about the dominant body (the moon whose sphere of influence we're in, else Jupiter)
     const World::OrbitInfo i = w.orbitAbout(w.ship.pos, w.ship.vel);
-    auto km = [](double m) { return std::fabs(m) >= 1e6 ? fmt(m / 1000, 0) + " km" : fmt(m / 1000, 1) + " km"; };
-    Orbit o{kBodyInfo[i.body].name, i.altitude / 1000, i.speed / 1000, km(i.periAlt), i.escaping ? QString("escape") : km(i.apoAlt), i.periAlt < 0};
+    Orbit o{kBodyInfo[i.body].name, i.altitude / 1000, i.speed / 1000, fmtDist(i.periAlt), i.escaping ? QString("escape") : fmtDist(i.apoAlt), i.periAlt < 0};
     return o;
 }
 
@@ -175,21 +229,24 @@ QString focusName(const World& w) {
     return r ? QString::fromStdString(r->name).toUpper() : QString("—");
 }
 
+// The target rows show the combat target when one is selected, else the navigation target (a body).
 std::vector<Row> navRows(const World& w, RefFrame ref) {
     const Ship& s = w.ship;
     const Orbit o = orbitOf(w);
+    const bool nav = !w.focusAlive() && w.navBody >= 0;
+    const double g = w.heightAboveGround(s.pos);
     return {
         {"Hull", QString("%1 %").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText},
-        {"Target", focusName(w), kRed},
-        {"Reference [V]", refFrameName(ref), kCyan},
+        {"Target", nav ? QString(kBodyInfo[w.navBody].name) : focusName(w), nav ? kCyan : kRed},
+        {"Target range", w.focusAlive() ? fmtDist(norm(w.focusPos() - s.pos))
+                         : nav ? fmtDist(norm(w.bodyPos(w.navBody) - s.pos) - kBodyInfo[w.navBody].radius) : QString("—")},
+        {"Reference [V]", refFrameName(ref, &w), kCyan},
         {"Rel. velocity", fmt(norm(w.relativeVelocity(ref)), 1) + " m/s"},
-        {"Altitude (" + o.body + ")", std::fabs(o.alt) >= 1000 ? fmt(o.alt, 0) + " km" : fmt(o.alt, 2) + " km"},
-        {"Above ground", [&] { const double g = w.heightAboveGround(s.pos); return g < 100e3 ? fmt(g, 0) + " m" : QString("—"); }(),
-         w.heightAboveGround(s.pos) < 1000 ? kWarn : kText},
+        {"Altitude (" + o.body + ")", fmtDist(o.alt * 1000)},
+        {"Above ground", g < 100e3 ? fmtDist(g) : QString("—"), g < 1000 ? kWarn : kText},
         {"Orbital speed", fmt(o.speed, 3) + " km/s"},
         {"Periapsis", o.peri, o.periLow ? kWarn : kText},
         {"Apoapsis", o.apo},
-        {"Target range", w.focusAlive() ? fmt(norm(w.focusPos() - s.pos) / 1000, 2) + " km" : QString("—")},
         {"Kills / deaths", QString("%1 / %2").arg(w.self.kills).arg(w.self.deaths)},
     };
 }
@@ -265,8 +322,8 @@ QString statusText(const HudContext& c) {
     if (!w.self.alive) return w.authority ? QString("SHIP DESTROYED — respawning in %1 s").arg(fmt(std::max(0.0, w.self.respawnIn), 0))
                                           : QString("SHIP DESTROYED — respawning shortly");
     if (!c.captured) return "Click the view to take mouse control (aim). W/S/A/D/R/F thrust relative to your aim. F1: help  Esc: menu";
-    if (c.matching) return vmag > 0.2 ? QString("MATCHING VELOCITY with %1 — %2 m/s to go").arg(refFrameName(c.ref)).arg(fmt(vmag, 1))
-                                      : QString("Velocity matched with %1").arg(refFrameName(c.ref));
+    if (c.matching) return vmag > 0.2 ? QString("MATCHING VELOCITY with %1 — %2 m/s to go").arg(refFrameName(c.ref, c.world)).arg(fmt(vmag, 1))
+                                      : QString("Velocity matched with %1").arg(refFrameName(c.ref, c.world));
     if (t.burning) return QString("BURNING — %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 2))
                        .arg(t.throttle < 0.999 ? QString(" (limited to %1% by %2)").arg(fmt(t.throttle * 100, 0)).arg(QString::fromStdString(t.govAxis)) : QString());
     if (t.hasCmd) return QString("SWINGING THRUST BODY — %1° to align (RCS also pushing)").arg(fmt(t.alignErrDeg, 0));
@@ -348,7 +405,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             const double r = focus ? 16 : 12;
             p.drawRect(QRectF(sp - QPointF(r, r), QSizeF(2 * r, 2 * r)));
             bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 4), health / maxHealth, col);
-            label(p, sp + QPointF(r + 4, -8), QString("%1 %2 km").arg(name).arg(fmt(range / 1000, 2)), col, 10);
+            label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(range)), col, 10);
             if (focus) label(p, sp + QPointF(r + 4, 6), QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), col, 10);
         } else if (focus) {
             edgeArrow(p, c.size, sp, kRed, name);
@@ -362,7 +419,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         const double r = 11;
         p.drawPolygon(QPolygonF({sp + QPointF(0, -r), sp + QPointF(r, 0), sp + QPointF(0, r), sp + QPointF(-r, 0)}));
         bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 3), health / kShipHealth, col);
-        label(p, sp + QPointF(r + 4, -8), QString("%1 %2 km").arg(name).arg(fmt(norm(pos - s.pos) / 1000, 2)), col, 10);
+        label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(norm(pos - s.pos))), col, 10);
     };
     // Lead markers for the focused hostile: where to aim so each weapon's projectile meets it.
     if (w.focusAlive()) {
@@ -463,7 +520,7 @@ void drawRadar(QPainter& p, const HudContext& c) {
     }
     if (w.zoneActive) {
         const double dz = norm(w.zonePos - pod);
-        label(p, ctr + QPointF(-R, R + 18), dz < kZoneRadius ? QString("IN DRONE ZONE") : QString("ZONE %1 km").arg(fmt(dz / 1000, 1)),
+        label(p, ctr + QPointF(-R, R + 18), dz < kZoneRadius ? QString("IN DRONE ZONE") : QString("ZONE %1").arg(fmtDist(dz)),
               dz < kZoneRadius ? kWarn : QColor(255, 190, 80), 10, true);
     }
     p.restore();
@@ -486,7 +543,7 @@ void drawThreats(QPainter& p, const HudContext& c) {
                 const double ang = std::atan(kZoneRadius / dz);
                 const double rpx = std::clamp(ang / (c.fov * kDeg / 2) * c.size.height() / 2, 10.0, 600.0);
                 p.drawEllipse(sp, rpx, rpx);
-                label(p, sp + QPointF(-40, -rpx - 6), QString("DRONE ZONE %1 km").arg(fmt(dz / 1000, 1)), zc, 10, true);
+                label(p, sp + QPointF(-40, -rpx - 6), QString("DRONE ZONE %1").arg(fmtDist(dz)), zc, 10, true);
             } else {
                 edgeArrow(p, c.size, sp, zc, "ZONE");
             }
@@ -517,7 +574,7 @@ void drawThreats(QPainter& p, const HudContext& c) {
             }
             label(p, sp + QPointF(-r0, -r0 - 6), "HIT BY " + name, col, 11, true);
         } else {
-            edgeArrow(p, c.size, sp, col, QString("HIT: %1 %2 km").arg(name).arg(fmt(range / 1000, 1)));
+            edgeArrow(p, c.size, sp, col, QString("HIT: %1 %2").arg(name, fmtDist(range)));
         }
     }
 }
@@ -562,8 +619,14 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "Tab             cockpit / chase view",
         "Right-drag      orbit the chase camera (Home resets)",
         "Wheel, + / -    zoom / field of view",
-        "V               cycle velocity reference frame",
+        "V               velocity reference: target, orbit,",
+        "                nearest body, nav target",
         "F2              change faction (allies: green)",
+        "J               navigation target (Jupiter, moons)",
+        ". / ,           time warp up / off (solo, no hostiles)",
+        "U               autopilot to the nav target / off",
+        "Flying by hand  aim at the BURN marker, hold W until",
+        "                its delta-v reaches 0",
         "Esc menu   ` console (every key is a bind)   N network",
         "K scores   M mute   P pause   H HUD",
     };
@@ -599,11 +662,12 @@ void drawHelp(QPainter& p, const HudContext& c) {
 
 } // namespace
 
-QString refFrameName(RefFrame f) {
+QString refFrameName(RefFrame f, const World* w) {
     switch (f) {
     case RefFrame::Target: return "TARGET";
     case RefFrame::CircularOrbit: return "CIRCULAR ORBIT";
-    case RefFrame::IoCentered: return "IO-CENTRED";
+    case RefFrame::IoCentered: return w ? QString(kBodyInfo[w->dominantBody(w->ship.pos)].name).toUpper() : QString("BODY");
+    case RefFrame::NavBody: return w && w->navBody >= 0 ? QString(kBodyInfo[w->navBody].name).toUpper() + " (NAV)" : QString("NAV TARGET");
     }
     return {};
 }
@@ -627,6 +691,15 @@ void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c) 
     } else if (which == 1) {
         drawBodyDiagram(p, s, QRectF(10, 50, size.width() - 20, size.height() - 60));
         label(p, QPointF(18, size.height() - 14), "seen from above/behind your seat", kDim, 13);
+    } else if (c.navPhase && !c.nav.empty()) {   // navigating, no hostiles near: the trip, then where we are
+        std::vector<Row> rs;
+        for (const auto& [k, v] : c.nav) rs.push_back({k, v, k == "Target" ? kCyan : kText});
+        const Orbit o = orbitOf(w);
+        rs.push_back({"Altitude (" + o.body + ")", fmtDist(o.alt * 1000)});
+        rs.push_back({"Reference [V]", refFrameName(c.ref, c.world), kCyan});
+        rs.push_back({"Rel. velocity", fmt(norm(w.relativeVelocity(c.ref)), 1) + " m/s"});
+        const double lh = std::min(25.0, (size.height() - 66.0) / rs.size());
+        rows(p, QRectF(18, 56, size.width() - 36, rs.size() * lh), rs, lh >= 22 ? 17 : 14, lh);
     } else {
         rows(p, QRectF(18, 56, size.width() - 36, 200), navRows(w, c.ref), 17, 25);
     }
@@ -655,7 +728,7 @@ void drawHud(QPainter& p, const HudContext& c) {
         const QPointF ctr(W / 2.0, H / 2.0);
         const double vmag = norm(w.relativeVelocity(c.ref));
         label(p, ctr + QPointF(-260, -4), QString("%1 m/s").arg(fmt(vmag, 1)), kGreen, 15, true);
-        label(p, ctr + QPointF(-260, 14), QString("vs %1").arg(refFrameName(c.ref)), kGreen, 10);
+        label(p, ctr + QPointF(-260, 14), QString("vs %1").arg(refFrameName(c.ref, c.world)), kGreen, 10);
         const Telemetry& t = s.tel;
         QString drive = "COAST";
         QColor dc = kDim;
@@ -706,7 +779,7 @@ void drawHud(QPainter& p, const HudContext& c) {
         p.drawText(QPointF(14, H - 30), QString("VIEW [Tab]: CHASE  FOV %1° [+/-]  dist %2 m [wheel]  orbit [right-drag, Home]")
                    .arg(fmt(c.fov, 0)).arg(fmt(c.chaseDist, 0)));
         p.drawText(QPointF(14, H - 14), QString("Dust = particles at rest relative to %1 [V]   %2   %3 fps")
-                   .arg(refFrameName(c.ref)).arg(!c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]").arg(fmt(c.fps, 0)));
+                   .arg(refFrameName(c.ref, c.world)).arg(!c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]").arg(fmt(c.fps, 0)));
     }
     // Warnings (both views): centred under the status line, with live values.
     {

@@ -38,6 +38,12 @@ struct HudContext {
     int navTarget = -1;       // body chosen for navigation (core/Bodies.h), or -1
     std::vector<std::pair<QString, QString>> nav;   // navigation panel rows (empty: hidden)
     int warp = 1;
+    bool navPhase = false;    // navigating with no hostiles near: the cockpit's navigation screen shows the trip
+    sj::Vec3 cueDir;          // flight director: thrust this way now (zero: coast)
+    double cueDv = 0;         // m/s to go on that burn
+    bool hasIntercept = false;
+    sj::Vec3 intercept;       // where the nav target will be at arrival (world frame, about Jupiter)
+    double interceptIn = 0;   // s
     struct Attacker { int id; double age; };   // who hit us recently (s ago)
     std::vector<Attacker> attackers;
 };
@@ -45,4 +51,5 @@ struct HudContext {
 void drawHud(QPainter& p, const HudContext& c);
 // Cockpit display contents: 0 = SYSTEMS (left), 1 = SHIP vs AIM (centre), 2 = NAVIGATION (right).
 void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c);
-QString refFrameName(sj::RefFrame f);
+QString refFrameName(sj::RefFrame f, const sj::World* w = nullptr);   // with a world: body names
+QString fmtDist(double m);   // "850 m", "42.170 km", "185.764 Mm" (whole metres under 1 km, km under 1 Mm)

@@ -326,7 +326,7 @@ uniform vec2 uSun; uniform float uAspect; uniform float uI;
 vec3 ghost(vec2 p, vec2 c, float r, vec3 col) {
     vec2 d = p - c; d.x *= uAspect;
     float k = length(d) / r;
-    return col * (smoothstep(1.0, 0.82, k) * (0.35 + 0.65 * k * k));
+    return col * (smoothstep(1.0, 0.7, k) * (0.6 + 0.4 * k * k));   // soft-edged: a glint, not a bright-rimmed disc
 }
 void main() {
     vec2 p = vUv;
@@ -1005,7 +1005,11 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             if (dist - R > 4.0e6) continue;   // too far to matter
             const bool byTerrain = b == terrainBody && terrain_.covered(b);   // the terrain pass draws this one
             QMatrix4x4 proj;
-            proj.perspective(in.cam.fovDeg, in.cam.aspect, float(std::max(0.5, dist - R * 1.2)), float(dist + R * 1.2));
+            // Near plane on view depth, not distance: off to the side of the view the near face sits at a
+            // smaller depth than its distance (cos of up to ~50 deg at the corners), and a near plane at
+            // dist - R clipped it away, leaving the inside of the far hemisphere. A quarter of that is safe;
+            // each body has its own depth range, so precision doesn't suffer.
+            proj.perspective(in.cam.fovDeg, in.cam.aspect, float(std::max(0.5, (dist - R * 1.2) * 0.25)), float(dist + R * 1.2));
             planetProg_.setUniformValue("uViewProj", proj * viewRot);
             // Shadows from every other body that could pass between this one and the Sun
             QVector3D occP[4]; GLfloat occR[4]; int n = 0;
@@ -1172,7 +1176,10 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         }
         const float edge = std::max(std::fabs(sunNdc_.x()), std::fabs(sunNdc_.y()));
         const float onScreen = clip.w() > 0 ? std::clamp((1.25f - edge) / 0.35f, 0.0f, 1.0f) : 0.0f;
-        sunFlare_ = flareOn_ ? onScreen * sunOcclusion_ * float(sunVisibility(w, cam)) : 0.0f;
+        // Eased (~0.2 s): the occlusion query, the edge fade and eclipses can all jump between frames, and
+        // the ghosts popping on and off read as discs flickering over planets.
+        const float target = flareOn_ ? onScreen * sunOcclusion_ * float(sunVisibility(w, cam)) : 0.0f;
+        sunFlare_ += (target - sunFlare_) * std::clamp(in.dt / 0.2f, 0.0f, 1.0f);
     }
 
     // ---------------- Additive effects ----------------

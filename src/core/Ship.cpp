@@ -38,6 +38,30 @@ bool Ship::checkInhibit(const Vec3& F) const {
     return false;
 }
 
+bool Ship::settled(const Controls& c) const {
+    // Small residual spin and gimbal error don't count: the attitude hold would only trim them, and
+    // demanding exact zero kept warp on the slow full model (the jets limit-cycle against tiny torques).
+    return norm(c.thrustCmd) < 1e-6 && !(c.useWorldThrust && norm(c.thrustWorld) > 1e-6) && !c.fire && c.coilTrigger == coilSeen_ &&
+           !coilPending_ && norm(w) < 0.02 && angleBetween(qPod, c.gimbalLocked ? q : c.podTarget) < 0.02 &&
+           std::fabs((c.radiatorsDeployed ? 1.0 : 0.0) - radExt) < 1e-9;
+}
+
+void Ship::coast(double dt, const Controls& c, const GravityFn& gravity) {
+    vel += gravity(pos) * (0.5 * dt);
+    pos += vel * dt;
+    vel += gravity(pos) * (0.5 * dt);
+    w = {};                                        // attitude held exactly
+    qPod = c.gimbalLocked ? q : c.podTarget;       // the gimbal finishes its last fraction of a degree
+    tel.mainThrust = tel.rcsThrust = 0;
+    coilCooldown = std::max(0.0, coilCooldown - dt);
+    shots.clear();
+    slugs.clear();
+    tel.burning = tel.hasCmd = tel.aligning = tel.firing = false;
+    tel.throttle = 0;
+    tel.accel = tel.thrustCmdWorld = {};
+    std::fill(tel.rcsLevel.begin(), tel.rcsLevel.end(), 0.0);
+}
+
 void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     exhaustVel = std::clamp(c.exhaustVelocity, 50e3, 300e3);
     radExt += std::clamp((c.radiatorsDeployed ? 1.0 : 0.0) - radExt, -0.6 * dt, 0.6 * dt);
@@ -143,7 +167,8 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
         const Vec3 ax = ev / s;
         const Vec3 alpha{cap.x / mp.inertia.m[0][0], cap.y / mp.inertia.m[1][1], cap.z / mp.inertia.m[2][2]};
         const double aEff = 0.6 / (std::fabs(ax.x) / alpha.x + std::fabs(ax.y) / alpha.y + std::fabs(ax.z) / alpha.z);
-        wDes = ax * std::min({kBodyRateMax, std::sqrt(2 * aEff * theta), kAttP * theta});
+        const double rateMax = c.bodyRateMax > 0 ? std::min(c.bodyRateMax, kBodyRateMax) : kBodyRateMax;
+        wDes = ax * std::min({rateMax, std::sqrt(2 * aEff * theta), kAttP * theta});
     }
     const Vec3 Iw = mp.inertia * w;
     const Vec3 tauCmd = mp.inertia * ((wDes - w) * kAttGain) + cross(w, Iw) - tauReact;
@@ -151,7 +176,7 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     // While the body swings, the RCS translates along the commanded direction as best it can.
     const bool aligning = hasCmd && !burn;
     Vec3 fReq{};
-    if (aligning) fReq = qi.rotate(T) * (std::min(c.maxAccel, kRcsTransAccel) * mp.mass);
+    if (aligning && c.rcsAssist) fReq = qi.rotate(T) * (std::min(c.maxAccel, kRcsTransAccel) * mp.mass);
 
     alloc_ = allocate(cols, fReq, tauCmd - mainTorque, 1.0 / 2e5, 3.0 / 1e6, 30, alloc_);
     Vec3 fR{}, tR{};

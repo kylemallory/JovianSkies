@@ -123,6 +123,21 @@ void GameWindow::startBus() {
             {"julian_date", world_.jd()}, {"wave", world_.wave + 1}, {"drone_level", world_.droneLevel},
         };
         if (world_.zoneActive) o["zone"] = QJsonObject{{"pos_m", arr3(world_.zonePos)}, {"range_m", round3(norm(world_.zonePos - s.bodyOrigin()))}};
+        o["time_warp"] = warp_;
+        o["propellant_kg"] = round3(s.prop);
+        if (navTarget_ >= 0) {   // the navigation target and the guidance (autopilot when flying, else the flight director)
+            const sj::nav::Autopilot& g = guide();
+            const double burnAt = g.nextBurnAt(world_);
+            QJsonObject n{{"target", QString(kBodyInfo[navTarget_].name).toLower()},
+                          {"range_m", round3(norm(world_.bodyPos(navTarget_) - s.pos) - kBodyInfo[navTarget_].radius)},
+                          {"speed_vs_target_ms", round3(norm(s.vel - world_.bodyVel(navTarget_)))},
+                          {"autopilot", autopilot_.active()}, {"phase", sj::nav::Autopilot::phaseName(g.phase())},
+                          {"status", QString::fromStdString(g.status())}, {"burning", g.burning()}, {"burn_to_go_ms", round3(g.toGain())},
+                          {"next_burn_in_s", burnAt >= 0 ? QJsonValue(round3(burnAt - world_.time)) : QJsonValue()},
+                          {"arrival_in_s", g.plan().ok ? QJsonValue(round3(g.arrivalTime() - world_.time)) : QJsonValue()},
+                          {"plan_dv_ms", g.plan().ok ? QJsonValue(round3(g.plan().dv())) : QJsonValue()}};
+            o["nav_target"] = n;
+        }
         return o;
     }});
 }

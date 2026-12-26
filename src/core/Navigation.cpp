@@ -211,6 +211,7 @@ void Autopilot::engage(const World& w, int target, double altitude, const Transf
     alt_ = altitude;
     burning_ = false;
     shot_ = false;
+    descentDone_ = false;
     nextShoot_ = -1;
     nextSolve_ = -1;
     nextAim_ = -1;
@@ -226,9 +227,68 @@ void Autopilot::engage(const World& w, int target, double altitude, const Transf
 }
 
 bool Autopilot::control(const World& w, Controls& c) {
+    const bool r = controlImpl(w, c);
+    // Hold the burn direction steady: chasing small swings in the guidance (which grow as the remaining
+    // delta-v shrinks) slews the whole ship back and forth on RCS. Re-point only past 15 degrees; with
+    // little left to gain, finish rather than swing round.
+    if (r && c.useWorldThrust && norm(c.thrustWorld) > 0) {
+        const Vec3 want = normalized(c.thrustWorld);
+        if (!holding_ || (dot(want, holdDir_) < std::cos(15 * kDeg) && toGain_ > 5)) { holdDir_ = want; holding_ = true; }
+        const double along = dot(c.thrustWorld, holdDir_);
+        if (along <= 0.3 * norm(c.thrustWorld)) { c.useWorldThrust = false; c.thrustWorld = {}; }
+        else { c.thrustWorld = holdDir_ * along; c.maxAccel = std::min(c.maxAccel, std::max(0.2, along * 0.5)); }
+    } else {
+        holding_ = false;
+    }
+    cue_ = r && c.useWorldThrust && norm(c.thrustWorld) > 0 ? normalized(c.thrustWorld) : Vec3{};
+    if (!r || !c.useWorldThrust) toGain_ = phase_ == Phase::Wait ? plan_.dvDepart : burning_ ? toGain_ : 0;
+    return r;
+}
+
+double Autopilot::nextBurnAt(const World& w) const {
+    switch (phase_) {
+    case Phase::Wait: return plan_.tDepart;
+    case Phase::Depart: return w.time;
+    case Phase::Arrive: {   // burning now, or the next periapsis (where the retro-burn happens)
+        if (burning_) return w.time;
+        const Vec3 d = w.ship.pos - w.bodyPos(target_), u = w.ship.vel - w.bodyVel(target_);
+        const double mu = kBodyInfo[target_].mu, r = norm(d), rv = dot(d, u);
+        const double a = 1 / (2 / r - norm2(u) / mu);
+        const double e = norm(cross(u, cross(d, u)) / mu - d / r);
+        if (e < 0.02) return w.time;
+        if (a > 0) {
+            const double E = std::atan2(rv / std::sqrt(mu * a), 1 - r / a), M = E - e * std::sin(E);
+            const double n = std::sqrt(mu / (a * a * a));
+            double tPeri = (M < 0 ? -M : 2 * kPi - M) / n;
+            // A periapsis trim comes first if periapsis is off: it fires as we descend into the quiet zone
+            // (half the sphere of influence), where Jupiter's tide no longer swings it about
+            const double rO = kBodyInfo[target_].radius + alt_, rQ = 0.5 * soiRadius(target_);
+            const Vec3 h = cross(d, u);
+            const double rp = norm2(h) / mu / (1 + e);
+            if (std::fabs(rp - rO) > 0.025 * rO && r > rQ && a * (1 - e) < rQ) {
+                const double cosE = std::clamp((1 - rQ / a) / e, -1.0, 1.0);
+                const double Eq = -std::acos(cosE), Mq = Eq - e * std::sin(Eq);   // inbound: E in (-pi, 0)
+                double dt = (Mq - M) / n;
+                if (dt < 0) dt += 2 * kPi / n;
+                if (dt < tPeri) tPeri = dt;
+            }
+            return w.time + tPeri;
+        }
+        if (rv >= 0) return w.time;   // past periapsis on an escape path: brake now
+        const double F = std::asinh(rv / (e * std::sqrt(-mu * a))), M = e * std::sinh(F) - F;
+        return w.time - M / std::sqrt(mu / (-a * a * a));
+    }
+    case Phase::Coast: return tArrive_ - soiRadius(target_) / std::max(plan_.vInfArrive, 300.0);
+    default: return -1;
+    }
+}
+
+bool Autopilot::controlImpl(const World& w, Controls& c) {
     if (!active()) return false;
     if (!w.self.alive) { phase_ = Phase::Failed; status_ = "ship lost"; return false; }
     c.radiatorsDeployed = true;   // long burns need to shed their heat
+    c.rcsAssist = false;          // planned burns on the main drive alone: RCS costs 10x the propellant per m/s
+    c.bodyRateMax = 0.3;          // turn onto burns unhurried (a half turn in ~10 s): turning propellant scales with the rate
     c.thrustCmd = {};
     c.useWorldThrust = false;
     // Never fly into the ground: climb if we're low and descending
@@ -371,33 +431,134 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
 }
 
 bool Autopilot::arriveControl(const World& w, Controls& c) {
-    // Approach: fall toward the moon at a speed we can still brake from, killing sideways motion, then
-    // pick up circular speed as we reach the orbit's radius.
+    // Real manoeuvres: (1) move periapsis to the orbit's radius, burning along the direction that
+    // changes it fastest per m/s; (2) coast down to periapsis; (3) circularise there.
     const Ship& s = w.ship;
     const BodyInfo& B = kBodyInfo[target_];
     const Vec3 d = s.pos - w.bodyPos(target_), u = s.vel - w.bodyVel(target_);
-    const double r = norm(d), rO = B.radius + alt_;
+    const double r = norm(d), rO = B.radius + alt_, mu = B.mu;
+    auto periR = [mu](const Vec3& rr, const Vec3& vv) {   // two-body periapsis radius
+        const Vec3 h = cross(rr, vv);
+        const double p = norm2(h) / mu;
+        const double e = norm(cross(vv, h) / mu - rr / norm(rr));
+        return p / (1 + e);
+    };
+    const double rp = periR(d, u);
     const Vec3 dh = d / r;
-    Vec3 th = cross(Vec3{0, 1, 0}, dh);
-    th = norm(th) > 0.1 ? normalized(th) : normalized(cross(Vec3{1, 0, 0}, dh));
-    const double aBrake = 4.0;   // m/s^2 of braking margin
-    const double off = r - rO;
-    const double vr = -std::copysign(std::min(5000.0, std::sqrt(2 * aBrake * std::fabs(off))), off);
-    auto smooth = [](double a, double b, double x) { const double t = std::clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3 - 2 * t); };
-    const double vc = std::sqrt(B.mu / r);
-    const Vec3 uWant = dh * vr + th * (vc * smooth(4 * rO, 1.3 * rO, r));
+    const double vr = dot(u, dh);
+    char buf[96];
+    // Which manoeuvre is burning: one can't inherit another's burn (a trim on the way down must not
+    // read as an unfinished descent burn and turn into one)
+    const bool bDescent = burning_ && man_ == kManDescent, bTrim = burning_ && man_ == kManTrim;
+    Vec3 want{};
+    double dvNeed = 0;
+    // At periapsis (or just past it, climbing out), not merely close to the orbit's radius
+    // At (or just past) a periapsis that is where we want the orbit. (A circular orbit is "at periapsis"
+    // everywhere, so the periapsis must also be near the target height, or the guidance flips between
+    // circularising here and descending, swinging the whole ship round on RCS each time.)
+    const bool periOnTarget = std::fabs(rp - rO) < 0.1 * rO;
+    const bool nearPeri = (periOnTarget && r < 1.05 * rp && vr > -0.05 * norm(u)) || (vr >= 0 && r < 2.0 * rO && rp < 1.5 * rO);
+    // Leaving on an escape path (or an orbit reaching out of the sphere of influence): retro-burn into
+    // a circular orbit right here first, then lower it
+    const double eps = norm2(u) / 2 - mu / r;
+    const double ecc = norm(cross(u, cross(d, u)) / mu - dh);
+    const bool escaping = eps >= 0 || (-mu / (2 * eps)) * (1 + ecc) > 0.8 * soiRadius(target_);   // apoapsis out where Jupiter would take us
+    // Capture point: climbing out, or (bound but reaching out where Jupiter takes it) at apoapsis, which on
+    // a near-circular orbit is anywhere
+    const bool atApoNow = eps < 0 && (ecc < 0.05 || r > 0.97 * (-mu / (2 * eps)) * (1 + ecc));
+    if ((escaping && (vr >= 0 || atApoNow) && !nearPeri && (!descentDone_ || eps >= 0)) || (burning_ && man_ == kManRetro)) {
+        // Capture burn: kill the outward speed and make this point apoapsis, with periapsis at the orbit's
+        // radius (a bound orbit that is merely bound can still reach out where Jupiter takes it)
+        Vec3 along = u - dh * vr;
+        along = norm(along) > 1 ? normalized(along) : normalized(cross(Vec3{0, 1, 0}, dh));
+        const Vec3 err = along * std::sqrt(2 * mu * rO / (r * (r + rO))) - u;
+        toGain_ = norm(err);
+        burning_ = toGain_ > (burning_ && man_ == kManRetro ? 0.5 : 2.0);
+        if (burning_) { man_ = kManRetro; descentDone_ = true; }
+        std::snprintf(buf, sizeof buf, "arriving: capture burn (periapsis to %.0f km)", alt_ / 1000);
+        status_ = burning_ ? buf : "arriving: coasting to periapsis";
+        if (burning_) {
+            c.useWorldThrust = true;
+            c.thrustWorld = err;
+            c.maxAccel = std::clamp(toGain_ * 0.5, 0.2, 40.0);
+        }
+        return true;
+    }
+    // (1a) Bound: a Hohmann descent. Near apoapsis (at once for a near-circular orbit), set our speed so
+    // this point is apoapsis and periapsis sits at the orbit's radius.
+    // Out near the edge of the sphere of influence Jupiter's tide swings periapsis by more than the trim
+    // threshold within minutes, so after the descent burn don't chase it until we're well inside.
+    const bool tideQuiet = r < 0.5 * soiRadius(target_);
+    if (!escaping && !nearPeri && (!descentDone_ || tideQuiet || bDescent) && std::fabs(rp - rO) > (bDescent ? 0.01 : 0.025) * rO) {
+        const double a = -mu / (2 * eps), apo = a * (1 + ecc);
+        const bool atApo = ecc < 0.05 || r > 0.97 * apo;
+        // Not at apoapsis: well inside, trim on the way (below); out in the tide, wait for apoapsis
+        if (!atApo && !bDescent && !tideQuiet) { status_ = "arriving: coasting to apoapsis for the descent burn"; toGain_ = 0; return true; }
+        if (!atApo && !bDescent) goto trim;
+        Vec3 along = u - dh * vr;
+        along = norm(along) > 1 ? normalized(along) : normalized(cross(Vec3{0, 1, 0}, dh));
+        const Vec3 err = along * std::sqrt(2 * mu * rO / (r * (r + rO))) - u;
+        toGain_ = norm(err);
+        burning_ = bDescent ? toGain_ > 0.5 : toGain_ > 2.0;
+        if (burning_) { descentDone_ = true; man_ = kManDescent; }   // once started, out here it's one burn (however it ends)
+        std::snprintf(buf, sizeof buf, "arriving: descent burn (periapsis to %.0f km)", alt_ / 1000);
+        status_ = burning_ ? buf : "arriving: coasting to periapsis";
+        if (burning_) {
+            c.useWorldThrust = true;
+            c.thrustWorld = err;
+            c.maxAccel = std::clamp(toGain_ * 0.5, 0.2, 40.0);
+        }
+        return true;
+    }
+trim:
+    // Out in the tide only a genuinely hyperbolic approach gets trimmed; a bound orbit's periapsis is
+    // swung back and forth by Jupiter and left alone until we're well inside
+    if (!nearPeri && (eps >= 0 || tideQuiet || bTrim) && std::fabs(rp - rO) > (bTrim ? 0.01 : 0.025) * rO) {
+        // (1b) Incoming on a hyperbola: trim periapsis along the direction that moves it fastest per m/s
+        Vec3 g{};
+        const double dv = 0.5;
+        for (int k = 0; k < 3; ++k) {
+            Vec3 e{}; (k == 0 ? e.x : k == 1 ? e.y : e.z) = dv;
+            (k == 0 ? g.x : k == 1 ? g.y : g.z) = (periR(d, u + e) - periR(d, u - e)) / (2 * dv);
+        }
+        const double gn = norm(g);
+        if (gn < 1e-9) return true;
+        dvNeed = std::fabs(rp - rO) / gn;
+        want = g / gn * (rp < rO ? 1.0 : -1.0);
+        burning_ = bTrim ? dvNeed > 0.3 : dvNeed > 2.0; if (burning_) man_ = kManTrim;
+        std::snprintf(buf, sizeof buf, "arriving: setting periapsis to %.0f km", alt_ / 1000);
+        status_ = burning_ ? buf : "arriving: coasting to periapsis";
+        toGain_ = dvNeed;
+        if (burning_) {
+            c.useWorldThrust = true;
+            c.thrustWorld = want;
+            c.maxAccel = std::clamp(dvNeed * 0.2, 0.2, 5.0);   // gently: the direction changes as we burn
+        }
+        return true;
+    }
+    if (!nearPeri) { burning_ = false; status_ = "arriving: coasting to periapsis"; toGain_ = 0; return true; }
+    // (3) Circularise: circular speed along our motion, with a gentle pull toward the orbit's radius
+    Vec3 along = u - dh * vr;
+    along = norm(along) > 1 ? normalized(along) : normalized(cross(Vec3{0, 1, 0}, dh));
+    // Circular at this height (no radial push toward the target height: a radial velocity is itself
+    // eccentricity). If this height is off, the descent/trim logic above makes a Hohmann adjustment.
+    const Vec3 uWant = along * std::sqrt(mu / r);
     const Vec3 err = uWant - u;
     const double e = norm(err);
-    if (std::fabs(off) < 0.02 * rO && e < 3) {
+    // Done when the orbit itself is right (periapsis and apoapsis both near the radius), not merely our
+    // current height and speed
+    const double ra = ecc < 1 ? (-mu / (2 * eps)) * (1 + ecc) : 1e30;
+    if (std::fabs(rp - rO) < 0.02 * rO && std::fabs(ra - rO) < 0.02 * rO && e < 3) {
         phase_ = Phase::Done;
         burning_ = false;
-        char buf[96];
+        toGain_ = 0;
         std::snprintf(buf, sizeof buf, "in orbit %.0f km above %s", alt_ / 1000, B.name);
         status_ = buf;
         return false;
     }
-    burning_ = e > (burning_ ? 0.5 : 2.0);
-    status_ = "arriving";
+    burning_ = e > (burning_ && man_ == kManCirc ? 0.5 : 2.0); if (burning_) man_ = kManCirc;
+    toGain_ = e;
+    status_ = burning_ ? "arriving: retro-burn to circularise" : "arriving: settling";
     if (burning_) {
         c.useWorldThrust = true;
         c.thrustWorld = err;

@@ -37,6 +37,17 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
   - **Arrival:** fall toward the moon at a speed it can still brake from, kill sideways motion, then build circular speed at the orbit's radius. This is crude and costly (~4.5 t from 8,000 km out); a proper capture burn is next.
   - **Time warp** (1/10/25/100×) runs more 240 Hz steps per frame, so physics is unchanged. It's solo only, turns off with hostiles within 200 km, and runs slower rather than skipping steps when the machine can't keep up.
   - **Navigation panel** (`nav.target`, `J`): target, range, closing speed, window, flight time, Δv, arrival, autopilot state. There are markers for every body.
+- **Autopilot burns:** burns use the main drive only, with no RCS assist (RCS exhaust is 5 km/s against 50 km/s). The ship turns onto a burn at 0.3 rad/s and holds the burn direction.
+- **The arrival sequence:**
+  1. a capture or descent burn (Hohmann: this point becomes apoapsis and periapsis lands at the target height);
+  2. no re-trims while beyond half the sphere of influence (the tide swings periapsis there);
+  3. one trim on entering;
+  4. circularise at periapsis, then a Hohmann adjustment if that height is off.
+
+  "In orbit" means periapsis and apoapsis are both within 2%.
+- **Time warp coasting:** while coasting, a settled ship (no thrust; small spin and gimbal error allowed) steps ballistically, with attitude held. That's what lets 100× actually run at 100×.
+- **The flight director** runs the same guidance as advice for flying by hand: BURN marker, countdown, target at arrival.
+- **Per-planet depth ranges:** the near plane is set on view depth (a quarter of distance minus 1.2 R), so planets off-centre aren't clipped.
 - **Key binds:** `config.cfg` now restores the defaults and then saves only your differences, so new default binds reach existing players. Old-format configs get new defaults whose key and command are both free.
 
 **2026-12-25: The ship bus (phase 2 of the command layer)**
@@ -283,6 +294,20 @@ Ships are built from **parts** (components) declared in data files. At startup e
 - **Remote projectiles are drawn on the same delay as remote ships.** Ships are interpolated 120 ms in the past, so their bolts are drawn 120 ms in the past too and leave the ship you see. Hit testing still uses true positions.
 
 ## Parked ideas
+
+**Navigation gates: a burn plan the pilot and the autopilot both follow** (user, 2026-12-25; the next navigation milestone)
+
+- **The plan:** the navigation computer turns a trip into a list of planned burns ("gates"), not reactive guidance.
+  - Each gate has an ignition time and position, a thrust direction, a delta-v, and a burn duration (from mass and thrust).
+  - The plan is re-checked in the full gravity model; gates move if Jupiter's tide shifts things.
+- **The HUD and cockpit:**
+  - the next gate as a ring on the predicted path, with its thrust-direction marker;
+  - "IGNITION in m:ss", then "CUT-OFF in m:ss";
+  - the later gates smaller, with "gate n of N";
+  - the cockpit NAVIGATION screen lists them all.
+- **The autopilot** orients early, lights at ignition and cuts at cut-off. Flying by hand follows the same plan.
+- **Coverage:** transfers fit too (departure, mid-course and arrival gates).
+- **Why:** reactive guidance couldn't say when burns would come (the countdown missed trims) and made needless small corrections.
 
 **Configurable displays: cockpit screens and HUD slots** (user, 2026-12-25)
 

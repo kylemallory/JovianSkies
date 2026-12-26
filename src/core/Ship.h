@@ -21,6 +21,8 @@ struct Controls {
     bool useWorldThrust = false; // velocity assists command a world direction instead
     Vec3 thrustWorld;
     double maxAccel = 1e9;       // m/s^2 cap requested by assists
+    double bodyRateMax = 0;      // rad/s cap on the body's turn rate (0: the ship's full rate); RCS spent turning scales with it
+    bool rcsAssist = true;       // translate with RCS while the body swings onto the thrust (10x the propellant per m/s; the autopilot turns it off)
     bool fire = false;
     double convergeRange = 1500;  // m: repeaters toe in so both bolts cross the aim line here
     int coilTrigger = 0;          // increments once per coilgun trigger press
@@ -54,6 +56,11 @@ public:
     Ship();
     void reset(const Vec3& pos, const Vec3& vel, const Quat& att);
     void step(double dt, const Controls& c, const GravityFn& gravity);
+    // A settled ship coasting (no thrust, attitude held, gimbal still): translation under gravity only,
+    // skipping the thruster allocation. Lets time warp run at full speed; physics is the same while the
+    // ship is genuinely coasting (the attitude hold would fire nothing).
+    void coast(double dt, const Controls& c, const GravityFn& gravity);
+    bool settled(const Controls& c) const;   // coast() is equivalent to step() for these controls
 
     Vec3 bodyOrigin() const { return pos - q.rotate(mp.com); }   // pod centre, world
     Vec3 podForward() const { return qPod.rotate({0, 0, 1}); }

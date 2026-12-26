@@ -425,6 +425,7 @@ Vec3 World::relativeVelocity(RefFrame f) const {
         return u - along * std::sqrt(kBodyInfo[b].mu / norm(r));
     }
     case RefFrame::IoCentered: break;   // the dominant body's frame (Io near Io)
+    case RefFrame::NavBody: if (navBody >= 0 && navBody < kBodyCount) return ship.vel - bodyVel(navBody); break;
     }
     return ship.vel - bodyVel(dominantBody(ship.pos));
 }
@@ -785,7 +786,8 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     // --- Own ship --------------------------------------------------------------------------------
     newShots_.clear();
     if (self.alive) {
-        ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
+        if (coastFast && ship.settled(c)) ship.coast(dt, c, [this](const Vec3& p) { return gravity(p); });
+        else ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
         // New shots leave the muzzle at the end of this step: they join the projectile list after it
         // has been advanced (otherwise they would start one step, ~7 m at orbital speed, ahead of the gun).
         for (const Shot& s : ship.shots) { newShots_.push_back({s, Weapon::Plasma, localId, ship.vel}); ++shotsFired; }

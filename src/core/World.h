@@ -146,7 +146,7 @@ struct Explosion { Vec3 pos, vel; double age; };
 struct Tracer { Vec3 origin, originVel, head; double age; Weapon kind; int owner; double deathAge; };
 inline constexpr double kPlasmaTrailLife = 0.3, kSlugTrailLife = 0.5;
 
-enum class RefFrame { Target = 0, CircularOrbit = 1, IoCentered = 2 };
+enum class RefFrame { Target = 0, CircularOrbit = 1, IoCentered = 2, NavBody = 3 };   // IoCentered: the dominant body
 
 class World {
 public:
@@ -169,6 +169,8 @@ public:
     Vec3 toBodyFrame(int b, const Vec3& worldDir) const;   // a direction in the moon's rotating, body-fixed frame
     double groundRadius(int b, const Vec3& p) const;       // distance from the body's centre to its ground below p, m
     double heightAboveGround(const Vec3& p) const;         // above the dominant body's terrain (Jupiter: its cloud tops)
+    bool coastFast = false;                    // time warp: settled, coasting ships skip the thruster solver (Ship::coast)
+    int navBody = -1;                          // navigation target (core/Bodies.h): the NavBody reference frame
     uint32_t terrainSeed = 0x10C0FFEEu;        // procedural terrain (core/Terrain.h); the host sends it to guests
     int dominantBody(const Vec3& p) const;     // the moon whose sphere of influence holds p, else Jupiter
     struct OrbitInfo { int body = kIo; double altitude = 0, speed = 0, periAlt = 0, apoAlt = 0, ecc = 0; bool escaping = false; };
