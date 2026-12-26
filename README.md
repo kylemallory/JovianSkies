@@ -79,3 +79,11 @@ leave) and **K** for the scoreboard.
 
 `./build/jovian-skies --screenshot out.png --frames 150 --hold W [--cockpit] [--no-help]` simulates at a fixed 60 Hz with keys held, saves a frame, and exits.
 On Wayland the client runs through XWayland (mouse capture needs cursor warping).
+
+## History
+
+Christmas Eve, 2026 hanging out at an AirBnB with my son, I wanted to play a simple space-shooter. As a teenager, I remember Novell shipped a simple game called "Netwars" with Novell Network. It was a 4-player space-shooter and ran over IPX. It was simple, dirty, fast, and fun. I wanted to play that with my son. In the moment, I probably should have spent a while digging the Internet archives, and trying to find a copy and then trying to make it work on modern Linux, with UDP, etc.  Or, I could unleash Claude-code on the problem, and see how long it would take.  We had a playable, multi-player version within 4 hours, and spend the next 2-3 hours destroying each other, and eventually waves of drones with increasing complexity.
+
+Beyond NetWars, I've also wanted a Space-fighter simulator that genuinely -attempted- to model orbital space-flight dynamics, particularly in a complex environment like the Jovian system. This is the result of that, plus a flood of improvements and feature requests, improved rendering and a smattering of concepts, some borrowed, and hopefully a few original.
+
+I hope you enjoy it. If you do, hit me up. I'd love to try and max-out the server's limit of 64 clients.  It would be an epic battle, assuming the server, network, and PCs could keep up.
