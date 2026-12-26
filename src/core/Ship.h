@@ -35,6 +35,7 @@ struct Telemetry {
     std::vector<double> rcsLevel;   // 0..1 per RCS nozzle
     double alignErrDeg = 0;
     bool hasCmd = false, burning = false, aligning = false;
+    bool rcsTranslating = false;    // RCS pushing along the command while the body swings (rcsAssist)
     double throttle = 0;            // main drive, after the g-governor
     std::string govAxis;
     Vec3 thrustCmdWorld;

@@ -620,28 +620,36 @@ static void testJupiterAndGates() {
     CHECK(ap.phase() == nav::Autopilot::Phase::Wait && ap.plan().ok && ap.plan().aimFixed);
     CHECK(ap.plan().tDepart - w.time < 120);                      // Jupiter is the centre: no window to wait for
     CHECK(ap.plan().dv() > 6000 && ap.plan().dv() < 11000);      // ~3.2 km/s out of Io, ~5.2 km/s into orbit
-    // Gates before departure: the departure, then orbit insertion ~12 h later, in order, with burn times
-    const std::vector<nav::Gate> g0 = ap.gates(w);
-    CHECK(g0.size() == 2 && g0[0].name == "departure" && g0[1].name == "orbit insertion");
-    if (g0.size() == 2) {
-        CHECK(g0[0].tIgnite < g0[1].tIgnite && g0[1].tIgnite - w.time > 8 * 3600);
-        CHECK(g0[1].tCutoff - g0[1].tIgnite > 30 && norm(g0[1].dir) > 0.99);
-    }
-    double insertionPlanned = g0.size() == 2 ? g0[1].tIgnite : 0, insertionActual = -1;
+    // One gate: the next action. Before departure it's the departure burn (COAST to it), with a burn time and a
+    // direction; it holds still while we coast (no thrust), counting down
+    Controls warm = holdAttitude(w.ship);
+    ap.control(w, warm);   // (the guidance picks the departure point on its first look)
+    const nav::Gate g0 = ap.nextGate(w);
+    CHECK(g0.name == "departure" && !g0.burnNow && g0.tIgnite > w.time && g0.tCutoff - g0.tIgnite > 30 && norm(g0.dir) > 0.99);
+    CHECK(ap.gates(w).size() == 1);
+    double insertionPlanned = -1, insertionActual = -1, lastIgn = g0.tIgnite;
+    int jumps = 0;
     int steps = 0;
     for (; steps < 240 * 20 * 3600 && w.self.alive && ap.active(); ++steps) {
         Controls c = holdAttitude(w.ship);
         ap.control(w, c);
         w.step(1.0 / 240, c);
         if (insertionActual < 0 && ap.phase() == nav::Autopilot::Phase::Arrive && ap.burning()) insertionActual = w.time;
+        if (steps % 240 == 0) {   // once a second: the gate's ignition time shouldn't wander while we coast to it
+            const nav::Gate g = ap.nextGate(w);
+            if (!g.burnNow && g.name == "departure") { if (std::fabs(g.tIgnite - lastIgn) > 30) ++jumps; lastIgn = g.tIgnite; }
+            if (insertionPlanned < 0 && (g.name == "orbit insertion" || g.name == "retro-burn into orbit")) insertionPlanned = g.tIgnite;
+        }
     }
     const World::OrbitInfo o = w.orbitAbout(w.ship.pos, w.ship.vel);
     std::printf("  Io -> Jupiter: %s after %.1f h using %.0f kg; orbit %.0f x %.0f km; insertion burn %.1f min from the first plan's gate\n",
                 ap.status().c_str(), steps / 240.0 / 3600, 8000 - w.ship.prop, o.periAlt / 1e3, o.apoAlt / 1e3, (insertionActual - insertionPlanned) / 60);
     CHECK(w.self.alive && ap.phase() == nav::Autopilot::Phase::Done && o.body == kJupiter);
-    CHECK(std::fabs(o.periAlt - 100000e3) < 3000e3 && std::fabs(o.apoAlt - 100000e3) < 3000e3);
+    const double tol = 0.02 * (env::kRJupiter + 100000e3) + 50e3;   // "in orbit": both within 2% of the orbit's radius
+    CHECK(std::fabs(o.periAlt - 100000e3) < tol && std::fabs(o.apoAlt - 100000e3) < tol);
     CHECK(8000 - w.ship.prop < 4500);
-    CHECK(std::fabs(insertionActual - insertionPlanned) < 40 * 60);   // the first plan's gate was right to within 40 min
+    CHECK(std::fabs(insertionActual - insertionPlanned) < 40 * 60);   // the insertion gate, first shown after departure, was right to within 40 min
+    CHECK(jumps <= 2);                                                  // the departure countdown held steady
 }
 
 // Time warp's coasting shortcut: a settled ship coasts exactly as the full step would move it.

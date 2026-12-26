@@ -40,14 +40,19 @@ Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, doubl
 
 // Ballistic flight from (p, v) at game time t0 for `duration` s, with every body's gravity. Returns up
 // to maxPoints positions (world frame, at their own times), stopping early at an impact (hitBody >= 0).
-struct Prediction { std::vector<Vec3> points; std::vector<double> times; int hitBody = -1; double closestTarget = 1e30; double closestTime = 0; };
+struct Prediction { std::vector<Vec3> points, vels; std::vector<double> times; int hitBody = -1; double closestTarget = 1e30; double closestTime = 0;
+                    Vec3 endVel; };   // velocity at each point, and at the last
 Prediction predict(const World& w, Vec3 p, Vec3 v, double t0, double duration, int maxPoints, int targetBody = -1, int skipBody = -1);
 
-// A planned burn: where and when it happens, which way, how much, and how long it takes at full thrust.
+// The next action, as a gate: COAST until ignition, then BURN until cut-off. Everything is computed from the
+// ship's current state, so thrusting moves it.
 struct Gate {
+    bool burnNow = false;          // BURN (count down to cut-off) rather than COAST (count down to ignition)
     std::string name;              // "departure", "periapsis trim", "capture", ...
     double tIgnite = 0, tCutoff = 0;   // game time, s
-    Vec3 pos;                      // world position at ignition (where to "fly through")
+    Vec3 pos;                      // world position at ignition, on our predicted path (where to fly through)
+    Vec3 vel;                      // our predicted velocity there (the ring faces along it)
+    double radius = 0;             // m: the stretch of path half the burn covers - inside it, the burn is about where it's best
     Vec3 dir;                      // thrust direction, world (unit)
     double dv = 0;                 // m/s
     bool burning = false;          // under way now
@@ -61,6 +66,9 @@ public:
     // Plans a transfer, or flies the one given (e.g. the plan already on the HUD)
     void engage(const World& w, int target, double altitude, const Transfer* plan = nullptr);
     void disengage() { phase_ = Phase::Off; status_ = "off"; }
+    // Advisory (a flight director for a human pilot): the ship's thrust is the pilot's, so a burn the pilot
+    // doesn't make is abandoned and re-planned rather than waited for
+    void setAdvisory(bool a) { advisory_ = a; }
     // Fills c (thrust only; the pod attitude is left to the pilot). Returns false when not flying.
     // Also usable as a flight director: run it on a scratch Controls and show cue() to the pilot.
     bool control(const World& w, Controls& c);
@@ -70,7 +78,9 @@ public:
     double nextBurnAt(const World& w) const;
     // The burns still to come, in order (the current one first while burning): the nav computer's plan,
     // shown as gates on the HUD. Estimates beyond the next burn are refined as the flight goes on.
-    std::vector<Gate> gates(const World& w) const;
+    std::vector<Gate> gates(const World& w) const;   // the next gate (one element), or none
+    Gate nextGate(const World& w) const;
+    double tripDvRemaining(const World& w) const;      // the next burn plus estimates of those after it, m/s
     Phase phase() const { return phase_; }
     bool active() const { return phase_ == Phase::Wait || phase_ == Phase::Depart || phase_ == Phase::Coast || phase_ == Phase::Arrive; }
     bool burning() const { return burning_; }
@@ -87,6 +97,16 @@ private:
     bool transferControl(const World& w, Controls& c);
     Vec3 aimAt(const World& w) const;   // where the transfer aims, relative to Jupiter at arrival
     double departWait(const World& w) const;   // s until the parking orbit brings us to the efficient departure point
+    // The cheapest departure point along our predicted path (sampled over the next orbit, or two hours if we're
+    // not in one): each sample priced as its departure burn plus the arrival burn that follows.
+    struct DepartPick { bool ok = false; double tCentre = 0, dv = 0, dvArrive = 0, tof = 0; Vec3 pos, vel, dir; };
+    void pickDeparture(const World& w);
+    DepartPick pick_;
+    double nextPick_ = -1;
+    double idleBurn_ = 0;        // s "burning" with no thrust (flight director: the pilot didn't burn)
+    double lastControl_ = -1;
+    bool advisory_ = false;
+    bool repickFree_ = true;     // the next pick may move freely (our path changed); else it holds while near-best
     bool arriveControl(const World& w, Controls& c);
     Phase phase_ = Phase::Off;
     int target_ = -1;
@@ -101,11 +121,18 @@ private:
     double nextAim_ = -1;
     double toGain_ = 0;
     Vec3 cue_;
-    Vec3 holdDir_;               // burn direction held steady while burning
+    Vec3 holdDir_;               // (unused: superseded by frozen burns)
+    bool frozen_ = false;        // a burn under way, fixed at ignition
+    Vec3 frozenDir_;
+    double frozenDv_ = 0, frozenApplied_ = 0;
+    double cooldown_ = -1;       // after a burn, the next one waits at least a minute (shown as a COAST gate)
+    Vec3 pendingDir_;            // that next burn, while it waits
+    double pendingDv_ = 0;
     Vec3 orientDir_;             // turning onto the next gate before its ignition
     double nextOrient_ = -1;
     bool holding_ = false;
     bool shot_ = false;          // the departure velocity has been found
+    bool fallback_ = false;      // already escaping and the full solution won't converge: steering by two-body
     bool descentDone_ = false;
     enum : int { kManNone, kManRetro, kManDescent, kManTrim, kManCirc };
     int man_ = kManNone;         // the arrival manoeuvre now burning   // arrival: the descent burn is done (no re-trims out in the tide)

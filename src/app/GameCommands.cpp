@@ -387,6 +387,18 @@ void GameWindow::registerCommands() {
         world_.ship.qPod = podTarget_;
         return QString("in orbit %1 km above %2").arg(alt / 1000, 0, 'f', 0).arg(kBodyInfo[b].name);
     }).flags = sj::cmd::Flight;
+    c.addCommand("debug.restore", "<time_s> <px> <py> <pz> <vx> <vy> <vz> [propellant_kg]",
+                 "Solo testing: put the game clock and your ship at a recorded state (from the bus: ship.state time, pos_m, vel_ms).",
+                 [this](const QStringList& a) -> QString {
+        if (sharedGame()) return "error: solo games only";
+        if (a.size() < 7) return "error: usage: debug.restore <time_s> <px> <py> <pz> <vx> <vy> <vz> [propellant_kg]";
+        world_.time = a[0].toDouble();
+        world_.ship.reset({a[1].toDouble(), a[2].toDouble(), a[3].toDouble()}, {a[4].toDouble(), a[5].toDouble(), a[6].toDouble()}, world_.ship.q);
+        if (a.size() > 7) world_.ship.prop = a[7].toDouble();
+        planAt_ = -1e9;
+        director_.disengage();
+        return QString("restored to t=%1 s").arg(world_.time, 0, 'f', 0);
+    }).flags = sj::cmd::Flight;
     c.addCommand("ship.aim_at", "<body|sun> [yaw_deg] [pitch_deg]", "Point your aim at a body (or the Sun), optionally offset (testing and screenshots).",
                  [this](const QStringList& a) -> QString {
         if (a.isEmpty()) return "error: usage: ship.aim_at <body|sun> [yaw_deg] [pitch_deg]";

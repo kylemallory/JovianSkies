@@ -177,6 +177,7 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     const bool aligning = hasCmd && !burn;
     Vec3 fReq{};
     if (aligning && c.rcsAssist) fReq = qi.rotate(T) * (std::min(c.maxAccel, kRcsTransAccel) * mp.mass);
+    tel.rcsTranslating = aligning && c.rcsAssist && c.maxAccel > 0;
 
     alloc_ = allocate(cols, fReq, tauCmd - mainTorque, 1.0 / 2e5, 3.0 / 1e6, 30, alloc_);
     Vec3 fR{}, tR{};

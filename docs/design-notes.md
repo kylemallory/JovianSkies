@@ -48,7 +48,18 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 - **Time warp coasting:** while coasting, a settled ship (no thrust; small spin and gimbal error allowed) steps ballistically, with attitude held. That's what lets 100× actually run at 100×.
 - **The flight director** runs the same guidance as advice for flying by hand: BURN marker, countdown, target at arrival.
 - **Jupiter as a destination:** a near-Hohmann descent to a point 175 degrees on the target orbit; arrival hands over once clear of the departure moon. The default orbit is 100,000 km.
-- **Gates (first version):** the burns are predicted from the guidance state and shown as rings with ignition and cut-off times; the autopilot turns onto each 90 s ahead. The full planner that the gates idea describes (a fixed plan the guidance follows) is still to come; for now the gates describe what the guidance will do.
+- **Gates: one gate, the next action** (designed with the user, 2026-12-25 night).
+  - **Computed from the ship's current state:** the predicted free-fall path, and the cheapest point on it to burn, counting the arrival burn after it. When the cost is nearly flat, take the earliest point within ~0.3% of the cheapest. Once chosen, the point holds while the path is unchanged.
+  - **WHERE** is the gate's place on the HUD: the direction to aim. An edge arrow shows it when off screen.
+  - **WHEN** is its size: a tight 2° ring at 2:00 or more, opening to a ~45° cone at 0:00. The countdown is next to it and in the banner.
+  - **WHAT:** COAST counts down to ignition; BURN counts down to cut-off (time and delta-v).
+  - **Inner ring:** the aim tolerance (10° narrowing to 3°). It turns green (READY) with aim and drives lined up. The flight computer pre-swings the body onto the gate in its last minute.
+  - **OFF COURSE:** armed in the last minute and throughout a burn. The ring and banner flash red, with a voice alert.
+  - **Frozen burns:** at ignition the burn is fixed (direction and delta-v, solved in the full gravity model), and nothing is re-planned during it. Cut-off comes when the delta-v delivered along the direction (from the ship's thrust acceleration) is met.
+  - **After cut-off:** a fresh computation. Any leftover becomes the next gate, with at least a minute's notice.
+  - **Phases follow the actual state**, so a pilot can fly any leg by hand.
+  - **Trip budget:** the next burn plus later estimates, against the tank; red when unaffordable.
+  - **"In orbit":** periapsis and apoapsis both within 2%, with no speed test.
 - **Warp only while coasting:** turns and burns run at 1× whatever warp is chosen, then it ramps back. Options are 1, 10, 25, 100 and 1,000×; above 100× the coast takes longer steps (up to 0.04 s) rather than more of them.
 - **Per-planet depth ranges:** the near plane is set on view depth (a quarter of distance minus 1.2 R), so planets off-centre aren't clipped.
 - **Key binds:** `config.cfg` now restores the defaults and then saves only your differences, so new default binds reach existing players. Old-format configs get new defaults whose key and command are both free.

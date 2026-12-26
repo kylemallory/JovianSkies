@@ -666,6 +666,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     }
     hc.coilCooldown = world_.ship.coilCooldown;
     hc.navTarget = navTarget_;
+    hc.wallClock = clock_.elapsed() / 1000.0;
     hc.warp = int(std::lround(effWarp_));
     hc.navPhase = navTarget_ >= 0 && warpSafe();
     if (navTarget_ >= 0) {
@@ -684,25 +685,34 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
             const double burnAt = g.nextBurnAt(world_);
             const bool now = g.burning();
             (void)burnAt; (void)now;
-            const std::vector<sj::nav::Gate> gs = g.gates(world_);
-            for (size_t i = 0; i < gs.size(); ++i) {
-                const sj::nav::Gate& gt = gs[i];
-                hc.gates.push_back({QString::fromStdString(gt.name), gt.pos, gt.dir, gt.tIgnite - world_.time, gt.tCutoff - world_.time, gt.dv, gt.burning});
-                if (i < 3)
-                    hc.nav.push_back({QString("Gate %1: %2").arg(i + 1).arg(QString::fromStdString(gt.name)),
-                                      gt.burning ? QString("cut-off %1, %2 m/s").arg(hm(gt.tCutoff - world_.time)).arg(gt.dv, 0, 'f', 0)
-                                                 : QString("in %1, %2 m/s").arg(hm(gt.tIgnite - world_.time)).arg(gt.dv, 0, 'f', 0)});
+            const std::vector<sj::nav::Gate>& gs = currentGates();
+            (void)burnAt; (void)now;
+            if (!gs.empty()) {
+                const sj::nav::Gate& g0 = gs[0];
+                HudContext::GateView gv{QString::fromStdString(g0.name), g0.pos, g0.vel, g0.dir, g0.radius, g0.tIgnite - world_.time, g0.tCutoff - world_.time, g0.dv, g0.burning || g0.burnNow, {}};
+                hc.gates.push_back(gv);
+                const double ign = g0.tIgnite - world_.time;
+                const bool burning = g0.burning || g0.burnNow;
+                hc.aimOffDeg = norm(g0.dir) > 0.5 ? std::acos(std::clamp(dot(s.podForward(), g0.dir), -1.0, 1.0)) / kDeg : 180;
+                const double bodyOff = norm(g0.dir) > 0.5 ? std::acos(std::clamp(dot(s.bodyForward(), g0.dir), -1.0, 1.0)) / kDeg : 180;
+                hc.gateArmed = burning || ign < 60;
+                hc.gateReady = hc.aimOffDeg < 3.0 && bodyOff < 3.0;
+                if (autopilot_.active())
+                    hc.navInstruction = burning ? QString("AUTOPILOT — BURN") : QString("AUTOPILOT — COAST");
+                else if (burning)
+                    hc.navInstruction = hc.aimOffDeg > 5 ? QString("BURN — aim into the gate, hold W") : QString("BURN — hold W until the delta-v reaches 0");
+                else if (ign <= 0)
+                    hc.navInstruction = QString("BURN NOW — aim into the gate, hold W");
+                else
+                    hc.navInstruction = hc.gateReady || ign > 60 ? QString("COAST") : QString("COAST — aim into the gate");
+                hc.nav.push_back({"Next", burning ? QString("BURN, cut-off in %1").arg(hm(g0.tCutoff - world_.time)) : QString("COAST, burn in %1").arg(hm(ign))});
+                hc.nav.push_back({burning ? "Delta-v to go" : "Burn delta-v", QString("%1 m/s, %2 s").arg(g0.dv, 0, 'f', 0).arg(g0.tCutoff - std::max(g0.tIgnite, world_.time), 0, 'f', 0)});
+            } else {
+                hc.nav.push_back({"Next", "no burn planned"});
             }
-            if (gs.empty()) hc.nav.push_back({"Next burn", "none planned"});
-            if (g.phase() != P::Arrive) hc.nav.push_back({"Arrival", "in " + hm(g.arrivalTime() - world_.time)});
-            hc.cueDir = g.cue();
-            hc.cueDv = g.toGain();
-            if (g.phase() != P::Arrive && g.plan().ok) {   // where the target will be (about Jupiter) when we get there
-                const double tA = g.arrivalTime();
-                hc.intercept = world_.bodyPosAt(navTarget_, tA) - world_.bodyPosAt(kJupiter, tA) + world_.bodyPos(kJupiter);
-                hc.interceptIn = tA - world_.time;
-                hc.hasIntercept = true;
-            }
+            const double trip = g.tripDvRemaining(world_);
+            hc.navUnaffordable = trip > s.deltaV();
+            hc.nav.push_back({"Trip delta-v", QString("%1 of %2 km/s").arg(trip / 1000, 0, 'f', 1).arg(s.deltaV() / 1000, 0, 'f', 1)});
         } else if (g.phase() == P::Done) {
             hc.nav.push_back({"Status", QString::fromStdString(g.status())});
         }
@@ -734,7 +744,8 @@ void GameWindow::paintGL() {
         // Time warp applies only while coasting: turns and burns run at 1x, then the warp ramps back up to the
         // pilot's chosen rate (warp_). Above 100x the coast takes longer steps rather than more of them.
         const sj::nav::Autopilot& gd = guide();
-        const double nextIgn = [&] { const auto g = gd.gates(world_); return g.empty() ? 1e30 : g[0].tIgnite - world_.time; }();
+        const double nextIgn = [&] { const auto& g = currentGates(); return g.empty() ? 1e30 : g[0].tIgnite - world_.time; }();
+        (void)gd;
         const bool pilotThrust = norm(c.thrustCmd) > 0 || c.useWorldThrust;
         const bool coasting = !pilotThrust && !(autopilot_.active() && (autopilot_.burning() || nextIgn < 90)) && nextIgn > 60;
         if (!coasting || warp_ <= 1) effWarp_ = 1;
@@ -746,6 +757,19 @@ void GameWindow::paintGL() {
         while (accum_ >= kStep && n < 30000) {
             Controls cs = c;
             if (autopilot_.active()) autopilot_.control(world_, cs);
+            else if (!pilotThrust && navTarget_ >= 0) {
+                // Flying by hand: in the gate's last minute, with your aim in it, the flight computer swings the
+                // body onto it (no thrust) so the drives light the moment you press W
+                const auto& gg = currentGates();
+                if (!gg.empty() && !gg[0].burnNow && gg[0].tIgnite - world_.time < 60 && norm(gg[0].dir) > 0.5 &&
+                    std::acos(std::clamp(dot(world_.ship.podForward(), gg[0].dir), -1.0, 1.0)) < 20 * kDeg) {
+                    cs.useWorldThrust = true;
+                    cs.thrustWorld = gg[0].dir;
+                    cs.maxAccel = 0;
+                    cs.rcsAssist = false;
+                    cs.bodyRateMax = 0.3;
+                }
+            }
             world_.coastFast = effWarp_ > 1;
             const bool longStep = stepDt > kStep && world_.ship.settled(cs) && accum_ >= stepDt;
             const double h = longStep ? stepDt : kStep;   // never a long step through a turn or a burn
@@ -763,12 +787,27 @@ void GameWindow::paintGL() {
             }
         }
     }
+    // Off course: aim outside the gate while it matters (its last minute, or burning) - a voice alert, at most every 4 s
+    {
+        const auto& gg = currentGates();
+        if (!gg.empty() && norm(gg[0].dir) > 0.5 && !autopilot_.active()) {
+            const bool burningG = gg[0].burnNow || gg[0].burning;
+            const double T = burningG ? std::max(0.0, gg[0].tCutoff - world_.time) : std::max(0.0, gg[0].tIgnite - world_.time);
+            const double k = std::clamp(1.0 - T / 120.0, 0.0, 1.0), outer = 2.0 + 43.0 * k * k;
+            const double off = std::acos(std::clamp(dot(world_.ship.podForward(), gg[0].dir), -1.0, 1.0)) / kDeg;
+            const double nowS = clock_.elapsed() / 1000.0;
+            if ((burningG || gg[0].tIgnite - world_.time < 60) && off > outer && nowS - offCourseSaid_ > 4) {
+                offCourseSaid_ = nowS;
+                say(VoiceLine::OffCourse, true, QString());
+            }
+        }
+    }
     // Flight director: the autopilot's guidance, run as advice whenever a nav target is set
     if (navTarget_ >= 0 && !autopilot_.active()) {
         const double nowS = clock_.elapsed() / 1000.0;
         const bool stale = director_.target() != navTarget_ || director_.phase() == sj::nav::Autopilot::Phase::Off ||
                            director_.phase() == sj::nav::Autopilot::Phase::Failed;
-        if (stale && nowS - planAt_ > 5) { planAt_ = nowS; director_.engage(world_, navTarget_, defaultOrbitAlt(navTarget_)); }
+        if (stale && nowS - planAt_ > 5) { planAt_ = nowS; director_.setAdvisory(true); director_.engage(world_, navTarget_, defaultOrbitAlt(navTarget_)); }
         Controls scratch;
         if (world_.self.alive) director_.control(world_, scratch);
     } else if (navTarget_ < 0 && director_.phase() != sj::nav::Autopilot::Phase::Off) {
@@ -1186,4 +1225,15 @@ void GameWindow::logAutopilot(const char* what) {
     qInfo("autopilot %s: %s (target %s, %s); propellant %.0f kg; %s alt %.0f km; warp %dx", what,
           sj::nav::Autopilot::phaseName(autopilot_.phase()), autopilot_.target() >= 0 ? kBodyInfo[autopilot_.target()].name : "-",
           autopilot_.status().c_str(), world_.ship.prop, kBodyInfo[o.body].name, o.altitude / 1000, warp_);
+}
+
+const std::vector<sj::nav::Gate>& GameWindow::currentGates() const {
+    const sj::nav::Autopilot& g = guide();
+    const double now = clock_.elapsed() / 1000.0;
+    if (now - gatesAt_ > 0.25 || gatesFor_ != &g) {
+        gates_ = g.active() ? g.gates(world_) : std::vector<sj::nav::Gate>{};
+        gatesAt_ = now;
+        gatesFor_ = &g;
+    }
+    return gates_;
 }

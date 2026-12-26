@@ -157,5 +157,7 @@ int main(int argc, char** argv) {
 
     GameWindow w(opt);
     w.start();
-    return app.exec();
+    const int rc = app.exec();
+    qInfo("exiting normally (code %d)", rc);   // so a log that stops without this line means a crash
+    return rc;
 }

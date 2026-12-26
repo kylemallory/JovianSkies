@@ -123,55 +123,6 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         const double sx = (c.size.width() / 2.0 - 40) / std::max(1e-6, std::fabs(d.x())), sy = (c.size.height() / 2.0 - 40) / std::max(1e-6, std::fabs(d.y()));
         return mid + d * std::min(sx, sy);
     };
-    // Gates: the planned burns. A ring where each happens (the next one large), its countdown and delta-v;
-    // a banner for the next; an ORIENT marker for its thrust direction in its last ten minutes.
-    auto clock = [](double s) {
-        s = std::max(0.0, s);
-        const int t = int(s + 0.5);
-        return t >= 3600 ? QString("%1:%2:%3").arg(t / 3600).arg(t / 60 % 60, 2, 10, QChar('0')).arg(t % 60, 2, 10, QChar('0'))
-                         : QString("%1:%2").arg(t / 60).arg(t % 60, 2, 10, QChar('0'));
-    };
-    const QColor gateCol(255, 120, 230);
-    for (int i = int(std::min<size_t>(c.gates.size(), 4)) - 1; i >= 0; --i) {
-        const HudContext::GateView& g = c.gates[size_t(i)];
-        QPointF sp;
-        if (!pr.toScreen(g.pos, sp)) continue;
-        const double rr = i == 0 ? 18 : 11;
-        QColor col = gateCol;
-        if (i > 0) col.setAlpha(150);
-        p.setPen(QPen(col, i == 0 ? 2.2 : 1.4));
-        p.setBrush(Qt::NoBrush);
-        p.drawEllipse(sp, rr, rr);
-        p.drawEllipse(sp, rr * 0.55, rr * 0.55);
-        p.setFont(mono(i == 0 ? 12 : 10, i == 0));
-        p.setPen(col);
-        p.drawText(QPointF(sp.x() + rr + 5, sp.y() + 4), g.burning ? QString("%1  BURNING  %2 m/s").arg(i + 1).arg(g.dv, 0, 'f', 0)
-                                                                   : QString("%1  %2  in %3  %4 m/s").arg(i + 1).arg(g.name, clock(g.ignIn)).arg(g.dv, 0, 'f', 0));
-    }
-    if (!c.gates.empty()) {
-        const HudContext::GateView& g = c.gates[0];
-        const QString text = g.burning
-            ? QString("GATE 1/%1  %2  ·  CUT-OFF in %3  ·  %4 m/s to go").arg(c.gates.size()).arg(g.name.toUpper(), clock(g.cutIn)).arg(g.dv, 0, 'f', 0)
-            : QString("GATE 1/%1  %2  ·  IGNITION in %3  ·  %4 m/s, %5 s burn").arg(c.gates.size()).arg(g.name.toUpper(), clock(g.ignIn)).arg(g.dv, 0, 'f', 0)
-                  .arg(g.cutIn - g.ignIn, 0, 'f', 0);
-        p.setFont(mono(13, true));
-        const QRectF band(c.size.width() / 2.0 - 330, 36, 660, 22);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(30, 10, 28, 170));
-        p.drawRoundedRect(band, 3, 3);
-        p.setBrush(Qt::NoBrush);
-        p.setPen(gateCol);
-        p.drawText(band, Qt::AlignCenter, text);
-        if (!g.burning && g.ignIn < 600 && norm(g.dir) > 0.5) {   // which way to point for it
-            QPointF sp;
-            if (pr.toScreen(c.camPos + g.dir * 1e7, sp)) {
-                p.setPen(QPen(gateCol, 1.6, Qt::DashLine));
-                p.drawEllipse(sp, 16.0, 16.0);
-                p.setFont(mono(11, true));
-                p.drawText(QPointF(sp.x() + 20, sp.y() + 4), QString("ORIENT  %1").arg(clock(g.ignIn)));
-            }
-        }
-    }
     // Where the navigation target will be when we arrive (about Jupiter)
     if (c.hasIntercept) {
         QPointF sp;
@@ -375,7 +326,7 @@ QString statusText(const HudContext& c) {
                                       : QString("Velocity matched with %1").arg(refFrameName(c.ref, c.world));
     if (t.burning) return QString("BURNING — %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 2))
                        .arg(t.throttle < 0.999 ? QString(" (limited to %1% by %2)").arg(fmt(t.throttle * 100, 0)).arg(QString::fromStdString(t.govAxis)) : QString());
-    if (t.hasCmd) return QString("SWINGING THRUST BODY — %1° to align (RCS also pushing)").arg(fmt(t.alignErrDeg, 0));
+    if (t.hasCmd) return QString("SWINGING THRUST BODY — %1° to align%2").arg(fmt(t.alignErrDeg, 0), t.rcsTranslating ? " (RCS also pushing)" : "");
     if (t.dry) return "PROPELLANT EXHAUSTED — no thrust, no RCS. Hold Backspace to eject";
     if (t.coilAligning) return "COILGUN — swinging the body onto your aim";
     return "COASTING — your velocity only changes when you thrust";
@@ -742,7 +693,7 @@ void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c) 
         label(p, QPointF(18, size.height() - 14), "seen from above/behind your seat", kDim, 13);
     } else if (c.navPhase && !c.nav.empty()) {   // navigating, no hostiles near: the trip, then where we are
         std::vector<Row> rs;
-        for (const auto& [k, v] : c.nav) rs.push_back({k, v, k == "Target" ? kCyan : kText});
+        for (const auto& [k, v] : c.nav) rs.push_back({k, v, c.navUnaffordable && (k.startsWith("Target") || k == "Trip delta-v") ? kWarn : k.startsWith("Target") ? kCyan : kText});
         const Orbit o = orbitOf(w);
         rs.push_back({"Altitude (" + o.body + ")", fmtDist(o.alt * 1000)});
         rs.push_back({"Reference [V]", refFrameName(c.ref, c.world), kCyan});
@@ -752,6 +703,77 @@ void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c) 
     } else {
         rows(p, QRectF(18, 56, size.width() - 36, 200), navRows(w, c.ref), 17, 25);
     }
+}
+
+// The gate: one, always - the next action. WHERE is its place on the HUD (the direction to aim). WHEN is its size:
+// a tight ring two minutes or more out, opening to a ~45-degree cone around the view at 0:00 (ignition while
+// coasting, cut-off while burning). An inner ring is the aim tolerance (narrowing toward ignition): green with the
+// drives lined up, flashing red OFF COURSE outside the gate when it matters. Off screen: an edge arrow.
+void drawGates(QPainter& p, const HudContext& c) {
+    if (c.gates.empty()) return;
+    const HudContext::GateView& g = c.gates[0];
+    if (sj::norm(g.dir) < 0.5) return;
+    const Projector pr{c};
+    const double W = c.size.width(), H = c.size.height();
+    const QPointF mid(W / 2.0, H / 2.0);
+    const double focal = (H / 2.0) / std::tan(c.fov * 0.5 * kDeg);
+    auto clock = [](double s) {
+        s = std::max(0.0, s);
+        const int t = int(s + 0.5);
+        return t >= 3600 ? QString("%1:%2:%3").arg(t / 3600).arg(t / 60 % 60, 2, 10, QChar('0')).arg(t % 60, 2, 10, QChar('0'))
+                         : QString("%1:%2").arg(t / 60).arg(t % 60, 2, 10, QChar('0'));
+    };
+    const bool burnNow = g.burning || g.ignIn <= 0;
+    const double T = g.burning ? std::max(0.0, g.cutIn) : std::max(0.0, g.ignIn);
+    const double k = std::clamp(1.0 - T / 120.0, 0.0, 1.0);
+    const double outerDeg = 2.0 + 43.0 * k * k;                       // WHEN
+    const double innerDeg = std::min(g.burning ? 3.0 : 10.0 - 7.0 * k, 0.6 * outerDeg);   // aim tolerance, always inside the gate
+    const bool flash = c.gateArmed && c.aimOffDeg > outerDeg && std::fmod(c.wallClock, 0.5) < 0.25;
+    const QColor magenta(255, 120, 230), green(110, 240, 140), red(255, 70, 60);
+    const QColor col = flash ? red : (c.gateReady ? green : magenta);
+    QPointF sp;
+    const bool vis = pr.toScreen(c.camPos + g.dir * 1e7, sp);
+    if (vis) {
+        const double ro = std::tan(std::min(outerDeg, 80.0) * kDeg) * focal, ri = std::tan(innerDeg * kDeg) * focal;
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(col, 2.4));
+        p.drawEllipse(sp, ro, ro);
+        p.setPen(QPen(col, 1.4, Qt::DashLine));
+        p.drawEllipse(sp, ri, ri);
+        // countdown and what, close to the gate
+        p.setPen(col);
+        p.setFont(mono(12, true));
+        const QPointF at(sp.x() + std::max(ro, 18.0) * 0.72 + 8, sp.y() - std::max(ro, 18.0) * 0.72);
+        p.drawText(at, burnNow ? (g.burning ? QString("BURN %1").arg(clock(g.cutIn)) : QString("BURN NOW")) : QString("COAST %1").arg(clock(g.ignIn)));
+        p.setFont(mono(10));
+        p.drawText(at + QPointF(0, 14), g.burning ? QString("%1 m/s to go").arg(g.dv, 0, 'f', 0) : QString("Δv %1 m/s").arg(g.dv, 0, 'f', 0));
+    } else {   // which way to turn
+        QPointF d = sp - mid;
+        const double len = std::hypot(d.x(), d.y());
+        d = len > 1e-6 ? d / len : QPointF(0, -1);
+        const double hintR = 0.42 * std::min(W, H);
+        const QPointF tip = mid + d * hintR, nrm(-d.y(), d.x());
+        p.setPen(QPen(col, 2.0));
+        p.setBrush(col);
+        p.drawPolygon(QPolygonF{tip + d * 14, tip - d * 4 + nrm * 9, tip - d * 4 - nrm * 9});
+        p.setBrush(Qt::NoBrush);
+        p.setFont(mono(11, true));
+        p.drawText(tip - d * 26 + QPointF(-30, 4), burnNow ? (g.burning ? QString("BURN %1").arg(clock(g.cutIn)) : QString("BURN NOW")) : QString("COAST %1").arg(clock(g.ignIn)));
+    }
+    // Banner: what to do, and when
+    const QRectF band(W / 2.0 - 340, 36, 680, 40);
+    p.setPen(Qt::NoPen);
+    p.setBrush(flash ? QColor(60, 6, 4, 200) : QColor(30, 10, 28, 175));
+    p.drawRoundedRect(band, 3, 3);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(flash ? red : magenta);
+    p.setFont(mono(13, true));
+    p.drawText(band.adjusted(0, 2, 0, -20), Qt::AlignCenter, flash ? QString("OFF COURSE — aim into the gate") : c.navInstruction);
+    p.setFont(mono(11));
+    const QString line2 = g.burning ? QString("cut-off in %1  ·  %2 m/s to go").arg(clock(g.cutIn)).arg(g.dv, 0, 'f', 0)
+                        : burnNow  ? QString("burn now  ·  Δv %1 m/s  ·  %2 s").arg(g.dv, 0, 'f', 0).arg(g.cutIn - g.ignIn, 0, 'f', 0)
+                                   : QString("burn in %1  ·  Δv %2 m/s  ·  %3 s burn").arg(clock(g.ignIn)).arg(g.dv, 0, 'f', 0).arg(g.cutIn - g.ignIn, 0, 'f', 0);
+    p.drawText(band.adjusted(0, 20, 0, 0), Qt::AlignCenter, line2);
 }
 
 void drawHud(QPainter& p, const HudContext& c) {
@@ -811,7 +833,7 @@ void drawHud(QPainter& p, const HudContext& c) {
         panel(p, QPointF(14, 48), 250, QString("FLIGHT (vs. %1)").arg(kBodyInfo[w.dominantBody(w.ship.pos)].name), fr);
         if (!c.nav.empty()) {
             std::vector<Row> nr;
-            for (const auto& [k, v] : c.nav) nr.push_back({k, v});
+            for (const auto& [k, v] : c.nav) nr.push_back({k, v, c.navUnaffordable && (k.startsWith("Target") || k == "Trip delta-v") ? kWarn : kText});
             panel(p, QPointF(14, 48 + 30 + fr.size() * 17 + 6 + 10), 340, c.warp > 1 ? QString("NAVIGATION — WARP %1×").arg(c.warp) : QString("NAVIGATION"), nr);
         }
         panel(p, QPointF(W - 14 - 270, 48), 270, "SHIP", systemsRows(s));
@@ -850,7 +872,7 @@ void drawHud(QPainter& p, const HudContext& c) {
             }
             if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
         }
-        const double y0 = 42 + c.toasts.size() * 24 + 4;
+        const double y0 = 42 + c.toasts.size() * 24 + 4 + (c.gates.empty() ? 0 : 44);   // below the gate banner, never under it
         for (int i = 0; i < warn.size(); ++i) {
             p.setFont(mono(14, true));
             const QRectF r(W / 2.0 - 320, y0 + i * 24, 640, 22);
@@ -888,6 +910,7 @@ void drawHud(QPainter& p, const HudContext& c) {
                       QString("%1 destroyed").arg(w.dronesDestroyed), kRed});
         panel(p, QPointF(W / 2.0 - 230, 120), 460, "SCOREBOARD — kills / deaths   [K]", rs);
     }
+    drawGates(p, c);   // over the panels and cockpit displays, under the full-screen overlays
     if (c.showNet) {
         const QRectF r(W / 2.0 - 380, 110, 760, 120 + 22.0 * (c.netGames.size() + c.netLog.size()));
         p.setPen(QColor(60, 72, 86));

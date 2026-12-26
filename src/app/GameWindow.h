@@ -184,8 +184,13 @@ private:
     int warp_ = 1;                 // time compression: 1, 10, 25 or 100
     sj::nav::Autopilot autopilot_;
     sj::nav::Autopilot director_;  // the same guidance, advisory: cues for flying it by hand
+    double offCourseSaid_ = -1e9;  // wall clock of the last "off course" call
     double effWarp_ = 1;           // the warp actually running: 1x through turns and burns, ramping back to warp_
     const sj::nav::Autopilot& guide() const { return autopilot_.active() ? autopilot_ : director_; }
+    const std::vector<sj::nav::Gate>& currentGates() const;   // the guide's gates, refreshed four times a second
+    mutable std::vector<sj::nav::Gate> gates_;
+    mutable double gatesAt_ = -1e9;
+    mutable const void* gatesFor_ = nullptr;
     sj::nav::Autopilot::Phase lastApPhase_ = sj::nav::Autopilot::Phase::Off;
     int navTarget_ = -1;           // body the navigation display plans for
     mutable sj::nav::Transfer plan_;   // refreshed while building the HUD
