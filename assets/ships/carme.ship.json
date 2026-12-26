@@ -83,77 +83,77 @@
     }
   ],
   "nodes": [
-    {"id": "truss", "part": "carme/truss_frame", "note": "Ship frame: +Z forward."},
-    {"id": "pod", "parent": "truss", "part": "amalthea/crew_pod", "pos": [0, 0, 7]},
-    {"id": "coil", "parent": "truss", "part": "amalthea/deflector_coil", "pos": [0, 0, 8.3]},
+    {"id": "truss", "part": "carme/truss-frame", "note": "Ship frame: +Z forward."},
+    {"id": "pod", "parent": "truss", "part": "amalthea/crew-pod", "pos": [0, 0, 7]},
+    {"id": "coil", "parent": "truss", "part": "shields/deflector-coil", "pos": [0, 0, 8.3]},
     {
       "id": "tank_1",
       "parent": "truss",
-      "part": "carme/sphere_tank",
+      "part": "fuel/sphere-tank",
       "pos": [0, 2, 3],
       "rot": [0, 0, 90]
     },
     {
       "id": "tank_2",
       "parent": "truss",
-      "part": "carme/sphere_tank",
+      "part": "fuel/sphere-tank",
       "pos": [-1.73205, -1, 3],
       "rot": [0, 0, 210]
     },
     {
       "id": "tank_3",
       "parent": "truss",
-      "part": "carme/sphere_tank",
+      "part": "fuel/sphere-tank",
       "pos": [1.73205, -1, 3],
       "rot": [0, 0, 330]
     },
     {
       "id": "tank_4",
       "parent": "truss",
-      "part": "carme/sphere_tank",
+      "part": "fuel/sphere-tank",
       "pos": [1.73205, 1, -1],
       "rot": [0, 0, 30]
     },
     {
       "id": "tank_5",
       "parent": "truss",
-      "part": "carme/sphere_tank",
+      "part": "fuel/sphere-tank",
       "pos": [-1.73205, 1, -1],
       "rot": [0, 0, 150]
     },
     {
       "id": "tank_6",
       "parent": "truss",
-      "part": "carme/sphere_tank",
+      "part": "fuel/sphere-tank",
       "pos": [0, -2, -1],
       "rot": [0, 0, 270]
     },
     {"id": "outrigger_L", "parent": "truss", "part": "carme/outrigger", "pos": [0.7, 0, -6]},
-    {"id": "drive_L", "parent": "outrigger_L", "part": "metis/drive_nacelle", "socket": "nacelle"},
+    {"id": "drive_L", "parent": "outrigger_L", "part": "thruster/fusion", "socket": "nacelle"},
     {
       "id": "drive_L_nozzle",
       "parent": "drive_L",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
     {
       "id": "radiator_L",
       "parent": "truss",
-      "part": "amalthea/radiator_housing",
+      "part": "cooling/radiator-housing",
       "pos": [0.98, 0, -3]
     },
     {
       "id": "radiator_panel_L",
       "parent": "radiator_L",
-      "part": "amalthea/radiator_panel",
+      "part": "cooling/radiator-panel",
       "socket": "panel",
       "joint": {"type": "stretch", "axis": [1, 0, 0], "channel": "radiator.extension", "min": 0.02, "max": 1}
     },
-    {"id": "rcs_fore_L", "parent": "truss", "part": "amalthea/rcs_station", "pos": [0.95, 0, 5.6]},
+    {"id": "rcs_fore_L", "parent": "truss", "part": "rcs/station", "pos": [0.95, 0, 5.6]},
     {
       "id": "rcs_aft_L",
       "parent": "outrigger_L",
-      "part": "amalthea/rcs_station",
+      "part": "rcs/station",
       "pos": [2.9, 0, 2.3]
     },
     {
@@ -163,44 +163,44 @@
       "pos": [-0.7, 0, -6],
       "mirror": "x"
     },
-    {"id": "drive_R", "parent": "outrigger_R", "part": "metis/drive_nacelle", "socket": "nacelle"},
+    {"id": "drive_R", "parent": "outrigger_R", "part": "thruster/fusion", "socket": "nacelle"},
     {
       "id": "drive_R_nozzle",
       "parent": "drive_R",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
     {
       "id": "radiator_R",
       "parent": "truss",
-      "part": "amalthea/radiator_housing",
+      "part": "cooling/radiator-housing",
       "pos": [-0.98, 0, -3],
       "mirror": "x"
     },
     {
       "id": "radiator_panel_R",
       "parent": "radiator_R",
-      "part": "amalthea/radiator_panel",
+      "part": "cooling/radiator-panel",
       "socket": "panel",
       "joint": {"type": "stretch", "axis": [1, 0, 0], "channel": "radiator.extension", "min": 0.02, "max": 1}
     },
     {
       "id": "rcs_fore_R",
       "parent": "truss",
-      "part": "amalthea/rcs_station",
+      "part": "rcs/station",
       "pos": [-0.95, 0, 5.6],
       "mirror": "x"
     },
     {
       "id": "rcs_aft_R",
       "parent": "outrigger_R",
-      "part": "amalthea/rcs_station",
+      "part": "rcs/station",
       "pos": [2.9, 0, 2.3]
     },
     {
       "id": "turret_dorsal",
       "parent": "truss",
-      "part": "amalthea/laser_turret",
+      "part": "weapons/laser-turret",
       "pos": [0, 0.78, 4.6],
       "joint": {
         "type": "revolute",
@@ -214,7 +214,7 @@
     {
       "id": "turret_ventral",
       "parent": "truss",
-      "part": "amalthea/laser_turret",
+      "part": "weapons/laser-turret",
       "pos": [0, -0.78, 4.6],
       "mirror": "y",
       "joint": {
@@ -230,7 +230,7 @@
     {
       "id": "boom",
       "parent": "truss",
-      "part": "carme/boom_base",
+      "part": "carme/boom-base",
       "pos": [0, -0.95, -4.6],
       "joint": {
         "type": "revolute",
@@ -245,7 +245,7 @@
     {
       "id": "boom_extension",
       "parent": "boom",
-      "part": "carme/boom_extension",
+      "part": "carme/boom-extension",
       "socket": "extension",
       "joint": {
         "type": "prismatic",

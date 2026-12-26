@@ -8,7 +8,7 @@
 
 namespace {
 const char* kFam = "amalthea";
-QString pid(const char* n) { return QString(kFam) + "/" + n; }
+QString pid(const char* n) { return partId(QString(kFam) + "/" + n); }
 constexpr float kPi = 3.14159265f;
 MeshData upright(float top, float bottom, float h, int seg) {   // three.js CylinderGeometry, axis Y
     MeshData m;

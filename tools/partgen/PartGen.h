@@ -49,7 +49,7 @@ QMatrix4x4 rotY(float deg);
 QMatrix4x4 rotZ(float deg);
 
 struct Part {
-    QString id;            // "<family>/<name>"
+    QString id;            // its folder under parts/: "<family>/<component>" (shared) or "<ship>/<component>"
     QString name, category, description, attach;
     J specs = J::obj();
     std::map<QString, MeshData> geo[3];   // per visibility, per material name
@@ -95,3 +95,7 @@ void buildCarme(Out& out);
 
 // The standard skins every hull gets: worn, and a faction livery in the given colour.
 void standardSkins(Ship& s, const QString& liveryName, const QString& liveryColor);
+
+// The part library's ids (folders under assets/parts), from the generator's own short names
+// ("metis/coilgun" -> "weapons/coil-gun"): shared components live in family folders, the rest in the ship's.
+QString partId(const QString& legacy);

@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "cooling/radiator-wing",
+  "name": "Radiator wing",
+  "category": "thermal",
+  "attach": "radiator.wing",
+  "description": "Large hinged panel radiator. The spinal gun dumps a lot of heat; the wings fold down along the barrel to cut the IR signature.",
+  "specs": {"mass_kg": 520, "rejection_W": 1.4e+07},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

@@ -78,7 +78,7 @@
   ],
   "nodes": [
     {"id": "fuselage", "part": "thebe/fuselage", "note": "Ship frame: +Z toward the nose."},
-    {"id": "drive", "parent": "fuselage", "part": "thebe/drive_core", "socket": "drive"},
+    {"id": "drive", "parent": "fuselage", "part": "thebe/drive-core", "socket": "drive"},
     {
       "id": "nozzle_gimbal",
       "parent": "drive",
@@ -95,7 +95,7 @@
     {
       "id": "nozzle",
       "parent": "nozzle_gimbal",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "scale": 1.35,
       "joint": {
         "type": "revolute",
@@ -106,17 +106,17 @@
         "maxRate": 15
       }
     },
-    {"id": "tank_L", "parent": "fuselage", "part": "metis/water_tank", "socket": "tank_L"},
+    {"id": "tank_L", "parent": "fuselage", "part": "fuel/water-tank", "socket": "tank_L"},
     {
       "id": "repeater_L",
       "parent": "fuselage",
-      "part": "metis/plasma_repeater",
+      "part": "weapons/plasma-repeater",
       "socket": "repeater_L"
     },
     {
       "id": "fin_L",
       "parent": "fuselage",
-      "part": "thebe/radiator_fin",
+      "part": "cooling/radiator-fin",
       "socket": "fin_L",
       "joint": {
         "type": "revolute",
@@ -129,20 +129,20 @@
         "maxRate": 60
       }
     },
-    {"id": "rcs_fore_L", "parent": "fuselage", "part": "metis/rcs_block", "pos": [0.78, 0, 3.3]},
-    {"id": "rcs_aft_L", "parent": "fuselage", "part": "metis/rcs_block", "pos": [0.9, -0.05, -3.7]},
-    {"id": "tank_R", "parent": "fuselage", "part": "metis/water_tank", "socket": "tank_R"},
+    {"id": "rcs_fore_L", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [0.78, 0, 3.3]},
+    {"id": "rcs_aft_L", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [0.9, -0.05, -3.7]},
+    {"id": "tank_R", "parent": "fuselage", "part": "fuel/water-tank", "socket": "tank_R"},
     {
       "id": "repeater_R",
       "parent": "fuselage",
-      "part": "metis/plasma_repeater",
+      "part": "weapons/plasma-repeater",
       "socket": "repeater_R",
       "mirror": "x"
     },
     {
       "id": "fin_R",
       "parent": "fuselage",
-      "part": "thebe/radiator_fin",
+      "part": "cooling/radiator-fin",
       "socket": "fin_R",
       "mirror": "x",
       "joint": {
@@ -159,22 +159,22 @@
     {
       "id": "rcs_fore_R",
       "parent": "fuselage",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "pos": [-0.78, 0, 3.3],
       "mirror": "x"
     },
     {
       "id": "rcs_aft_R",
       "parent": "fuselage",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "pos": [-0.9, -0.05, -3.7],
       "mirror": "x"
     },
-    {"id": "coilgun", "parent": "fuselage", "part": "metis/coilgun", "socket": "coilgun"},
+    {"id": "coilgun", "parent": "fuselage", "part": "weapons/coil-gun", "socket": "coilgun"},
     {
       "id": "coil",
       "parent": "fuselage",
-      "part": "amalthea/deflector_coil",
+      "part": "shields/deflector-coil",
       "pos": [0, 0.1, 3],
       "scale": 0.55
     }

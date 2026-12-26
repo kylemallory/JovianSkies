@@ -84,23 +84,23 @@
   ],
   "nodes": [
     {"id": "body", "note": "Body frame: origin at the gimbal centre, +Z thrust."},
-    {"id": "arm_L", "parent": "body", "part": "metis/crescent_arm"},
-    {"id": "nacelle_L", "parent": "arm_L", "part": "metis/drive_nacelle", "socket": "nacelle"},
-    {"id": "nozzle_L", "parent": "nacelle_L", "part": "metis/magnetic_nozzle", "socket": "nozzle"},
-    {"id": "rcs_fore_L", "parent": "nacelle_L", "part": "metis/rcs_block", "socket": "rcs"},
-    {"id": "tank_dorsal_L", "parent": "arm_L", "part": "metis/water_tank", "socket": "tank_dorsal"},
+    {"id": "arm_L", "parent": "body", "part": "metis/crescent-arm"},
+    {"id": "nacelle_L", "parent": "arm_L", "part": "thruster/fusion", "socket": "nacelle"},
+    {"id": "nozzle_L", "parent": "nacelle_L", "part": "thruster/magnetic-nozzle", "socket": "nozzle"},
+    {"id": "rcs_fore_L", "parent": "nacelle_L", "part": "rcs/thruster-block", "socket": "rcs"},
+    {"id": "tank_dorsal_L", "parent": "arm_L", "part": "fuel/water-tank", "socket": "tank_dorsal"},
     {
       "id": "tank_ventral_L",
       "parent": "arm_L",
-      "part": "metis/water_tank",
+      "part": "fuel/water-tank",
       "socket": "tank_ventral"
     },
-    {"id": "coilgun_L", "parent": "arm_L", "part": "metis/coilgun", "socket": "coilgun"},
-    {"id": "radiator_L", "parent": "arm_L", "part": "metis/droplet_emitter", "socket": "radiator"},
+    {"id": "coilgun_L", "parent": "arm_L", "part": "weapons/coil-gun", "socket": "coilgun"},
+    {"id": "radiator_L", "parent": "arm_L", "part": "cooling/droplet-emitter", "socket": "radiator"},
     {
       "id": "radiator_struts_L",
       "parent": "radiator_L",
-      "part": "metis/radiator_struts",
+      "part": "cooling/radiator-struts",
       "socket": "deploy",
       "joint": {
         "type": "stretch",
@@ -114,7 +114,7 @@
     {
       "id": "radiator_collector_L",
       "parent": "radiator_L",
-      "part": "metis/radiator_collector",
+      "part": "cooling/droplet-collector",
       "socket": "deploy",
       "joint": {
         "type": "prismatic",
@@ -126,24 +126,24 @@
         "maxRate": 2.25
       }
     },
-    {"id": "yoke_post_L", "parent": "arm_L", "part": "metis/gimbal_yoke_post", "socket": "yoke"},
-    {"id": "arm_R", "parent": "body", "part": "metis/crescent_arm", "mirror": "x"},
-    {"id": "nacelle_R", "parent": "arm_R", "part": "metis/drive_nacelle", "socket": "nacelle"},
-    {"id": "nozzle_R", "parent": "nacelle_R", "part": "metis/magnetic_nozzle", "socket": "nozzle"},
-    {"id": "rcs_fore_R", "parent": "nacelle_R", "part": "metis/rcs_block", "socket": "rcs"},
-    {"id": "tank_dorsal_R", "parent": "arm_R", "part": "metis/water_tank", "socket": "tank_dorsal"},
+    {"id": "yoke_post_L", "parent": "arm_L", "part": "cockpit/gimbal/yoke-post", "socket": "yoke"},
+    {"id": "arm_R", "parent": "body", "part": "metis/crescent-arm", "mirror": "x"},
+    {"id": "nacelle_R", "parent": "arm_R", "part": "thruster/fusion", "socket": "nacelle"},
+    {"id": "nozzle_R", "parent": "nacelle_R", "part": "thruster/magnetic-nozzle", "socket": "nozzle"},
+    {"id": "rcs_fore_R", "parent": "nacelle_R", "part": "rcs/thruster-block", "socket": "rcs"},
+    {"id": "tank_dorsal_R", "parent": "arm_R", "part": "fuel/water-tank", "socket": "tank_dorsal"},
     {
       "id": "tank_ventral_R",
       "parent": "arm_R",
-      "part": "metis/water_tank",
+      "part": "fuel/water-tank",
       "socket": "tank_ventral"
     },
-    {"id": "coilgun_R", "parent": "arm_R", "part": "metis/coilgun", "socket": "coilgun"},
-    {"id": "radiator_R", "parent": "arm_R", "part": "metis/droplet_emitter", "socket": "radiator"},
+    {"id": "coilgun_R", "parent": "arm_R", "part": "weapons/coil-gun", "socket": "coilgun"},
+    {"id": "radiator_R", "parent": "arm_R", "part": "cooling/droplet-emitter", "socket": "radiator"},
     {
       "id": "radiator_struts_R",
       "parent": "radiator_R",
-      "part": "metis/radiator_struts",
+      "part": "cooling/radiator-struts",
       "socket": "deploy",
       "joint": {
         "type": "stretch",
@@ -157,7 +157,7 @@
     {
       "id": "radiator_collector_R",
       "parent": "radiator_R",
-      "part": "metis/radiator_collector",
+      "part": "cooling/droplet-collector",
       "socket": "deploy",
       "joint": {
         "type": "prismatic",
@@ -169,46 +169,46 @@
         "maxRate": 2.25
       }
     },
-    {"id": "yoke_post_R", "parent": "arm_R", "part": "metis/gimbal_yoke_post", "socket": "yoke"},
-    {"id": "sight_ring", "parent": "body", "part": "metis/sight_ring", "pos": [0, 0, -3.15]},
-    {"id": "rcs_aft_L", "parent": "sight_ring", "part": "metis/rcs_block", "socket": "rcs_L"},
+    {"id": "yoke_post_R", "parent": "arm_R", "part": "cockpit/gimbal/yoke-post", "socket": "yoke"},
+    {"id": "sight_ring", "parent": "body", "part": "cockpit/gimbal/sight-ring", "pos": [0, 0, -3.15]},
+    {"id": "rcs_aft_L", "parent": "sight_ring", "part": "rcs/thruster-block", "socket": "rcs_L"},
     {
       "id": "rcs_aft_R",
       "parent": "sight_ring",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "socket": "rcs_R",
       "mirror": "x"
     },
     {
       "id": "gimbal_outer",
       "parent": "body",
-      "part": "metis/gimbal_outer_ring",
+      "part": "cockpit/gimbal/outer-ring",
       "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "gimbal.pitch", "maxRate": 300}
     },
     {
       "id": "gimbal_yaw",
       "parent": "gimbal_outer",
-      "part": "metis/gimbal_yaw_yoke",
+      "part": "cockpit/gimbal/yaw-yoke",
       "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "gimbal.yaw", "maxRate": 300}
     },
     {
       "id": "pod",
       "parent": "gimbal_yaw",
-      "part": "metis/cockpit_pod",
+      "part": "cockpit/gimbal/pod",
       "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "gimbal.roll", "maxRate": 300}
     },
-    {"id": "repeater_L", "parent": "pod", "part": "metis/plasma_repeater", "socket": "repeater_L"},
+    {"id": "repeater_L", "parent": "pod", "part": "weapons/plasma-repeater", "socket": "repeater_L"},
     {
       "id": "repeater_R",
       "parent": "pod",
-      "part": "metis/plasma_repeater",
+      "part": "weapons/plasma-repeater",
       "socket": "repeater_R",
       "mirror": "x"
     },
     {
       "id": "interior",
       "parent": "pod",
-      "part": "metis/cockpit_interior",
+      "part": "cockpit/gimbal/interior",
       "socket": "interior",
       "visible": "interior"
     }

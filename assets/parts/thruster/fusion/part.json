@@ -1,0 +1,14 @@
+{
+  "format": "sj-part/1",
+  "id": "thruster/fusion",
+  "name": "Fusion drive nacelle",
+  "category": "drive",
+  "attach": "drive.nacelle",
+  "description": "Variable-exhaust fusion drive and reactor in an armoured nacelle, with a foil-wrapped superconducting ring and a tungsten shadow plate on the inboard side.",
+  "specs": {"mass_kg": 1900, "jet_power_W": 1.95e+10, "exhaust_velocity_km_s": [50, 300]},
+  "geometry": [{"mesh": "mesh.obj"}],
+  "sockets": [
+    {"id": "nozzle", "type": "nozzle.magnetic", "pos": [0, 0, -2.55]},
+    {"id": "rcs", "type": "rcs.block", "pos": [0, 0, 3.05]}
+  ]
+}

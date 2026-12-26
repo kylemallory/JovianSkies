@@ -32,12 +32,12 @@ J revolute(const QVector3D& axis, const QString& ch, double scale = 1, double of
 
 // Metis droplet radiator (emitter + stretch struts + prismatic collector) on a node.
 void dropletRadiator(Ship& s, const QString& id, const QString& parent, const QVector3D& pos, const QVector3D& rot, const char* mirror = nullptr) {
-    place(s, id, parent, "metis/droplet_emitter", pos, rot, mirror);
-    J& st = s.node(id + "_struts", id, "metis/radiator_struts");
+    place(s, id, parent, "cooling/droplet-emitter", pos, rot, mirror);
+    J& st = s.node(id + "_struts", id, "cooling/radiator-struts");
     st.set("socket", "deploy");
     J j = joint("stretch", {1, 0, 0}, "radiator.extension"); j.set("min", 0.01); j.set("max", 1);
     st.set("joint", j);
-    J& co = s.node(id + "_collector", id, "metis/radiator_collector");
+    J& co = s.node(id + "_collector", id, "cooling/droplet-collector");
     co.set("socket", "deploy");
     J k = joint("prismatic", {1, 0, 0}, "radiator.extension"); k.set("scale", 4.5); k.set("min", 0); k.set("max", 4.5);
     co.set("joint", k);
@@ -45,8 +45,8 @@ void dropletRadiator(Ship& s, const QString& id, const QString& parent, const QV
 
 // A Metis-style drive: nacelle plus magnetic nozzle, with the nacelle's inboard (-X) side facing `inboard`.
 void metisDrive(Ship& s, const QString& id, const QString& parent, const QVector3D& pos, float rollDeg) {
-    place(s, id, parent, "metis/drive_nacelle", pos, {0, 0, rollDeg});
-    s.node(id + "_nozzle", id, "metis/magnetic_nozzle").set("socket", "nozzle");
+    place(s, id, parent, "thruster/fusion", pos, {0, 0, rollDeg});
+    s.node(id + "_nozzle", id, "thruster/magnetic-nozzle").set("socket", "nozzle");
 }
 } // namespace
 
@@ -82,7 +82,7 @@ void buildThebe(Out& out) {
     }
     {
         Part p;
-        p.id = "thebe/drive_core";
+        p.id = "thebe/drive-core";
         p.name = "Oversized drive core";
         p.category = "drive";
         p.attach = "drive.core";
@@ -98,7 +98,7 @@ void buildThebe(Out& out) {
     }
     {
         Part p;
-        p.id = "thebe/radiator_fin";
+        p.id = "cooling/radiator-fin";
         p.name = "Folding radiator fin";
         p.category = "thermal";
         p.attach = "radiator.fin";
@@ -123,27 +123,27 @@ void buildThebe(Out& out) {
     s.channel("nozzle.yaw", -6, 6, 0, "Nozzle gimbal about Y, deg");
     standardSkins(s, "Europa Lancers", "#c4c9d0");
     s.node("fuselage", {}, "thebe/fuselage").set("note", "Ship frame: +Z toward the nose.");
-    s.node("drive", "fuselage", "thebe/drive_core").set("socket", "drive");
+    s.node("drive", "fuselage", "thebe/drive-core").set("socket", "drive");
     {
         J& g = s.node("nozzle_gimbal", "drive");
         g.set("socket", "nozzle");
         g.set("joint", revolute({1, 0, 0}, "nozzle.pitch", 1, 0, -6, 6, 15));
-        J& n = s.node("nozzle", "nozzle_gimbal", "metis/magnetic_nozzle");
+        J& n = s.node("nozzle", "nozzle_gimbal", "thruster/magnetic-nozzle");
         n.set("scale", 1.35);
         n.set("joint", revolute({0, 1, 0}, "nozzle.yaw", 1, 0, -6, 6, 15));
     }
     for (int side = 0; side < 2; ++side) {
         const QString X = side ? "R" : "L";
         const char* mir = side ? "x" : nullptr;
-        J& t = s.node("tank_" + X, "fuselage", "metis/water_tank"); t.set("socket", "tank_" + X);
-        J& r = s.node("repeater_" + X, "fuselage", "metis/plasma_repeater"); r.set("socket", "repeater_" + X); if (mir) r.set("mirror", mir);
-        J& f = s.node("fin_" + X, "fuselage", "thebe/radiator_fin"); f.set("socket", "fin_" + X); if (mir) f.set("mirror", mir);
+        J& t = s.node("tank_" + X, "fuselage", "fuel/water-tank"); t.set("socket", "tank_" + X);
+        J& r = s.node("repeater_" + X, "fuselage", "weapons/plasma-repeater"); r.set("socket", "repeater_" + X); if (mir) r.set("mirror", mir);
+        J& f = s.node("fin_" + X, "fuselage", "cooling/radiator-fin"); f.set("socket", "fin_" + X); if (mir) f.set("mirror", mir);
         f.set("joint", revolute({0, 0, 1}, "radiator.extension", 75, -75, -75, 0, 60));
-        place(s, "rcs_fore_" + X, "fuselage", "metis/rcs_block", {side ? -0.78f : 0.78f, 0, 3.3f}, {}, mir);
-        place(s, "rcs_aft_" + X, "fuselage", "metis/rcs_block", {side ? -0.9f : 0.9f, -0.05f, -3.7f}, {}, mir);
+        place(s, "rcs_fore_" + X, "fuselage", "rcs/thruster-block", {side ? -0.78f : 0.78f, 0, 3.3f}, {}, mir);
+        place(s, "rcs_aft_" + X, "fuselage", "rcs/thruster-block", {side ? -0.9f : 0.9f, -0.05f, -3.7f}, {}, mir);
     }
-    s.node("coilgun", "fuselage", "metis/coilgun").set("socket", "coilgun");
-    place(s, "coil", "fuselage", "amalthea/deflector_coil", {0, 0.1f, 3.0f}, {}, nullptr, 0.55f);
+    s.node("coilgun", "fuselage", "weapons/coil-gun").set("socket", "coilgun");
+    place(s, "coil", "fuselage", "shields/deflector-coil", {0, 0.1f, 3.0f}, {}, nullptr, 0.55f);
     out.write(s);
 }
 
@@ -152,7 +152,7 @@ void buildAdrastea(Out& out) {
     const float R = 4.2f;
     {
         Part p;
-        p.id = "adrastea/ring_hull";
+        p.id = "adrastea/ring-hull";
         p.name = "Ring hull";
         p.category = "structure";
         p.description = "Armoured ring 8.4 m across, joined to the turret collar by four spokes. Drives sit at the diagonals, tanks forward of the ring.";
@@ -174,7 +174,7 @@ void buildAdrastea(Out& out) {
     }
     {
         Part p;
-        p.id = "adrastea/turret_pod";
+        p.id = "adrastea/turret-pod";
         p.name = "Turret pod";
         p.category = "cockpit";
         p.description = "Spherical crew pod that is also the main turret: two coilguns on its flanks and repeaters under the chin. "
@@ -192,7 +192,7 @@ void buildAdrastea(Out& out) {
     }
     {
         Part p;
-        p.id = "adrastea/yaw_ring";
+        p.id = "adrastea/yaw-ring";
         p.name = "Turret yaw ring";
         p.category = "gimbal";
         p.description = "Bearing ring in the hull collar; carries the pitch trunnions.";
@@ -213,28 +213,28 @@ void buildAdrastea(Out& out) {
     s.channel("turret.pitch", -20, 25, 0, "Turret pod about X, deg (positive = nose down)");
     s.channel("radiator.extension", 0, 1, 1, "Droplet radiators: 0 stowed, 1 deployed");
     standardSkins(s, "Ganymede Bastion", "#6e4c3c");
-    s.node("ring", {}, "adrastea/ring_hull").set("note", "Ship frame: +Z forward; the ring lies across the thrust axis.");
+    s.node("ring", {}, "adrastea/ring-hull").set("note", "Ship frame: +Z forward; the ring lies across the thrust axis.");
     for (int k = 0; k < 4; ++k) {
         const float a = (45 + 90 * k) * kPi / 180;
         metisDrive(s, QString("drive_%1").arg(k + 1), "ring", {std::cos(a) * R, std::sin(a) * R, -1.0f}, 45.f + 90 * k);
         const float b = (90 * k) * kPi / 180;
-        place(s, QString("tank_%1").arg(k + 1), "ring", "metis/water_tank", {std::cos(b) * R, std::sin(b) * R, 1.75f});
+        place(s, QString("tank_%1").arg(k + 1), "ring", "fuel/water-tank", {std::cos(b) * R, std::sin(b) * R, 1.75f});
     }
     for (int k = 0; k < 4; ++k) {
         const float a = (22.5f + 90 * k) * kPi / 180;
-        place(s, QString("rcs_%1").arg(k + 1), "ring", "metis/rcs_block", {std::cos(a) * (R + 0.45f), std::sin(a) * (R + 0.45f), -0.2f}, {0, 0, 22.5f + 90 * k});
+        place(s, QString("rcs_%1").arg(k + 1), "ring", "rcs/thruster-block", {std::cos(a) * (R + 0.45f), std::sin(a) * (R + 0.45f), -0.2f}, {0, 0, 22.5f + 90 * k});
     }
     dropletRadiator(s, "radiator_top", "ring", {0, R + 0.62f, -0.6f}, {0, 0, 90});
     dropletRadiator(s, "radiator_bottom", "ring", {0, -R - 0.62f, -0.6f}, {0, 0, -90});
     {
-        J& y = s.node("turret_yaw", "ring", "adrastea/yaw_ring");
+        J& y = s.node("turret_yaw", "ring", "adrastea/yaw-ring");
         y.set("joint", revolute({0, 1, 0}, "turret.yaw", 1, 0, -150, 150, 60));
-        J& p = s.node("turret", "turret_yaw", "adrastea/turret_pod");
+        J& p = s.node("turret", "turret_yaw", "adrastea/turret-pod");
         p.set("joint", revolute({1, 0, 0}, "turret.pitch", 1, 0, -20, 25, 60));   // the coilguns clear the ring
         for (int side = 0; side < 2; ++side) {
             const QString X = side ? "R" : "L";
-            J& c = s.node("coilgun_" + X, "turret", "metis/coilgun"); c.set("socket", "coilgun_" + X); if (side) c.set("mirror", "x");
-            J& r = s.node("repeater_" + X, "turret", "metis/plasma_repeater"); r.set("socket", "repeater_" + X); if (side) r.set("mirror", "x");
+            J& c = s.node("coilgun_" + X, "turret", "weapons/coil-gun"); c.set("socket", "coilgun_" + X); if (side) c.set("mirror", "x");
+            J& r = s.node("repeater_" + X, "turret", "weapons/plasma-repeater"); r.set("socket", "repeater_" + X); if (side) r.set("mirror", "x");
         }
     }
     out.write(s);
@@ -244,7 +244,7 @@ void buildAdrastea(Out& out) {
 void buildHimalia(Out& out) {
     {
         Part p;
-        p.id = "himalia/spinal_coilgun";
+        p.id = "himalia/spinal-coilgun";
         p.name = "Spinal coilgun";
         p.category = "weapon";
         p.description = "A 20 m coilgun that is the ship's spine: 10 kg slugs at 14 km/s. Everything else is bolted to it, and the whole ship aims it.";
@@ -283,7 +283,7 @@ void buildHimalia(Out& out) {
     }
     {
         Part p;
-        p.id = "himalia/capacitor_bank";
+        p.id = "himalia/capacitor-bank";
         p.name = "Heavy capacitor bank";
         p.category = "power";
         p.attach = "power.capacitor.large";
@@ -296,7 +296,7 @@ void buildHimalia(Out& out) {
     }
     {
         Part p;
-        p.id = "himalia/radiator_wing";
+        p.id = "cooling/radiator-wing";
         p.name = "Radiator wing";
         p.category = "thermal";
         p.attach = "radiator.wing";
@@ -318,24 +318,24 @@ void buildHimalia(Out& out) {
     s.specs.set("length_m", 22); s.specs.set("mass_dry_kg", 26000); s.specs.set("propellant_kg", 9000);
     s.channel("radiator.extension", 0, 1, 1, "Radiator wings: 0 folded, 1 open");
     standardSkins(s, "Ganymede Longarm", "#5c6a4c");
-    s.node("spine", {}, "himalia/spinal_coilgun").set("note", "Ship frame: +Z toward the muzzle.");
+    s.node("spine", {}, "himalia/spinal-coilgun").set("note", "Ship frame: +Z toward the muzzle.");
     s.node("cab", "spine", "himalia/cab").set("socket", "cab");
-    s.node("mast", "cab", "amalthea/sensor_mast").set("socket", "mast");
-    place(s, "coil", "spine", "amalthea/deflector_coil", {0, 0.75f, 3.0f}, {}, nullptr, 0.8f);
+    s.node("mast", "cab", "sensors/mast").set("socket", "mast");
+    place(s, "coil", "spine", "shields/deflector-coil", {0, 0.75f, 3.0f}, {}, nullptr, 0.8f);
     for (int k = 0; k < 3; ++k) {
         const float ad = 90 + 120 * k, a = ad * kPi / 180;
         metisDrive(s, QString("drive_%1").arg(k + 1), "spine", {std::cos(a) * 1.75f, std::sin(a) * 1.75f, -8.6f}, ad);
         const float bd = 30 + 120 * k, b = bd * kPi / 180;
-        place(s, QString("tank_%1").arg(k + 1), "spine", "metis/water_tank", {std::cos(b) * 1.25f, std::sin(b) * 1.25f, -3.6f});
+        place(s, QString("tank_%1").arg(k + 1), "spine", "fuel/water-tank", {std::cos(b) * 1.25f, std::sin(b) * 1.25f, -3.6f});
     }
     for (int side = 0; side < 2; ++side) {
         const QString X = side ? "R" : "L";
         const char* mir = side ? "x" : nullptr;
-        J& c = s.node("capacitor_" + X, "spine", "himalia/capacitor_bank"); c.set("socket", "capacitor_" + X);
-        J& w = s.node("wing_" + X, "spine", "himalia/radiator_wing"); w.set("socket", "wing_" + X); if (mir) w.set("mirror", mir);
+        J& c = s.node("capacitor_" + X, "spine", "himalia/capacitor-bank"); c.set("socket", "capacitor_" + X);
+        J& w = s.node("wing_" + X, "spine", "cooling/radiator-wing"); w.set("socket", "wing_" + X); if (mir) w.set("mirror", mir);
         w.set("joint", revolute({0, 0, 1}, "radiator.extension", 80, -80, -80, 0, 30));
-        place(s, "rcs_fore_" + X, "spine", "metis/rcs_block", {side ? -0.5f : 0.5f, 0, 12.6f}, {}, mir);
-        place(s, "rcs_aft_" + X, "spine", "metis/rcs_block", {side ? -0.84f : 0.84f, 0, -6.6f}, {}, mir);
+        place(s, "rcs_fore_" + X, "spine", "rcs/thruster-block", {side ? -0.5f : 0.5f, 0, 12.6f}, {}, mir);
+        place(s, "rcs_aft_" + X, "spine", "rcs/thruster-block", {side ? -0.84f : 0.84f, 0, -6.6f}, {}, mir);
     }
     out.write(s);
 }
@@ -344,7 +344,7 @@ void buildHimalia(Out& out) {
 void buildCarme(Out& out) {
     {
         Part p;
-        p.id = "carme/truss_frame";
+        p.id = "carme/truss-frame";
         p.name = "Cargo truss";
         p.category = "structure";
         p.description = "14 m square truss carrying the tank cluster, with the crew pod forward and the drive outriggers aft.";
@@ -361,7 +361,7 @@ void buildCarme(Out& out) {
     }
     {
         Part p;
-        p.id = "carme/sphere_tank";
+        p.id = "fuel/sphere-tank";
         p.name = "Spherical water tank";
         p.category = "tank";
         p.attach = "tank.water.sphere";
@@ -399,7 +399,7 @@ void buildCarme(Out& out) {
     }
     {
         Part b;
-        b.id = "carme/boom_base";
+        b.id = "carme/boom-base";
         b.name = "Refuelling boom (outer tube)";
         b.category = "utility";
         b.description = "Hinged ventral boom. Swings down and telescopes aft to pass water to a ship holding station behind and below.";
@@ -411,7 +411,7 @@ void buildCarme(Out& out) {
         b.socket("extension", "boom.extension", {0, 0, -5.6f});
         out.write(b);
         Part e;
-        e.id = "carme/boom_extension";
+        e.id = "carme/boom-extension";
         e.name = "Refuelling boom (extension and drogue)";
         e.category = "utility";
         e.attach = "boom.extension";
@@ -435,39 +435,39 @@ void buildCarme(Out& out) {
     s.channel("turret.yaw", -150, 150, 0, "Laser turrets about their mount axis, deg");
     s.channel("radiator.extension", 0, 1, 1, "Radiator panels: 0 stowed, 1 extended");
     standardSkins(s, "Callisto Logistics", "#c58a2a");
-    s.node("truss", {}, "carme/truss_frame").set("note", "Ship frame: +Z forward.");
-    place(s, "pod", "truss", "amalthea/crew_pod", {0, 0, 7.0f});
-    place(s, "coil", "truss", "amalthea/deflector_coil", {0, 0, 8.3f});
+    s.node("truss", {}, "carme/truss-frame").set("note", "Ship frame: +Z forward.");
+    place(s, "pod", "truss", "amalthea/crew-pod", {0, 0, 7.0f});
+    place(s, "coil", "truss", "shields/deflector-coil", {0, 0, 8.3f});
     for (int k = 0; k < 6; ++k) {
         const float ad = (k < 3 ? 90 : 30) + 120 * (k % 3), a = ad * kPi / 180;
-        place(s, QString("tank_%1").arg(k + 1), "truss", "carme/sphere_tank", {std::cos(a) * 2.0f, std::sin(a) * 2.0f, k < 3 ? 3.0f : -1.0f}, {0, 0, ad});
+        place(s, QString("tank_%1").arg(k + 1), "truss", "fuel/sphere-tank", {std::cos(a) * 2.0f, std::sin(a) * 2.0f, k < 3 ? 3.0f : -1.0f}, {0, 0, ad});
     }
     for (int side = 0; side < 2; ++side) {
         const QString X = side ? "R" : "L";
         const char* mir = side ? "x" : nullptr;
         J& o = place(s, "outrigger_" + X, "truss", "carme/outrigger", {side ? -0.7f : 0.7f, 0, -6.0f}, {}, mir);
         (void)o;
-        s.node("drive_" + X, "outrigger_" + X, "metis/drive_nacelle").set("socket", "nacelle");
-        s.node("drive_" + X + "_nozzle", "drive_" + X, "metis/magnetic_nozzle").set("socket", "nozzle");
-        J& h = place(s, "radiator_" + X, "truss", "amalthea/radiator_housing", {side ? -0.98f : 0.98f, 0, -3.0f}, {}, mir);
+        s.node("drive_" + X, "outrigger_" + X, "thruster/fusion").set("socket", "nacelle");
+        s.node("drive_" + X + "_nozzle", "drive_" + X, "thruster/magnetic-nozzle").set("socket", "nozzle");
+        J& h = place(s, "radiator_" + X, "truss", "cooling/radiator-housing", {side ? -0.98f : 0.98f, 0, -3.0f}, {}, mir);
         (void)h;
-        J& pnl = s.node("radiator_panel_" + X, "radiator_" + X, "amalthea/radiator_panel");
+        J& pnl = s.node("radiator_panel_" + X, "radiator_" + X, "cooling/radiator-panel");
         pnl.set("socket", "panel");
         J j = joint("stretch", {1, 0, 0}, "radiator.extension"); j.set("min", 0.02); j.set("max", 1);
         pnl.set("joint", j);
-        place(s, "rcs_fore_" + X, "truss", "amalthea/rcs_station", {side ? -0.95f : 0.95f, 0, 5.6f}, {}, mir);
-        place(s, "rcs_aft_" + X, "outrigger_" + X, "amalthea/rcs_station", {2.9f, 0, 2.3f});
+        place(s, "rcs_fore_" + X, "truss", "rcs/station", {side ? -0.95f : 0.95f, 0, 5.6f}, {}, mir);
+        place(s, "rcs_aft_" + X, "outrigger_" + X, "rcs/station", {2.9f, 0, 2.3f});
     }
     {
-        J& t = place(s, "turret_dorsal", "truss", "amalthea/laser_turret", {0, 0.78f, 4.6f});
+        J& t = place(s, "turret_dorsal", "truss", "weapons/laser-turret", {0, 0.78f, 4.6f});
         t.set("joint", revolute({0, 1, 0}, "turret.yaw", 1, 0, -150, 150, 90));
-        J& v = place(s, "turret_ventral", "truss", "amalthea/laser_turret", {0, -0.78f, 4.6f}, {}, "y");
+        J& v = place(s, "turret_ventral", "truss", "weapons/laser-turret", {0, -0.78f, 4.6f}, {}, "y");
         v.set("joint", revolute({0, 1, 0}, "turret.yaw", -1, 0, -150, 150, 90));
     }
     {
-        J& b = place(s, "boom", "truss", "carme/boom_base", {0, -0.95f, -4.6f});
+        J& b = place(s, "boom", "truss", "carme/boom-base", {0, -0.95f, -4.6f});
         b.set("joint", revolute({1, 0, 0}, "boom.deploy", -35, 0, -35, 0, 10));
-        J& e = s.node("boom_extension", "boom", "carme/boom_extension");
+        J& e = s.node("boom_extension", "boom", "carme/boom-extension");
         e.set("socket", "extension");
         J j = joint("prismatic", {0, 0, -1}, "boom.deploy"); j.set("scale", 3.5); j.set("min", 0); j.set("max", 3.5); j.set("maxRate", 0.5);
         e.set("joint", j);

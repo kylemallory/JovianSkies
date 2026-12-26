@@ -1,0 +1,9 @@
+{
+  "format": "sj-part/1",
+  "id": "adrastea/yaw-ring",
+  "name": "Turret yaw ring",
+  "category": "gimbal",
+  "description": "Bearing ring in the hull collar; carries the pitch trunnions.",
+  "specs": {"mass_kg": 500},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

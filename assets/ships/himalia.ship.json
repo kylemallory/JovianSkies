@@ -69,68 +69,68 @@
     }
   ],
   "nodes": [
-    {"id": "spine", "part": "himalia/spinal_coilgun", "note": "Ship frame: +Z toward the muzzle."},
+    {"id": "spine", "part": "himalia/spinal-coilgun", "note": "Ship frame: +Z toward the muzzle."},
     {"id": "cab", "parent": "spine", "part": "himalia/cab", "socket": "cab"},
-    {"id": "mast", "parent": "cab", "part": "amalthea/sensor_mast", "socket": "mast"},
+    {"id": "mast", "parent": "cab", "part": "sensors/mast", "socket": "mast"},
     {
       "id": "coil",
       "parent": "spine",
-      "part": "amalthea/deflector_coil",
+      "part": "shields/deflector-coil",
       "pos": [0, 0.75, 3],
       "scale": 0.8
     },
     {
       "id": "drive_1",
       "parent": "spine",
-      "part": "metis/drive_nacelle",
+      "part": "thruster/fusion",
       "pos": [0, 1.75, -8.6],
       "rot": [0, 0, 90]
     },
     {
       "id": "drive_1_nozzle",
       "parent": "drive_1",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
-    {"id": "tank_1", "parent": "spine", "part": "metis/water_tank", "pos": [1.08253, 0.625, -3.6]},
+    {"id": "tank_1", "parent": "spine", "part": "fuel/water-tank", "pos": [1.08253, 0.625, -3.6]},
     {
       "id": "drive_2",
       "parent": "spine",
-      "part": "metis/drive_nacelle",
+      "part": "thruster/fusion",
       "pos": [-1.51554, -0.875, -8.6],
       "rot": [0, 0, 210]
     },
     {
       "id": "drive_2_nozzle",
       "parent": "drive_2",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
-    {"id": "tank_2", "parent": "spine", "part": "metis/water_tank", "pos": [-1.08253, 0.625, -3.6]},
+    {"id": "tank_2", "parent": "spine", "part": "fuel/water-tank", "pos": [-1.08253, 0.625, -3.6]},
     {
       "id": "drive_3",
       "parent": "spine",
-      "part": "metis/drive_nacelle",
+      "part": "thruster/fusion",
       "pos": [1.51554, -0.875, -8.6],
       "rot": [0, 0, 330]
     },
     {
       "id": "drive_3_nozzle",
       "parent": "drive_3",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
-    {"id": "tank_3", "parent": "spine", "part": "metis/water_tank", "pos": [0, -1.25, -3.6]},
+    {"id": "tank_3", "parent": "spine", "part": "fuel/water-tank", "pos": [0, -1.25, -3.6]},
     {
       "id": "capacitor_L",
       "parent": "spine",
-      "part": "himalia/capacitor_bank",
+      "part": "himalia/capacitor-bank",
       "socket": "capacitor_L"
     },
     {
       "id": "wing_L",
       "parent": "spine",
-      "part": "himalia/radiator_wing",
+      "part": "cooling/radiator-wing",
       "socket": "wing_L",
       "joint": {
         "type": "revolute",
@@ -143,18 +143,18 @@
         "maxRate": 30
       }
     },
-    {"id": "rcs_fore_L", "parent": "spine", "part": "metis/rcs_block", "pos": [0.5, 0, 12.6]},
-    {"id": "rcs_aft_L", "parent": "spine", "part": "metis/rcs_block", "pos": [0.84, 0, -6.6]},
+    {"id": "rcs_fore_L", "parent": "spine", "part": "rcs/thruster-block", "pos": [0.5, 0, 12.6]},
+    {"id": "rcs_aft_L", "parent": "spine", "part": "rcs/thruster-block", "pos": [0.84, 0, -6.6]},
     {
       "id": "capacitor_R",
       "parent": "spine",
-      "part": "himalia/capacitor_bank",
+      "part": "himalia/capacitor-bank",
       "socket": "capacitor_R"
     },
     {
       "id": "wing_R",
       "parent": "spine",
-      "part": "himalia/radiator_wing",
+      "part": "cooling/radiator-wing",
       "socket": "wing_R",
       "mirror": "x",
       "joint": {
@@ -171,14 +171,14 @@
     {
       "id": "rcs_fore_R",
       "parent": "spine",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "pos": [-0.5, 0, 12.6],
       "mirror": "x"
     },
     {
       "id": "rcs_aft_R",
       "parent": "spine",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "pos": [-0.84, 0, -6.6],
       "mirror": "x"
     }

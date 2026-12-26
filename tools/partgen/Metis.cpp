@@ -23,7 +23,7 @@ static void crescentArm(MeshData& m, double th0, double th1);
 
 namespace {
 const char* kFam = "metis";
-QString pid(const char* n) { return QString(kFam) + "/" + n; }
+QString pid(const char* n) { return partId(QString(kFam) + "/" + n); }
 }
 
 void buildMetis(Out& out) {

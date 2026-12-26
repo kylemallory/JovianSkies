@@ -255,13 +255,17 @@ bool Library::load(const QString& root) {
     errors_.clear(); warnings_.clear(); materials_.clear(); parts_.clear(); shipDefs_.clear(); ships_.clear();
     if (!loadPalette()) return false;
     const QString partsDir = root + "/parts";
-    QDirIterator pit(partsDir, {"*.part.json"}, QDir::Files, QDirIterator::Subdirectories);
+    // A part is a folder holding part.json and its meshes (id: the folder's path under parts/, e.g.
+    // "weapons/coil-gun"). The older flat layout, <family>/<name>.part.json, still loads (id "<family>/<name>").
+    QDirIterator pit(partsDir, {"part.json", "*.part.json"}, QDir::Files, QDirIterator::Subdirectories);
     QStringList partFiles;
     while (pit.hasNext()) partFiles.push_back(pit.next());
     partFiles.sort();
     for (const QString& f : partFiles) {
-        QString id = QDir(partsDir).relativeFilePath(f);
-        id.chop(int(strlen(".part.json")));
+        // (absolute paths: relativeFilePath gives up on two relative ones, e.g. --assets assets)
+        QString id = f.startsWith(':') ? QDir(partsDir).relativeFilePath(f) : QDir(QFileInfo(partsDir).absoluteFilePath()).relativeFilePath(QFileInfo(f).absoluteFilePath());
+        if (QFileInfo(f).fileName() == "part.json") id = QFileInfo(id).path();
+        else id.chop(int(strlen(".part.json")));
         loadPart(f, id);
     }
     QDirIterator sit(root + "/ships", {"*.ship.json"}, QDir::Files);

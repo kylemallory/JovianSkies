@@ -1,0 +1,28 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/spine-truss",
+  "name": "Spine truss",
+  "category": "structure",
+  "description": "Box truss from the reactor to the crew pod. Everything hangs off it; the pod is as far from the reactor as the length allows.",
+  "specs": {"mass_kg": 1400},
+  "geometry": [{"mesh": "mesh.obj"}],
+  "sockets": [
+    {"id": "pod", "type": "cockpit.pod", "pos": [0, 0, 3.9]},
+    {"id": "coil", "type": "deflector.coil", "pos": [0, 0, 5.2]},
+    {"id": "tank_L", "type": "tank.water.large", "pos": [1, 0, 2]},
+    {"id": "tank_R", "type": "tank.water.large", "pos": [-1, 0, 2]},
+    {"id": "turret", "type": "turret.light", "pos": [0, 0.55, 1.2]},
+    {"id": "mast", "type": "sensor.mast", "pos": [0, 1.155, 4.45]},
+    {"id": "gun", "type": "weapon.coilgun.spinal", "pos": [0, -1.38, 2.9]},
+    {"id": "capacitor", "type": "power.capacitor", "pos": [0, -0.85, -0.3]},
+    {"id": "reactor", "type": "power.reactor", "pos": [0, 0, -3.9]},
+    {"id": "shield", "type": "shield.shadow", "pos": [0, 0, -2.2]},
+    {"id": "radiator_L", "type": "radiator.housing", "pos": [0.97, 0, -3.1]},
+    {"id": "radiator_R", "type": "radiator.housing", "pos": [-0.97, 0, -3.1]},
+    {"id": "nozzle", "type": "nozzle.magnetic.large", "pos": [0, 0, -5.6]},
+    {"id": "rcs_fore_L", "type": "rcs.station", "pos": [1.2, 0, 6.9]},
+    {"id": "rcs_fore_R", "type": "rcs.station", "pos": [-1.2, 0, 6.9]},
+    {"id": "rcs_aft_L", "type": "rcs.station", "pos": [1.45, 0, -5.75]},
+    {"id": "rcs_aft_R", "type": "rcs.station", "pos": [-1.45, 0, -5.75]}
+  ]
+}

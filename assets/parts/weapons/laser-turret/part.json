@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "weapons/laser-turret",
+  "name": "Laser turret",
+  "category": "weapon",
+  "attach": "turret.light",
+  "description": "Dorsal point-defence laser on a slewing base.",
+  "specs": {"mass_kg": 350, "power_W": 5e+06},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

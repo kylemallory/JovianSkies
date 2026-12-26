@@ -1,0 +1,9 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/gimbal/outer-ring",
+  "name": "Outer gimbal ring",
+  "category": "gimbal",
+  "description": "Pitch ring. Doubles as the superconducting deflector coil.",
+  "specs": {"mass_kg": 400},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

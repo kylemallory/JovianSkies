@@ -1,9 +1,0 @@
-{
-  "format": "sj-part/1",
-  "id": "metis/gimbal_outer_ring",
-  "name": "Outer gimbal ring",
-  "category": "gimbal",
-  "description": "Pitch ring. Doubles as the superconducting deflector coil.",
-  "specs": {"mass_kg": 400},
-  "geometry": [{"mesh": "gimbal_outer_ring.obj"}]
-}

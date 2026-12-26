@@ -1,3 +1,4 @@
+#include <map>
 #include "PartGen.h"
 
 #include "assets/Obj.h"
@@ -145,6 +146,59 @@ static void boxUv(MeshData& m) {
     }
 }
 
+QString partId(const QString& legacy) {
+    static const std::map<QString, QString> kIds{
+        {"metis/cockpit_pod", "cockpit/gimbal/pod"},
+        {"metis/cockpit_interior", "cockpit/gimbal/interior"},
+        {"metis/gimbal_outer_ring", "cockpit/gimbal/outer-ring"},
+        {"metis/gimbal_yaw_yoke", "cockpit/gimbal/yaw-yoke"},
+        {"metis/gimbal_yoke_post", "cockpit/gimbal/yoke-post"},
+        {"metis/sight_ring", "cockpit/gimbal/sight-ring"},
+        {"metis/coilgun", "weapons/coil-gun"},
+        {"metis/plasma_repeater", "weapons/plasma-repeater"},
+        {"amalthea/laser_turret", "weapons/laser-turret"},
+        {"metis/drive_nacelle", "thruster/fusion"},
+        {"metis/magnetic_nozzle", "thruster/magnetic-nozzle"},
+        {"metis/rcs_block", "rcs/thruster-block"},
+        {"amalthea/rcs_station", "rcs/station"},
+        {"amalthea/rcs_outrigger", "rcs/outrigger"},
+        {"metis/water_tank", "fuel/water-tank"},
+        {"carme/sphere_tank", "fuel/sphere-tank"},
+        {"amalthea/propellant_tank", "fuel/propellant-tank"},
+        {"metis/droplet_emitter", "cooling/droplet-emitter"},
+        {"metis/radiator_collector", "cooling/droplet-collector"},
+        {"metis/radiator_struts", "cooling/radiator-struts"},
+        {"amalthea/radiator_panel", "cooling/radiator-panel"},
+        {"amalthea/radiator_housing", "cooling/radiator-housing"},
+        {"thebe/radiator_fin", "cooling/radiator-fin"},
+        {"himalia/radiator_wing", "cooling/radiator-wing"},
+        {"amalthea/deflector_coil", "shields/deflector-coil"},
+        {"amalthea/reactor", "power/reactor"},
+        {"amalthea/capacitor_bank", "power/capacitor-bank"},
+        {"amalthea/shadow_shield", "power/shadow-shield"},
+        {"amalthea/sensor_mast", "sensors/mast"},
+        {"metis/crescent_arm", "metis/crescent-arm"},
+        {"amalthea/crew_pod", "amalthea/crew-pod"},
+        {"amalthea/spine_truss", "amalthea/spine-truss"},
+        {"amalthea/keel_coilgun", "amalthea/keel-coilgun"},
+        {"amalthea/magnetic_nozzle", "amalthea/magnetic-nozzle"},
+        {"himalia/cab", "himalia/cab"},
+        {"himalia/capacitor_bank", "himalia/capacitor-bank"},
+        {"himalia/spinal_coilgun", "himalia/spinal-coilgun"},
+        {"carme/boom_base", "carme/boom-base"},
+        {"carme/boom_extension", "carme/boom-extension"},
+        {"carme/outrigger", "carme/outrigger"},
+        {"carme/truss_frame", "carme/truss-frame"},
+        {"thebe/fuselage", "thebe/fuselage"},
+        {"thebe/drive_core", "thebe/drive-core"},
+        {"adrastea/ring_hull", "adrastea/ring-hull"},
+        {"adrastea/turret_pod", "adrastea/turret-pod"},
+        {"adrastea/yaw_ring", "adrastea/yaw-ring"},
+    };
+    const auto it = kIds.find(legacy);
+    return it == kIds.end() ? legacy : it->second;
+}
+
 // ---------------- Output ----------------
 
 void Out::writeFile(const QString& rel, const QByteArray& data) {
@@ -158,8 +212,9 @@ void Out::writeFile(const QString& rel, const QByteArray& data) {
 }
 
 void Out::write(const Part& p) {
-    const QString family = p.id.section('/', 0, 0), name = p.id.section('/', 1);
-    if (!families.contains(family)) families.push_back(family);
+    // Each part is a folder: part.json, mesh[.exterior|.interior].obj, and palette.mtl for Blender
+    const QString dir = "parts/" + p.id + "/";
+    if (!families.contains(p.id)) families.push_back(p.id);
     J j = J::obj();
     j.set("format", "sj-part/1");
     j.set("id", p.id);
@@ -175,9 +230,9 @@ void Out::write(const Part& p) {
         if (p.geo[v].empty()) continue;
         std::map<QString, MeshData> meshes = p.geo[v];
         for (auto& [mat, m] : meshes) if (!mat.startsWith("Display")) boxUv(m);
-        const QString file = name + suffix[v] + ".obj";
-        writeFile("parts/" + family + "/" + file,
-                  sj::asset::writeObj(meshes, name, {"Jovian Skies part: " + p.id + " (" + p.name + ")",
+        const QString file = QString("mesh") + suffix[v] + ".obj";
+        writeFile(dir + file,
+                  sj::asset::writeObj(meshes, p.id.section('/', -1), {"Jovian Skies part: " + p.id + " (" + p.name + ")",
                                                      "Units: metres. Ship axes: +Z forward, +Y up, +X left.",
                                                      "Blender: import and export with Forward -Z, Up Y (the defaults); nose faces -Y in Blender.",
                                                      "Material names that match assets/palette.json use the shared palette."},
@@ -190,7 +245,7 @@ void Out::write(const Part& p) {
     for (const J& s : p.shapes.a) geo.push(s);
     j.set("geometry", geo);
     if (!p.sockets.a.empty()) j.set("sockets", p.sockets);
-    writeFile("parts/" + p.id + ".part.json", j.dump() + "\n");
+    writeFile(dir + "part.json", j.dump() + "\n");
 }
 
 void Out::write(const Ship& s) {
@@ -258,7 +313,7 @@ void Out::palette() {
     }
     j.set("materials", mats);
     writeFile("palette.json", j.dump() + "\n");
-    for (const QString& f : families) writeFile("parts/" + f + "/palette.mtl", mtl);
+    for (const QString& f : families) writeFile("parts/" + f + "/palette.mtl", mtl);   // one per part folder
 }
 
 void Out::wearTexture() {

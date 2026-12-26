@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "thebe/drive-core",
+  "name": "Oversized drive core",
+  "category": "drive",
+  "attach": "drive.core",
+  "description": "One drive with the jet power of Metis's two, in a single nacelle at the tail, behind a tungsten shadow disc.",
+  "specs": {"mass_kg": 3400, "jet_power_W": 3.9e+10},
+  "geometry": [{"mesh": "mesh.obj"}],
+  "sockets": [{"id": "nozzle", "type": "nozzle.magnetic", "pos": [0, 0, -3.4]}]
+}

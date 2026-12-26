@@ -1,9 +1,0 @@
-{
-  "format": "sj-part/1",
-  "id": "metis/cockpit_interior",
-  "name": "Cockpit interior",
-  "category": "cockpit",
-  "attach": "cockpit.interior",
-  "description": "Seen only from the seat: three displays (systems left, ship diagram on the centre console, navigation right) kept out of the band the repeater fire rises through, and the armrests.",
-  "geometry": [{"mesh": "cockpit_interior.obj"}]
-}

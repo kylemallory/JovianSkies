@@ -7,15 +7,21 @@ How ships are described, and how to make or change parts in Blender. The design 
 ```
 assets/
   palette.json                      shared materials
-  parts/<family>/<name>.part.json   one component (a "part")
-  parts/<family>/<name>.obj         its mesh (optional; parts can also use inline shapes)
-  parts/<family>/<name>.mtl         its own materials (optional)
-  parts/<family>/palette.mtl        the palette, so Blender shows the right colours (generated)
+  parts/<family>/<component>/       one component (a "part"): everything it needs, in one folder
+      part.json                     what it is, its geometry, sockets and specs
+      mesh.obj                      its mesh (mesh.exterior.obj / mesh.interior.obj for view-only pieces)
+      *.mtl, *.png                  its own materials and textures (optional)
+      palette.mtl                   the palette, so Blender shows the right colours (generated)
+  parts/<ship>/<component>/         a component made for one ship
   ships/<id>.ship.json              one ship: which parts, where, and how they move
   ships/skins/*.png                 skin textures
 ```
 
-A part's id is its path under `parts/` without `.part.json`, e.g. `metis/coilgun`. Parts can be shared: Thebe uses `metis/plasma_repeater` and `amalthea/deflector_coil`.
+A part's id is its folder under `parts/`, e.g. `weapons/coil-gun`.
+- **Shared components** live in family folders: `cockpit/`, `weapons/`, `thruster/`, `rcs/`, `fuel/`, `cooling/`, `shields/`, `power/`, `sensors/`.
+- **Components made for one ship** live under its name, e.g. `metis/crescent-arm`.
+- **Complex components keep every piece together:** the gimbal cockpit is `cockpit/gimbal/` (pod, interior, outer-ring, yaw-yoke, yoke-post, sight-ring). A ship still mounts each piece as its own node; mounting a whole folder as one component is a later step.
+- The older flat layout (`<family>/<name>.part.json`) still loads, for community content.
 
 The game embeds `assets/` when it is built. To try changes without rebuilding, run:
 
@@ -62,7 +68,7 @@ Swap keys are a material's full name or its short name (`ScorchedPaint`). Textur
 ```json
 {
   "format": "sj-part/1",
-  "id": "metis/coilgun",
+  "id": "weapons/coil-gun",
   "name": "Coilgun",
   "category": "weapon",
   "attach": "weapon.coilgun",
@@ -112,9 +118,9 @@ Swap keys are a material's full name or its short name (`ScorchedPaint`). Textur
   "skins": [],
   "nodes": [
     {"id": "body"},
-    {"id": "arm_R", "parent": "body", "part": "metis/crescent_arm", "mirror": "x"},
-    {"id": "coilgun_R", "parent": "arm_R", "part": "metis/coilgun", "socket": "coilgun"},
-    {"id": "collector_R", "parent": "radiator_R", "part": "metis/radiator_collector", "socket": "deploy",
+    {"id": "arm_R", "parent": "body", "part": "metis/crescent-arm", "mirror": "x"},
+    {"id": "coilgun_R", "parent": "arm_R", "part": "weapons/coil-gun", "socket": "coilgun"},
+    {"id": "collector_R", "parent": "radiator_R", "part": "cooling/droplet-collector", "socket": "deploy",
      "joint": {"type": "prismatic", "axis": [1, 0, 0], "channel": "radiator.extension", "scale": 4.5, "min": 0, "max": 4.5}}
   ]
 }

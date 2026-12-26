@@ -1,0 +1,9 @@
+{
+  "format": "sj-part/1",
+  "id": "carme/truss-frame",
+  "name": "Cargo truss",
+  "category": "structure",
+  "description": "14 m square truss carrying the tank cluster, with the crew pod forward and the drive outriggers aft.",
+  "specs": {"mass_kg": 2400},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

@@ -295,6 +295,13 @@ Ships are built from **parts** (components) declared in data files. At startup e
 
 ## Parked ideas
 
+**Chart Plotter** (user, 2026-12-25; its own milestone, after navigation gates)
+
+- **What it is:** an overhead, interactive chart of the solar system, defaulting to a frame of the Jovian system. Pan, zoom, and select bodies or points for navigation information.
+- **Programming the nav computer:** targets, coordinates and orbits, including Lagrange points.
+- **Multiplayer:** stage squadrons at chosen coordinates or orbits for planning before a battle.
+- **Where it runs:** a swing-in cockpit monitor, a hangar-style full-screen app, or an external application. Bodies, nav coordinates and plans all travel on the ship bus, so any of the three can be the plotter; the player can switch OS windows.
+
 **Navigation gates: a burn plan the pilot and the autopilot both follow** (user, 2026-12-25; the next navigation milestone)
 
 - **The plan:** the navigation computer turns a trip into a list of planned burns ("gates"), not reactive guidance.

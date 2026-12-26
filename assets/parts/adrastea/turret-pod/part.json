@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "adrastea/turret-pod",
+  "name": "Turret pod",
+  "category": "cockpit",
+  "description": "Spherical crew pod that is also the main turret: two coilguns on its flanks and repeaters under the chin. It slews on a yaw ring and pitches inside it, so the ring hull never has to turn to shoot.",
+  "specs": {"mass_kg": 3100, "crew": 1},
+  "geometry": [{"mesh": "mesh.obj"}, {"mesh": "mesh.exterior.obj", "visible": "exterior"}],
+  "sockets": [
+    {"id": "coilgun_L", "type": "weapon.coilgun", "pos": [1.25, 0.15, -0.9]},
+    {"id": "coilgun_R", "type": "weapon.coilgun", "pos": [-1.25, 0.15, -0.9]},
+    {"id": "repeater_L", "type": "weapon.repeater", "pos": [0.42, -1.1, 0.1]},
+    {"id": "repeater_R", "type": "weapon.repeater", "pos": [-0.42, -1.1, 0.1]}
+  ]
+}

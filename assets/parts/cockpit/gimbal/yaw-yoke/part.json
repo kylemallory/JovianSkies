@@ -1,0 +1,9 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/gimbal/yaw-yoke",
+  "name": "Yaw yoke",
+  "category": "gimbal",
+  "description": "Rear half-ring carrying the roll bearing.",
+  "specs": {"mass_kg": 250},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

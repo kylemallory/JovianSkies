@@ -79,111 +79,111 @@
   "nodes": [
     {
       "id": "ring",
-      "part": "adrastea/ring_hull",
+      "part": "adrastea/ring-hull",
       "note": "Ship frame: +Z forward; the ring lies across the thrust axis."
     },
     {
       "id": "drive_1",
       "parent": "ring",
-      "part": "metis/drive_nacelle",
+      "part": "thruster/fusion",
       "pos": [2.96985, 2.96985, -1],
       "rot": [0, 0, 45]
     },
     {
       "id": "drive_1_nozzle",
       "parent": "drive_1",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
-    {"id": "tank_1", "parent": "ring", "part": "metis/water_tank", "pos": [4.2, 0, 1.75]},
+    {"id": "tank_1", "parent": "ring", "part": "fuel/water-tank", "pos": [4.2, 0, 1.75]},
     {
       "id": "drive_2",
       "parent": "ring",
-      "part": "metis/drive_nacelle",
+      "part": "thruster/fusion",
       "pos": [-2.96985, 2.96985, -1],
       "rot": [0, 0, 135]
     },
     {
       "id": "drive_2_nozzle",
       "parent": "drive_2",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
-    {"id": "tank_2", "parent": "ring", "part": "metis/water_tank", "pos": [0, 4.2, 1.75]},
+    {"id": "tank_2", "parent": "ring", "part": "fuel/water-tank", "pos": [0, 4.2, 1.75]},
     {
       "id": "drive_3",
       "parent": "ring",
-      "part": "metis/drive_nacelle",
+      "part": "thruster/fusion",
       "pos": [-2.96985, -2.96985, -1],
       "rot": [0, 0, 225]
     },
     {
       "id": "drive_3_nozzle",
       "parent": "drive_3",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
-    {"id": "tank_3", "parent": "ring", "part": "metis/water_tank", "pos": [-4.2, 0, 1.75]},
+    {"id": "tank_3", "parent": "ring", "part": "fuel/water-tank", "pos": [-4.2, 0, 1.75]},
     {
       "id": "drive_4",
       "parent": "ring",
-      "part": "metis/drive_nacelle",
+      "part": "thruster/fusion",
       "pos": [2.96985, -2.96985, -1],
       "rot": [0, 0, 315]
     },
     {
       "id": "drive_4_nozzle",
       "parent": "drive_4",
-      "part": "metis/magnetic_nozzle",
+      "part": "thruster/magnetic-nozzle",
       "socket": "nozzle"
     },
-    {"id": "tank_4", "parent": "ring", "part": "metis/water_tank", "pos": [0, -4.2, 1.75]},
+    {"id": "tank_4", "parent": "ring", "part": "fuel/water-tank", "pos": [0, -4.2, 1.75]},
     {
       "id": "rcs_1",
       "parent": "ring",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "pos": [4.29604, 1.77948, -0.2],
       "rot": [0, 0, 22.5]
     },
     {
       "id": "rcs_2",
       "parent": "ring",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "pos": [-1.77948, 4.29604, -0.2],
       "rot": [0, 0, 112.5]
     },
     {
       "id": "rcs_3",
       "parent": "ring",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "pos": [-4.29604, -1.77948, -0.2],
       "rot": [0, 0, 202.5]
     },
     {
       "id": "rcs_4",
       "parent": "ring",
-      "part": "metis/rcs_block",
+      "part": "rcs/thruster-block",
       "pos": [1.77948, -4.29604, -0.2],
       "rot": [0, 0, 292.5]
     },
     {
       "id": "radiator_top",
       "parent": "ring",
-      "part": "metis/droplet_emitter",
+      "part": "cooling/droplet-emitter",
       "pos": [0, 4.82, -0.6],
       "rot": [0, 0, 90]
     },
     {
       "id": "radiator_top_struts",
       "parent": "radiator_top",
-      "part": "metis/radiator_struts",
+      "part": "cooling/radiator-struts",
       "socket": "deploy",
       "joint": {"type": "stretch", "axis": [1, 0, 0], "channel": "radiator.extension", "min": 0.01, "max": 1}
     },
     {
       "id": "radiator_top_collector",
       "parent": "radiator_top",
-      "part": "metis/radiator_collector",
+      "part": "cooling/droplet-collector",
       "socket": "deploy",
       "joint": {
         "type": "prismatic",
@@ -197,21 +197,21 @@
     {
       "id": "radiator_bottom",
       "parent": "ring",
-      "part": "metis/droplet_emitter",
+      "part": "cooling/droplet-emitter",
       "pos": [0, -4.82, -0.6],
       "rot": [0, 0, -90]
     },
     {
       "id": "radiator_bottom_struts",
       "parent": "radiator_bottom",
-      "part": "metis/radiator_struts",
+      "part": "cooling/radiator-struts",
       "socket": "deploy",
       "joint": {"type": "stretch", "axis": [1, 0, 0], "channel": "radiator.extension", "min": 0.01, "max": 1}
     },
     {
       "id": "radiator_bottom_collector",
       "parent": "radiator_bottom",
-      "part": "metis/radiator_collector",
+      "part": "cooling/droplet-collector",
       "socket": "deploy",
       "joint": {
         "type": "prismatic",
@@ -225,7 +225,7 @@
     {
       "id": "turret_yaw",
       "parent": "ring",
-      "part": "adrastea/yaw_ring",
+      "part": "adrastea/yaw-ring",
       "joint": {
         "type": "revolute",
         "axis": [0, 1, 0],
@@ -238,7 +238,7 @@
     {
       "id": "turret",
       "parent": "turret_yaw",
-      "part": "adrastea/turret_pod",
+      "part": "adrastea/turret-pod",
       "joint": {
         "type": "revolute",
         "axis": [1, 0, 0],
@@ -248,24 +248,24 @@
         "maxRate": 60
       }
     },
-    {"id": "coilgun_L", "parent": "turret", "part": "metis/coilgun", "socket": "coilgun_L"},
+    {"id": "coilgun_L", "parent": "turret", "part": "weapons/coil-gun", "socket": "coilgun_L"},
     {
       "id": "repeater_L",
       "parent": "turret",
-      "part": "metis/plasma_repeater",
+      "part": "weapons/plasma-repeater",
       "socket": "repeater_L"
     },
     {
       "id": "coilgun_R",
       "parent": "turret",
-      "part": "metis/coilgun",
+      "part": "weapons/coil-gun",
       "socket": "coilgun_R",
       "mirror": "x"
     },
     {
       "id": "repeater_R",
       "parent": "turret",
-      "part": "metis/plasma_repeater",
+      "part": "weapons/plasma-repeater",
       "socket": "repeater_R",
       "mirror": "x"
     }

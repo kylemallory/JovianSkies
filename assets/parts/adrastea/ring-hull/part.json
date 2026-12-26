@@ -1,0 +1,9 @@
+{
+  "format": "sj-part/1",
+  "id": "adrastea/ring-hull",
+  "name": "Ring hull",
+  "category": "structure",
+  "description": "Armoured ring 8.4 m across, joined to the turret collar by four spokes. Drives sit at the diagonals, tanks forward of the ring.",
+  "specs": {"mass_kg": 5200},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

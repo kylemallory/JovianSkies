@@ -139,6 +139,47 @@ static void testLibrary() {
 }
 
 // A contributor's part: custom .mtl material with a texture, plus a ship that uses it, a skin, and errors.
+// The folder layout: a part is parts/<family>/<component>/part.json with its meshes beside it; its id is the
+// folder path. Nested families work, a mismatched "id" is caught, and relative asset paths resolve.
+static void testFolderLayout() {
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    auto put = [&](const QString& rel, const QByteArray& data) {
+        const QString path = tmp.filePath(rel);
+        QDir().mkpath(QFileInfo(path).path());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(data);
+    };
+    put("palette.json", R"({"materials": [{"name": "Hull", "color": "#808080"}]})");
+    put("parts/cockpit/gimbal/pod/mesh.obj", "v 0 0 0\nv 1 0 0\nv 0 0 1\nusemtl Hull\nf 1 2 3\n");
+    put("parts/cockpit/gimbal/pod/part.json", R"({"format": "sj-part/1", "id": "cockpit/gimbal/pod", "name": "Pod",
+        "geometry": [{"mesh": "mesh.obj"}], "sockets": [{"id": "gun", "type": "weapon", "pos": [0, 1, 0]}]})");
+    put("parts/weapons/coil-gun/part.json", R"({"format": "sj-part/1", "name": "Coil gun", "attach": "weapon",
+        "geometry": [{"shape": "box", "size": [0.2, 0.2, 2], "material": "Hull"}]})");
+    put("ships/pod.ship.json", R"({"format": "sj-ship/1", "id": "pod", "name": "Pod",
+        "nodes": [{"id": "pod", "part": "cockpit/gimbal/pod"}, {"id": "gun", "parent": "pod", "part": "weapons/coil-gun", "socket": "gun"}]})");
+    Library lib;
+    const bool ok = lib.load(tmp.path());
+    for (const QString& e : lib.errors()) std::printf("  error: %s\n", qPrintable(e));
+    CHECK(ok && lib.ship("pod") && lib.ship("pod")->groups.size() == 1);
+    // A relative root (as with --assets assets) gives the same ids
+    {
+        const QString cwd = QDir::currentPath();
+        QDir::setCurrent(QFileInfo(tmp.path()).path());
+        Library rel;
+        CHECK(rel.load(QFileInfo(tmp.path()).fileName()) && rel.ship("pod"));
+        QDir::setCurrent(cwd);
+    }
+    // An "id" that disagrees with the folder is an error naming both
+    put("parts/weapons/coil-gun/part.json", R"({"format": "sj-part/1", "id": "weapons/coilgun", "name": "Coil gun",
+        "geometry": [{"shape": "box", "size": [0.2, 0.2, 2], "material": "Hull"}]})");
+    Library bad;
+    CHECK(!bad.load(tmp.path()));
+    bool idErr = false;
+    for (const QString& e : bad.errors()) idErr |= e.contains("weapons/coilgun") && e.contains("weapons/coil-gun");
+    CHECK(idErr);
+}
+
 static void testContributedPart() {
     QTemporaryDir tmp;
     CHECK(tmp.isValid());
@@ -206,6 +247,7 @@ int main() {
     testJoints();
     testLibrary();
     testContributedPart();
+    testFolderLayout();
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
     std::printf("All asset tests passed.\n");
     return 0;

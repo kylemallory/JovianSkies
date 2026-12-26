@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "power/capacitor-bank",
+  "name": "Capacitor bank",
+  "category": "power",
+  "attach": "power.capacitor",
+  "description": "Pulse capacitors for the coilgun.",
+  "specs": {"mass_kg": 600},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

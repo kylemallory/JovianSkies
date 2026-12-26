@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/gimbal/yoke-post",
+  "name": "Gimbal yoke post",
+  "category": "structure",
+  "attach": "gimbal.yoke",
+  "description": "Pitch-axis post and bearing joining the arm to the outer gimbal ring.",
+  "specs": {"mass_kg": 60},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

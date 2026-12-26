@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "cooling/droplet-emitter",
+  "name": "Droplet radiator emitter",
+  "category": "thermal",
+  "attach": "radiator.droplet",
+  "description": "Magnetically guided droplet radiator: a sheet of molten droplets at ~1,800 K flies to the collector. Fragile; stow for combat.",
+  "specs": {"mass_kg": 250, "rejection_W": 1.5e+07, "temperature_K": 1800},
+  "geometry": [{"mesh": "mesh.obj"}],
+  "sockets": [{"id": "deploy", "type": "radiator.deploy", "pos": [0, 0, 0]}]
+}

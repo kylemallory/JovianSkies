@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "cooling/radiator-fin",
+  "name": "Folding radiator fin",
+  "category": "thermal",
+  "attach": "radiator.fin",
+  "description": "Panel radiator on a root hinge. Folds down along the fuselage for combat; opens flat to dump heat.",
+  "specs": {"mass_kg": 140, "rejection_W": 6e+06},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

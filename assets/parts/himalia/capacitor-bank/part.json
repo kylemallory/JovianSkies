@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "himalia/capacitor-bank",
+  "name": "Heavy capacitor bank",
+  "category": "power",
+  "attach": "power.capacitor.large",
+  "description": "Pulse capacitors for the spinal coilgun: 1 GJ per shot.",
+  "specs": {"mass_kg": 2200, "energy_J": 1e+09},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

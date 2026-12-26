@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "cooling/droplet-collector",
+  "name": "Droplet collector",
+  "category": "thermal",
+  "attach": "radiator.deploy",
+  "description": "Catches the droplet sheet and returns the coolant.",
+  "specs": {"mass_kg": 150},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

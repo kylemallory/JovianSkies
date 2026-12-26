@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "thruster/magnetic-nozzle",
+  "name": "Magnetic nozzle",
+  "category": "drive",
+  "attach": "nozzle.magnetic",
+  "description": "Copper field coils that shape the exhaust plasma, held by six struts.",
+  "specs": {"mass_kg": 650},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "amalthea/magnetic-nozzle",
+  "name": "Gimballed magnetic nozzle",
+  "category": "drive",
+  "attach": "nozzle.magnetic.large",
+  "description": "Single large magnetic nozzle; it gimbals to keep the thrust line through the centre of mass.",
+  "specs": {"mass_kg": 900},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

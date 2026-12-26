@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "power/shadow-shield",
+  "name": "Shadow shield",
+  "category": "shield",
+  "attach": "shield.shadow",
+  "description": "Tungsten disc that shades the rest of the ship from the reactor's neutrons.",
+  "specs": {"mass_kg": 900},
+  "geometry": [{"mesh": "mesh.obj"}]
+}

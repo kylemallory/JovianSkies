@@ -89,39 +89,39 @@
     }
   ],
   "nodes": [
-    {"id": "spine", "part": "amalthea/spine_truss", "note": "Ship frame: +Z toward the nose."},
-    {"id": "pod", "parent": "spine", "part": "amalthea/crew_pod", "socket": "pod"},
-    {"id": "coil", "parent": "spine", "part": "amalthea/deflector_coil", "socket": "coil"},
-    {"id": "tank_L", "parent": "spine", "part": "amalthea/propellant_tank", "socket": "tank_L"},
+    {"id": "spine", "part": "amalthea/spine-truss", "note": "Ship frame: +Z toward the nose."},
+    {"id": "pod", "parent": "spine", "part": "amalthea/crew-pod", "socket": "pod"},
+    {"id": "coil", "parent": "spine", "part": "shields/deflector-coil", "socket": "coil"},
+    {"id": "tank_L", "parent": "spine", "part": "fuel/propellant-tank", "socket": "tank_L"},
     {
       "id": "tank_R",
       "parent": "spine",
-      "part": "amalthea/propellant_tank",
+      "part": "fuel/propellant-tank",
       "socket": "tank_R",
       "mirror": "x"
     },
     {
       "id": "turret",
       "parent": "spine",
-      "part": "amalthea/laser_turret",
+      "part": "weapons/laser-turret",
       "socket": "turret",
       "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "turret.yaw", "maxRate": 90}
     },
-    {"id": "mast", "parent": "spine", "part": "amalthea/sensor_mast", "socket": "mast"},
-    {"id": "gun", "parent": "spine", "part": "amalthea/keel_coilgun", "socket": "gun"},
-    {"id": "capacitor", "parent": "spine", "part": "amalthea/capacitor_bank", "socket": "capacitor"},
-    {"id": "reactor", "parent": "spine", "part": "amalthea/reactor", "socket": "reactor"},
-    {"id": "shield", "parent": "spine", "part": "amalthea/shadow_shield", "socket": "shield"},
+    {"id": "mast", "parent": "spine", "part": "sensors/mast", "socket": "mast"},
+    {"id": "gun", "parent": "spine", "part": "amalthea/keel-coilgun", "socket": "gun"},
+    {"id": "capacitor", "parent": "spine", "part": "power/capacitor-bank", "socket": "capacitor"},
+    {"id": "reactor", "parent": "spine", "part": "power/reactor", "socket": "reactor"},
+    {"id": "shield", "parent": "spine", "part": "power/shadow-shield", "socket": "shield"},
     {
       "id": "radiator_L",
       "parent": "spine",
-      "part": "amalthea/radiator_housing",
+      "part": "cooling/radiator-housing",
       "socket": "radiator_L"
     },
     {
       "id": "radiator_panel_L",
       "parent": "radiator_L",
-      "part": "amalthea/radiator_panel",
+      "part": "cooling/radiator-panel",
       "socket": "panel",
       "joint": {
         "type": "stretch",
@@ -132,25 +132,25 @@
         "maxRate": 0.4
       }
     },
-    {"id": "rcs_fore_L", "parent": "spine", "part": "amalthea/rcs_station", "socket": "rcs_fore_L"},
-    {"id": "rcs_aft_L", "parent": "spine", "part": "amalthea/rcs_station", "socket": "rcs_aft_L"},
+    {"id": "rcs_fore_L", "parent": "spine", "part": "rcs/station", "socket": "rcs_fore_L"},
+    {"id": "rcs_aft_L", "parent": "spine", "part": "rcs/station", "socket": "rcs_aft_L"},
     {
       "id": "rcs_outrigger_L",
       "parent": "spine",
-      "part": "amalthea/rcs_outrigger",
+      "part": "rcs/outrigger",
       "socket": "rcs_aft_L"
     },
     {
       "id": "radiator_R",
       "parent": "spine",
-      "part": "amalthea/radiator_housing",
+      "part": "cooling/radiator-housing",
       "socket": "radiator_R",
       "mirror": "x"
     },
     {
       "id": "radiator_panel_R",
       "parent": "radiator_R",
-      "part": "amalthea/radiator_panel",
+      "part": "cooling/radiator-panel",
       "socket": "panel",
       "joint": {
         "type": "stretch",
@@ -164,28 +164,28 @@
     {
       "id": "rcs_fore_R",
       "parent": "spine",
-      "part": "amalthea/rcs_station",
+      "part": "rcs/station",
       "socket": "rcs_fore_R",
       "mirror": "x"
     },
     {
       "id": "rcs_aft_R",
       "parent": "spine",
-      "part": "amalthea/rcs_station",
+      "part": "rcs/station",
       "socket": "rcs_aft_R",
       "mirror": "x"
     },
     {
       "id": "rcs_outrigger_R",
       "parent": "spine",
-      "part": "amalthea/rcs_outrigger",
+      "part": "rcs/outrigger",
       "socket": "rcs_aft_R",
       "mirror": "x"
     },
     {
       "id": "nozzle",
       "parent": "spine",
-      "part": "amalthea/magnetic_nozzle",
+      "part": "amalthea/magnetic-nozzle",
       "socket": "nozzle",
       "joint": {
         "type": "revolute",
