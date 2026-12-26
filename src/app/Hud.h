@@ -44,6 +44,8 @@ struct HudContext {
     bool hasIntercept = false;
     sj::Vec3 intercept;       // where the nav target will be at arrival (world frame, about Jupiter)
     double interceptIn = 0;   // s
+    struct GateView { QString name; sj::Vec3 pos, dir; double ignIn = 0, cutIn = 0, dv = 0; bool burning = false; };
+    std::vector<GateView> gates;   // the nav computer's planned burns, next first (times from now, s)
     struct Attacker { int id; double age; };   // who hit us recently (s ago)
     std::vector<Attacker> attackers;
 };

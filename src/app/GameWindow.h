@@ -11,6 +11,7 @@
 #include "app/Settings.h"
 #include "assets/Assembly.h"
 #include "bus/Bus.h"
+#include "core/Bodies.h"
 #include "core/Navigation.h"
 #include "core/World.h"
 
@@ -104,6 +105,7 @@ private:
     void busEvent(const QJsonObject& e);
     bool sharedGame() const;   // another human is in the game
     bool warpSafe() const;     // no hostile ship within 100 km
+    static double defaultOrbitAlt(int body) { return body == sj::kJupiter ? 100000e3 : 300e3; }   // m, for the autopilot and director
     void logAutopilot(const char* what);
     bool hangarAllowed() const { return hangar_ || !sharedGame() || !world_.self.alive; }
     QString bindContext() const { return hangar_ ? QStringLiteral("hangar") : QString(); }
@@ -182,7 +184,7 @@ private:
     int warp_ = 1;                 // time compression: 1, 10, 25 or 100
     sj::nav::Autopilot autopilot_;
     sj::nav::Autopilot director_;  // the same guidance, advisory: cues for flying it by hand
-    double warpDropFor_ = -1;      // burn time warp was last dropped for (once per burn)
+    double effWarp_ = 1;           // the warp actually running: 1x through turns and burns, ramping back to warp_
     const sj::nav::Autopilot& guide() const { return autopilot_.active() ? autopilot_ : director_; }
     sj::nav::Autopilot::Phase lastApPhase_ = sj::nav::Autopilot::Phase::Off;
     int navTarget_ = -1;           // body the navigation display plans for

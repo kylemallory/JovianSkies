@@ -124,6 +124,7 @@ void GameWindow::startBus() {
         };
         if (world_.zoneActive) o["zone"] = QJsonObject{{"pos_m", arr3(world_.zonePos)}, {"range_m", round3(norm(world_.zonePos - s.bodyOrigin()))}};
         o["time_warp"] = warp_;
+        o["time_warp_now"] = effWarp_;
         o["propellant_kg"] = round3(s.prop);
         if (navTarget_ >= 0) {   // the navigation target and the guidance (autopilot when flying, else the flight director)
             const sj::nav::Autopilot& g = guide();
@@ -136,6 +137,12 @@ void GameWindow::startBus() {
                           {"next_burn_in_s", burnAt >= 0 ? QJsonValue(round3(burnAt - world_.time)) : QJsonValue()},
                           {"arrival_in_s", g.plan().ok ? QJsonValue(round3(g.arrivalTime() - world_.time)) : QJsonValue()},
                           {"plan_dv_ms", g.plan().ok ? QJsonValue(round3(g.plan().dv())) : QJsonValue()}};
+            QJsonArray gates;
+            for (const sj::nav::Gate& gt : g.gates(world_))
+                gates.append(QJsonObject{{"name", QString::fromStdString(gt.name)}, {"ignition_in_s", round3(gt.tIgnite - world_.time)},
+                                         {"cutoff_in_s", round3(gt.tCutoff - world_.time)}, {"dv_ms", round3(gt.dv)}, {"pos_m", arr3(gt.pos)},
+                                         {"dir", arr3(gt.dir)}, {"burning", gt.burning}});
+            n["gates"] = gates;
             o["nav_target"] = n;
         }
         return o;

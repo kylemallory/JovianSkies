@@ -666,7 +666,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     }
     hc.coilCooldown = world_.ship.coilCooldown;
     hc.navTarget = navTarget_;
-    hc.warp = warp_;
+    hc.warp = int(std::lround(effWarp_));
     hc.navPhase = navTarget_ >= 0 && warpSafe();
     if (navTarget_ >= 0) {
         const Ship& s = world_.ship;
@@ -683,8 +683,17 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
         if (trip) {
             const double burnAt = g.nextBurnAt(world_);
             const bool now = g.burning();
-            hc.nav.push_back({"Next burn", now ? QString("NOW") : burnAt >= 0 ? "in " + hm(burnAt - world_.time) : QString("none planned")});
-            hc.nav.push_back({now ? "Burn to go" : "Burn delta-v", QString("%1 m/s").arg(now ? g.toGain() : g.phase() == P::Wait ? g.plan().dvDepart : g.plan().dvArrive, 0, 'f', 0)});
+            (void)burnAt; (void)now;
+            const std::vector<sj::nav::Gate> gs = g.gates(world_);
+            for (size_t i = 0; i < gs.size(); ++i) {
+                const sj::nav::Gate& gt = gs[i];
+                hc.gates.push_back({QString::fromStdString(gt.name), gt.pos, gt.dir, gt.tIgnite - world_.time, gt.tCutoff - world_.time, gt.dv, gt.burning});
+                if (i < 3)
+                    hc.nav.push_back({QString("Gate %1: %2").arg(i + 1).arg(QString::fromStdString(gt.name)),
+                                      gt.burning ? QString("cut-off %1, %2 m/s").arg(hm(gt.tCutoff - world_.time)).arg(gt.dv, 0, 'f', 0)
+                                                 : QString("in %1, %2 m/s").arg(hm(gt.tIgnite - world_.time)).arg(gt.dv, 0, 'f', 0)});
+            }
+            if (gs.empty()) hc.nav.push_back({"Next burn", "none planned"});
             if (g.phase() != P::Arrive) hc.nav.push_back({"Arrival", "in " + hm(g.arrivalTime() - world_.time)});
             hc.cueDir = g.cue();
             hc.cueDv = g.toGain();
@@ -699,7 +708,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
         }
         hc.nav.push_back({"Delta-v in tank", QString("%1 km/s").arg(s.deltaV() / 1000, 0, 'f', 1)});
         hc.nav.push_back({"Autopilot [U]", autopilot_.active() ? QString::fromStdString(autopilot_.status()) : QString("off")});
-        hc.nav.push_back({"Time warp [. ,]", QString("%1×").arg(warp_)});
+        hc.nav.push_back({"Time warp [. ,]", effWarp_ + 0.5 < warp_ ? QString("%1× (1× for turns and burns)").arg(warp_) : QString("%1×").arg(warp_)});
     }
     hc.ejectHold = ejectHold_ / 1.5;
     return hc;
@@ -715,18 +724,33 @@ void GameWindow::paintGL() {
 
     const Controls c = buildControls(dt);
     // Pilot input takes the ship back from the autopilot
-    if (autopilot_.active() && (norm(c.thrustCmd) > 0 || c.useWorldThrust)) { autopilot_.disengage(); logAutopilot("disengaged by the pilot"); toast("Autopilot off"); }
+    if (autopilot_.active() && (norm(c.thrustCmd) > 0 || c.useWorldThrust)) {
+        autopilot_.disengage();
+        logAutopilot("disengaged by the pilot");
+        say(VoiceLine::AutopilotOff, true, "AUTOPILOT OFF — you have control");
+    }
     if (warp_ > 1 && (sharedGame() || !warpSafe() || !world_.self.alive)) { warp_ = 1; toast("Time warp off"); qInfo("time warp off (shared game, hostiles or ship lost)"); }
     if (!paused_ && !simFrozen()) {
-        accum_ += dt * warp_;
+        // Time warp applies only while coasting: turns and burns run at 1x, then the warp ramps back up to the
+        // pilot's chosen rate (warp_). Above 100x the coast takes longer steps rather than more of them.
+        const sj::nav::Autopilot& gd = guide();
+        const double nextIgn = [&] { const auto g = gd.gates(world_); return g.empty() ? 1e30 : g[0].tIgnite - world_.time; }();
+        const bool pilotThrust = norm(c.thrustCmd) > 0 || c.useWorldThrust;
+        const bool coasting = !pilotThrust && !(autopilot_.active() && (autopilot_.burning() || nextIgn < 90)) && nextIgn > 60;
+        if (!coasting || warp_ <= 1) effWarp_ = 1;
+        else effWarp_ = std::min<double>(warp_, std::max(2.0, effWarp_ * std::pow(4.0, dt / 0.5)));   // x4 every half second
+        const double stepDt = effWarp_ > 100 ? kStep * effWarp_ / 100 : kStep;
+        accum_ += dt * effWarp_;
         int n = 0;
         const QElapsedTimer budget = [] { QElapsedTimer t; t.start(); return t; }();
-        while (accum_ >= kStep && n < 60 * warp_) {
+        while (accum_ >= kStep && n < 30000) {
             Controls cs = c;
             if (autopilot_.active()) autopilot_.control(world_, cs);
-            world_.coastFast = warp_ > 1;
-            world_.step(kStep, cs);
-            accum_ -= kStep;
+            world_.coastFast = effWarp_ > 1;
+            const bool longStep = stepDt > kStep && world_.ship.settled(cs) && accum_ >= stepDt;
+            const double h = longStep ? stepDt : kStep;   // never a long step through a turn or a burn
+            world_.step(h, cs);
+            accum_ -= h;
             ++n;
             if ((n & 255) == 0 && budget.elapsed() > 40) { accum_ = 0; break; }   // the machine can't keep up: run slower than asked
         }
@@ -744,17 +768,9 @@ void GameWindow::paintGL() {
         const double nowS = clock_.elapsed() / 1000.0;
         const bool stale = director_.target() != navTarget_ || director_.phase() == sj::nav::Autopilot::Phase::Off ||
                            director_.phase() == sj::nav::Autopilot::Phase::Failed;
-        if (stale && nowS - planAt_ > 5) { planAt_ = nowS; director_.engage(world_, navTarget_, 300e3); }
+        if (stale && nowS - planAt_ > 5) { planAt_ = nowS; director_.engage(world_, navTarget_, defaultOrbitAlt(navTarget_)); }
         Controls scratch;
         if (world_.self.alive) director_.control(world_, scratch);
-        // Flying by hand: warp drops to 1x ten minutes before each burn (once; you can warp again)
-        const double burnAt = director_.nextBurnAt(world_);
-        if (warp_ > 1 && burnAt >= 0 && burnAt - world_.time < 600 && std::fabs(burnAt - warpDropFor_) > 300) {
-            warpDropFor_ = burnAt;
-            warp_ = 1;
-            toast("Burn coming up: time warp off");
-            qInfo("time warp 1x: burn in %.0f s", burnAt - world_.time);
-        }
     } else if (navTarget_ < 0 && director_.phase() != sj::nav::Autopilot::Phase::Off) {
         director_.disengage();
     }

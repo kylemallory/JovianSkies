@@ -33,13 +33,14 @@ Vec3 jovV(const World& w, int b, double t) { return w.bodyVelAt(b, t) - w.bodyVe
 // Differential corrector: the world-frame velocity at p (now) that reaches the target body's centre at
 // tArrive in the full gravity model (the target's own pull left out). Newton iterations on the miss,
 // with the Jacobian from finite differences. Returns false if it doesn't converge.
-bool shoot(const World& w, const Vec3& p, Vec3& v, double tArrive, int target) {
+bool shoot(const World& w, const Vec3& p, Vec3& v, double tArrive, int target, const Vec3& aimJov) {
+    // aimJov: the point to reach, relative to Jupiter at tArrive (a moon's centre, or a point on a Jupiter orbit)
     const double tLeft = tArrive - w.time;
-    const Vec3 rt = w.bodyPosAt(target, tArrive);
+    const int skip = target == kJupiter ? -1 : target;   // a moon's own pull is left out (we aim at its centre)
     auto end = [&](const Vec3& vv, int& hit) {
-        const Prediction pr = predict(w, p, vv, w.time, tLeft, 2, -1, target);
+        const Prediction pr = predict(w, p, vv, w.time, tLeft, 2, -1, skip);
         hit = pr.hitBody;
-        return pr.points.back() - (rt - w.bodyPosAt(kJupiter, tArrive) + w.bodyPosAt(kJupiter, pr.times.back()));
+        return pr.points.back() - w.bodyPosAt(kJupiter, pr.times.back()) - aimJov;
     };
     for (int it = 0; it < 12; ++it) {
         int hit = -1;
@@ -115,7 +116,33 @@ Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, doubl
     const int from = w.dominantBody(w.ship.pos);
     best.from = from;
     best.to = to;
-    if (to <= kJupiter || to >= kBodyCount || from == to) return best;
+    if (to < kJupiter || to >= kBodyCount || from == to) return best;
+    if (to == kJupiter) {
+        // Down to an orbit around Jupiter: a near-Hohmann descent to a point 175 degrees on (the transfer
+        // plane is undefined at exactly 180), departing now - Jupiter is the centre, so there's no window.
+        const double muJ0 = kBodyInfo[kJupiter].mu, rT = kBodyInfo[kJupiter].radius + arriveAlt;
+        const Vec3 r1 = from == kJupiter ? w.ship.pos - w.bodyPos(kJupiter) : jov(w, from, tNow + 60);
+        const Vec3 v0 = from == kJupiter ? w.ship.vel - w.bodyVel(kJupiter) : jovV(w, from, tNow + 60);
+        const Vec3 u1 = normalized(Vec3{r1.x, 0, r1.z});
+        const double a175 = 175 * kDeg;
+        const Vec3 aim = Vec3{u1.x * std::cos(a175) + u1.z * std::sin(a175), 0, -u1.x * std::sin(a175) + u1.z * std::cos(a175)} * rT;
+        const double th = hohmannTof(norm(r1), rT);
+        for (double f : {0.85, 0.9, 0.95, 1.0, 1.05}) {
+            const Lambert l = lambert(r1, aim, th * f, muJ0);
+            if (!l.ok) continue;
+            Transfer t;
+            t.ok = true; t.from = from; t.to = to;
+            t.tDepart = tNow + 60; t.tof = th * f;
+            t.aimJov = aim; t.aimFixed = true;
+            t.vInfDepart = norm(l.v1 - v0);
+            const Vec3 vCirc = normalized(cross(Vec3{0, 1, 0}, aim)) * std::sqrt(muJ0 / rT);
+            t.vInfArrive = norm(l.v2 - vCirc);
+            t.dvDepart = from == kJupiter ? t.vInfDepart : circularDv(t.vInfDepart, kBodyInfo[from].mu, kBodyInfo[from].radius + parkAlt);
+            t.dvArrive = t.vInfArrive;
+            if (!best.ok || t.dv() < best.dv()) best = t;
+        }
+        return best;
+    }
     const double muJ = kBodyInfo[kJupiter].mu;
     const BodyInfo &A = kBodyInfo[from], &B = kBodyInfo[to];
     const double rArr = B.radius + arriveAlt;
@@ -193,6 +220,106 @@ Prediction predict(const World& w, Vec3 p, Vec3 v, double t0, double duration, i
     return out;
 }
 
+std::vector<Gate> Autopilot::gates(const World& w) const {
+    std::vector<Gate> out;
+    if (!active()) return out;
+    const Ship& s = w.ship;
+    const double aMax = std::min(40.0, s.maxAccel() * 0.95);   // the autopilot's burns: main drive, capped at 40 m/s^2
+    auto duration = [&](double dv) { return dv / std::max(aMax, 0.5) + 2.0; };   // plus the gentle finish
+    auto gate = [&](const char* name, double tCentre, double dv, const Vec3& pos, const Vec3& dir, bool centred) {
+        Gate g;
+        g.name = name; g.dv = dv; g.pos = pos; g.dir = norm(dir) > 0 ? normalized(dir) : Vec3{};
+        const double d = duration(dv);
+        g.tIgnite = centred ? tCentre - d / 2 : tCentre;
+        g.tCutoff = g.tIgnite + d;
+        out.push_back(g);
+    };
+    // Under way now
+    if (burning_ && norm(cue_) > 0) {
+        Gate g;
+        g.name = status_; g.dv = toGain_; g.pos = s.pos; g.dir = cue_; g.burning = true;
+        g.tIgnite = w.time; g.tCutoff = w.time + duration(toGain_);
+        out.push_back(g);
+    }
+    const double muJ = kBodyInfo[kJupiter].mu;
+    if (phase_ == Phase::Wait || phase_ == Phase::Depart || phase_ == Phase::Coast) {
+        // The transfer: departure (if still to come), then the capture at the far end
+        const Vec3 r1 = plan_.from == kJupiter ? s.pos - w.bodyPos(kJupiter) : jov(w, plan_.from, plan_.tDepart);
+        const Lambert l = lambert(r1, aimAt(w), plan_.tof, muJ);
+        if (phase_ != Phase::Coast && !burning_ && l.ok) {
+            const Vec3 vFrom = plan_.from == kJupiter ? s.vel - w.bodyVel(kJupiter) : jovV(w, plan_.from, plan_.tDepart);
+            const Vec3 where = plan_.from == kJupiter ? s.pos : w.bodyPosAt(plan_.from, plan_.tDepart);
+            const double tIgn = phase_ == Phase::Depart ? w.time + departWait(w) : std::max(w.time, plan_.tDepart);
+            gate("departure", tIgn, plan_.dvDepart, where, l.v1 - vFrom, false);
+        }
+        if (l.ok) {
+            const Vec3 vTarget = target_ == kJupiter ? normalized(cross(Vec3{0, 1, 0}, aimAt(w))) * std::sqrt(muJ / norm(aimAt(w)))
+                                                     : jovV(w, target_, tArrive_);
+            const Vec3 where = aimAt(w) + w.bodyPosAt(kJupiter, tArrive_);
+            gate(target_ == kJupiter ? "orbit insertion" : "capture", tArrive_, plan_.dvArrive, where, vTarget - l.v2, true);
+        }
+        return out;
+    }
+    if (phase_ != Phase::Arrive) return out;
+    // Arriving: a periapsis trim if periapsis is off (on entering the quiet zone), then the retro-burn at periapsis
+    const BodyInfo& B = kBodyInfo[target_];
+    const Vec3 bp = w.bodyPos(target_), d = s.pos - bp, u = s.vel - w.bodyVel(target_);
+    const double mu = B.mu, r = norm(d), rO = B.radius + alt_;
+    const Vec3 h = cross(d, u), ev = cross(u, h) / mu - d / r;
+    const double e = norm(ev), p = norm2(h) / mu, rp = p / (1 + e);
+    const double a = 1 / (2 / r - norm2(u) / mu);
+    const double tNext = nextBurnAt(w);
+    if (!burning_ && std::fabs(rp - rO) > 0.025 * rO && tNext > w.time + 1) {
+        // the trim: its direction is (roughly) radial, along periapsis's gradient; shown as such
+        const double dvTrim = std::fabs(std::sqrt(mu * (2 / r - 2 / (rp + std::max(r, rp)))) - std::sqrt(mu * (2 / r - 2 / (rO + std::max(r, rO)))));
+        gate("periapsis trim", tNext, dvTrim, s.pos + s.vel * (tNext - w.time), rp > rO ? -d / r : d / r, false);
+    }
+    // The retro-burn at periapsis (after the trim, periapsis sits at rO)
+    const double rPeri = std::fabs(rp - rO) > 0.025 * rO ? rO : rp;
+    const double aAfter = a > 0 ? (rPeri + a * (1 + e)) / 2 : a;
+    const double vPeri = std::sqrt(mu * (2 / rPeri - 1 / aAfter)), vCirc = std::sqrt(mu / rPeri);
+    if (e > 0.02 && (!burning_ || man_ != kManCirc)) {
+        double tPeri = w.time;
+        if (a > 0) {
+            const double E = std::atan2(dot(d, u) / std::sqrt(mu * a), 1 - r / a), M = E - e * std::sin(E);
+            tPeri += (M < 0 ? -M : 2 * kPi - M) / std::sqrt(mu / (a * a * a));
+        } else if (dot(d, u) < 0) {
+            const double F = std::asinh(dot(d, u) / (e * std::sqrt(-mu * a))), M = e * std::sinh(F) - F;
+            tPeri -= M / std::sqrt(mu / (-a * a * a));
+        }
+        const Vec3 eh = normalized(ev), along = normalized(cross(normalized(h), eh));
+        gate("retro-burn into orbit", tPeri, std::fabs(vPeri - vCirc), bp + eh * rPeri, -along, true);
+    }
+    return out;
+}
+
+double Autopilot::departWait(const World& w) const {
+    // Time until our parking orbit carries us to where the departure burn is efficient: our velocity about
+    // the moon lined up with the escape direction (v_inf), less half the burn.
+    if (plan_.from == kJupiter || burning_) return 0;
+    const int m = plan_.from;
+    const Vec3 r1 = jov(w, m, w.time), vm = jovV(w, m, w.time);
+    const Lambert l = lambert(r1, aimAt(w), std::max(60.0, tArrive_ - w.time), kBodyInfo[kJupiter].mu);
+    if (!l.ok) return 0;
+    const Vec3 d = w.ship.pos - w.bodyPos(m), u = w.ship.vel - w.bodyVel(m);
+    const Vec3 hh = normalized(cross(d, u));
+    Vec3 want = l.v1 - vm;
+    want = want - hh * dot(want, hh);                 // into our orbit's plane
+    if (norm(want) < 1e-6) return 0;
+    const Vec3 uh = normalized(u), wh = normalized(want);
+    double ang = std::atan2(dot(cross(uh, wh), hh), dot(uh, wh));   // how far our velocity must still turn
+    if (ang < 0) ang += 2 * kPi;
+    const double n = norm(cross(d, u)) / norm2(d);   // our angular rate about the moon
+    const double halfBurn = 0.5 * plan_.dvDepart / std::max(1.0, std::min(40.0, w.ship.maxAccel() * 0.95));
+    double t = ang / n - halfBurn;
+    if (t < 0) t += 2 * kPi / n;
+    return t;
+}
+
+Vec3 Autopilot::aimAt(const World& w) const {
+    return plan_.aimFixed ? plan_.aimJov : jov(w, target_, tArrive_);
+}
+
 const char* Autopilot::phaseName(Phase p) {
     switch (p) {
     case Phase::Off: return "off";
@@ -216,7 +343,7 @@ void Autopilot::engage(const World& w, int target, double altitude, const Transf
     nextSolve_ = -1;
     nextAim_ = -1;
     aimOff_ = {};
-    if (target <= kJupiter || target >= kBodyCount) { phase_ = Phase::Failed; status_ = "no such moon"; return; }
+    if (target < kJupiter || target >= kBodyCount) { phase_ = Phase::Failed; status_ = "no such body"; return; }
     if (w.dominantBody(w.ship.pos) == target) { phase_ = Phase::Arrive; status_ = "arriving"; return; }
     plan_ = given && given->ok && given->to == target && given->tDepart + given->tof > w.time ? *given
                                                                                             : planTransfer(w, target, w.time, std::max(0.0, w.orbitAbout(w.ship.pos, w.ship.vel).altitude), altitude);
@@ -227,7 +354,21 @@ void Autopilot::engage(const World& w, int target, double altitude, const Transf
 }
 
 bool Autopilot::control(const World& w, Controls& c) {
-    const bool r = controlImpl(w, c);
+    bool r = controlImpl(w, c);
+    // Turn onto the next burn ahead of its ignition (no thrust yet): the burn then starts on time
+    if (r && !c.useWorldThrust && w.time >= nextOrient_) {
+        nextOrient_ = w.time + 2.0;
+        const std::vector<Gate> g = gates(w);
+        orientDir_ = {};
+        if (!g.empty() && !g[0].burning && g[0].tIgnite - w.time < 90 && norm(g[0].dir) > 0) orientDir_ = g[0].dir;
+    }
+    if (r && !c.useWorldThrust && norm(orientDir_) > 0) {
+        c.useWorldThrust = true;
+        c.thrustWorld = orientDir_;
+        c.maxAccel = 0;   // align only
+        cue_ = {};
+        return r;
+    }
     // Hold the burn direction steady: chasing small swings in the guidance (which grow as the remaining
     // delta-v shrinks) slews the whole ship back and forth on RCS. Re-point only past 15 degrees; with
     // little left to gain, finish rather than swing round.
@@ -248,7 +389,7 @@ bool Autopilot::control(const World& w, Controls& c) {
 double Autopilot::nextBurnAt(const World& w) const {
     switch (phase_) {
     case Phase::Wait: return plan_.tDepart;
-    case Phase::Depart: return w.time;
+    case Phase::Depart: return w.time + (shot_ || burning_ ? 0.0 : departWait(w));
     case Phase::Arrive: {   // burning now, or the next periapsis (where the retro-burn happens)
         if (burning_) return w.time;
         const Vec3 d = w.ship.pos - w.bodyPos(target_), u = w.ship.vel - w.bodyVel(target_);
@@ -314,7 +455,11 @@ bool Autopilot::controlImpl(const World& w, Controls& c) {
 bool Autopilot::transferControl(const World& w, Controls& c) {
     const Ship& s = w.ship;
     const double tLeft = tArrive_ - w.time;
-    if (w.dominantBody(s.pos) == target_ || tLeft < 0.04 * plan_.tof) {
+    // Hand over to the arrival logic: inside a moon's sphere of influence; for Jupiter, once clear of the
+    // departure moon (from there it is periapsis, coast, circularise like any arrival)
+    const bool clearOfDeparture = plan_.from == kJupiter || norm(s.pos - w.bodyPos(plan_.from)) > 3 * soiRadius(plan_.from);
+    if ((target_ != kJupiter && w.dominantBody(s.pos) == target_) || (target_ == kJupiter && clearOfDeparture && phase_ == Phase::Coast) ||
+        tLeft < 0.04 * plan_.tof) {
         phase_ = Phase::Arrive;
         status_ = phaseName(phase_);
         burning_ = false;
@@ -332,7 +477,7 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
     // Fly the required velocity through the full gravity model (Io keeps tugging long after we leave
     // its sphere of influence; the other moons too) and move the aim point by the miss. Converged before
     // the departure burn, and again on every correction once clear of the departure moon.
-    const Vec3 rt = jov(w, target_, tArrive_);
+    const Vec3 rt = aimAt(w);
     if (w.time >= nextAim_ && phase_ == Phase::Coast) {
         for (int it = 0; it < 8; ++it) {
             const Lambert l = lambert(r, rt + aimOff_, tLeft, muJ);
@@ -371,11 +516,16 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
                 const double rr = norm(s.pos - w.bodyPos(dom));
                 vw = w.bodyVel(dom) + normalized(vinf) * std::sqrt(norm2(vinf) + 2 * kBodyInfo[dom].mu / rr);
             }
-            nextShoot_ = w.time + 60;
+            const double wait = departWait(w);
+            nextShoot_ = w.time + std::max(30.0, wait > 120 ? wait - 60 : 30.0);   // look again as the right point comes round
             const Vec3 out = dom != kJupiter ? normalized(s.pos - w.bodyPos(dom)) : Vec3{};
-            if (!shoot(w, s.pos, vw, tArrive_, target_)) { status_ = "departure: looking for a solution"; return true; }
-            // Don't start a burn that points into the moon below: wait for the orbit to bring us round
-            if (dom != kJupiter && dot(normalized(vw - s.vel), out) < -0.25) { status_ = "departure: waiting for the right point in orbit"; return true; }
+            if (!shoot(w, s.pos, vw, tArrive_, target_, aimAt(w))) { status_ = "departure: looking for a solution"; return true; }
+            // Don't start a burn that points into the moon below, or from a poor point in the parking orbit
+            // (the required delta-v swings with our position in it): wait for the orbit to bring us round
+            if (dom != kJupiter && (dot(normalized(vw - s.vel), out) < -0.25 || norm(vw - s.vel) > 1.3 * plan_.dvDepart + 50)) {
+                status_ = "departure: waiting for the right point in orbit";
+                return true;
+            }
             vg0_ = vw - s.vel;
             v0_ = v;
             tSolved_ = w.time;
@@ -391,7 +541,7 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
         // solution), and once more before calling the burn done.
         auto reshoot = [&](const Vec3& vgNow) {
             Vec3 vw = s.vel + vgNow;
-            if (!shoot(w, s.pos, vw, tArrive_, target_)) return false;
+            if (!shoot(w, s.pos, vw, tArrive_, target_, aimAt(w))) return false;
             vg0_ = vw - s.vel;
             v0_ = v;
             tSolved_ = w.time;

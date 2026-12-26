@@ -323,8 +323,8 @@ void GameWindow::registerCommands() {
                     qInfo("nav target: %s", navTarget_ < 0 ? "none" : kBodyInfo[navTarget_].name);
                     if (!loadingConfig_) toast(navTarget_ < 0 ? QString("Navigation off") : QString("Navigate to %1").arg(kBodyInfo[navTarget_].name));
                 });
-    c.addChoice("time.warp", "Time compression for long flights: solo only, and not with hostiles nearby.",
-                [] { return QVector<Option>{{"1", "1×"}, {"10", "10×"}, {"25", "25×"}, {"100", "100×"}}; },
+    c.addChoice("time.warp", "Time compression for long flights, while coasting (turns and burns run at 1x, then it ramps back). Solo only; not with hostiles nearby.",
+                [] { return QVector<Option>{{"1", "1×"}, {"10", "10×"}, {"25", "25×"}, {"100", "100×"}, {"1000", "1000×"}}; },
                 [this] { return QString::number(warp_); },
                 [this](const QString& v) {
                     const int want = v.toInt();
@@ -333,14 +333,15 @@ void GameWindow::registerCommands() {
                     if (want != warp_) qInfo("time warp %dx", want);
                     warp_ = std::max(1, want);
                 });
-    c.addCommand("autopilot.goto", "<moon> [altitude_km]", "Fly to a moon and settle into a circular orbit (solo testing aid). Combine with time.warp.",
+    c.addCommand("autopilot.goto", "<body> [altitude_km]", "Fly to a moon or Jupiter and settle into a circular orbit (default 300 km; Jupiter 100,000 km). Combine with time.warp.",
                  [this](const QStringList& a) -> QString {
         if (sharedGame()) return "error: the autopilot is for solo flights";
-        if (a.isEmpty()) return "error: usage: autopilot.goto <moon> [altitude_km]";
+        if (a.isEmpty()) return "error: usage: autopilot.goto <body> [altitude_km]";
         int b = -1;
-        for (int i = kIo; i < kBodyCount; ++i) if (QString(kBodyInfo[i].name).compare(a[0], Qt::CaseInsensitive) == 0) b = i;
-        if (b < 0) return "error: no moon called " + a[0];
-        const double alt = a.size() > 1 ? a[1].toDouble() * 1000 : 300e3;
+        for (int i = kJupiter; i < kBodyCount; ++i) if (QString(kBodyInfo[i].name).compare(a[0], Qt::CaseInsensitive) == 0) b = i;
+        if (b < 0) return "error: no body called " + a[0];
+        const double alt = a.size() > 1 ? a[1].toDouble() * 1000 : defaultOrbitAlt(b);
+        if (b == kJupiter && alt < 2000e3) return "error: orbits under 2,000 km are inside Jupiter's atmosphere";
         navTarget_ = b;
         world_.navBody = b;
         autopilot_.engage(world_, b, alt, director_.plan().ok && director_.plan().to == b ? &director_.plan() : nullptr);
@@ -353,9 +354,10 @@ void GameWindow::registerCommands() {
     }).flags = sj::cmd::Flight;
     c.addCommand("autopilot.toggle", "", "Fly to the navigation target (J), or turn the autopilot off.", [this](const QStringList&) -> QString {
         if (autopilot_.active()) { autopilot_.disengage(); logAutopilot("disengaged"); toast("Autopilot off"); return "autopilot off"; }
-        if (navTarget_ <= kJupiter) { toast("Pick a moon to fly to first [J]"); return "error: pick a moon with nav.target (J) first"; }
+        if (navTarget_ < 0) { toast("Pick a target first [J]"); return "error: pick a target with nav.target (J) first"; }
         const QString r = cmd_.execute(QString("autopilot.goto %1").arg(lc(kBodyInfo[navTarget_].name)));
-        toast(r.startsWith("error") ? r.mid(7) : QString("Autopilot on: to %1").arg(kBodyInfo[navTarget_].name));
+        if (r.startsWith("error")) toast(r.mid(7));
+        else say(VoiceLine::AutopilotOn, false, QString("Autopilot on: to %1").arg(kBodyInfo[navTarget_].name));
         return r;
     }).flags = sj::cmd::Flight;
     c.addCommand("autopilot.off", "", "Disengage the autopilot.", [this](const QStringList&) -> QString {

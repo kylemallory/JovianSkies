@@ -123,6 +123,55 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         const double sx = (c.size.width() / 2.0 - 40) / std::max(1e-6, std::fabs(d.x())), sy = (c.size.height() / 2.0 - 40) / std::max(1e-6, std::fabs(d.y()));
         return mid + d * std::min(sx, sy);
     };
+    // Gates: the planned burns. A ring where each happens (the next one large), its countdown and delta-v;
+    // a banner for the next; an ORIENT marker for its thrust direction in its last ten minutes.
+    auto clock = [](double s) {
+        s = std::max(0.0, s);
+        const int t = int(s + 0.5);
+        return t >= 3600 ? QString("%1:%2:%3").arg(t / 3600).arg(t / 60 % 60, 2, 10, QChar('0')).arg(t % 60, 2, 10, QChar('0'))
+                         : QString("%1:%2").arg(t / 60).arg(t % 60, 2, 10, QChar('0'));
+    };
+    const QColor gateCol(255, 120, 230);
+    for (int i = int(std::min<size_t>(c.gates.size(), 4)) - 1; i >= 0; --i) {
+        const HudContext::GateView& g = c.gates[size_t(i)];
+        QPointF sp;
+        if (!pr.toScreen(g.pos, sp)) continue;
+        const double rr = i == 0 ? 18 : 11;
+        QColor col = gateCol;
+        if (i > 0) col.setAlpha(150);
+        p.setPen(QPen(col, i == 0 ? 2.2 : 1.4));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(sp, rr, rr);
+        p.drawEllipse(sp, rr * 0.55, rr * 0.55);
+        p.setFont(mono(i == 0 ? 12 : 10, i == 0));
+        p.setPen(col);
+        p.drawText(QPointF(sp.x() + rr + 5, sp.y() + 4), g.burning ? QString("%1  BURNING  %2 m/s").arg(i + 1).arg(g.dv, 0, 'f', 0)
+                                                                   : QString("%1  %2  in %3  %4 m/s").arg(i + 1).arg(g.name, clock(g.ignIn)).arg(g.dv, 0, 'f', 0));
+    }
+    if (!c.gates.empty()) {
+        const HudContext::GateView& g = c.gates[0];
+        const QString text = g.burning
+            ? QString("GATE 1/%1  %2  ·  CUT-OFF in %3  ·  %4 m/s to go").arg(c.gates.size()).arg(g.name.toUpper(), clock(g.cutIn)).arg(g.dv, 0, 'f', 0)
+            : QString("GATE 1/%1  %2  ·  IGNITION in %3  ·  %4 m/s, %5 s burn").arg(c.gates.size()).arg(g.name.toUpper(), clock(g.ignIn)).arg(g.dv, 0, 'f', 0)
+                  .arg(g.cutIn - g.ignIn, 0, 'f', 0);
+        p.setFont(mono(13, true));
+        const QRectF band(c.size.width() / 2.0 - 330, 36, 660, 22);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(30, 10, 28, 170));
+        p.drawRoundedRect(band, 3, 3);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(gateCol);
+        p.drawText(band, Qt::AlignCenter, text);
+        if (!g.burning && g.ignIn < 600 && norm(g.dir) > 0.5) {   // which way to point for it
+            QPointF sp;
+            if (pr.toScreen(c.camPos + g.dir * 1e7, sp)) {
+                p.setPen(QPen(gateCol, 1.6, Qt::DashLine));
+                p.drawEllipse(sp, 16.0, 16.0);
+                p.setFont(mono(11, true));
+                p.drawText(QPointF(sp.x() + 20, sp.y() + 4), QString("ORIENT  %1").arg(clock(g.ignIn)));
+            }
+        }
+    }
     // Where the navigation target will be when we arrive (about Jupiter)
     if (c.hasIntercept) {
         QPointF sp;
@@ -763,7 +812,7 @@ void drawHud(QPainter& p, const HudContext& c) {
         if (!c.nav.empty()) {
             std::vector<Row> nr;
             for (const auto& [k, v] : c.nav) nr.push_back({k, v});
-            panel(p, QPointF(14, 48 + 30 + fr.size() * 17 + 6 + 10), 250, c.warp > 1 ? QString("NAVIGATION — WARP %1×").arg(c.warp) : QString("NAVIGATION"), nr);
+            panel(p, QPointF(14, 48 + 30 + fr.size() * 17 + 6 + 10), 340, c.warp > 1 ? QString("NAVIGATION — WARP %1×").arg(c.warp) : QString("NAVIGATION"), nr);
         }
         panel(p, QPointF(W - 14 - 270, 48), 270, "SHIP", systemsRows(s));
         const QRectF box(W / 2.0 - 150, H - 232, 300, 220);

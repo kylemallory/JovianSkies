@@ -608,6 +608,42 @@ static void testTerrain() {
     std::printf("  terrain height: %.1f us per sample (Callisto, the most expensive)%s\n", us, acc == 12345 ? "!" : "");
 }
 
+// Jupiter as a destination, and the gates (planned burns): from Io's parking orbit down to a 100,000 km
+// orbit around Jupiter, with the plan's gates making sense before and during the flight.
+static void testJupiterAndGates() {
+    QuietWorld w;
+    w.coastFast = true;
+    const double r = env::kRIo + 300e3;
+    w.ship.reset({0, 0, r}, {std::sqrt(env::kMuIo / r), 0, 0}, Quat{});
+    nav::Autopilot ap;
+    ap.engage(w, kJupiter, 100000e3);
+    CHECK(ap.phase() == nav::Autopilot::Phase::Wait && ap.plan().ok && ap.plan().aimFixed);
+    CHECK(ap.plan().tDepart - w.time < 120);                      // Jupiter is the centre: no window to wait for
+    CHECK(ap.plan().dv() > 6000 && ap.plan().dv() < 11000);      // ~3.2 km/s out of Io, ~5.2 km/s into orbit
+    // Gates before departure: the departure, then orbit insertion ~12 h later, in order, with burn times
+    const std::vector<nav::Gate> g0 = ap.gates(w);
+    CHECK(g0.size() == 2 && g0[0].name == "departure" && g0[1].name == "orbit insertion");
+    if (g0.size() == 2) {
+        CHECK(g0[0].tIgnite < g0[1].tIgnite && g0[1].tIgnite - w.time > 8 * 3600);
+        CHECK(g0[1].tCutoff - g0[1].tIgnite > 30 && norm(g0[1].dir) > 0.99);
+    }
+    double insertionPlanned = g0.size() == 2 ? g0[1].tIgnite : 0, insertionActual = -1;
+    int steps = 0;
+    for (; steps < 240 * 20 * 3600 && w.self.alive && ap.active(); ++steps) {
+        Controls c = holdAttitude(w.ship);
+        ap.control(w, c);
+        w.step(1.0 / 240, c);
+        if (insertionActual < 0 && ap.phase() == nav::Autopilot::Phase::Arrive && ap.burning()) insertionActual = w.time;
+    }
+    const World::OrbitInfo o = w.orbitAbout(w.ship.pos, w.ship.vel);
+    std::printf("  Io -> Jupiter: %s after %.1f h using %.0f kg; orbit %.0f x %.0f km; insertion burn %.1f min from the first plan's gate\n",
+                ap.status().c_str(), steps / 240.0 / 3600, 8000 - w.ship.prop, o.periAlt / 1e3, o.apoAlt / 1e3, (insertionActual - insertionPlanned) / 60);
+    CHECK(w.self.alive && ap.phase() == nav::Autopilot::Phase::Done && o.body == kJupiter);
+    CHECK(std::fabs(o.periAlt - 100000e3) < 3000e3 && std::fabs(o.apoAlt - 100000e3) < 3000e3);
+    CHECK(8000 - w.ship.prop < 4500);
+    CHECK(std::fabs(insertionActual - insertionPlanned) < 40 * 60);   // the first plan's gate was right to within 40 min
+}
+
 // Time warp's coasting shortcut: a settled ship coasts exactly as the full step would move it.
 static void testCoastShortcut() {
     QuietWorld a, b;
@@ -752,6 +788,7 @@ int main() {
     testMoons();
     testTerrain();
     testCoastShortcut();
+    testJupiterAndGates();
     testNavigation();
     testJupiterAtmosphere();
     testEphemeris();

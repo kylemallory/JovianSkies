@@ -29,6 +29,8 @@ struct Transfer {
     double tDepart = 0, tof = 0;        // game time of the departure burn, and flight time, s
     double vInfDepart = 0, vInfArrive = 0;
     double dvDepart = 0, dvArrive = 0;  // m/s
+    bool aimFixed = false;              // aim at a fixed point (a Jupiter orbit) rather than a moon's centre
+    Vec3 aimJov;                        // that point, relative to Jupiter
     double dv() const { return dvDepart + dvArrive; }
 };
 // Searches departure times over one synodic period from tNow and a range of flight times. When the
@@ -40,6 +42,16 @@ Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, doubl
 // to maxPoints positions (world frame, at their own times), stopping early at an impact (hitBody >= 0).
 struct Prediction { std::vector<Vec3> points; std::vector<double> times; int hitBody = -1; double closestTarget = 1e30; double closestTime = 0; };
 Prediction predict(const World& w, Vec3 p, Vec3 v, double t0, double duration, int maxPoints, int targetBody = -1, int skipBody = -1);
+
+// A planned burn: where and when it happens, which way, how much, and how long it takes at full thrust.
+struct Gate {
+    std::string name;              // "departure", "periapsis trim", "capture", ...
+    double tIgnite = 0, tCutoff = 0;   // game time, s
+    Vec3 pos;                      // world position at ignition (where to "fly through")
+    Vec3 dir;                      // thrust direction, world (unit)
+    double dv = 0;                 // m/s
+    bool burning = false;          // under way now
+};
 
 // The autopilot: wait for the window, burn onto the transfer (correcting on the way), then approach
 // the target and settle into a circular orbit. Solo testing aid; works at any time warp.
@@ -56,6 +68,9 @@ public:
     // Game time of the next planned burn: the departure window, then the capture as we near the target
     // (-1 while coasting with nothing planned). The capture estimate: sphere of influence over v_inf.
     double nextBurnAt(const World& w) const;
+    // The burns still to come, in order (the current one first while burning): the nav computer's plan,
+    // shown as gates on the HUD. Estimates beyond the next burn are refined as the flight goes on.
+    std::vector<Gate> gates(const World& w) const;
     Phase phase() const { return phase_; }
     bool active() const { return phase_ == Phase::Wait || phase_ == Phase::Depart || phase_ == Phase::Coast || phase_ == Phase::Arrive; }
     bool burning() const { return burning_; }
@@ -70,6 +85,8 @@ public:
 private:
     bool controlImpl(const World& w, Controls& c);
     bool transferControl(const World& w, Controls& c);
+    Vec3 aimAt(const World& w) const;   // where the transfer aims, relative to Jupiter at arrival
+    double departWait(const World& w) const;   // s until the parking orbit brings us to the efficient departure point
     bool arriveControl(const World& w, Controls& c);
     Phase phase_ = Phase::Off;
     int target_ = -1;
@@ -85,6 +102,8 @@ private:
     double toGain_ = 0;
     Vec3 cue_;
     Vec3 holdDir_;               // burn direction held steady while burning
+    Vec3 orientDir_;             // turning onto the next gate before its ignition
+    double nextOrient_ = -1;
     bool holding_ = false;
     bool shot_ = false;          // the departure velocity has been found
     bool descentDone_ = false;
