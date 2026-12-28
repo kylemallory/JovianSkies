@@ -128,8 +128,10 @@ jobs:
           hdiutil create -volname "Jovian Skies" -srcfolder dmg -format UDZO "dist/Jovian_Skies-$VERSION-macOS.dmg"
           ls -la dist
       - name: Smoke test (render 60 frames from the packaged app)
+        timeout-minutes: 5   # macOS has no timeout(1)
         run: |
-          timeout 300 "build-release/Jovian Skies.app/Contents/MacOS/Jovian Skies" --offline --no-drones --screenshot "$PWD/shot-macos.png" --frames 60 2>&1 | grep -E "gpu:|renderer|WARNING|CRITICAL" | head -20 || true
+          "build-release/Jovian Skies.app/Contents/MacOS/Jovian Skies" --offline --no-drones --screenshot "$PWD/shot-macos.png" --frames 60 > smoke.log 2>&1 || echo "exit code $?"
+          grep -E "gpu:|renderer|WARNING|CRITICAL" smoke.log | head -20 || tail -20 smoke.log
           test -s shot-macos.png
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: dist/*.dmg, retention-days: 14 }
