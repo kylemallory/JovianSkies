@@ -276,6 +276,26 @@ static void testScreens() {
     bool dupErr = false;
     for (const QString& e : bad.errors()) dupErr |= e.contains("already screen");
     CHECK(dupErr);
+
+    // How the finished image is laid down: opacity 0-1 and brightness 0-4 (defaults 1), anything else refused
+    for (const ScreenDef& sc : m->def->screens) CHECK(sc.opacity == 1 && sc.brightness == 1);
+    put("ships/pod.ship.json", R"({"format": "sj-ship/1", "id": "pod", "nodes": [{"id": "pod", "part": "pod"}],
+        "screens": [{"id": "a", "display": 0, "opacity": 0.5, "brightness": 1.5, "transparent": true}]})");
+    Library look;
+    CHECK(look.load(tmp.path()));
+    const ShipModel* pod = look.ship("pod");
+    CHECK(pod && pod->def && pod->def->screens.size() == 1);
+    if (pod && pod->def && !pod->def->screens.empty()) {
+        const ScreenDef& sc = pod->def->screens[0];
+        CHECK(sc.opacity == 0.5 && sc.brightness == 1.5 && sc.transparent);
+    }
+    put("ships/pod.ship.json", R"({"format": "sj-ship/1", "id": "pod", "nodes": [{"id": "pod", "part": "pod"}],
+        "screens": [{"id": "a", "display": 0, "opacity": 1.5, "brightness": 9}]})");
+    Library range;
+    CHECK(!range.load(tmp.path()));
+    bool opErr = false, brErr = false;
+    for (const QString& e : range.errors()) { opErr |= e.contains("\"opacity\" must be 0-1"); brErr |= e.contains("\"brightness\" must be 0-4"); }
+    CHECK(opErr && brErr);
 }
 
 int main() {

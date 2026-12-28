@@ -29,7 +29,14 @@ endif()
 enable_testing()
 add_executable(sj_core_tests tests/test_core.cpp)
 target_link_libraries(sj_core_tests PRIVATE sj_core)
-add_test(NAME core COMMAND sj_core_tests)
+# Test tiers. `ctest -L fast` after every build (seconds); plain `ctest` before a commit (fast + commit);
+# `ctest -C flight -L flight` for the autopilot trips (minutes), which plain ctest never runs.
+add_test(NAME core COMMAND sj_core_tests fast)
+add_test(NAME core_commit COMMAND sj_core_tests commit_only)
+add_test(NAME core_flight CONFIGURATIONS flight COMMAND sj_core_tests flight)
+set_tests_properties(core PROPERTIES LABELS "fast;commit")
+set_tests_properties(core_commit PROPERTIES LABELS commit)
+set_tests_properties(core_flight PROPERTIES LABELS flight TIMEOUT 3600)
 
 # --- Qt client: Qt 6 Core/Gui/OpenGL/Network (Multimedia optional) ---
 if(SJ_BUILD_APP)
@@ -52,6 +59,7 @@ if(SJ_BUILD_APP)
   add_executable(sj_cmd_tests tests/test_cmd.cpp)
   target_link_libraries(sj_cmd_tests PRIVATE sj_cmd)
   add_test(NAME commands COMMAND sj_cmd_tests)
+  set_tests_properties(commands PROPERTIES LABELS "fast;commit")
 
   # Ship bus: local socket for companion apps and automation (commands + subscriptions)
   add_library(sj_bus STATIC src/bus/Bus.cpp)
@@ -60,12 +68,14 @@ if(SJ_BUILD_APP)
   add_executable(sj_bus_tests tests/test_bus.cpp)
   target_link_libraries(sj_bus_tests PRIVATE sj_bus)
   add_test(NAME bus COMMAND sj_bus_tests)
+  set_tests_properties(bus PROPERTIES LABELS "fast;commit")
 
   # Asset validation: every part and ship in assets/ loads and assembles cleanly.
   add_executable(sj_asset_tests tests/test_assets.cpp)
   target_link_libraries(sj_asset_tests PRIVATE sj_assets)
   target_compile_definitions(sj_asset_tests PRIVATE SJ_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
   add_test(NAME assets COMMAND sj_asset_tests)
+  set_tests_properties(assets PROPERTIES LABELS "fast;commit")
 
   # Bootstrap generator: wrote the built-in hulls out as part OBJs and assembly files (dev tool).
   add_executable(sj_partgen

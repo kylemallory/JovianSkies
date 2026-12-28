@@ -925,21 +925,28 @@ void taskFooter(QPainter& p, const QSizeF& area, const HudContext& c) {
     }
 }
 
-// The status console: what the ship is doing now, then the most recent notices, newest first.
+// The status console: what the ship is doing now (wrapping onto a second line if it must), then the most recent notices,
+// newest at the bottom.
 void taskStatus(QPainter& p, const QSizeF& area, const HudContext& c) {
     const int lines = 6;
-    const double lh = area.height() / lines;
+    const double lh = area.height() / lines, w = area.width() - 28;
     const int px = int(lh * 0.62);
     p.setFont(mono(px, true));
     p.setPen(c.world->self.alive ? kCyan : kWarn);
     const QString now = c.statusNow.isEmpty() ? statusText(c) : c.statusNow;
-    p.drawText(QRectF(14, 0, area.width() - 28, lh), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(p.font()).elidedText(now, Qt::ElideRight, int(area.width() - 28)));
-    p.fillRect(QRectF(14, lh - 2, area.width() - 28, 1.5), QColor(52, 66, 75));
+    const QFontMetrics fm(p.font());
+    const int nowLines = fm.horizontalAdvance(now) > w ? 2 : 1;
+    p.drawText(QRectF(14, 0, w, lh * nowLines), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextWordWrap, now);
+    p.fillRect(QRectF(14, lh * nowLines - 2, w, 1.5), QColor(52, 66, 75));
     p.setFont(mono(px));
-    for (int i = 0; i < std::min<int>(lines - 1, c.statusLog.size()); ++i) {
-        p.setPen(i == 0 ? kText : kDim);
-        p.drawText(QRectF(14, lh * (i + 1), area.width() - 28, lh), Qt::AlignVCenter | Qt::AlignLeft,
-                   QFontMetrics(p.font()).elidedText(c.statusLog[i], Qt::ElideRight, int(area.width() - 28)));
+    // Notices: newest at the bottom, fully opaque; older ones above fade to half for the oldest shown
+    const int n = std::min<int>(lines - nowLines, c.statusLog.size());
+    for (int i = 0; i < n; ++i) {   // i = age: 0 is the newest
+        QColor col = kText;
+        col.setAlphaF(n > 1 ? 1.0 - 0.5 * i / (n - 1) : 1.0);
+        p.setPen(col);
+        p.drawText(QRectF(14, lh * (lines - 1 - i), w, lh), Qt::AlignVCenter | Qt::AlignLeft,
+                   QFontMetrics(p.font()).elidedText(c.statusLog[i], Qt::ElideRight, int(w)));
     }
 }
 

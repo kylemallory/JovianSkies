@@ -70,7 +70,9 @@ public:
     void setQuality(const RenderQuality& q);   // call with a current GL context
     // A cockpit display's contents: the pixels shown on material Display<display> (0-15), any size. Transparent screens
     // add their light to what's behind them (glass); opaque ones replace it. Displays never set stay dark.
-    void setScreen(int display, const QImage& img, bool transparent = false);
+    // A cockpit screen's finished image. Opaque screens lay it over their own material at `opacity`; glass ones add its light
+    // (times opacity) to what's behind. `brightness` multiplies it (and can exceed 1).
+    void setScreen(int display, const QImage& img, bool transparent = false, float opacity = 1, float brightness = 1);
     static constexpr int kMaxScreens = 16;
 
     static QMatrix4x4 viewRotation(const sj::Quat& q);
@@ -124,7 +126,7 @@ private:
     GLint maxSamples_ = 4;
     QString gpuName_;
     int targetSamples_ = -1, nativeH_ = 0;
-    struct ScreenTex { GLuint tex = 0; int w = 0, h = 0; bool transparent = false; };
+    struct ScreenTex { GLuint tex = 0; int w = 0, h = 0; bool transparent = false; float opacity = 1, brightness = 1; };
     ScreenTex screens_[kMaxScreens];
     GLuint screenOff_ = 0;   // a dark pixel for displays nothing has drawn on (powered off)
     const sj::asset::Library* lib_ = nullptr;

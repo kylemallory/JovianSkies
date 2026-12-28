@@ -156,8 +156,10 @@ void main() {
 const char* kScreenFS = R"(#version 330 core
 )" SJ_EXPOSURE_GLSL R"(
 in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
-uniform sampler2D uTex;
-void main() { frag = vec4(pow(texture(uTex, vUv).rgb, vec3(2.2)) * 1.3 / exposure(), 1.0); }   // readable at any exposure
+uniform sampler2D uTex; uniform float uOpacity; uniform float uBrightness;
+void main() {   // readable at any exposure; alpha lays it over the screen's material (or scales glass's added light)
+    frag = vec4(pow(texture(uTex, vUv).rgb, vec3(2.2)) * 1.3 * uBrightness / exposure(), uOpacity);
+}
 )";
 
 const char* kBeamVS = R"(#version 330 core
@@ -516,7 +518,8 @@ void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, c
             const asset::Material& m = mats[size_t(mi)];
             if (m.display >= 0) {   // cockpit screens: drawn afterwards with their live textures
                 if (displays) displays->push_back({M, p.mesh.get(), m.display});
-                continue;
+                const bool glass = m.display < kMaxScreens && screens_[m.display].transparent;
+                if (!displays || glass) continue;   // an opaque screen's material is drawn too: the image is laid over it
             }
             meshProg_.setUniformValue("uColor", m.color);
             meshProg_.setUniformValue("uMetal", m.metal);
@@ -579,11 +582,13 @@ void Renderer::buildPlanets() {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, off);
 }
 
-void Renderer::setScreen(int display, const QImage& img, bool transparent) {
+void Renderer::setScreen(int display, const QImage& img, bool transparent, float opacity, float brightness) {
     if (display < 0 || display >= kMaxScreens || img.isNull()) return;
     ScreenTex& s = screens_[display];
     const QImage im = img.convertToFormat(QImage::Format_RGBA8888);
     s.transparent = transparent;
+    s.opacity = std::clamp(opacity, 0.0f, 1.0f);
+    s.brightness = std::max(0.0f, brightness);
     if (!s.tex) {
         glGenTextures(1, &s.tex);
         glBindTexture(GL_TEXTURE_2D, s.tex);
@@ -1140,17 +1145,26 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         screenProg_.setUniformValue("uViewProj", vp);
         screenProg_.setUniformValue("uTex", 0);
         glActiveTexture(GL_TEXTURE0);
-        for (int pass = 0; pass < 2; ++pass) {   // opaque screens, then glass ones over whatever is behind them
-            if (pass == 1) { glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(GL_FALSE); }
+        // Opaque screens over their own material (same geometry, so LEQUAL), then glass ones adding light to what's behind
+        glEnable(GL_BLEND);
+        glDepthFunc(GL_LEQUAL);
+        for (int pass = 0; pass < 2; ++pass) {
+            if (pass == 0) glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            else { glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE); }
             for (const DisplayDraw& d : displays) {
                 if (d.screen < 0 || d.screen >= kMaxScreens || screens_[d.screen].transparent != (pass == 1)) continue;
+                const ScreenTex& st = screens_[d.screen];
+                screenProg_.setUniformValue("uOpacity", st.tex ? st.opacity : 1.0f);
+                screenProg_.setUniformValue("uBrightness", st.tex ? st.brightness : 1.0f);
                 screenProg_.setUniformValue("uModel", d.model);
                 screenProg_.setUniformValue("uNormalMat", d.model.normalMatrix());
                 glBindTexture(GL_TEXTURE_2D, screens_[d.screen].tex ? screens_[d.screen].tex : screenOff_);
                 d.mesh->draw(this);
             }
-            if (pass == 1) { glDepthMask(GL_TRUE); glDisable(GL_BLEND); }
         }
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
+        glDisable(GL_BLEND);
     }
 
     // ---------------- Lens flare: is the Sun on screen, and not behind a ship or a planet? ----------------

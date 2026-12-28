@@ -314,6 +314,10 @@ void GameWindow::registerCommands() {
                  [saved, this](const QStringList& a) { return saved(surfaces_.push(a)); });
     c.addCommand("surface.pop", "<id> [layout=cockpit|chase]", "Remove a HUD surface from this view's layout.",
                  [saved, this](const QStringList& a) { return saved(surfaces_.pop(a)); });
+    c.addCommand("surface.set", "<surface> [opacity=0-1] [brightness=0-4] [layout=cockpit|chase]",
+                 "How a surface's finished image is laid down: opacity (0 invisible, 1 solid) and brightness (a multiplier). On a cockpit "
+                 "screen, below full opacity you see its panel through the image.",
+                 [saved, this](const QStringList& a) { screenTimer_ = 0; return saved(surfaces_.set(a)); });
     c.addCommand("surface.identify", "", "Toggle a test pattern and the name on every surface: the HUD's and the cockpit screens.",
                  [this](const QStringList&) { surfaces_.identify = !surfaces_.identify; screenTimer_ = 0; return QString(surfaces_.identify ? "identifying surfaces (surface.identify again to stop)" : "surfaces back to normal"); });
     c.addCommand("surface.reset", "", "Back to the ship's displays and the default HUD layouts (drops your changes).", [this](const QStringList&) {

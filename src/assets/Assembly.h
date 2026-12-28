@@ -93,6 +93,8 @@ struct ScreenDef {
     int width = 512, height = 320;   // texture size, pixels
     QString task;               // display task shown by default ("" = blank)
     bool transparent = false;   // see-through glass: unlit pixels show what's behind
+    double opacity = 1;         // of the finished image over the screen's material: 0 invisible, 1 solid
+    double brightness = 1;      // multiplies the finished image's colour (0-4)
 };
 
 struct ShipDef {

@@ -14,6 +14,7 @@ Jovian Skies is a physics-first, multiplayer 3D space fighter. The battle is in 
 - `docs/design-notes.md`: every design decision, newest first, plus parked ideas.
 - `docs/journal/`: what happened each session.
 - `docs/ship-parts.md`: the ship part and assembly formats, and the Blender workflow.
+- `docs/displays.md`: how instruments are drawn (display tasks on HUD and cockpit-screen surfaces), and how to add one.
 
 ## Principles (decided; don't drift from them)
 
@@ -33,7 +34,9 @@ Jovian Skies is a physics-first, multiplayer 3D space fighter. The battle is in 
 ```sh
 cmake -S . -B build -G Ninja
 cmake --build build
-ctest --test-dir build                 # sj_core_tests (simulation) + sj_asset_tests (parts and ships)
+ctest --test-dir build -L fast         # after every build: seconds
+ctest --test-dir build                 # before committing: fast + commit tiers
+ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes); only when navigation changes
 ./build/jovian-skies                   # the game (LAN multiplayer by default; --offline to disable)
 ./build/jovian-skies --hangar          # ship viewer
 ./build/jovian-skies --check-assets    # validate assets/ (add --assets assets to read from disk)
@@ -76,6 +79,9 @@ ctest --test-dir build                 # sj_core_tests (simulation) + sj_asset_t
 - Match the surrounding style: 4-space indents, long lines are fine (~140 columns), `sj` namespace (`sj::asset` for assets).
 - Comments explain *why*, or give a physical quantity and its unit.
 - Every behaviour change in `src/core` or `src/assets` gets a test in `tests/`. Keep all tests passing.
+  - Core tests have a tier in `tests/test_core.cpp`'s `main`: **fast** (keep the whole tier to seconds), **commit** (slower checks) or **flight** (autopilot trips).
+  - `sj_core_tests <name>...` runs single tests; it prints each test's time.
+  - Run the flight tier when changing `src/core/Navigation*` or anything the autopilot flies through.
 - **Multiplayer:**
   - Games refuse to join a different build (git describe).
   - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ06`).

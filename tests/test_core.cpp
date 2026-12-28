@@ -10,6 +10,9 @@
 #include <chrono>
 
 #include <cstdio>
+#include <vector>
+#include <string>
+#include <algorithm>
 
 using namespace sj;
 
@@ -833,41 +836,74 @@ static void testNavigation() {
     }
 }
 
-int main() {
-    testQuaternions();
-    testMoons();
-    testTerrain();
-    testWaitingIsCheap();
-    testCoastShortcut();
-    testJupiterAndGates();
-    testNavigation();
-    testJupiterAtmosphere();
-    testEphemeris();
-    testMassModel();
-    testAllocatorPureTorque();
-    testOrbitStaysCircular();
-    testBodyAlignsAndBurns();
-    testRatesAreNulled();
-    testPodSnapIsCompensated();
-    testInhibit();
-    testFullThrustTowardAim();
-    testDroneWaves();
-    testDroneCrashNotCounted();
-    testDroneLoitersThenEngages();
-    testDroneAvoidsIo();
-    testRespawnClearOfThreats();
-    testZoneAheadOfMotion();
-    testRespawnBesideAlly();
-    testZoneCheapestForGroup();
-    testFactions();
-    testCoilgunRecoilAndAmmo();
-    testDualReportReconciliation();
-    testPlayerKillAndRespawn();
-    testRemoteShotsHitVictimExactly();
-    testDryTankMeansNoRcs();
-    testGimbalLockPointsBodyAtAim();
-    testEjectRespawnsWithoutCredit();
-    testShotsLeaveTheMuzzle();
-    if (g_failures == 0) std::printf("All core tests passed.\n");
+// Tiers: fast runs after every build (keep it to seconds), commit before committing, flight (the autopilot trips) only
+// when asked. `sj_core_tests [fast|commit|commit_only|flight|all] [name...]`; with no tier, fast + commit.
+enum class Tier { Fast, Commit, Flight };
+
+int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);   // progress shows as it happens, even into a file
+    struct Test { const char* name; void (*fn)(); Tier tier; };
+    const Test tests[] = {
+        {"testQuaternions", testQuaternions, Tier::Fast},
+        {"testMoons", testMoons, Tier::Fast},
+        {"testTerrain", testTerrain, Tier::Fast},
+        {"testWaitingIsCheap", testWaitingIsCheap, Tier::Fast},
+        {"testCoastShortcut", testCoastShortcut, Tier::Fast},
+        {"testJupiterAndGates", testJupiterAndGates, Tier::Flight},
+        {"testNavigation", testNavigation, Tier::Flight},
+        {"testJupiterAtmosphere", testJupiterAtmosphere, Tier::Fast},
+        {"testEphemeris", testEphemeris, Tier::Fast},
+        {"testMassModel", testMassModel, Tier::Fast},
+        {"testAllocatorPureTorque", testAllocatorPureTorque, Tier::Fast},
+        {"testOrbitStaysCircular", testOrbitStaysCircular, Tier::Fast},
+        {"testBodyAlignsAndBurns", testBodyAlignsAndBurns, Tier::Fast},
+        {"testRatesAreNulled", testRatesAreNulled, Tier::Fast},
+        {"testPodSnapIsCompensated", testPodSnapIsCompensated, Tier::Fast},
+        {"testInhibit", testInhibit, Tier::Fast},
+        {"testFullThrustTowardAim", testFullThrustTowardAim, Tier::Fast},
+        {"testDroneWaves", testDroneWaves, Tier::Fast},
+        {"testDroneCrashNotCounted", testDroneCrashNotCounted, Tier::Fast},
+        {"testDroneLoitersThenEngages", testDroneLoitersThenEngages, Tier::Fast},
+        {"testDroneAvoidsIo", testDroneAvoidsIo, Tier::Fast},
+        {"testRespawnClearOfThreats", testRespawnClearOfThreats, Tier::Fast},
+        {"testZoneAheadOfMotion", testZoneAheadOfMotion, Tier::Fast},
+        {"testRespawnBesideAlly", testRespawnBesideAlly, Tier::Fast},
+        {"testZoneCheapestForGroup", testZoneCheapestForGroup, Tier::Fast},
+        {"testFactions", testFactions, Tier::Fast},
+        {"testCoilgunRecoilAndAmmo", testCoilgunRecoilAndAmmo, Tier::Fast},
+        {"testDualReportReconciliation", testDualReportReconciliation, Tier::Fast},
+        {"testPlayerKillAndRespawn", testPlayerKillAndRespawn, Tier::Fast},
+        {"testRemoteShotsHitVictimExactly", testRemoteShotsHitVictimExactly, Tier::Fast},
+        {"testDryTankMeansNoRcs", testDryTankMeansNoRcs, Tier::Fast},
+        {"testGimbalLockPointsBodyAtAim", testGimbalLockPointsBodyAtAim, Tier::Fast},
+        {"testEjectRespawnsWithoutCredit", testEjectRespawnsWithoutCredit, Tier::Fast},
+        {"testShotsLeaveTheMuzzle", testShotsLeaveTheMuzzle, Tier::Fast},
+    };
+    std::string tier = argc > 1 ? argv[1] : "commit";
+    std::vector<std::string> only(argv + std::min(argc, 2), argv + argc);
+    auto wanted = [&](const Test& t) {
+        if (!only.empty()) return std::find(only.begin(), only.end(), t.name) != only.end();
+        if (tier == "all") return true;
+        if (tier == "fast") return t.tier == Tier::Fast;
+        if (tier == "flight") return t.tier == Tier::Flight;
+        if (tier == "commit_only") return t.tier == Tier::Commit;
+        return t.tier != Tier::Flight;   // commit: fast + commit
+    };
+    if (tier != "fast" && tier != "commit" && tier != "commit_only" && tier != "flight" && tier != "all") { only.insert(only.begin(), tier); tier = "all"; }
+    int ran = 0;
+    for (const Test& t : tests) {
+        if (!wanted(t)) continue;
+        std::printf("%s ...\n", t.name);
+        std::fflush(stdout);   // a stuck test shows by name
+        const auto t0 = std::chrono::steady_clock::now();
+        t.fn();
+        std::printf("%s %.2f s\n", t.name, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+        ++ran;
+    }
+    if (ran == 0) {   // an empty tier is fine; a name that matches nothing is a typo
+        std::printf(only.empty() ? "No core tests in this tier yet.\n" : "No tests matched.\n");
+        return only.empty() ? 0 : 1;
+    }
+    if (g_failures == 0) std::printf("All %d core tests passed (%s).\n", ran, tier.c_str());
     return g_failures == 0 ? 0 : 1;
 }

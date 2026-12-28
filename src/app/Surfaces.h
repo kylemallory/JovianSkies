@@ -25,13 +25,15 @@ struct HudSurface {
     double x = 0, y = 0, w = 1, h = 1;   // centre and size in viewport fractions: (0,0) the centre, y up; full screen is 1 x 1
     QString align = "c";                 // where a task smaller than the surface sits: tl t tr l c r bl b br
     double scale = 1;                    // most a task's design size is scaled up (it always shrinks to fit)
-    double opacity = 1;
+    double opacity = 1;                  // of the finished image: 0 invisible, 1 solid
+    double brightness = 1;               // multiplies the finished image's colour
     double margin = 12;                  // logical px kept clear inside the edges
 };
 
 struct ScreenSurface {
     sj::asset::ScreenDef def;
     QString task;
+    double opacity = 1, brightness = 1;   // how the finished image is laid onto the screen's material (start from the ship's)
 };
 
 class Surfaces {
@@ -46,6 +48,7 @@ public:
     QString push(const QStringList& args);     // <id> <x,y> <w,h> [task=..] [align=..] [scale=..] [opacity=..] [margin=..] [layout=cockpit|chase]
     QString pop(const QStringList& args);      // <id> [layout=..]
     QString assign(const QStringList& args);   // <task|none> <surface> [surface...] [layout=..]
+    QString set(const QStringList& args);      // <surface> [opacity=..] [brightness=..] [layout=..]
     QString list(bool cockpit) const;
     QString tasks() const;
     bool identify = false;                     // test pattern and name on every surface
@@ -62,6 +65,9 @@ private:
     bool recording_ = true;
     mutable bool cockpitView_ = true;   // the view the last drawHud was for: the default layout for commands
 };
+
+// Multiplies an image's colour (premultiplied ARGB32), clamped so it stays valid.
+void applyBrightness(QImage& img, double brightness);
 
 // Draws a task into an area: scaled from its design size to fit, aligned, with a backdrop if it is a panel on the HUD.
 void drawTaskIn(QPainter& p, const DisplayTask& t, const QRectF& area, const HudContext& c, const QString& align, double maxScale,

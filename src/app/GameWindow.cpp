@@ -197,7 +197,16 @@ void GameWindow::initializeGL() {
     clock_.start();
 }
 
+void GameWindow::notice(const QString& text) {
+    const long t = long(world_.time);
+    const QString stamp = QString("T+%1:%2:%3").arg(t / 3600, 2, 10, QChar('0')).arg(t / 60 % 60, 2, 10, QChar('0')).arg(t % 60, 2, 10, QChar('0'));
+    if (!statusLog_.isEmpty() && statusLog_.front().endsWith("  " + text)) return;   // no repeats
+    statusLog_.prepend(stamp + "  " + text);
+    while (statusLog_.size() > 40) statusLog_.removeLast();
+}
+
 void GameWindow::toast(const QString& text, double seconds) {
+    notice(text);
     busEvent(QJsonObject{{"type", "toast"}, {"text", text}});
     toasts_.push_back({text, lastT_ + seconds});
     if (toasts_.size() > 5) toasts_.erase(toasts_.begin());
@@ -623,6 +632,47 @@ void GameWindow::updateAlerts(double dt) {
     }
 }
 
+namespace {
+QString span(double s) {   // 54h 21m, 12m 04s, 36s
+    s = std::max(0.0, s);
+    const long t = long(s + 0.5);
+    if (t >= 3600) return QString("%1h %2m").arg(t / 3600).arg(t / 60 % 60, 2, 10, QChar('0'));
+    if (t >= 60) return QString("%1m %2s").arg(t / 60).arg(t % 60, 2, 10, QChar('0'));
+    return QString("%1s").arg(t);
+}
+QString mps(double v) { return QString("%L1 m/s").arg(v, 0, 'f', 0); }
+} // namespace
+
+QString GameWindow::statusNowText(const sj::nav::Gate& g0) const {
+    using P = sj::nav::Autopilot::Phase;
+    const sj::nav::Autopilot& g = guide();
+    const QString to = kBodyInfo[navTarget_].name;
+    const int from = world_.dominantBody(world_.ship.pos);
+    const bool ap = autopilot_.active();
+    const QString who = ap ? QString("Autopilot to %1").arg(to) : QString("Flight director to %1").arg(to);
+    const bool burning = g0.burning || g0.burnNow;
+    const double ign = g0.tIgnite - world_.time, cut = g0.tCutoff - world_.time;
+    const QString orbit = QString("%1 km orbit").arg(g.altitude() / 1000, 0, 'f', 0);
+    QString kind = QString::fromStdString(g0.name);
+    if (g.phase() == P::Depart || g.phase() == P::Wait) kind = "departure";
+    else if (g.phase() == P::Arrive && kind == "burn") kind = navTarget_ == kJupiter ? "orbit insertion" : "capture";
+    if (burning)
+        return QString("%1: %2 burn, %3 to go, cut-off in %4%5").arg(who, kind, mps(g0.dv), span(cut),
+                                                                     ap ? QString() : QString(" (hold W, stay in the gate)"));
+    switch (g.phase()) {
+    case P::Wait:
+        return QString("%1: waiting for the window to leave %2 orbit; departure burn in %3 (%4)").arg(who, kBodyInfo[from].name, span(ign), mps(g0.dv));
+    case P::Depart:
+        return QString("%1: departure burn in %2 (%3)%4").arg(who, span(ign), mps(g0.dv), ign < 60 ? QString(", turning onto it") : QString());
+    case P::Coast:
+        return QString("%1: coasting, arrival in %2; %3 burn in %4 (%5)").arg(who, span(g.arrivalTime() - world_.time), kind, span(ign), mps(g0.dv));
+    case P::Arrive:
+        return QString("%1: arriving; %2 burn in %3 (%4) for a %5").arg(who, kind, span(ign), mps(g0.dv), orbit);
+    default:
+        return QString("%1: %2").arg(who, QString::fromStdString(g.status()));
+    }
+}
+
 HudContext GameWindow::hudContext(const CameraState& cam) const {
     HudContext hc;
     hc.world = &world_;
@@ -709,6 +759,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
                     hc.navInstruction = QString("BURN NOW — aim into the gate, hold W");
                 else
                     hc.navInstruction = hc.gateReady || ign > 60 ? QString("COAST") : QString("COAST — aim into the gate");
+                hc.statusNow = statusNowText(g0);
                 hc.nav.push_back({"Next", burning ? QString("BURN, cut-off in %1").arg(hm(g0.tCutoff - world_.time)) : QString("COAST, burn in %1").arg(hm(ign))});
                 hc.nav.push_back({burning ? "Delta-v to go" : "Burn delta-v", QString("%1 m/s, %2 s").arg(g0.dv, 0, 'f', 0).arg(g0.tCutoff - std::max(g0.tIgnite, world_.time), 0, 'f', 0)});
             } else {
@@ -719,11 +770,13 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
             hc.nav.push_back({"Trip delta-v", QString("%1 of %2 km/s").arg(trip / 1000, 0, 'f', 1).arg(s.deltaV() / 1000, 0, 'f', 1)});
         } else if (g.phase() == P::Done) {
             hc.nav.push_back({"Status", QString::fromStdString(g.status())});
+            hc.statusNow = QString("%1: %2").arg(autopilot_.phase() == P::Done ? "Autopilot" : "Navigation", QString::fromStdString(g.status()));
         }
         hc.nav.push_back({"Delta-v in tank", QString("%1 km/s").arg(s.deltaV() / 1000, 0, 'f', 1)});
         hc.nav.push_back({"Autopilot [U]", autopilot_.active() ? QString::fromStdString(autopilot_.status()) : QString("off")});
         hc.nav.push_back({"Time warp [. ,]", effWarp_ + 0.5 < warp_ ? QString("%1× (1× for turns and burns)").arg(warp_) : QString("%1×").arg(warp_)});
     }
+    hc.statusLog = statusLog_;
     hc.ejectHold = ejectHold_ / 1.5;
     return hc;
 }
@@ -781,6 +834,10 @@ void GameWindow::paintGL() {
             accum_ -= h;
             ++n;
             if ((n & 255) == 0 && budget.elapsed() > 40) { accum_ = 0; break; }   // the machine can't keep up: run slower than asked
+        }
+        if (autopilot_.active() && autopilot_.status() != lastApStatus_) {
+            lastApStatus_ = autopilot_.status();
+            notice(QString("Autopilot: %1").arg(QString::fromStdString(lastApStatus_)));
         }
         if (autopilot_.phase() != lastApPhase_) {
             lastApPhase_ = autopilot_.phase();
@@ -946,7 +1003,7 @@ void GameWindow::paintGL() {
     screenTimer_ -= dt;
     if (cockpit_ && screenTimer_ <= 0) {   // refresh the cockpit displays at 10 Hz
         screenTimer_ = 0.1;
-        for (const ScreenSurface& sc : surfaces_.screens()) renderer_.setScreen(sc.def.display, surfaces_.drawScreen(sc, hc), sc.def.transparent);
+        for (const ScreenSurface& sc : surfaces_.screens()) renderer_.setScreen(sc.def.display, surfaces_.drawScreen(sc, hc), sc.def.transparent, float(sc.opacity), float(sc.brightness));
     }
 
     if (qEnvironmentVariableIsSet("SJ_DEBUG_INTERP") && !world_.remotes.empty()) {

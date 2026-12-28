@@ -174,6 +174,10 @@ private:
     double friendlyCooldown_ = 0;
     double onTargetTime_ = 0, offTargetTime_ = 0;
     std::map<int, bool> detected_;
+    void notice(const QString& text);
+    QString statusNowText(const sj::nav::Gate& g) const;   // the status console's top line: what the ship is doing, in full   // the status console's log (toasts and autopilot events), stamped with game time
+    QStringList statusLog_;             // newest first
+    std::string lastApStatus_;
     struct Toast { QString text; double until; };
     std::vector<Toast> toasts_;
     std::vector<std::string> integrity_;

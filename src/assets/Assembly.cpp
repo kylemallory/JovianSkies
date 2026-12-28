@@ -457,6 +457,10 @@ void Library::loadShip(const QString& file) {
         if (d.width < 16 || d.height < 16 || d.width > 2048 || d.height > 2048) c.err(where + ": \"size\" must be 16-2048 pixels each way");
         d.task = so.value("task").toString();
         d.transparent = so.value("transparent").toBool(false);
+        d.opacity = so.value("opacity").toDouble(1);
+        d.brightness = so.value("brightness").toDouble(1);
+        if (d.opacity < 0 || d.opacity > 1) c.err(where + ": \"opacity\" must be 0-1");
+        if (d.brightness < 0 || d.brightness > 4) c.err(where + ": \"brightness\" must be 0-4");
         for (const ScreenDef& e : s->screens) {
             if (e.id == d.id) c.err(where + ": two screens with this id");
             if (e.display == d.display) c.err(where + ": display " + QString::number(d.display) + " is already screen \"" + e.id + "\"");

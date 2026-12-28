@@ -4,6 +4,11 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-27: Test tiers** (user's call)
+
+- **fast** runs after every build and must stay at seconds, so it never holds up a fix. **commit** adds slower checks before committing. **flight** (the autopilot trips, minutes each) runs only when asked: `ctest -C flight -L flight`.
+- The core test binary prints each test's time and takes test names, so a stuck test shows by name.
+
 **2026-12-27: Displays are tasks drawn on surfaces** (user's architecture)
 
 - **A display task** draws one instrument (systems, navigation, ship vs aim, radar, status console, the world markers, gates, alerts…) from the game state into whatever area it is given. It draws only from the context, so tasks can move to their own threads later. `display.tasks` lists them.
@@ -12,7 +17,9 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
   - **Each view has its own layout** (cockpit, chase). The defaults are a 3×3 grid (`hud.tl` … `hud.br`) plus full-screen layers: `hud.world` (markers and flight readouts), `hud.gates`, `hud.alerts` (hits, status line, warnings, notices) and `hud.overlay` (scoreboard, network, help).
   - **Screens** are physical displays declared by the ship file (`"screens"`: id, `Display<n>` material, pixel size, default task, `transparent` for glass). They move with the ship and can't be pushed or popped. The Metis has four: left (systems), centre (ship vs aim), right (navigation), top (status console, 1024×192).
 - **Tasks have a design size** and are scaled to fit their surface, so the same instrument renders identically on a cockpit screen or a HUD tile. Full-screen layers draw in viewport coordinates (they project world directions), clipped to their surface.
-- **The player's changes** (push, pop, assign) are appended to `config.cfg` and replay over the ship's defaults; `surface.reset` drops them. `surface.list` shows every surface; `surface.identify` toggles a test pattern and name on each one, cockpit screens included.
+- **Opacity and brightness** belong to every surface and apply to the task's *finished* image, so a task's solid background dims and turns see-through with the rest. On an opaque cockpit screen you then see the screen's own material (the dark panel) through it; a `transparent` screen is glass, whose image adds light to what's behind. Set in the ship file, by `surface.push`, or with `surface.set <id> opacity=.. brightness=..`.
+- **The status console** keeps what the ship is doing pinned at the top (wrapping to two lines), with recent notices below: newest at the bottom, solid, older ones fading to half.
+- **The player's changes** (push, pop, assign, set) are appended to `config.cfg` and replay over the ship's defaults; `surface.reset` drops them. `surface.list` shows every surface; `surface.identify` toggles a test pattern and name on each one, cockpit screens included.
 
 **2026-12-27: HUD scaled with the window; autopilot arrivals aim beside the moon**
 

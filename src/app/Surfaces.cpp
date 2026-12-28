@@ -156,7 +156,7 @@ void Surfaces::reset(const sj::asset::ShipDef* ship) {
     chase_ = defaultLayout(false);
     screens_.clear();
     if (ship)
-        for (const sj::asset::ScreenDef& d : ship->screens) screens_.push_back({d, d.task});
+        for (const sj::asset::ScreenDef& d : ship->screens) screens_.push_back({d, d.task, d.opacity, d.brightness});
     overrides_.clear();
 }
 
@@ -172,7 +172,7 @@ std::vector<HudSurface>& Surfaces::layout(const QString& name, bool cockpitDefau
 }
 
 QString Surfaces::push(const QStringList& a) {
-    if (a.size() < 3) return "error: usage: surface.push <id> <x,y> <w,h> [task=..] [align=..] [scale=..] [opacity=..] [margin=..] [layout=cockpit|chase]";
+    if (a.size() < 3) return "error: usage: surface.push <id> <x,y> <w,h> [task=..] [align=..] [scale=..] [opacity=..] [brightness=..] [margin=..] [layout=cockpit|chase]";
     HudSurface s;
     s.id = a[0];
     if (!s.id.startsWith("hud.")) return "error: HUD surface ids start with \"hud.\" (screens come from the ship)";
@@ -187,6 +187,7 @@ QString Surfaces::push(const QStringList& a) {
         else if (k == "align") { if (!kAligns.contains(v)) return "error: align is one of " + kAligns.join(' '); s.align = v; }
         else if (k == "scale") s.scale = v.toDouble(&ok);
         else if (k == "opacity") s.opacity = std::clamp(v.toDouble(&ok), 0.0, 1.0);
+        else if (k == "brightness") s.brightness = std::clamp(v.toDouble(&ok), 0.0, 4.0);
         else if (k == "margin") s.margin = v.toDouble(&ok);
         else if (k == "layout") { if (v != "cockpit" && v != "chase") return "error: layout is cockpit or chase"; lay = v; }
         else return "error: unknown option " + k;
@@ -225,10 +226,60 @@ QString Surfaces::assign(const QStringList& a) {
     for (const QString& id : ids) {
         bool found = false;
         if (HudSurface* s = find(L, id)) { s->task = task; found = true; }
-        for (ScreenSurface& s : screens_) if (s.def.id == id) { s.task = task; found = true; }
+        for (ScreenSurface& s : screens_)
+            if (s.def.id == id) {
+                if (!task.isEmpty() && displayTask(task)->design.isEmpty())   // it projects onto the view: meaningless on a screen
+                    return "error: " + task + " is a full-screen HUD layer; it can't go on a cockpit screen";
+                s.task = task;
+                found = true;
+            }
         if (!found) return "error: no surface " + id + " (surface.list shows them)";
     }
     if (recording_) overrides_ << "display.assign " + a[0] + " " + ids.join(' ') + " layout=" + QString(&L == &cockpit_ ? "cockpit" : "chase");
+    return {};
+}
+
+namespace {
+QString look(double opacity, double brightness) {
+    QString t;
+    if (opacity != 1) t += QString("  opacity %1").arg(opacity, 0, 'g', 3);
+    if (brightness != 1) t += QString("  brightness %1").arg(brightness, 0, 'g', 3);
+    return t;
+}
+} // namespace
+
+QString Surfaces::set(const QStringList& a) {
+    if (a.size() < 2) return "error: usage: surface.set <surface> [opacity=0-1] [brightness=0-4] [layout=cockpit|chase]";
+    double opacity = -1, brightness = -1;
+    QString lay;
+    for (int i = 1; i < a.size(); ++i) {
+        QString k, v;
+        if (!parseKv(a[i], k, v)) return "error: options are key=value: " + a[i];
+        bool ok = true;
+        if (k == "opacity") opacity = std::clamp(v.toDouble(&ok), 0.0, 1.0);
+        else if (k == "brightness") brightness = std::clamp(v.toDouble(&ok), 0.0, 4.0);
+        else if (k == "layout") lay = v;
+        else return "error: surface.set takes opacity and brightness (surface.push changes the rest)";
+        if (!ok) return "error: not a number: " + a[i];
+    }
+    std::vector<HudSurface>& L = layout(lay, cockpitView_);
+    bool found = false;
+    if (HudSurface* s = find(L, a[0])) {
+        if (opacity >= 0) s->opacity = opacity;
+        if (brightness >= 0) s->brightness = brightness;
+        found = true;
+    }
+    for (ScreenSurface& s : screens_)
+        if (s.def.id == a[0]) {
+            if (opacity >= 0) s.opacity = opacity;
+            if (brightness >= 0) s.brightness = brightness;
+            found = true;
+        }
+    if (!found) return "error: no surface " + a[0] + " (surface.list shows them)";
+    QStringList rec{"surface.set", a[0]};
+    if (opacity >= 0) rec << "opacity=" + QString::number(opacity);
+    if (brightness >= 0) rec << "brightness=" + QString::number(brightness);
+    if (recording_) overrides_ << rec.join(' ') + " layout=" + QString(&L == &cockpit_ ? "cockpit" : "chase");
     return {};
 }
 
@@ -238,14 +289,14 @@ QString Surfaces::list(bool cockpit) const {
         out << QString("%1 HUD layout%2 (drawn in this order):").arg(name, active ? " (this view)" : "");
         for (const HudSurface& s : L)
             out << QString("  %1  at %2,%3  size %4,%5  align %6  task %7").arg(s.id, -12).arg(s.x, 0, 'g', 3).arg(s.y, 0, 'g', 3)
-                       .arg(s.w, 0, 'g', 3).arg(s.h, 0, 'g', 3).arg(s.align, -2).arg(s.task.isEmpty() ? "none" : s.task);
+                       .arg(s.w, 0, 'g', 3).arg(s.h, 0, 'g', 3).arg(s.align, -2).arg(s.task.isEmpty() ? "none" : s.task) + look(s.opacity, s.brightness);
     };
     lay("Cockpit", cockpit_, cockpit);
     lay("Chase", chase_, !cockpit);
     out << (screens_.empty() ? QString("This ship has no cockpit screens.") : QString("Cockpit screens (from the ship):"));
     for (const ScreenSurface& s : screens_)
         out << QString("  %1  display %2  %3x%4 px%5  task %6").arg(s.def.id, -16).arg(s.def.display).arg(s.def.width).arg(s.def.height)
-                   .arg(s.def.transparent ? "  glass" : "").arg(s.task.isEmpty() ? "none" : s.task);
+                   .arg(s.def.transparent ? "  glass" : "").arg(s.task.isEmpty() ? "none" : s.task) + look(s.opacity, s.brightness);
     return out.join('\n');
 }
 
@@ -275,9 +326,42 @@ void Surfaces::drawHud(QPainter& p, const HudContext& c) const {
         }
         const DisplayTask* t = s.task.isEmpty() ? nullptr : displayTask(s.task);
         if (!t) continue;
+        const QRectF area = r.adjusted(s.margin, s.margin, -s.margin, -s.margin);
+        if (s.opacity >= 1 && s.brightness == 1) { drawTaskIn(p, *t, area, c, s.align, s.scale, true); continue; }
+        if (s.opacity <= 0) continue;
+        // Opacity and brightness apply to the finished image, not to each stroke: draw it offscreen, then lay it down
+        const double k = p.worldTransform().m11();   // logical to device pixels (the HUD scale)
+        const QRect dev = QRectF(r.topLeft() * k, r.size() * k).toAlignedRect();
+        QImage img(dev.size(), QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+        {
+            QPainter ip(&img);
+            ip.setRenderHint(QPainter::Antialiasing);
+            ip.setRenderHint(QPainter::TextAntialiasing);
+            ip.translate(-dev.topLeft());
+            ip.scale(k, k);
+            drawTaskIn(ip, *t, area, c, s.align, s.scale, true);
+        }
+        applyBrightness(img, s.brightness);
+        p.save();
+        p.resetTransform();
         p.setOpacity(s.opacity);
-        drawTaskIn(p, *t, r.adjusted(s.margin, s.margin, -s.margin, -s.margin), c, s.align, s.scale, true);
-        p.setOpacity(1);
+        p.drawImage(dev.topLeft(), img);
+        p.restore();
+    }
+}
+
+void applyBrightness(QImage& img, double b) {
+    if (b == 1 || img.format() != QImage::Format_ARGB32_Premultiplied) return;
+    const int m = int(b * 256 + 0.5);
+    for (int y = 0; y < img.height(); ++y) {
+        QRgb* px = reinterpret_cast<QRgb*>(img.scanLine(y));
+        for (int x = 0; x < img.width(); ++x) {
+            const int a = qAlpha(px[x]);
+            if (!a) continue;
+            auto ch = [&](int v) { return std::min(a, (v * m) >> 8); };   // premultiplied: a channel can't exceed alpha
+            px[x] = qRgba(ch(qRed(px[x])), ch(qGreen(px[x])), ch(qBlue(px[x])), a);
+        }
     }
 }
 
