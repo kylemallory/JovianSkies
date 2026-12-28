@@ -58,6 +58,34 @@ struct Gate {
     bool burning = false;          // under way now
 };
 
+// Leaving a moon: the velocity (moon frame) at r for a hyperbola whose outgoing asymptote is vInf, turning the same way
+// as hRef (our orbit's angular momentum). The hyperbola bends, so this is not along vInf: from a parking orbit the
+// cheapest point is where it's purely sideways (the periapsis). ok=false if there's no such hyperbola.
+struct EscapeSolution { bool ok = false; Vec3 v; };
+EscapeSolution escapeVelocity(double mu, const Vec3& r, const Vec3& vInf, const Vec3& hRef);
+
+// A burn's before and after, for showing the pilot what a burn does: the path we're on, and the path once it's done,
+// both relative to the body that matters at the burn (the moon whose sphere of influence holds it, else Jupiter).
+struct OrbitSummary {
+    bool bound = false, impact = false;   // impact: periapsis below the surface
+    double periAlt = 0, apoAlt = 0;       // m above the surface (bound orbits; periAlt also for escapes)
+    double vInf = 0;                      // m/s, escaping
+};
+OrbitSummary orbitSummary(int body, const Vec3& r, const Vec3& v);   // two-body, r and v relative to the body
+struct BurnPreview {
+    bool ok = false;
+    int body = -1;                        // the frame
+    std::vector<Vec3> before, after;      // m, relative to the body at each point's time
+    Vec3 ship;                            // where we are now (body frame)
+    Vec3 burnAt, burnDir;                 // where the burn is centred (body frame), and its direction (unit)
+    double tBurn = 0, dv = 0;
+    OrbitSummary orbitBefore, orbitAfter;
+    int target = -1;
+    double closestBefore = 1e30, closestAfter = 1e30;   // m: closest approach to the target's centre within the path
+};
+// From the next gate. The burn is treated as an impulse at its midpoint (or now, for the rest of one under way).
+BurnPreview previewBurn(const World& w, const Gate& g, int target);
+
 // The autopilot: wait for the window, burn onto the transfer (correcting on the way), then approach
 // the target and settle into a circular orbit. Solo testing aid; works at any time warp.
 class Autopilot {

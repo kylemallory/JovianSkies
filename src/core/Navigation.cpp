@@ -357,7 +357,31 @@ void Autopilot::pickDeparture(const World& w) {
         pick_.vel = pr.endVel;
         const Vec3 r1 = m == kJupiter ? pick_.pos - w.bodyPosAt(kJupiter, plan_.tDepart) : jov(w, m, plan_.tDepart);
         const Lambert l = lambert(r1, toJupiter ? rot175(r1) * rT : jov(w, target_, plan_.tDepart + plan_.tof), plan_.tof, muJ);
-        pick_.dir = l.ok ? normalized(l.v1 - (m == kJupiter ? pick_.vel - w.bodyVelAt(kJupiter, plan_.tDepart) : jovV(w, m, plan_.tDepart))) : Vec3{};
+        if (!l.ok) pick_.dir = {};
+        else if (m == kJupiter) pick_.dir = normalized(l.v1 - (pick_.vel - w.bodyVelAt(kJupiter, plan_.tDepart)));
+        else if (period > 0) {
+            // The plan's time is only good to the orbit: take the cheapest point onto the escape hyperbola within one
+            // parking orbit around it (where the burn is sideways), as the near-window search will
+            const Vec3 vinf = l.v1 - jovV(w, m, plan_.tDepart);
+            const double tA = std::max(w.time, plan_.tDepart - period / 2);
+            const Prediction toA = predict(w, s.pos, s.vel, w.time, tA - w.time + 1e-3, 2);
+            const Prediction orb = predict(w, toA.points.back(), toA.endVel, tA, period, 97);
+            double bestDv = 1e30;
+            for (size_t k = 0; k < orb.points.size(); ++k) {
+                const double tk = orb.times[k];
+                const Vec3 rel = orb.points[k] - w.bodyPosAt(m, tk), u = orb.vels[k] - w.bodyVelAt(m, tk);
+                const EscapeSolution es = escapeVelocity(kBodyInfo[m].mu, rel, vinf, cross(rel, u));
+                if (!es.ok || norm(es.v - u) >= bestDv) continue;
+                bestDv = norm(es.v - u);
+                pick_.tCentre = tk; pick_.pos = orb.points[k]; pick_.vel = orb.vels[k]; pick_.dir = normalized(es.v - u);
+            }
+            if (bestDv < 1e29) { pick_.dv = bestDv; pick_.tof = plan_.tof - (pick_.tCentre - plan_.tDepart); }
+            else pick_.dir = {};
+        } else {   // not in a parking orbit: onto the escape hyperbola from where we'll be
+            const Vec3 rel = pick_.pos - w.bodyPosAt(m, plan_.tDepart), u = pick_.vel - w.bodyVelAt(m, plan_.tDepart);
+            const EscapeSolution es = escapeVelocity(kBodyInfo[m].mu, rel, l.v1 - jovV(w, m, plan_.tDepart), cross(rel, u));
+            pick_.dir = normalized(es.ok ? es.v - u : l.v1 - jovV(w, m, plan_.tDepart));
+        }
         nextPick_ = w.time + std::min(600.0, (tStart - w.time) / 10);
         return;
     }
@@ -404,10 +428,11 @@ void Autopilot::pickDeparture(const World& w) {
             if (!l.ok) continue;
             Vec3 burn;
             if (m == kJupiter) burn = l.v1 - (vk - w.bodyVelAt(kJupiter, tk));
-            else {   // patched conic: the speed for v_inf at this height, along v_inf
+            else {   // patched conic: onto the escape hyperbola from here whose asymptote is v_inf
                 const Vec3 vinf = l.v1 - jovV(w, m, tk);
                 const Vec3 rel = pk - w.bodyPosAt(m, tk), u = vk - w.bodyVelAt(m, tk);
-                burn = normalized(vinf) * std::sqrt(norm2(vinf) + 2 * kBodyInfo[m].mu / norm(rel)) - u;
+                const EscapeSolution es = escapeVelocity(kBodyInfo[m].mu, rel, vinf, cross(rel, u));
+                burn = es.ok ? es.v - u : normalized(vinf) * std::sqrt(norm2(vinf) + 2 * kBodyInfo[m].mu / norm(rel)) - u;
             }
             const Vec3 vArr = toJupiter ? normalized(cross(Vec3{0, 1, 0}, aim)) * std::sqrt(muJ / rT) : jovV(w, target_, tk + tof);
             const double dv2 = toJupiter ? norm(l.v2 - vArr) : circularDv(norm(l.v2 - vArr), kBodyInfo[target_].mu, kBodyInfo[target_].radius + alt_);
@@ -1011,6 +1036,126 @@ trim:
         c.maxAccel = std::clamp(e * 0.5, 0.2, 40.0);
     }
     return true;
+}
+
+
+// ---------------- Escape hyperbola ----------------
+
+EscapeSolution escapeVelocity(double mu, const Vec3& r, const Vec3& vInf, const Vec3& hRef) {
+    EscapeSolution out;
+    const double rn = norm(r), vi = norm(vInf);
+    if (rn <= 0 || vi < 1e-6) return out;
+    const Vec3 rh = r / rn, sh = vInf / vi;
+    Vec3 n = cross(rh, sh);
+    if (norm(n) < 1e-9) return out;   // the asymptote straight through us: no hyperbola from here
+    n = n / norm(n);
+    double delta = std::acos(std::clamp(dot(rh, sh), -1.0, 1.0));   // from r to the asymptote, turning about n
+    if (dot(n, hRef) < 0) { n = -n; delta = 2 * kPi - delta; }      // keep turning the way we orbit
+    // Conic: r = a(e^2-1) / (1 + e cos nu), with the asymptote at nu_inf = acos(-1/e) and nu = nu_inf - delta
+    const double a = mu / (vi * vi);
+    auto g = [&](double e, bool& valid) {
+        const double nu = std::acos(-1 / e) - delta;
+        const double den = 1 + e * std::cos(nu);
+        valid = den > 1e-12 && std::fabs(nu) < std::acos(-1 / e);
+        return den * rn - a * (e * e - 1);
+    };
+    const Vec3 t = cross(n, rh);
+    double bestBurn = 1e30;
+    // Scan e for roots (there can be two), refine by bisection, keep the one that needs the least sideways turning
+    double ePrev = 1 + 1e-7; bool vPrev; double gPrev = g(ePrev, vPrev);
+    for (int i = 1; i <= 400; ++i) {
+        const double e = 1 + 1e-7 * std::pow(1e11, i / 400.0);   // 1 + 1e-7 ... 1 + 1e4
+        bool vNow; const double gNow = g(e, vNow);
+        if (vPrev && vNow && (gPrev < 0) != (gNow < 0)) {
+            double lo = ePrev, hi = e, glo = gPrev;
+            for (int k = 0; k < 60; ++k) {
+                const double mid = 0.5 * (lo + hi); bool vm; const double gm = g(mid, vm);
+                if ((gm < 0) == (glo < 0)) { lo = mid; glo = gm; } else hi = mid;
+            }
+            const double ee = 0.5 * (lo + hi), nu = std::acos(-1 / ee) - delta, p = a * (ee * ee - 1);
+            const double k = std::sqrt(mu / p);
+            const Vec3 v = rh * (k * ee * std::sin(nu)) + t * (k * (1 + ee * std::cos(nu)));
+            const double cost = std::fabs(ee * std::sin(nu));   // radial share: least is the cheapest from a circular orbit
+            if (cost < bestBurn) { bestBurn = cost; out.ok = true; out.v = v; }
+        }
+        ePrev = e; gPrev = gNow; vPrev = vNow;
+    }
+    return out;
+}
+
+// ---------------- Burn preview ----------------
+
+OrbitSummary orbitSummary(int body, const Vec3& r, const Vec3& v) {
+    const double mu = kBodyInfo[body].mu, R = kBodyInfo[body].radius;
+    const double rn = norm(r), v2 = norm2(v);
+    const double eps = v2 / 2 - mu / rn;
+    const Vec3 h = cross(r, v);
+    const double e = std::sqrt(std::max(0.0, 1 + 2 * eps * norm2(h) / (mu * mu)));
+    OrbitSummary o;
+    const double p = norm2(h) / mu;   // semi-latus rectum
+    const double rp = p / (1 + e);
+    o.periAlt = rp - R;
+    o.impact = rp < R;
+    if (eps < 0) {
+        o.bound = true;
+        const double a = -mu / (2 * eps);
+        o.apoAlt = a * (1 + e) - R;
+    } else {
+        o.vInf = std::sqrt(2 * eps);
+    }
+    return o;
+}
+
+BurnPreview previewBurn(const World& w, const Gate& g, int target) {
+    BurnPreview bp;
+    if (norm(g.dir) < 0.5 || g.dv <= 0) return bp;
+    const Ship& s = w.ship;
+    // Impulse at the burn's midpoint; for a burn under way, the rest of it now
+    const double tm = g.burning || g.burnNow ? w.time : (g.tIgnite + g.tCutoff) / 2;
+    Vec3 pm = s.pos, vm = s.vel;
+    if (tm > w.time + 1) {
+        const Prediction toBurn = predict(w, s.pos, s.vel, w.time, tm - w.time, 2);
+        if (toBurn.points.empty()) return bp;
+        pm = toBurn.points.back();
+        vm = toBurn.endVel;
+    }
+    // The frame: the moon whose sphere of influence holds the burn, else Jupiter
+    int b = kJupiter;
+    for (int m = kIo; m < kBodyCount; ++m)
+        if (norm(pm - w.bodyPosAt(m, tm)) < soiRadius(m)) b = m;
+    bp.body = b;
+    bp.tBurn = tm;
+    bp.dv = g.dv;
+    bp.target = target;
+    const Vec3 vAfter = vm + g.dir * g.dv;
+    bp.orbitBefore = orbitSummary(b, pm - w.bodyPosAt(b, tm), vm - w.bodyVelAt(b, tm));
+    bp.orbitAfter = orbitSummary(b, pm - w.bodyPosAt(b, tm), vAfter - w.bodyVelAt(b, tm));
+    auto period = [&](const OrbitSummary& o) {
+        const double R = kBodyInfo[b].radius, a = (o.periAlt + o.apoAlt) / 2 + R;
+        return 2 * kPi * std::sqrt(a * a * a / kBodyInfo[b].mu);
+    };
+    // How much path to show: one orbit if bound (the burn point is on it, give or take the tide), else long enough to see
+    // where it goes - an escape runs up to 3 days, enough to reach any moon's neighbour
+    const double toBurn = tm - w.time;
+    const double spanBefore = bp.orbitBefore.bound ? std::min(period(bp.orbitBefore) * 1.02, 12 * 3600.0) : std::clamp(toBurn + 3600, 3600.0, 12 * 3600.0);
+    const double spanAfter = bp.orbitAfter.bound ? std::min(period(bp.orbitAfter) * 1.02, 12 * 3600.0) : 72 * 3600.0;
+    auto rel = [&](const Prediction& pr, std::vector<Vec3>& out, double& closest) {
+        out.reserve(pr.points.size());
+        for (size_t i = 0; i < pr.points.size(); ++i) {
+            out.push_back(pr.points[i] - w.bodyPosAt(b, pr.times[i]));
+            if (target >= 0) closest = std::min(closest, norm(pr.points[i] - w.bodyPosAt(target, pr.times[i])));
+        }
+    };
+    const Prediction before = predict(w, s.pos, s.vel, w.time, spanBefore, 240, target);
+    const Prediction after = predict(w, pm, vAfter, tm, spanAfter, 240, target);
+    if (before.points.size() < 2 || after.points.size() < 2) return bp;
+    rel(before, bp.before, bp.closestBefore);
+    rel(after, bp.after, bp.closestAfter);
+    bp.ship = s.pos - w.bodyPos(b);
+    bp.burnAt = pm - w.bodyPosAt(b, tm);
+    bp.burnDir = g.dir;
+    bp.ok = true;
+    return bp;
 }
 
 } // namespace sj::nav

@@ -746,6 +746,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
                 const sj::nav::Gate& g0 = gs[0];
                 HudContext::GateView gv{QString::fromStdString(g0.name), g0.pos, g0.vel, g0.dir, g0.radius, g0.tIgnite - world_.time, g0.tCutoff - world_.time, g0.dv, g0.burning || g0.burnNow, {}};
                 hc.gates.push_back(gv);
+                hc.burnPreview = [this] { return currentPreview(); };
                 const double ign = g0.tIgnite - world_.time;
                 const bool burning = g0.burning || g0.burnNow;
                 // On or off course: the drive axis while the autopilot flies, your aim when you fly by hand
@@ -1356,6 +1357,16 @@ void GameWindow::logAutopilot(const char* what) {
     qInfo("autopilot %s: %s (target %s, %s); propellant %.0f kg; %s alt %.0f km; warp %dx", what,
           sj::nav::Autopilot::phaseName(autopilot_.phase()), autopilot_.target() >= 0 ? kBodyInfo[autopilot_.target()].name : "-",
           autopilot_.status().c_str(), world_.ship.prop, kBodyInfo[o.body].name, o.altitude / 1000, warp_);
+}
+
+const sj::nav::BurnPreview* GameWindow::currentPreview() const {
+    const double now = clock_.elapsed() / 1000.0;
+    if (now - previewAt_ > 0.5) {
+        const std::vector<sj::nav::Gate>& gs = currentGates();
+        preview_ = gs.empty() ? sj::nav::BurnPreview{} : sj::nav::previewBurn(world_, gs[0], navTarget_);
+        previewAt_ = now;
+    }
+    return preview_.ok ? &preview_ : nullptr;
 }
 
 const std::vector<sj::nav::Gate>& GameWindow::currentGates() const {

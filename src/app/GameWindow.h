@@ -209,6 +209,9 @@ private:
     mutable std::vector<sj::nav::Gate> gates_;
     mutable double gatesAt_ = -1e9;
     mutable const void* gatesFor_ = nullptr;
+    const sj::nav::BurnPreview* currentPreview() const;   // the next gate's burn preview, refreshed twice a second (null: none)
+    mutable sj::nav::BurnPreview preview_;
+    mutable double previewAt_ = -1e9;
     sj::nav::Autopilot::Phase lastApPhase_ = sj::nav::Autopilot::Phase::Off;
     int navTarget_ = -1;           // body the navigation display plans for
     mutable sj::nav::Transfer plan_;   // refreshed while building the HUD

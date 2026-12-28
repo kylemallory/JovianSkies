@@ -3,6 +3,7 @@
 // Cockpit: a lean HUD for essentials; secondary readouts live on the three cockpit screens.
 // Chase view: the same markers plus full on-screen panels (there are no cockpit screens to look at).
 
+#include "core/Navigation.h"
 #include "core/World.h"
 
 #include <QMatrix4x4>
@@ -10,6 +11,8 @@
 #include <QSizeF>
 #include <QString>
 #include <QStringList>
+
+#include <functional>
 
 class QPainter;
 
@@ -50,6 +53,8 @@ struct HudContext {
         QString behind;               // a body hiding it from here, or empty
     };
     std::vector<GateView> gates;   // the nav computer's planned burns, next first (times from now, s)
+    // The next burn's before and after (null: no burn planned). Computed on demand, so only a shown surface pays for it.
+    std::function<const sj::nav::BurnPreview*()> burnPreview;
     QString navInstruction;        // what to do now: COAST / BURN / AUTOPILOT ...
     double aimOffDeg = 0;          // angle from our aim to the gate
     bool gateReady = false;        // aim inside the inner ring and the drives lined up

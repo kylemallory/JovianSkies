@@ -4,6 +4,14 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-27: Burn preview; departures solve the escape hyperbola** (user: show why the autopilot does what it does)
+
+- **The burn preview** (`burn.preview` task): the path we're on and the path after the next burn, around the body that matters at the burn (the moon whose sphere of influence holds it, else Jupiter), seen from above the orbit plane. Beside it: time to the burn and its Δv, the orbit now and after (whole km under 1 Mm), and how close the target is passed, before and after (within 3 days). Paths are drawn until they leave the sphere of influence; beyond it a moon-centred path swings with the moon's orbit and confuses.
+- The burn is an impulse at its midpoint. Measured against a flown departure: given the burn actually flown, the preview's closest pass of Europa is within 2% (1,587 vs 1,564 km).
+- **Departures from a moon now solve the escape hyperbola.** The departure search assumed the velocity after the burn points along v∞. An escape hyperbola bends (about 24° beyond the burn point for v∞ 2 km/s from 300 km over Io), so the gate pointed 45° away from the burn the autopilot then flew. That misled pilots flying by hand, made the autopilot swing round at ignition, and priced departure points wrongly. Now `escapeVelocity` finds the velocity at the point whose outgoing asymptote is v∞. The Europa departure scenario's burn fell from 1,415 to 1,272 m/s (661 → 583 kg), with no correction due straight after it.
+- A window more than 3 h away now searches one parking orbit around the planner's time for the cheapest point, as the near search does. It used to price the planner's time as is.
+- **Found, not fixed:** from the game's start orbit (polar about Io), the Europa window the planner picks needs about 2.1 km/s, because v∞ lies 68° out of the orbit plane. The planner picks windows by moon phase alone. Part of the autopilot tuning.
+
 **2026-12-27: HUD font sizes: a short ladder with a floor** (user: fine print too small even at 1080p)
 
 - Text drawn over the view uses three sizes, in logical px at 1080 lines (scaled with the window): **Fine 13** (the floor: labels, sub-lines, footer, radar), **Body 15** (main readouts, status line, gate banner, notices, warnings, score) and **Big 24** (ejecting). They were 8–22 px in about a dozen sizes, with fine print at 8–12.

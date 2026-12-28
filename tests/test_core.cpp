@@ -758,6 +758,76 @@ static void testAutopilotLocksPodToDrive() {
     CHECK(angleBetween(d.podTarget, w.ship.qPod) < 1e-9);
 }
 
+// The escape hyperbola: right energy, the asymptote where asked, and from a circular orbit at the right point, a purely
+// sideways burn (periapsis) that's cheaper than pointing along v_inf
+static void testEscapeVelocity() {
+    const double mu = env::kMuIo, r = env::kRIo + 300e3;
+    auto asymptote = [&](const Vec3& rr, const Vec3& v) {
+        const Vec3 h = cross(rr, v), ev = cross(v, h) / mu - rr / norm(rr);
+        const double e = norm(ev), nuInf = std::acos(-1 / e);
+        const Vec3 eh = ev / e, q = cross(h / norm(h), eh);
+        return eh * std::cos(nuInf) + q * std::sin(nuInf);
+    };
+    const Vec3 hRef{0, 1, 0};   // orbiting about +Y: z -> x
+    for (double ang : {30.0, 90.0, 114.0, 160.0, 220.0, 300.0}) {
+        const Vec3 vInf = Vec3{std::sin(ang * kDeg), 0, std::cos(ang * kDeg)} * 2000;   // ang from +Z, turning about +Y
+        const Vec3 rr{0, 0, r};
+        const nav::EscapeSolution sol = nav::escapeVelocity(mu, rr, vInf, hRef);
+        CHECK(sol.ok);
+        CHECK(std::fabs(norm2(sol.v) / 2 - mu / r - 2000.0 * 2000 / 2) < 1);           // energy
+        CHECK(norm(asymptote(rr, sol.v) - vInf / 2000) < 1e-6);                         // outgoing asymptote
+        CHECK(dot(cross(rr, sol.v), hRef) > 0);                                         // same turning sense
+    }
+    // At the periapsis point the burn is purely sideways
+    const double e = 1 + r * 2000.0 * 2000 / mu, nuInf = std::acos(-1 / e);
+    const Vec3 vInf = Vec3{std::sin(nuInf), 0, std::cos(nuInf)} * 2000;
+    const nav::EscapeSolution sol = nav::escapeVelocity(mu, {0, 0, r}, vInf, hRef);
+    CHECK(sol.ok && std::fabs(sol.v.z) < 1e-3 * norm(sol.v) && sol.v.x > 0);
+    const Vec3 u{std::sqrt(mu / r), 0, 0};
+    const double naive = norm(vInf / 2000 * norm(sol.v) - u);   // the old guess: post-burn velocity along v_inf
+    CHECK(norm(sol.v - u) < naive - 250);   // 1426 vs 1712 m/s for v_inf 2 km/s from 300 km
+}
+
+// The burn preview: the two-body orbit summary, and a prograde burn in a circular Io orbit raising the far side
+static void testBurnPreview() {
+    {   // circular, 300 km
+        const double r = env::kRIo + 300e3, v = std::sqrt(env::kMuIo / r);
+        const nav::OrbitSummary o = nav::orbitSummary(kIo, {r, 0, 0}, {0, 0, v});
+        CHECK(o.bound && !o.impact);
+        CHECK(std::fabs(o.periAlt - 300e3) < 1 && std::fabs(o.apoAlt - 300e3) < 1);
+        const nav::OrbitSummary esc = nav::orbitSummary(kIo, {r, 0, 0}, {0, 0, v * 1.5});   // above escape speed (1.414x)
+        CHECK(!esc.bound && esc.vInf > 0);
+        const nav::OrbitSummary dive = nav::orbitSummary(kIo, {r, 0, 0}, {0, 0, v * 0.5});
+        CHECK(dive.bound && dive.impact);
+    }
+    QuietWorld w;
+    const double r = env::kRIo + 300e3, v = std::sqrt(env::kMuIo / r);
+    w.ship.reset({0, 0, r}, {v, 0, 0}, Quat{});
+    nav::Gate g;
+    g.burnNow = true;
+    g.tIgnite = w.time;
+    g.tCutoff = w.time + 10;
+    g.dir = {1, 0, 0};   // prograde
+    g.dv = 100;
+    const nav::BurnPreview bp = nav::previewBurn(w, g, kEuropa);
+    CHECK(bp.ok);
+    CHECK(bp.body == kIo);
+    CHECK(bp.before.size() > 10 && bp.after.size() > 10);
+    CHECK(std::fabs(bp.orbitBefore.periAlt - 300e3) < 5e3 && std::fabs(bp.orbitBefore.apoAlt - 300e3) < 5e3);
+    CHECK(std::fabs(bp.orbitAfter.periAlt - 300e3) < 5e3);   // the burn point stays the periapsis
+    CHECK(bp.orbitAfter.apoAlt > 700e3);                     // ~100 m/s at 1.6 km/s raises the far side several hundred km
+    // A burn later on: the preview is centred on its midpoint, along the path
+    g.burnNow = false;
+    g.tIgnite = w.time + 600;
+    g.tCutoff = w.time + 620;
+    const nav::BurnPreview later = nav::previewBurn(w, g, -1);
+    CHECK(later.ok && std::fabs(later.tBurn - (w.time + 610)) < 1e-6);
+    CHECK(std::fabs(norm(later.burnAt) - r) < 5e3);
+    CHECK(norm(later.burnAt - bp.burnAt) > 100e3);   // ten minutes along the orbit
+    nav::Gate none;
+    CHECK(!nav::previewBurn(w, none, -1).ok);
+}
+
 // Scenarios start from a fresh world with a full tank, and the departure skips its wait to just before the burn.
 static void testScenarioSetups() {
     for (const std::string& id : scenario::ids()) {
@@ -838,6 +908,8 @@ int main(int argc, char** argv) {
         {"testShotsLeaveTheMuzzle", testShotsLeaveTheMuzzle, Tier::Fast},
         {"testAutopilotLocksPodToDrive", testAutopilotLocksPodToDrive, Tier::Fast},
         {"testScenarioSetups", testScenarioSetups, Tier::Fast},
+        {"testBurnPreview", testBurnPreview, Tier::Fast},
+        {"testEscapeVelocity", testEscapeVelocity, Tier::Fast},
         {"europa-departure", scenarioEuropaDeparture, Tier::Flight},
         {"europa-arrival", scenarioEuropaArrival, Tier::Flight},
         {"europa-headon", scenarioEuropaHeadOn, Tier::Flight},

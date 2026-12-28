@@ -149,3 +149,9 @@ the defaults at start-up.
 | `navigation` | 512 × 320, panel | `cockpit.right`; `hud.tl` (chase) | trip, orbit, reference frame |
 | `ship.aim` | 512 × 320, panel | `cockpit.center`; `hud.bc` | your ship vs. your aim, from above |
 | `status` | 1024 × 192, panel | `cockpit.top` | what the ship is doing, and recent notices |
+| `burn.preview` | 512 × 320 (own backdrop) | `hud.ml` (0.8 in the cockpit) | the next burn: path now and after, orbits, closest pass of the target |
+
+`burn.preview` draws nothing (not even a backdrop) until a burn is planned. It shows how expensive state can stay out of
+tasks that aren't shown: the preview is two path predictions, so the context carries a getter (`HudContext::burnPreview`)
+rather than the result. `GameWindow` computes it on the first call and caches it for half a second, so a hidden or
+powered-off surface costs nothing.

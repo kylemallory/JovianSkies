@@ -939,6 +939,109 @@ void taskFooter(QPainter& p, const QSizeF& area, const HudContext& c) {
 
 // The status console: what the ship is doing now (wrapping onto a second line if it must), then the most recent notices,
 // newest at the bottom.
+// The next burn, before and after: the path we're on (dim, dashed) and the path once it's done (cyan), seen from above
+// the orbit plane around the body that matters at the burn, with the numbers that say what the burn is for.
+void taskBurnPreview(QPainter& p, const QSizeF& area, const HudContext& c) {
+    const sj::nav::BurnPreview* bp = c.burnPreview ? c.burnPreview() : nullptr;
+    if (!bp || c.gates.empty()) return;
+    const HudContext::GateView& g = c.gates[0];
+    p.setPen(QColor(39, 48, 58));
+    p.setBrush(kPanel);
+    p.drawRoundedRect(QRectF(QPointF(0, 0), area).adjusted(1, 1, -1, -1), 6, 6);
+    p.setBrush(Qt::NoBrush);
+    const QColor magenta(255, 120, 230);
+    const bool generic = g.name.isEmpty() || g.name.contains("burn");   // "burn", "next burn": nothing to add
+    label(p, QPointF(14, 28), generic ? QString("NEXT BURN") : QString("NEXT BURN: %1").arg(g.name.toUpper()), kCyan, 20, true);
+    p.setPen(QColor(39, 48, 58));
+    p.drawLine(QPointF(14, 38), QPointF(area.width() - 14, 38));
+
+    // Plot: the orbit plane (from the path we're on), the burn point to the right
+    const QRectF plot(10, 44, 264, area.height() - 54);
+    const double R = kBodyInfo[bp->body].radius;
+    Vec3 n = cross(bp->before.front(), bp->before[std::min<size_t>(1, bp->before.size() - 1)] - bp->before.front());
+    if (norm(n) < 1e-9) n = {0, 1, 0};
+    n = n / norm(n);
+    Vec3 e1 = bp->burnAt - n * dot(bp->burnAt, n);
+    e1 = norm(e1) > 1 ? e1 / norm(e1) : Vec3{1, 0, 0};
+    const Vec3 e2 = cross(n, e1);
+    // Fit: everything bound, but escapes only out to a few times the burn's distance
+    double ext = std::max(1.3 * R, norm(bp->burnAt) * 1.15);
+    const double cap = norm(bp->burnAt) * 3.5;
+    for (const auto* path : {&bp->before, &bp->after})
+        for (const Vec3& q : *path) { if (norm(q) > soiRadius(bp->body)) break; ext = std::max(ext, std::min(norm(q) * 1.08, cap)); }
+    const double k = std::min(plot.width(), plot.height()) / 2 / ext;
+    const QPointF ctr = plot.center();
+    auto toPx = [&](const Vec3& q) { return ctr + QPointF(dot(q, e1) * k, -dot(q, e2) * k); };
+    p.save();
+    p.setClipRect(plot);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(70, 62, 48));
+    p.drawEllipse(ctr, R * k, R * k);
+    p.setBrush(Qt::NoBrush);
+    // Drawn until it leaves the body's sphere of influence: beyond, the body-centred path swings with the moon's orbit
+    const double soi = soiRadius(bp->body);
+    auto path = [&](const std::vector<Vec3>& pts) {
+        QPainterPath pp(toPx(pts.front()));
+        for (const Vec3& q : pts) { if (norm(q) > soi) break; pp.lineTo(toPx(q)); }
+        return pp;
+    };
+    p.setPen(QPen(QColor(150, 160, 170, 170), 1.4, Qt::DashLine));
+    p.drawPath(path(bp->before));
+    p.setPen(QPen(kCyan, 2.0));
+    p.drawPath(path(bp->after));
+    // The burn: a point and the way it pushes
+    const QPointF b = toPx(bp->burnAt);
+    QPointF d(dot(bp->burnDir, e1), -dot(bp->burnDir, e2));
+    const double dl = std::hypot(d.x(), d.y());
+    p.setPen(QPen(magenta, 2.0));
+    p.drawEllipse(b, 5.0, 5.0);
+    if (dl > 0.2) {
+        d /= dl;
+        const QPointF tip = b + d * 26, nrm(-d.y(), d.x());
+        p.drawLine(b + d * 5, tip);
+        p.drawLine(tip, tip - d * 7 + nrm * 5);
+        p.drawLine(tip, tip - d * 7 - nrm * 5);
+    }
+    // Us, now
+    const QPointF me = toPx(bp->ship);
+    p.setPen(Qt::NoPen);
+    p.setBrush(kAmber);
+    p.drawEllipse(me, 3.5, 3.5);
+    p.setBrush(Qt::NoBrush);
+    p.restore();
+    label(p, plot.bottomLeft() + QPointF(4, -4), kBodyInfo[bp->body].name, kDim, 15);
+
+    // The numbers
+    auto orbit = [&](const sj::nav::OrbitSummary& o) {
+        if (o.impact) return QString("hits %1").arg(kBodyInfo[bp->body].name);
+        if (!o.bound) return QString("escape, %1 km/s").arg(fmt(o.vInf / 1000, 2));
+        // whole km under 1 Mm, else Mm; one unit for both ends so it reads as a pair
+        if (o.apoAlt < 1e6) return QString("%1 × %2 km").arg(fmt(o.periAlt / 1000, 0), fmt(o.apoAlt / 1000, 0));
+        return QString("%1 × %2 Mm").arg(fmt(o.periAlt / 1e6, o.periAlt < 1e6 ? 3 : 1), fmt(o.apoAlt / 1e6, 1));
+    };
+    auto clock = [](double s) {
+        const int t = int(std::max(0.0, s) + 0.5);
+        return t >= 3600 ? QString("%1:%2:%3").arg(t / 3600).arg(t / 60 % 60, 2, 10, QChar('0')).arg(t % 60, 2, 10, QChar('0'))
+                         : QString("%1:%2").arg(t / 60).arg(t % 60, 2, 10, QChar('0'));
+    };
+    const double x = 286;
+    double y = 64;
+    auto row = [&](const QString& head, const QString& val, const QColor& col) {
+        label(p, QPointF(x, y), head, kDim, 15);
+        label(p, QPointF(x, y + 19), val, col, 17, true);
+        y += 46;
+    };
+    row(g.burning ? "BURNING" : "BURN IN", g.burning ? QString("%1 m/s to go").arg(fmt(g.dv, 0)) : QString("%1  Δv %2").arg(clock(g.ignIn), fmt(g.dv, 0)), magenta);
+    row("NOW", orbit(bp->orbitBefore), kDim);
+    row("AFTER", orbit(bp->orbitAfter), kCyan);
+    if (bp->target >= 0 && bp->target != bp->body && bp->closestAfter < 1e29) {
+        const QString tn = kBodyInfo[bp->target].name;
+        // from the surface; within 3 days of the burn
+        const double rT = kBodyInfo[bp->target].radius;
+        row(QString("PASSES %1 AT").arg(tn.toUpper()), QString("%1 → %2").arg(fmtDist(std::max(0.0, bp->closestBefore - rT)), fmtDist(std::max(0.0, bp->closestAfter - rT))), kText);
+    }
+}
+
 void taskStatus(QPainter& p, const QSizeF& area, const HudContext& c) {
     const int lines = 6;
     const double lh = area.height() / lines, w = area.width() - 28;
@@ -977,6 +1080,7 @@ const std::vector<DisplayTask>& displayTasks() {
         {"navigation", "The trip, your orbit and reference frame.", {512, 320}, true, taskNavigation},
         {"ship.aim", "Your ship vs. your aim: the body and pod from above.", {512, 320}, true, taskShipAim},
         {"status", "Status console: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatus},
+        {"burn.preview", "The next burn: your path now and after it, and what it changes.", {512, 320}, false, taskBurnPreview},
     };
     return tasks;
 }
