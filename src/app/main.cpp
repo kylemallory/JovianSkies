@@ -24,10 +24,12 @@ int main(int argc, char** argv) {
     QCoreApplication::setOrganizationName("JovianSkies");   // so Settings::path() resolves before the app object
     const QString gpu = qEnvironmentVariable("SJ_GPU", Settings::peekConfig("video.gpu", "auto"));
     const bool vsync = shotRun || Settings::peekConfig("video.vsync", "1") != "0";
-    // Hybrid laptops: render on the discrete GPU (NVIDIA, AMD or Intel Arc next to an integrated chip).
-    // The kernel lists the GPUs; the one the machine booted on (boot_vga) is normally the integrated one.
-    // NVIDIA's own driver is chosen by PRIME render offload; Mesa drivers (AMD, Intel, nouveau) by DRI_PRIME.
-    // A machine with one GPU needs nothing. Both must be set before the GL library loads.
+    // Hybrid laptops: render on the discrete GPU (NVIDIA, AMD or Intel Arc next to an integrated chip). Chosen by vendor,
+    // not by which GPU the machine booted on: a laptop may drive its display from the NVIDIA chip (boot_vga there), and
+    // guessing "the other one is discrete" then picked the Intel chip, which Mesa served through zink (OpenGL over
+    // Vulkan), unstable under window resizes (27 Dec). NVIDIA's own driver: its GLX library, plus PRIME render offload
+    // when it isn't the display GPU. Mesa drivers (AMD, Intel, nouveau): DRI_PRIME when it isn't the display GPU.
+    // A machine with one GPU needs nothing. All must be set before the GL library loads.
     QString gpuNote = "one GPU";
     {
         struct Gpu { QString vendor; bool boot; };
@@ -38,20 +40,27 @@ int main(int argc, char** argv) {
             if (!v.open(QIODevice::ReadOnly)) continue;
             gpus.push_back({QString::fromLatin1(v.readAll()).trimmed(), b.open(QIODevice::ReadOnly) && b.readAll().trimmed() == "1"});
         }
-        const Gpu* discrete = nullptr;
-        for (const Gpu& g : gpus) if (!g.boot && gpus.size() > 1) discrete = &g;
+        const bool nvidiaDriver = QFile::exists("/proc/driver/nvidia/version");
+        const Gpu* pick = nullptr;
+        if (gpus.size() > 1) {
+            for (const Gpu& g : gpus) if (g.vendor == "0x10de" && nvidiaDriver) pick = &g;            // NVIDIA with its own driver
+            if (!pick) for (const Gpu& g : gpus) if (g.vendor != "0x8086") pick = &g;                 // AMD (or nouveau) beside Intel
+            if (!pick) for (const Gpu& g : gpus) if (!g.boot) pick = &g;                              // two of a kind: the non-display one
+        }
         const bool envSet = !qEnvironmentVariableIsEmpty("__GLX_VENDOR_LIBRARY_NAME") || !qEnvironmentVariableIsEmpty("DRI_PRIME");
         if (gpu == "integrated") gpuNote = "integrated (video.gpu)";
         else if (envSet) gpuNote = "chosen by the environment";
-        else if (discrete) {
-            const bool nvidiaDriver = discrete->vendor == "0x10de" && QFile::exists("/proc/driver/nvidia/version");
-            if (nvidiaDriver) {
-                qputenv("__NV_PRIME_RENDER_OFFLOAD", "1");
+        else if (pick) {
+            const QString name = pick->vendor == "0x10de" ? "NVIDIA" : pick->vendor == "0x1002" ? "AMD" : pick->vendor == "0x8086" ? "Intel" : "GPU";
+            if (pick->vendor == "0x10de" && nvidiaDriver) {
                 qputenv("__GLX_VENDOR_LIBRARY_NAME", "nvidia");
-                gpuNote = "discrete NVIDIA (PRIME render offload)";
-            } else {
+                if (!pick->boot) qputenv("__NV_PRIME_RENDER_OFFLOAD", "1");
+                gpuNote = pick->boot ? "NVIDIA (drives the display; its own GLX)" : "discrete NVIDIA (PRIME render offload)";
+            } else if (!pick->boot) {
                 qputenv("DRI_PRIME", "1");
-                gpuNote = QString("discrete %1 (DRI_PRIME)").arg(discrete->vendor == "0x1002" ? "AMD" : discrete->vendor == "0x10de" ? "NVIDIA" : "GPU");
+                gpuNote = QString("discrete %1 (DRI_PRIME)").arg(name);
+            } else {
+                gpuNote = QString("%1 (drives the display)").arg(name);
             }
         }
     }

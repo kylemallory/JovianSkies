@@ -4,6 +4,11 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-27: Pick the GPU by vendor, not boot order**
+
+- On hybrid machines the game renders on the discrete GPU. It is now chosen by vendor: NVIDIA with its own driver first, then a non-Intel GPU beside an Intel chip, then the GPU that isn't driving the display. Guessing "the non-boot GPU is discrete" picked the Intel chip on a laptop driving its display from NVIDIA, and Mesa then ran the game on zink (OpenGL over Vulkan), which crashed and deadlocked under window resizes.
+- NVIDIA: its own GLX library (`__GLX_VENDOR_LIBRARY_NAME=nvidia`), plus PRIME render offload only when it isn't the display GPU. Mesa GPUs: `DRI_PRIME=1` only when not the display GPU. One GPU: nothing set. `video.gpu integrated` and the environment still override.
+
 **2026-12-27: The autopilot locks the gimbal to the drive axis** (user)
 
 - While the autopilot flies, the pod faces along the drive axis, so the pilot looks where the thrust goes. The pod no longer holds the pilot's last aim while the body swings under it, which cost attitude-jet propellant.

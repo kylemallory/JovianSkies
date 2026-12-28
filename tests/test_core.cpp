@@ -758,6 +758,24 @@ static void testAutopilotLocksPodToDrive() {
     CHECK(angleBetween(d.podTarget, w.ship.qPod) < 1e-9);
 }
 
+// Scenarios start from a fresh world with a full tank, and the departure skips its wait to just before the burn.
+static void testScenarioSetups() {
+    for (const std::string& id : scenario::ids()) {
+        const auto sc = scenario::make(id);
+        World w;
+        scenario::freshWorld(w);
+        nav::Autopilot ap;
+        std::string why;
+        CHECK(sc && sc->setup(w, ap, why));
+        CHECK(w.dronesEnabled == false && w.drones.empty());
+        if (id != "europa-departure") CHECK(w.ship.prop == metis::kPropMax);
+        else {
+            CHECK(w.ship.prop > metis::kPropMax - 5);   // the skipped coast: attitude jets at most
+            CHECK(ap.nextBurnAt(w) - w.time < 300 && ap.nextBurnAt(w) - w.time > 200);
+        }
+    }
+}
+
 // ---------------- Flight tier: the autopilot trips (core/Scenarios). With a display, run them in the game instead:
 // jovian-skies --scenario all. These are the same trips at a fixed 240 Hz, for machines without one.
 static void runScenario(const char* id) {
@@ -819,6 +837,7 @@ int main(int argc, char** argv) {
         {"testEjectRespawnsWithoutCredit", testEjectRespawnsWithoutCredit, Tier::Fast},
         {"testShotsLeaveTheMuzzle", testShotsLeaveTheMuzzle, Tier::Fast},
         {"testAutopilotLocksPodToDrive", testAutopilotLocksPodToDrive, Tier::Fast},
+        {"testScenarioSetups", testScenarioSetups, Tier::Fast},
         {"europa-departure", scenarioEuropaDeparture, Tier::Flight},
         {"europa-arrival", scenarioEuropaArrival, Tier::Flight},
         {"europa-headon", scenarioEuropaHeadOn, Tier::Flight},

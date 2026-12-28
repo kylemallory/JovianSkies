@@ -26,6 +26,23 @@ void ioOrbit(World& w, double alt = 300e3) {
     w.ship.reset({0, 0, r}, {std::sqrt(env::kMuIo / r), 0, 0}, Quat{});
 }
 
+// Skip the wait for a departure: coast with the autopilot flying, at time warp's long steps, until the burn is `lead`
+// seconds off (or 12 h have passed). The scenario's clock and propellant start after this.
+void fastForward(World& w, nav::Autopilot& ap, double lead) {
+    const bool fast = w.coastFast;
+    w.coastFast = true;
+    const double t0 = w.time;
+    while (w.time - t0 < 12 * 3600 && !ap.burning()) {
+        const double ign = ap.nextBurnAt(w);
+        if (ign >= 0 && ign - w.time < lead) break;
+        Controls c;
+        c.podTarget = w.ship.qPod;
+        ap.control(w, c);
+        w.step(10.0 / 240, c);   // the step 1000x warp takes while coasting
+    }
+    w.coastFast = fast;
+}
+
 bool inOrbit(const World::OrbitInfo& o, int body, double alt, double tol) {
     return o.body == body && std::fabs(o.periAlt - alt) < tol && std::fabs(o.apoAlt - alt) < tol;
 }
@@ -73,12 +90,12 @@ private:
     int jumps_ = 0;
 };
 
-// Io to Europa, departure only: start 10 minutes before the window, fly the burn and the corrections until clear of
-// Io, then predict the coast: it must pass inside Europa's sphere of influence.
+// Io to Europa, departure only: skip ahead to 5 minutes before the departure burn, fly it and the corrections until
+// clear of Io, then predict the coast: it must pass inside Europa's sphere of influence.
 class EuropaDeparture : public Scenario {
 public:
     const char* id() const override { return "europa-departure"; }
-    const char* description() const override { return "Io to Europa: the departure burn and escape from Io (about 2 game-hours)."; }
+    const char* description() const override { return "Io to Europa: the departure burn and escape from Io (starts 5 minutes before the burn)."; }
     double maxSeconds() const override { return 6 * 3600; }
     bool setup(World& w, nav::Autopilot& ap, std::string& why) override {
         ioOrbit(w);
@@ -88,6 +105,7 @@ public:
         ioOrbit(w);
         ap.engage(w, kEuropa, 300e3, &plan_);
         if (ap.phase() != nav::Autopilot::Phase::Wait) { why = ap.status(); return false; }
+        fastForward(w, ap, 300);
         return true;
     }
     bool finished(const World& w, const nav::Autopilot& ap) const override {
