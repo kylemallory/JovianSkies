@@ -9,8 +9,8 @@ How the game's instruments are drawn, and how to add a new one. The decision beh
   area it is given. It doesn't know or care where that area is.
 - A **surface** is a place a task is drawn. It shows one task at a time:
   - **HUD surfaces** are rectangles over the 3D view. Each view (cockpit, chase) has its own stack of them, drawn in push
-    order. The defaults are a 3×3 grid (`hud.tl` … `hud.br`) plus full-screen layers (`hud.world`, `hud.gates`,
-    `hud.alerts`, `hud.overlay`).
+    order. The defaults, bottom to top: full-screen `hud.world` and `hud.gates` (part of the view, so under the panels),
+    a 3×3 grid (`hud.tl` … `hud.br`), then full-screen `hud.alerts` and `hud.overlay`.
   - **Cockpit screens** are physical displays declared in the ship file (`"screens"`, see `docs/ship-parts.md`). They
     are textures on the cockpit mesh and move with the ship.
 - Every surface has an **opacity** and a **brightness**. They apply to the task's finished image, so tasks don't handle
@@ -145,6 +145,7 @@ the defaults at start-up.
 | `radar` | 230 × 250 | `hud.tr` (cockpit), `hud.br` (chase) | 20 km radar scope |
 | `score` | 300 × 26 | `hud.tl` (cockpit) | kills and deaths |
 | `footer` | 760 × 40 | (none by default) | view, FOV, sound, fps |
+| `warp` | 320 × 72 | `hud.bl` | time warp while above 1×, and what it's doing (easing up, or down for a burn) |
 | `systems` | 512 × 320, panel | `cockpit.left`; `hud.tr` (chase) | weapons, drives, propellant, heat |
 | `navigation` | 512 × 320, panel | `cockpit.right`; `hud.tl` (chase) | trip, orbit, reference frame |
 | `ship.aim` | 512 × 320, panel | `cockpit.center`; `hud.bc` | your ship vs. your aim, from above |

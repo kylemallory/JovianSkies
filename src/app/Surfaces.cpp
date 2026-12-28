@@ -46,13 +46,14 @@ HudSurface* find(std::vector<HudSurface>& v, const QString& id) {
 }
 
 std::vector<HudSurface> defaultLayout(bool cockpit) {
-    std::vector<HudSurface> v{full("hud.world", "world")};
+    // The gate rings are part of the view: under the panels (they used to cross over them)
+    std::vector<HudSurface> v{full("hud.world", "world"), full("hud.gates", "gates")};
     for (const HudSurface& s : grid()) v.push_back(s);
-    v.push_back(full("hud.gates", "gates"));
     v.push_back(full("hud.alerts", "alerts"));
     v.push_back(full("hud.overlay", "overlays"));
     auto set = [&](const char* id, const char* task, double scale = 1) { HudSurface* s = find(v, id); s->task = task; s->scale = scale; };
     set("hud.ml", "burn.preview", cockpit ? 0.8 : 1.0);   // draws nothing until a burn is planned
+    set("hud.bl", "warp");                                  // draws nothing at 1x
     if (cockpit) {   // lean: the cockpit screens carry the rest
         set("hud.tl", "score");
         set("hud.tr", "radar");

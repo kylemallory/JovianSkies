@@ -2,6 +2,7 @@
 
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
+#include "core/TimeWarp.h"
 
 #include <QCursor>
 #include <QHostInfo>
@@ -722,7 +723,9 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     hc.coilCooldown = world_.ship.coilCooldown;
     hc.navTarget = navTarget_;
     hc.wallClock = clock_.elapsed() / 1000.0;
-    hc.warp = int(std::lround(effWarp_));
+    hc.warp = effWarp_;
+    hc.warpSet = warp_;
+    hc.warpAim = warpAim_;
     hc.navPhase = navTarget_ >= 0 && warpSafe();
     if (navTarget_ >= 0) {
         const Ship& s = world_.ship;
@@ -780,7 +783,6 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
         }
         hc.nav.push_back({"Delta-v in tank", QString("%1 km/s").arg(s.deltaV() / 1000, 0, 'f', 1)});
         hc.nav.push_back({"Autopilot [U]", autopilot_.active() ? QString::fromStdString(autopilot_.status()) : QString("off")});
-        hc.nav.push_back({"Time warp [. ,]", effWarp_ + 0.5 < warp_ ? QString("%1× (%2× when coasting)").arg(int(std::lround(effWarp_))).arg(warp_) : QString("%1×").arg(warp_)});
     }
     hc.statusLog = statusLog_;
     hc.ejectHold = ejectHold_ / 1.5;
@@ -810,9 +812,16 @@ void GameWindow::paintGL() {
         const double nextIgn = [&] { const auto& g = currentGates(); return g.empty() ? 1e30 : g[0].tIgnite - world_.time; }();
         (void)gd;
         const bool pilotThrust = norm(c.thrustCmd) > 0 || c.useWorldThrust;
-        const bool coasting = !pilotThrust && !(autopilot_.active() && (autopilot_.burning() || nextIgn < 90)) && nextIgn > 60;
-        if (!coasting || warp_ <= 1) effWarp_ = 1;
-        else effWarp_ = std::min<double>(warp_, std::max(2.0, effWarp_ * std::pow(4.0, dt / 0.5)));   // x4 every half second
+        // Eased, not jumped (core/TimeWarp.h): toward the chosen rate, but never faster than it could still ease down to
+        // 1x by the next burn's lead-in (the autopilot turns onto it from 90 s out; flying by hand, its last minute).
+        // Your own thrust and a burn under way are 1x at once.
+        if (pilotThrust || warp_ <= 1 || (autopilot_.active() && autopilot_.burning())) effWarp_ = warpAim_ = 1;
+        else {
+            const double lead = autopilot_.active() ? 90 : 60;
+            const double ceiling = nextIgn < 1e29 ? sj::warpCeiling(nextIgn - lead) : 1e30;
+            warpAim_ = std::min<double>(warp_, ceiling);
+            effWarp_ = std::min(sj::warpStep(effWarp_, warpAim_, dt), ceiling);
+        }
         const double stepDt = effWarp_ > 100 ? kStep * effWarp_ / 100 : kStep;
         accum_ += dt * effWarp_;
         int n = 0;

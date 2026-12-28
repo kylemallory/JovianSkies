@@ -203,6 +203,7 @@ private:
     void checkScenario();
     sj::nav::Autopilot director_;  // the same guidance, advisory: cues for flying it by hand
     double offCourseSaid_ = -1e9;  // wall clock of the last "off course" call
+    double warpAim_ = 1;           // what effWarp_ is easing toward: warp_, or less ahead of a burn
     double effWarp_ = 1;           // the warp actually running: 1x through turns and burns, ramping back to warp_
     const sj::nav::Autopilot& guide() const { return autopilot_.active() ? autopilot_ : director_; }
     const std::vector<sj::nav::Gate>& currentGates() const;   // the guide's gates, refreshed four times a second

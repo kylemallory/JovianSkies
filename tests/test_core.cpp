@@ -5,6 +5,7 @@
 #include "core/Ephemeris.h"
 #include "core/Navigation.h"
 #include "core/Scenarios.h"
+#include "core/TimeWarp.h"
 #include "core/Terrain.h"
 #include "core/World.h"
 
@@ -965,6 +966,60 @@ static void testAutopilotReusedAfterClockJump() {
     CHECK(worst < 5);
 }
 
+// Time warp eases at a steady log-scale pace, and ahead of a burn its ceiling brings it down to 1x just in time with no
+// lurch (it used to drop from 1000x to 1x in one frame)
+static void testTimeWarpEasing() {
+    const double dt = 1.0 / 60;
+    double w = 1;
+    int frames = 0;
+    while (w < 999.9 && frames < 10000) { w = warpStep(w, 1000, dt); ++frames; }
+    CHECK(std::fabs(frames * dt - 3 * kWarpDecadeSeconds) < 0.05);   // 1x -> 1000x: three decades
+    CHECK(warpStep(999, 1000, 1.0) == 1000);                          // no overshoot
+    CHECK(warpStep(10, 1, 100) == 1);
+    // Easing down ahead of a burn's lead-in 1,000 game-seconds away, from 1000x
+    double left = 1000, slowest = 1;
+    w = std::min(1000.0, warpCeiling(left));   // (coming up, the ceiling already held it there)
+    for (int i = 0; i < 100000 && left > 0; ++i) {
+        const double ceiling = warpCeiling(left);
+        const double next = std::min(warpStep(w, std::min(1000.0, ceiling), dt), ceiling);
+        slowest = std::min(slowest, next / w);
+        w = next;
+        left -= w * dt;
+    }
+    CHECK(w < 1.1);                                                      // at 1x when the lead-in comes
+    CHECK(slowest > std::exp(-std::log(10.0) / kWarpDecadeSeconds * dt) * 0.98);   // never faster than the steady pace
+}
+
+// A burn's countdown to cut-off runs down to 0:00 when it cuts off (it used to stick at 0:02, the coast estimate's
+// turning pad), and tracks the real end through the burn's tail
+static void testBurnCutoffCountdown() {
+    const auto sc = scenario::make("europa-arrival");   // the capture burn lights within seconds
+    World w;
+    scenario::freshWorld(w);
+    w.coastFast = true;
+    nav::Autopilot ap;
+    std::string why;
+    CHECK(sc->setup(w, ap, why));
+    std::vector<std::pair<double, double>> said;   // (time, predicted cut-off)
+    double end = -1;
+    for (int i = 0; i < 240 * 1200 && end < 0; ++i) {
+        Controls c;
+        c.podTarget = w.ship.qPod;
+        ap.control(w, c);
+        w.step(1.0 / 240, c);
+        if (i % 24) continue;
+        const nav::Gate g = ap.nextGate(w);
+        if (g.burnNow && g.burning) said.push_back({w.time, g.tCutoff});
+        else if (!said.empty()) end = w.time;
+    }
+    CHECK(end > 0 && said.size() > 20);
+    double worstTail = 0;
+    for (const auto& [t, cut] : said)
+        if (end - t < 10) worstTail = std::max(worstTail, std::fabs(cut - end));
+    std::printf("    capture burn %.0f s; predicted cut-off off by %.2f s at worst in its last 10 s\n", end - said.front().first, worstTail);
+    CHECK(worstTail < 1.0);
+}
+
 // ---------------- Flight tier: the autopilot trips (core/Scenarios). With a display, run them in the game instead:
 // jovian-skies --scenario all. These are the same trips at a fixed 240 Hz, for machines without one.
 static void runScenario(const char* id) {
@@ -1029,6 +1084,8 @@ int main(int argc, char** argv) {
         {"testScenarioSetups", testScenarioSetups, Tier::Fast},
         {"testPoseHistoryClockJump", testPoseHistoryClockJump, Tier::Fast},
         {"testBurnNames", testBurnNames, Tier::Fast},
+        {"testTimeWarpEasing", testTimeWarpEasing, Tier::Fast},
+        {"testBurnCutoffCountdown", testBurnCutoffCountdown, Tier::Fast},
         {"testAutopilotReusedAfterClockJump", testAutopilotReusedAfterClockJump, Tier::Commit},
         {"testBurnPreview", testBurnPreview, Tier::Fast},
         {"testEscapeVelocity", testEscapeVelocity, Tier::Fast},

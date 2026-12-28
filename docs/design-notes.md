@@ -4,6 +4,13 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: Time warp eases; the gate's outer ring fades at the end** (user)
+
+- **Warp eases instead of jumping** (`core/TimeWarp.h`): one factor of 10 per 2.5 s of real time, up or down, to any rate (1× → 1000× takes 7.5 s). Dropping from 1000× to 1× in one frame made the ship appear to jump.
+- **Ahead of a burn** the warp is capped by how fast it could still ease down: easing from W at that pace covers (W − 1)/k game-seconds (k = ln 10 / 2.5 s), so the cap is 1 + k × (game-seconds left before the lead-in). The lead-in is 90 s before ignition under the autopilot (its turn), 60 s by hand. From 1000× the ease-down starts ~1,100 game-seconds out and reaches 1× on the mark. Your own thrust and a burn under way still drop to 1× at once.
+- **The warp has its own display** (`warp`, bottom-left), shown only above 1×. It isn't a ship system, so it left the navigation readout and the navigation screen's title (user).
+- **Gate:** the outer ring fades over the last 5 s and is gone for the last 2 (it was wide open at 0:00 and restarted small for the burn's own countdown, so it bounced). The countdown sits centred above the inner ring, clear of the marker labels. The gate layer is drawn under the HUD panels.
+
 **2026-12-28: Autopilot turns: bank, then pitch; lined up before the alarm** (user's observation and call)
 
 - Turning onto a burn, the steering rolls the body so the turn is about its pitch axis, then pitches. The user saw the roll and asked whether a pitch-and-yaw turn would be better. Tried: pitch and yaw only.

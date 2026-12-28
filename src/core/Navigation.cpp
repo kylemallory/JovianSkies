@@ -221,6 +221,9 @@ Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, doubl
     return finish(best);
 }
 
+// A frozen burn eases off as it ends: acceleration = kBurnGain (1/s) x the delta-v left, cut off at kBurnCutoff (m/s)
+constexpr double kBurnGain = 0.8, kBurnCutoff = 0.3;
+
 Prediction predict(const World& w, Vec3 p, Vec3 v, double t0, double duration, int maxPoints, int targetBody, int skipBody) {
     Prediction out;
     const double every = duration / std::max(1, maxPoints - 1);
@@ -286,7 +289,12 @@ Gate Autopilot::nextGate(const World& w) const {
     if (frozen_ || (burning_ && norm(cue_) > 0)) {   // BURN: hold this direction until the delta-v is reached
         g.burnNow = true; g.burning = true;
         g.name = frozen_ ? frozenName_ : burnName_; g.dv = toGain_; g.dir = cue_; g.pos = s.pos; g.vel = s.vel;
-        g.tIgnite = w.time; g.tCutoff = w.time + duration(toGain_);
+        // Time to cut-off under the throttle law the burn flies (acceleration 0.8 x the delta-v left, capped by the drives;
+        // cut-off at 0.3 m/s): full thrust down to where the law takes over, then its exponential tail. (The coast
+        // estimate's 2 s turning pad left this countdown stuck at 0:02.)
+        const double rA = aMax / kBurnGain, left = std::max(toGain_, kBurnCutoff);
+        const double tail = std::log(std::min(left, rA) / kBurnCutoff) / kBurnGain;
+        g.tIgnite = w.time; g.tCutoff = w.time + std::max(0.0, left - rA) / aMax + tail;
         return g;
     }
     const double muJ = kBodyInfo[kJupiter].mu;
@@ -618,10 +626,10 @@ bool Autopilot::steer(const World& w, Controls& c) {
     if (frozen_) {
         frozenApplied_ += std::max(0.0, dot(w.ship.tel.accel, frozenDir_)) * dtc;
         const double remaining = frozenDv_ - frozenApplied_;
-        if (remaining > 0.3 && r) {
+        if (remaining > kBurnCutoff && r) {
             c.useWorldThrust = true;
             c.thrustWorld = frozenDir_;
-            c.maxAccel = std::clamp(remaining * 0.8, 0.2, 40.0);
+            c.maxAccel = std::clamp(remaining * kBurnGain, 0.2, 40.0);
             toGain_ = remaining;
             cue_ = frozenDir_;
             burning_ = true;
@@ -659,7 +667,7 @@ bool Autopilot::steer(const World& w, Controls& c) {
             frozenName_ = burnName_;
             frozenApplied_ = 0;
             c.thrustWorld = frozenDir_;
-            c.maxAccel = std::clamp(frozenDv_ * 0.8, 0.2, 40.0);
+            c.maxAccel = std::clamp(frozenDv_ * kBurnGain, 0.2, 40.0);
             cue_ = frozenDir_;
             burning_ = true;
             return r;

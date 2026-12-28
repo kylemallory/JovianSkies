@@ -41,7 +41,9 @@ struct HudContext {
     double ejectHold = 0;     // 0..1 while Backspace is held
     int navTarget = -1;       // body chosen for navigation (core/Bodies.h), or -1
     std::vector<std::pair<QString, QString>> nav;   // navigation panel rows (empty: hidden)
-    int warp = 1;
+    double warp = 1;          // time warp running now
+    int warpSet = 1;          // the rate chosen (time.warp)
+    double warpAim = 1;       // what it's easing toward: the chosen rate, or less ahead of a burn
     bool navPhase = false;    // navigating with no hostiles near: the cockpit's navigation screen shows the trip
     sj::Vec3 cueDir;          // flight director: thrust this way now (zero: coast)
     double cueDv = 0;         // m/s to go on that burn

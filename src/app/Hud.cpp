@@ -716,7 +716,7 @@ void taskShipAim(QPainter& p, const QSizeF& area, const HudContext& c) {
 
 void taskNavigation(QPainter& p, const QSizeF& area, const HudContext& c) {
     const World& w = *c.world;
-    screenTitle(p, area, c.warp > 1 ? QString("NAVIGATION — WARP %1×").arg(c.warp) : QString("NAVIGATION"));
+    screenTitle(p, area, QString("NAVIGATION"));
     if (!c.nav.empty()) {   // navigating: the trip, then where we are
         std::vector<Row> rs;
         for (const auto& [k, v] : c.nav) rs.push_back({k, v, c.navUnaffordable && (k.startsWith("Target") || k == "Trip delta-v") ? kWarn : k.startsWith("Target") ? kCyan : kText});
@@ -764,17 +764,27 @@ void drawGates(QPainter& p, const HudContext& c) {
     if (vis) {
         const double ro = std::tan(std::min(outerDeg, 80.0) * kDeg) * focal, ri = std::tan(innerDeg * kDeg) * focal;
         p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(col, 2.4));
-        p.drawEllipse(sp, ro, ro);
+        // The outer ring fades out over the gate's last 5 s and is gone for the last 2: at 0:00 it's wide open, and a
+        // burn's own countdown (to cut-off) starts it small again, so it used to bounce as the gate was crossed
+        const double outerAlpha = std::clamp((T - 2.0) / 3.0, 0.0, 1.0);
+        if (outerAlpha > 0) {
+            QColor oc = col;
+            oc.setAlphaF(outerAlpha);
+            p.setPen(QPen(oc, 2.4));
+            p.drawEllipse(sp, ro, ro);
+        }
         p.setPen(QPen(col, 1.4, Qt::DashLine));
         p.drawEllipse(sp, ri, ri);
-        // countdown and what, close to the gate
+        // countdown and what: centred above the inner ring (the outer ring's edge went off screen near 0:00, and the
+        // sides and below hold the drive and aim markers' labels)
         p.setPen(col);
-        p.setFont(mono(kBody, true));
-        const QPointF at(sp.x() + std::max(ro, 18.0) * 0.72 + 8, sp.y() - std::max(ro, 18.0) * 0.72);
-        p.drawText(at, burnNow ? (g.burning ? QString("BURN %1").arg(clock(g.cutIn)) : QString("BURN NOW")) : QString("COAST %1").arg(clock(g.ignIn)));
+        const QString when = burnNow ? (g.burning ? QString("BURN %1").arg(clock(g.cutIn)) : QString("BURN NOW")) : QString("COAST %1").arg(clock(g.ignIn));
+        const QString what = g.burning ? QString("%1 m/s to go").arg(g.dv, 0, 'f', 0) : QString("Δv %1 m/s").arg(g.dv, 0, 'f', 0);
+        const double top = sp.y() - std::max(ri, 24.0) - 8;
         p.setFont(mono(kFine));
-        p.drawText(at + QPointF(0, 17), g.burning ? QString("%1 m/s to go").arg(g.dv, 0, 'f', 0) : QString("Δv %1 m/s").arg(g.dv, 0, 'f', 0));
+        p.drawText(QPointF(sp.x() - QFontMetricsF(p.font()).horizontalAdvance(what) / 2, top), what);
+        p.setFont(mono(kBody, true));
+        p.drawText(QPointF(sp.x() - QFontMetricsF(p.font()).horizontalAdvance(when) / 2, top - 16), when);
     } else {   // which way to turn
         QPointF d = sp - mid;
         const double len = std::hypot(d.x(), d.y());
@@ -926,6 +936,22 @@ void taskOverlays(QPainter& p, const QSizeF&, const HudContext& c) {
 
 void taskRadar(QPainter& p, const QSizeF& area, const HudContext& c) { drawRadar(p, c, QPointF(area.width() / 2, 112)); }
 
+// Time warp: not a ship system, so not on the ship's readouts. Shown only while it's above 1x, with what it's doing.
+void taskWarp(QPainter& p, const QSizeF& area, const HudContext& c) {
+    if (c.warp < 1.05) return;
+    const QString big = QString("WARP %1×").arg(c.warp < 10 ? fmt(c.warp, 1) : fmt(c.warp, 0));
+    QString sub;
+    if (c.warpAim + 0.5 < c.warpSet) sub = "easing down for the next burn";   // held under the burn's ceiling
+    else if (c.warp + 0.5 < c.warpAim) sub = QString("easing up to %1×").arg(fmt(c.warpAim, 0));
+    const QRectF box(4, area.height() - 66, 300, 58);
+    p.setPen(QColor(39, 48, 58));
+    p.setBrush(kPanel);
+    p.drawRoundedRect(box, 6, 6);
+    p.setBrush(Qt::NoBrush);
+    label(p, box.topLeft() + QPointF(12, 30), big, kCyan, kBig, true);
+    if (!sub.isEmpty()) label(p, box.topLeft() + QPointF(12, 49), sub, kDim, kFine);
+}
+
 void taskScore(QPainter& p, const QSizeF&, const HudContext& c) {
     label(p, QPointF(6, 18), QString("KILLS %1   DEATHS %2").arg(c.world->self.kills).arg(c.world->self.deaths), kAmber, kBody, true);
 }
@@ -1069,7 +1095,9 @@ void taskBurnPreview(QPainter& p, const QSizeF& area, const HudContext& c) {
     double y = 64;
     auto row = [&](const QString& head, const QString& val, const QColor& col) {
         label(p, QPointF(x, y), head, kDim, 15);
-        label(p, QPointF(x, y + 19), val, col, 17, true);
+        int px = 17;   // smaller rather than cut off at the panel's edge
+        while (px > kFine && QFontMetricsF(mono(px, true)).horizontalAdvance(val) > area.width() - x - 10) --px;
+        label(p, QPointF(x, y + 19), val, col, px, true);
         y += 46;
     };
     row(g.burning ? "BURNING" : "BURN IN", g.burning ? QString("%1 m/s to go").arg(fmt(g.dv, 0)) : QString("%1  Δv %2").arg(clock(g.ignIn), fmt(g.dv, 0)), magenta);
@@ -1084,7 +1112,10 @@ void taskBurnPreview(QPainter& p, const QSizeF& area, const HudContext& c) {
         const QString tn = kBodyInfo[bp->target].name;
         // from the surface; within 3 days of the burn
         const double rT = kBodyInfo[bp->target].radius;
-        row(QString("PASSES %1 AT").arg(tn.toUpper()), QString("%1 → %2").arg(fmtDist(std::max(0.0, bp->closestBefore - rT)), fmtDist(std::max(0.0, bp->closestAfter - rT))), kText);
+        auto d2 = [](double m) {   // a pair: 2 decimals in Mm and km
+            return m >= 1e6 ? QString::number(m / 1e6, 'f', 2) + " Mm" : m >= 1e3 ? QString::number(m / 1e3, 'f', 2) + " km" : fmtDist(m);
+        };
+        row(QString("PASSES %1 AT").arg(tn.toUpper()), QString("%1 → %2").arg(d2(std::max(0.0, bp->closestBefore - rT)), d2(std::max(0.0, bp->closestAfter - rT))), kText);
     }
 }
 
@@ -1122,6 +1153,7 @@ const std::vector<DisplayTask>& displayTasks() {
         {"radar", "Radar scope, 20 km.", {230, 250}, false, taskRadar},
         {"score", "Your kills and deaths.", {300, 26}, false, taskScore},
         {"footer", "View, field of view, sound and frame rate.", {760, 40}, false, taskFooter},
+        {"warp", "Time warp, while it's above 1x: the rate and what it's doing.", {320, 72}, false, taskWarp},
         {"systems", "Weapons, drives, propellant and heat.", {512, 320}, true, taskSystems},
         {"navigation", "The trip, your orbit and reference frame.", {512, 320}, true, taskNavigation},
         {"ship.aim", "Your ship vs. your aim: the body and pod from above.", {512, 320}, true, taskShipAim},
