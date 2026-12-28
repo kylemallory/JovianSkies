@@ -573,25 +573,32 @@ void Renderer::buildPlanets() {
         const QImage sky = load(":/assets/textures/milkyway.jpg");
         if (!sky.isNull()) texSky_ = upload(sky);
     }
-    QImage blank(kScreenW, kScreenH, QImage::Format_RGBA8888);
-    blank.fill(QColor(4, 7, 10));
-    for (GLuint& t : screenTex_) {
-        glGenTextures(1, &t);
-        glBindTexture(GL_TEXTURE_2D, t);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kScreenW, kScreenH, 0, GL_RGBA, GL_UNSIGNED_BYTE, blank.constBits());
+    const unsigned char off[4] = {4, 7, 10, 255};
+    glGenTextures(1, &screenOff_);
+    glBindTexture(GL_TEXTURE_2D, screenOff_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, off);
+}
+
+void Renderer::setScreen(int display, const QImage& img, bool transparent) {
+    if (display < 0 || display >= kMaxScreens || img.isNull()) return;
+    ScreenTex& s = screens_[display];
+    const QImage im = img.convertToFormat(QImage::Format_RGBA8888);
+    s.transparent = transparent;
+    if (!s.tex) {
+        glGenTextures(1, &s.tex);
+        glBindTexture(GL_TEXTURE_2D, s.tex);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
-}
-
-void Renderer::setScreen(int i, const QImage& img) {
-    if (i < 0 || i > 2 || !screenTex_[i]) return;
-    const QImage im = img.convertToFormat(QImage::Format_RGBA8888);
-    if (im.width() != kScreenW || im.height() != kScreenH) return;
-    glBindTexture(GL_TEXTURE_2D, screenTex_[i]);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kScreenW, kScreenH, GL_RGBA, GL_UNSIGNED_BYTE, im.constBits());
+    glBindTexture(GL_TEXTURE_2D, s.tex);
+    if (s.w != im.width() || s.h != im.height()) {
+        s.w = im.width(); s.h = im.height();
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, s.w, s.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, im.constBits());
+    } else {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s.w, s.h, GL_RGBA, GL_UNSIGNED_BYTE, im.constBits());
+    }
 }
 
 double Renderer::sunVisibility(const World& w, const Vec3& p) const {
@@ -1133,12 +1140,16 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         screenProg_.setUniformValue("uViewProj", vp);
         screenProg_.setUniformValue("uTex", 0);
         glActiveTexture(GL_TEXTURE0);
-        for (const DisplayDraw& d : displays) {
-            if (d.screen < 0 || d.screen > 2) continue;
-            screenProg_.setUniformValue("uModel", d.model);
-            screenProg_.setUniformValue("uNormalMat", d.model.normalMatrix());
-            glBindTexture(GL_TEXTURE_2D, screenTex_[d.screen]);
-            d.mesh->draw(this);
+        for (int pass = 0; pass < 2; ++pass) {   // opaque screens, then glass ones over whatever is behind them
+            if (pass == 1) { glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDepthMask(GL_FALSE); }
+            for (const DisplayDraw& d : displays) {
+                if (d.screen < 0 || d.screen >= kMaxScreens || screens_[d.screen].transparent != (pass == 1)) continue;
+                screenProg_.setUniformValue("uModel", d.model);
+                screenProg_.setUniformValue("uNormalMat", d.model.normalMatrix());
+                glBindTexture(GL_TEXTURE_2D, screens_[d.screen].tex ? screens_[d.screen].tex : screenOff_);
+                d.mesh->draw(this);
+            }
+            if (pass == 1) { glDepthMask(GL_TRUE); glDisable(GL_BLEND); }
         }
     }
 

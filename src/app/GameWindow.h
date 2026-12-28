@@ -5,6 +5,7 @@
 #include "app/Audio.h"
 #include "app/Console.h"
 #include "app/Hud.h"
+#include "app/Surfaces.h"
 #include "app/Menu.h"
 #include "app/Net.h"
 #include "app/Renderer.h"
@@ -137,6 +138,7 @@ private:
     bool settingsWritable_ = true;   // false for --screenshot runs (deterministic, never saved)
     Menu menu_;
     sj::asset::Library lib_;
+    Surfaces surfaces_;   // where each display task is drawn: HUD layouts and the ship's cockpit screens
     sj::World world_;
     Renderer renderer_;
     Audio audio_;

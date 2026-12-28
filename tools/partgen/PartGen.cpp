@@ -260,6 +260,7 @@ void Out::write(const Ship& s) {
     j.set("channels", s.channels);
     if (!s.skins.a.empty()) j.set("skins", s.skins);
     j.set("nodes", s.nodes);
+    if (!s.screens.a.empty()) j.set("screens", s.screens);
     writeFile("ships/" + s.id + ".ship.json", j.dump() + "\n");
 }
 
@@ -287,6 +288,7 @@ const Pal kPalette[] = {
     {"Display0", "#05080a", 0.1f, 0.3f, "#1d4a5a", 0.6f, 0},
     {"Display1", "#05080a", 0.1f, 0.3f, "#1d4a5a", 0.6f, 1},
     {"Display2", "#05080a", 0.1f, 0.3f, "#1d4a5a", 0.6f, 2},
+    {"Display3", "#05080a", 0.1f, 0.3f, "#1d4a5a", 0.6f, 3},
 };
 float lin(int v) { return float(std::pow(v / 255.0, 2.2)); }
 QVector3D hexLin(const char* h) { const uint v = QString(h).mid(1).toUInt(nullptr, 16); return {lin((v >> 16) & 255), lin((v >> 8) & 255), lin(v & 255)}; }
@@ -296,7 +298,7 @@ void Out::palette() {
     J j = J::obj();
     j.set("format", "sj-palette/1");
     j.set("note", "Shared materials. OBJ usemtl names that match these use them; any other name must be defined in the part's .mtl. "
-                  "Display0-2 are the cockpit screens.");
+                  "Display0-15 are cockpit screens (a ship's \"screens\" say which is which).");
     J mats = J::arr();
     QByteArray mtl = "# Jovian Skies palette, for Blender (generated from assets/palette.json by sj_partgen)\n";
     for (const Pal& p : kPalette) {

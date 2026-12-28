@@ -68,9 +68,10 @@ public:
     int maxSamples() const { return maxSamples_; }
     QString gpuName() const { return gpuName_; }
     void setQuality(const RenderQuality& q);   // call with a current GL context
-    // Cockpit display contents (0 = left, 1 = centre, 2 = right). Images are kScreenW x kScreenH.
-    void setScreen(int i, const QImage& img);
-    static constexpr int kScreenW = 512, kScreenH = 320;
+    // A cockpit display's contents: the pixels shown on material Display<display> (0-15), any size. Transparent screens
+    // add their light to what's behind them (glass); opaque ones replace it. Displays never set stay dark.
+    void setScreen(int display, const QImage& img, bool transparent = false);
+    static constexpr int kMaxScreens = 16;
 
     static QMatrix4x4 viewRotation(const sj::Quat& q);
     static QMatrix4x4 shipProjection(float fovDeg, float aspect);
@@ -123,7 +124,9 @@ private:
     GLint maxSamples_ = 4;
     QString gpuName_;
     int targetSamples_ = -1, nativeH_ = 0;
-    GLuint screenTex_[3] = {0, 0, 0};
+    struct ScreenTex { GLuint tex = 0; int w = 0, h = 0; bool transparent = false; };
+    ScreenTex screens_[kMaxScreens];
+    GLuint screenOff_ = 0;   // a dark pixel for displays nothing has drawn on (powered off)
     const sj::asset::Library* lib_ = nullptr;
     const sj::asset::ShipModel* metis_ = nullptr;
     int chPitch_ = -1, chYaw_ = -1, chRoll_ = -1, chRad_ = -1;

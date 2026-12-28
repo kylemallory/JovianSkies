@@ -44,6 +44,10 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
         qInfo("assets: %d parts, %zu ships, %d materials from %s", lib_.partCount(), lib_.ships().size(),
               int(lib_.materials().size()), qPrintable(root));
     }
+    {   // Displays: the built-in HUD layouts and the flown ship's screens (the player's config replays over them)
+        const sj::asset::ShipModel* flown = lib_.ship("metis");
+        surfaces_.reset(flown ? flown->def : nullptr);
+    }
     registerCommands();
     setupBus();
     if (opt.hangar) {
@@ -942,14 +946,7 @@ void GameWindow::paintGL() {
     screenTimer_ -= dt;
     if (cockpit_ && screenTimer_ <= 0) {   // refresh the cockpit displays at 10 Hz
         screenTimer_ = 0.1;
-        const QSize ss(Renderer::kScreenW, Renderer::kScreenH);
-        for (int i = 0; i < 3; ++i) {
-            QImage img(ss, QImage::Format_RGBA8888);
-            QPainter sp(&img);
-            drawScreen(sp, i, ss, hc);
-            sp.end();
-            renderer_.setScreen(i, img);
-        }
+        for (const ScreenSurface& sc : surfaces_.screens()) renderer_.setScreen(sc.def.display, surfaces_.drawScreen(sc, hc), sc.def.transparent);
     }
 
     if (qEnvironmentVariableIsSet("SJ_DEBUG_INTERP") && !world_.remotes.empty()) {
@@ -963,7 +960,7 @@ void GameWindow::paintGL() {
     if (hud_ || menu_.isOpen() || console_.isOpen()) {
         QPainter p(this);
         p.scale(uiScale(), uiScale());
-        if (hud_) drawHud(p, hc);
+        if (hud_) surfaces_.drawHud(p, hc);
         menu_.draw(p, uiSize());
         console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
     }

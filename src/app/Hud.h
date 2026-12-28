@@ -7,6 +7,7 @@
 
 #include <QMatrix4x4>
 #include <QSize>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 
@@ -55,12 +56,21 @@ struct HudContext {
     bool gateArmed = false;        // last 60 s before ignition, or burning: stay inside the ring
     double wallClock = 0;          // s, for flashing
     bool navUnaffordable = false;  // the trip needs more delta-v than the tank holds
+    QString statusNow;             // status console: what the ship is doing now (empty: the status line)
+    QStringList statusLog;         // status console: recent notices, newest first
     struct Attacker { int id; double age; };   // who hit us recently (s ago)
     std::vector<Attacker> attackers;
 };
 
-void drawHud(QPainter& p, const HudContext& c);
-// Cockpit display contents: 0 = SYSTEMS (left), 1 = SHIP vs AIM (centre), 2 = NAVIGATION (right).
-void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c);
+// A display task: one instrument, drawn from the game state into whatever area it's given (a HUD surface or a cockpit
+// screen; see Surfaces.h). It draws only from the context, so tasks could run on their own threads later.
+struct DisplayTask {
+    QString id, description;
+    QSizeF design;        // layout size (logical px), scaled to fit; empty: a full-screen layer drawn in viewport coordinates
+    bool panel = false;   // on the HUD, drawn over a translucent backdrop
+    void (*draw)(QPainter& p, const QSizeF& area, const HudContext& c) = nullptr;
+};
+const std::vector<DisplayTask>& displayTasks();
+const DisplayTask* displayTask(const QString& id);
 QString refFrameName(sj::RefFrame f, const sj::World* w = nullptr);   // with a world: body names
 QString fmtDist(double m);   // "850 m", "42.170 km", "185.764 Mm" (whole metres under 1 km, km under 1 Mm)

@@ -2,6 +2,7 @@
 
 #include "core/Constants.h"
 
+#include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
 #include <QVector4D>
@@ -452,13 +453,12 @@ void drawMarkers(QPainter& p, const HudContext& c) {
     }
 }
 
-// Radar scope (cockpit: top right, clear of the screens; chase view: bottom right): seen from above your seat, your aim straight up. Range rings at 2, 5,
-// 10 and 20 km on a square-root scale; contacts sit on stems showing height above or below you.
-void drawRadar(QPainter& p, const HudContext& c) {
+// Radar scope, seen from above your seat, your aim straight up. Range rings at 2, 5, 10 and 20 km on a square-root scale;
+// contacts sit on stems showing height above or below you. (The field-of-view wedge uses c.size: the viewport.)
+void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
     const World& w = *c.world;
     const Ship& s = w.ship;
     const double R = 100, kMax = 20000;
-    const QPointF ctr = c.cockpit ? QPointF(c.size.width() - R - 22, R + 74) : QPointF(c.size.width() - R - 22, c.size.height() - R - 30);
     const Quat qi = s.qPod.conj();
     const Vec3 pod = s.bodyOrigin();
     auto scale = [&](double d) { return R * std::sqrt(std::min(d, kMax) / kMax); };
@@ -672,38 +672,48 @@ QString refFrameName(RefFrame f, const World* w) {
     return {};
 }
 
-void drawScreen(QPainter& p, int which, const QSize& size, const HudContext& c) {
+// ---------------- Display tasks: instruments drawn into any surface (Surfaces.h) ----------------
+
+namespace {
+
+void screenTitle(QPainter& p, const QSizeF& area, const QString& title) {
+    label(p, QPointF(14, 28), title, kCyan, 20, true);
+    p.fillRect(QRectF(14, 38, area.width() - 28, 2), QColor(52, 66, 75));
+}
+
+void taskSystems(QPainter& p, const QSizeF& area, const HudContext& c) {
+    const Ship& s = c.world->ship;
+    screenTitle(p, area, "SYSTEMS");
+    rows(p, QRectF(14, 48, area.width() - 28, 220), systemsRows(s), 17, 22);
+    bar(p, QRectF(14, area.height() - 24, area.width() - 28, 10), s.heat / metis::kHeatMax, s.heat > 0.8 * metis::kHeatMax ? kWarn : kAmber);
+    label(p, QPointF(14, area.height() - 30), "HEAT SINK", kDim, 13);
+}
+
+void taskShipAim(QPainter& p, const QSizeF& area, const HudContext& c) {
+    if (!c.world->self.alive) return;
+    screenTitle(p, area, "YOUR SHIP vs. YOUR AIM");
+    drawBodyDiagram(p, c.world->ship, QRectF(6, 44, area.width() - 12, area.height() - 54));
+    label(p, QPointF(14, area.height() - 8), "seen from above/behind your seat", kDim, 13);
+}
+
+void taskNavigation(QPainter& p, const QSizeF& area, const HudContext& c) {
     const World& w = *c.world;
-    const Ship& s = w.ship;
-    const QRectF r(0, 0, size.width(), size.height());
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setRenderHint(QPainter::TextAntialiasing);
-    p.fillRect(r, QColor(4, 7, 10));
-    p.setPen(QPen(QColor(52, 66, 75), 3));
-    p.drawRect(r.adjusted(4, 4, -4, -4));
-    const QString titles[3] = {"SYSTEMS", "YOUR SHIP vs. YOUR AIM", "NAVIGATION"};
-    label(p, QPointF(18, 34), titles[which], kCyan, 20, true);
-    p.fillRect(QRectF(18, 44, size.width() - 36, 2), QColor(52, 66, 75));
-    if (which == 0) {
-        rows(p, QRectF(18, 54, size.width() - 36, 220), systemsRows(s), 17, 22);
-        bar(p, QRectF(18, size.height() - 30, size.width() - 36, 10), s.heat / metis::kHeatMax, s.heat > 0.8 * metis::kHeatMax ? kWarn : kAmber);
-        label(p, QPointF(18, size.height() - 36), "HEAT SINK", kDim, 13);
-    } else if (which == 1) {
-        drawBodyDiagram(p, s, QRectF(10, 50, size.width() - 20, size.height() - 60));
-        label(p, QPointF(18, size.height() - 14), "seen from above/behind your seat", kDim, 13);
-    } else if (c.navPhase && !c.nav.empty()) {   // navigating, no hostiles near: the trip, then where we are
+    screenTitle(p, area, c.warp > 1 ? QString("NAVIGATION — WARP %1×").arg(c.warp) : QString("NAVIGATION"));
+    if (!c.nav.empty()) {   // navigating: the trip, then where we are
         std::vector<Row> rs;
         for (const auto& [k, v] : c.nav) rs.push_back({k, v, c.navUnaffordable && (k.startsWith("Target") || k == "Trip delta-v") ? kWarn : k.startsWith("Target") ? kCyan : kText});
         const Orbit o = orbitOf(w);
         rs.push_back({"Altitude (" + o.body + ")", fmtDist(o.alt * 1000)});
         rs.push_back({"Reference [V]", refFrameName(c.ref, c.world), kCyan});
         rs.push_back({"Rel. velocity", fmt(norm(w.relativeVelocity(c.ref)), 1) + " m/s"});
-        const double lh = std::min(25.0, (size.height() - 66.0) / rs.size());
-        rows(p, QRectF(18, 56, size.width() - 36, rs.size() * lh), rs, lh >= 22 ? 17 : 14, lh);
+        const double lh = std::min(25.0, (area.height() - 56.0) / rs.size());
+        rows(p, QRectF(14, 50, area.width() - 28, rs.size() * lh), rs, lh >= 22 ? 17 : 14, lh);
     } else {
-        rows(p, QRectF(18, 56, size.width() - 36, 200), navRows(w, c.ref), 17, 25);
+        rows(p, QRectF(14, 50, area.width() - 28, 200), navRows(w, c.ref), 17, 25);
     }
 }
+
+} // namespace
 
 // The gate: one, always - the next action. WHERE is its place on the HUD (the direction to aim). WHEN is its size:
 // a tight ring two minutes or more out, opening to a ~45-degree cone around the view at 0:00 (ignition while
@@ -776,127 +786,95 @@ void drawGates(QPainter& p, const HudContext& c) {
     p.drawText(band.adjusted(0, 20, 0, 0), Qt::AlignCenter, line2);
 }
 
-void drawHud(QPainter& p, const HudContext& c) {
+
+namespace {
+
+// World layer (full screen): body and ship markers, the aim and drive markers, the eye-line, and (cockpit) the flight
+// readouts flanking your aim.
+void taskWorld(QPainter& p, const QSizeF&, const HudContext& c) {
     const World& w = *c.world;
     const Ship& s = w.ship;
     const int W = c.size.width(), H = c.size.height();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setRenderHint(QPainter::TextAntialiasing);
-
     drawBodyMarkers(p, c);
     drawMarkers(p, c);
-    drawThreats(p, c);
-    drawRadar(p, c);
-    drawStatusLine(p, c);
-    if (c.cockpit) {   // eye-line: the centre of your view
-        p.setPen(QPen(QColor(235, 90, 255), 1.4));
-        p.setBrush(Qt::NoBrush);
-        p.drawEllipse(QPointF(W / 2.0, H / 2.0), 2.0, 2.0);
-    }
+    if (!c.cockpit) return;
+    p.setPen(QPen(QColor(235, 90, 255), 1.4));   // eye-line: the centre of your view
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QPointF(W / 2.0, H / 2.0), 2.0, 2.0);
+    const QPointF ctr(W / 2.0, H / 2.0);
+    const double vmag = norm(w.relativeVelocity(c.ref));
+    label(p, ctr + QPointF(-260, -4), QString("%1 m/s").arg(fmt(vmag, 1)), kGreen, 15, true);
+    label(p, ctr + QPointF(-260, 14), QString("vs %1").arg(refFrameName(c.ref, c.world)), kGreen, 10);
+    const Telemetry& t = s.tel;
+    QString drive = "COAST";
+    QColor dc = kDim;
+    if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
+    else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
+    label(p, ctr + QPointF(150, -4), drive, dc, 15, true);
+    label(p, ctr + QPointF(150, 14), QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), kDim, 10);
+    label(p, ctr + QPointF(-260, 32), QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, 13, true);
+    label(p, ctr + QPointF(150, 32), QString("COIL %1|%2%3").arg(s.ammo[0]).arg(s.ammo[1]).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
+          t.coilAligning ? kAmber : kDim, 12, true);
+}
 
-    if (c.cockpit) {
-        // Lean HUD: essentials only. Secondary readouts are on the cockpit screens.
-        const QPointF ctr(W / 2.0, H / 2.0);
-        const double vmag = norm(w.relativeVelocity(c.ref));
-        label(p, ctr + QPointF(-260, -4), QString("%1 m/s").arg(fmt(vmag, 1)), kGreen, 15, true);
-        label(p, ctr + QPointF(-260, 14), QString("vs %1").arg(refFrameName(c.ref, c.world)), kGreen, 10);
-        const Telemetry& t = s.tel;
-        QString drive = "COAST";
-        QColor dc = kDim;
-        if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
-        else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
-        label(p, ctr + QPointF(150, -4), drive, dc, 15, true);
-        label(p, ctr + QPointF(150, 14), QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), kDim, 10);
-        label(p, ctr + QPointF(-260, 32), QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, 13, true);
-        label(p, ctr + QPointF(150, 32), QString("COIL %1|%2%3").arg(s.ammo[0]).arg(s.ammo[1]).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
-              t.coilAligning ? kAmber : kDim, 12, true);
-        label(p, QPointF(18, 64), QString("KILLS %1   DEATHS %2").arg(w.self.kills).arg(w.self.deaths), kAmber, 14, true);
-        // Ship vs. aim, as a translucent HUD inset at the bottom centre: between and below the two
-        // muzzles, so the gun lines never cross it.
-        if (w.self.alive) {
-            const QRectF box(W / 2.0 - 95, H - 168, 190, 150);
-            p.setPen(QColor(39, 48, 58, 140));
-            p.setBrush(QColor(8, 12, 16, 90));
-            p.drawRoundedRect(box, 5, 5);
-            p.setBrush(Qt::NoBrush);
-            label(p, box.topLeft() + QPointF(8, 14), "SHIP vs. AIM", QColor(120, 200, 230, 200), 9, true);
-            p.setOpacity(0.8);
-            drawBodyDiagram(p, s, box.adjusted(2, 16, -2, -2));
-            p.setOpacity(1.0);
-        }
-        p.setFont(mono(11));
-        p.setPen(kDim);
-        p.drawText(QPointF(14, H - 14), QString("COCKPIT [Tab]  FOV %1° [+/-, wheel]   %2   %3 fps")
-                   .arg(fmt(c.fov, 0)).arg(!c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]").arg(fmt(c.fps, 0)));
-    } else {
-        const std::vector<Row> fr = navRows(w, c.ref);
-        panel(p, QPointF(14, 48), 250, QString("FLIGHT (vs. %1)").arg(kBodyInfo[w.dominantBody(w.ship.pos)].name), fr);
-        if (!c.nav.empty()) {
-            std::vector<Row> nr;
-            for (const auto& [k, v] : c.nav) nr.push_back({k, v, c.navUnaffordable && (k.startsWith("Target") || k == "Trip delta-v") ? kWarn : kText});
-            panel(p, QPointF(14, 48 + 30 + fr.size() * 17 + 6 + 10), 340, c.warp > 1 ? QString("NAVIGATION — WARP %1×").arg(c.warp) : QString("NAVIGATION"), nr);
-        }
-        panel(p, QPointF(W - 14 - 270, 48), 270, "SHIP", systemsRows(s));
-        const QRectF box(W / 2.0 - 150, H - 232, 300, 220);
-        p.setPen(QColor(39, 48, 58));
-        p.setBrush(kPanel);
-        p.drawRoundedRect(box, 5, 5);
+void taskGates(QPainter& p, const QSizeF&, const HudContext& c) { drawGates(p, c); }
+
+QStringList warnings(const HudContext& c) {
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const Telemetry& t = s.tel;
+    QStringList warn;
+    const double propPct = 100 * s.prop / metis::kPropMax;
+    if (!w.self.alive) return warn;
+    if (t.dry) warn << "PROPELLANT EXHAUSTED — hold Backspace to eject";
+    else if (propPct < 5) warn << QString("PROPELLANT CRITICAL (%1%)").arg(fmt(propPct, 1));
+    else if (propPct < 15) warn << QString("LOW PROPELLANT (%1%)").arg(fmt(propPct, 0));
+    if (w.self.health < 30) warn << QString("HULL CRITICAL (%1%)").arg(fmt(w.self.health, 0));
+    if (s.heat > 0.75 * metis::kHeatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / metis::kHeatMax, 0));
+    if (s.radExt < 0.02) warn << QString("RADIATORS STOWED — battle timer %1").arg(fmtTime(battleTimer(s)));
+    if (orbitOf(w).periLow) warn << "PERIAPSIS BELOW SURFACE";
+    if (w.atmosphere.inside && w.atmosphere.heatW > 1e5) {
+        const Atmosphere& a = w.atmosphere;
+        if (a.burn > 0) warn << QString("BURNING UP — HULL %1% THROUGH — CLIMB OUT").arg(fmt(100 * a.burn, 0));
+        else warn << QString("JUPITER ATMOSPHERE: heating %1 MW, drag %2 g").arg(fmt(a.heatW / 1e6, 0), fmt(a.dragG, 2));
+    }
+    if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
+    return warn;
+}
+
+// Alerts layer (full screen): who hit us and the drone zone, the status line, warnings, toasts, ejecting.
+void taskAlerts(QPainter& p, const QSizeF&, const HudContext& c) {
+    const int W = c.size.width(), H = c.size.height();
+    drawThreats(p, c);
+    drawStatusLine(p, c);
+    const QStringList warn = warnings(c);
+    const double y0 = 42 + c.toasts.size() * 24 + 4 + (c.gates.empty() ? 0 : 44);   // below the gate banner, never under it
+    for (int i = 0; i < warn.size(); ++i) {
+        p.setFont(mono(14, true));
+        const QRectF r(W / 2.0 - 320, y0 + i * 24, 640, 22);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(40, 8, 4, 170));
+        p.drawRoundedRect(r, 3, 3);
         p.setBrush(Qt::NoBrush);
-        label(p, box.topLeft() + QPointF(10, 18), "YOUR SHIP vs. YOUR AIM", kCyan, 11, true);
-        label(p, box.topLeft() + QPointF(10, 32), "seen from above/behind your seat", kDim, 10);
-        drawBodyDiagram(p, s, box.adjusted(2, 40, -2, -2));
-        p.setFont(mono(11));
-        p.setPen(kDim);
-        p.drawText(QPointF(14, H - 30), QString("VIEW [Tab]: CHASE  FOV %1° [+/-]  dist %2 m [wheel]  orbit [right-drag, Home]")
-                   .arg(fmt(c.fov, 0)).arg(fmt(c.chaseDist, 0)));
-        p.drawText(QPointF(14, H - 14), QString("Dust = particles at rest relative to %1 [V]   %2   %3 fps")
-                   .arg(refFrameName(c.ref, c.world)).arg(!c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]").arg(fmt(c.fps, 0)));
+        p.setPen(kWarn);
+        p.drawText(r, Qt::AlignCenter, warn[i]);
     }
-    // Warnings (both views): centred under the status line, with live values.
-    {
-        const Telemetry& t = s.tel;
-        QStringList warn;
-        const double propPct = 100 * s.prop / metis::kPropMax;
-        if (w.self.alive) {
-            if (t.dry) warn << "PROPELLANT EXHAUSTED — hold Backspace to eject";
-            else if (propPct < 5) warn << QString("PROPELLANT CRITICAL (%1%)").arg(fmt(propPct, 1));
-            else if (propPct < 15) warn << QString("LOW PROPELLANT (%1%)").arg(fmt(propPct, 0));
-            if (w.self.health < 30) warn << QString("HULL CRITICAL (%1%)").arg(fmt(w.self.health, 0));
-            if (s.heat > 0.75 * metis::kHeatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / metis::kHeatMax, 0));
-            if (s.radExt < 0.02) warn << QString("RADIATORS STOWED — battle timer %1").arg(fmtTime(battleTimer(s)));
-            if (orbitOf(w).periLow) warn << "PERIAPSIS BELOW SURFACE";
-            if (w.atmosphere.inside && w.atmosphere.heatW > 1e5) {
-                const Atmosphere& a = w.atmosphere;
-                if (a.burn > 0) warn << QString("BURNING UP — HULL %1% THROUGH — CLIMB OUT").arg(fmt(100 * a.burn, 0));
-                else warn << QString("JUPITER ATMOSPHERE: heating %1 MW, drag %2 g").arg(fmt(a.heatW / 1e6, 0), fmt(a.dragG, 2));
-            }
-            if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
-        }
-        const double y0 = 42 + c.toasts.size() * 24 + 4 + (c.gates.empty() ? 0 : 44);   // below the gate banner, never under it
-        for (int i = 0; i < warn.size(); ++i) {
-            p.setFont(mono(14, true));
-            const QRectF r(W / 2.0 - 320, y0 + i * 24, 640, 22);
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor(40, 8, 4, 170));
-            p.drawRoundedRect(r, 3, 3);
-            p.setBrush(Qt::NoBrush);
-            p.setPen(kWarn);
-            p.drawText(r, Qt::AlignCenter, warn[i]);
-        }
-        if (c.ejectHold > 0) {
-            p.setFont(mono(22, true));
-            p.setPen(kWarn);
-            p.drawText(QRectF(0, H / 2.0 + 60, W, 30), Qt::AlignCenter,
-                       QString("EJECTING — keep holding Backspace (%1 s)").arg(fmt(1.5 * (1 - c.ejectHold), 1)));
-        }
+    if (c.ejectHold > 0) {
+        p.setFont(mono(22, true));
+        p.setPen(kWarn);
+        p.drawText(QRectF(0, H / 2.0 + 60, W, 30), Qt::AlignCenter, QString("EJECTING — keep holding Backspace (%1 s)").arg(fmt(1.5 * (1 - c.ejectHold), 1)));
     }
-    // Toasts under the status line
     for (int i = 0; i < c.toasts.size(); ++i) {
         p.setFont(mono(13, true));
-        const QRectF r(W / 2.0 - 300, 42 + i * 24, 600, 22);
         p.setPen(kAmber);
-        p.drawText(r, Qt::AlignCenter, c.toasts[i]);
+        p.drawText(QRectF(W / 2.0 - 300, 42 + i * 24, 600, 22), Qt::AlignCenter, c.toasts[i]);
     }
+}
+
+// Overlays (full screen, on top): the scoreboard, the network panel, the help.
+void taskOverlays(QPainter& p, const QSizeF&, const HudContext& c) {
+    const World& w = *c.world;
+    const int W = c.size.width();
     if (c.showScores) {
         std::vector<Row> rs;
         rs.push_back({QString("%1 (you) [%2]").arg(QString::fromStdString(w.localName), factionName(w.localFaction)),
@@ -910,7 +888,6 @@ void drawHud(QPainter& p, const HudContext& c) {
                       QString("%1 destroyed").arg(w.dronesDestroyed), kRed});
         panel(p, QPointF(W / 2.0 - 230, 120), 460, "SCOREBOARD — kills / deaths   [K]", rs);
     }
-    drawGates(p, c);   // over the panels and cockpit displays, under the full-screen overlays
     if (c.showNet) {
         const QRectF r(W / 2.0 - 380, 110, 760, 120 + 22.0 * (c.netGames.size() + c.netLog.size()));
         p.setPen(QColor(60, 72, 86));
@@ -926,4 +903,66 @@ void drawHud(QPainter& p, const HudContext& c) {
         for (const QString& l : c.netLog) { label(p, QPointF(r.left() + 30, y), l, kDim, 11); y += 18; }
     }
     if (c.help) drawHelp(p, c);
+}
+
+void taskRadar(QPainter& p, const QSizeF& area, const HudContext& c) { drawRadar(p, c, QPointF(area.width() / 2, 112)); }
+
+void taskScore(QPainter& p, const QSizeF&, const HudContext& c) {
+    label(p, QPointF(6, 18), QString("KILLS %1   DEATHS %2").arg(c.world->self.kills).arg(c.world->self.deaths), kAmber, 14, true);
+}
+
+void taskFooter(QPainter& p, const QSizeF& area, const HudContext& c) {
+    p.setFont(mono(11));
+    p.setPen(kDim);
+    const QString sound = !c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]";
+    if (c.cockpit) {
+        p.drawText(QPointF(2, area.height() - 4), QString("COCKPIT [Tab]  FOV %1° [+/-, wheel]   %2   %3 fps").arg(fmt(c.fov, 0)).arg(sound).arg(fmt(c.fps, 0)));
+    } else {
+        p.drawText(QPointF(2, area.height() - 20), QString("VIEW [Tab]: CHASE  FOV %1° [+/-]  dist %2 m [wheel]  orbit [right-drag, Home]")
+                   .arg(fmt(c.fov, 0)).arg(fmt(c.chaseDist, 0)));
+        p.drawText(QPointF(2, area.height() - 4), QString("Dust = particles at rest relative to %1 [V]   %2   %3 fps")
+                   .arg(refFrameName(c.ref, c.world)).arg(sound).arg(fmt(c.fps, 0)));
+    }
+}
+
+// The status console: what the ship is doing now, then the most recent notices, newest first.
+void taskStatus(QPainter& p, const QSizeF& area, const HudContext& c) {
+    const int lines = 6;
+    const double lh = area.height() / lines;
+    const int px = int(lh * 0.62);
+    p.setFont(mono(px, true));
+    p.setPen(c.world->self.alive ? kCyan : kWarn);
+    const QString now = c.statusNow.isEmpty() ? statusText(c) : c.statusNow;
+    p.drawText(QRectF(14, 0, area.width() - 28, lh), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(p.font()).elidedText(now, Qt::ElideRight, int(area.width() - 28)));
+    p.fillRect(QRectF(14, lh - 2, area.width() - 28, 1.5), QColor(52, 66, 75));
+    p.setFont(mono(px));
+    for (int i = 0; i < std::min<int>(lines - 1, c.statusLog.size()); ++i) {
+        p.setPen(i == 0 ? kText : kDim);
+        p.drawText(QRectF(14, lh * (i + 1), area.width() - 28, lh), Qt::AlignVCenter | Qt::AlignLeft,
+                   QFontMetrics(p.font()).elidedText(c.statusLog[i], Qt::ElideRight, int(area.width() - 28)));
+    }
+}
+
+} // namespace
+
+const std::vector<DisplayTask>& displayTasks() {
+    static const std::vector<DisplayTask> tasks = {
+        {"world", "Markers for bodies, ships, aim and drives; the flight readouts around your aim.", {}, false, taskWorld},
+        {"gates", "The navigation gate: where and when to burn.", {}, false, taskGates},
+        {"alerts", "Hits and the drone zone, the status line, warnings and notices.", {}, false, taskAlerts},
+        {"overlays", "Scoreboard [K], network [N] and help [F1].", {}, false, taskOverlays},
+        {"radar", "Radar scope, 20 km.", {230, 250}, false, taskRadar},
+        {"score", "Your kills and deaths.", {300, 26}, false, taskScore},
+        {"footer", "View, field of view, sound and frame rate.", {760, 40}, false, taskFooter},
+        {"systems", "Weapons, drives, propellant and heat.", {512, 320}, true, taskSystems},
+        {"navigation", "The trip, your orbit and reference frame.", {512, 320}, true, taskNavigation},
+        {"ship.aim", "Your ship vs. your aim: the body and pod from above.", {512, 320}, true, taskShipAim},
+        {"status", "Status console: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatus},
+    };
+    return tasks;
+}
+
+const DisplayTask* displayTask(const QString& id) {
+    for (const DisplayTask& t : displayTasks()) if (t.id == id) return &t;
+    return nullptr;
 }

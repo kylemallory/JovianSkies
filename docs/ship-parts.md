@@ -50,7 +50,7 @@ jovian-skies --assets assets --check-assets            # validate everything and
   - `map_Kd`: an albedo texture. It multiplies `Kd`, so a white `Kd` shows the texture as painted.
   - Inside the game the material is named `<part id>/<name>`, e.g. `acme/wing/ScorchedPaint`.
 - **Glass.** It is drawn only from outside (from the seat you look through it). Put glass in a separate OBJ and mark that piece `"visible": "exterior"`.
-- **Cockpit screens.** `Display0`–`Display2` are the three live screens (systems, ship diagram, navigation). Their UVs map the screen image (0..1). Interior-only geometry uses `"visible": "interior"`.
+- **Cockpit screens.** `Display0`–`Display15` are live screens; the ship file's `"screens"` say which is which (below). Their UVs map the screen image (0..1). Interior-only geometry uses `"visible": "interior"`.
 - **Skins** are declared per ship. Each one swaps materials and can define new ones with textures:
 
 ```json
@@ -122,6 +122,10 @@ Swap keys are a material's full name or its short name (`ScorchedPaint`). Textur
     {"id": "coilgun_R", "parent": "arm_R", "part": "weapons/coil-gun", "socket": "coilgun"},
     {"id": "collector_R", "parent": "radiator_R", "part": "cooling/droplet-collector", "socket": "deploy",
      "joint": {"type": "prismatic", "axis": [1, 0, 0], "channel": "radiator.extension", "scale": 4.5, "min": 0, "max": 4.5}}
+  ],
+  "screens": [
+    {"id": "cockpit.left", "display": 0, "size": [512, 320], "task": "systems"},
+    {"id": "cockpit.top", "display": 3, "size": [1024, 192], "task": "status"}
   ]
 }
 ```
@@ -131,6 +135,14 @@ Swap keys are a material's full name or its short name (`ScorchedPaint`). Textur
 - Without a socket, the transform is relative to the parent node.
 - A node without `part` is just a frame, for example an extra gimbal axis.
 - `visible` on a node applies to its part and everything below it.
+
+**Screens.** Each entry is a surface a display task can be drawn on (see "Displays are tasks drawn on surfaces" in the design notes):
+
+- `id`: the surface's name (`surface.list`, `display.assign`).
+- `display`: the material `Display<n>` (0–15) whose pieces show it. Two screens can't share one.
+- `size`: texture pixels, `[width, height]` (default 512 × 320). Match the quad's aspect.
+- `task`: the display task shown by default (`display.tasks` lists them).
+- `transparent`: glass. Its light adds to what's behind it, instead of replacing it.
 
 **Joints.** A node's joint moves it, and everything below it, relative to its parent:
 

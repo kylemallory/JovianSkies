@@ -304,6 +304,30 @@ void GameWindow::registerCommands() {
                      pendingShot_ = a.isEmpty() ? QString("jovian-skies-%1.png").arg(QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")) : a[0];
                      return "saving " + pendingShot_;
                  });
+    // ---------------- Displays and surfaces ----------------
+    auto saved = [this](const QString& r) { if (!r.startsWith("error") && !loadingConfig_) saveSettings(); return r; };
+    c.addCommand("surface.list", "", "List the display surfaces: the HUD layouts (cockpit and chase view) and this ship's cockpit screens.",
+                 [this](const QStringList&) { return surfaces_.list(cockpit_); });
+    c.addCommand("surface.push", "<id> <x,y> <w,h> [task=..] [align=tl|t|tr|l|c|r|bl|b|br] [scale=..] [opacity=..] [margin=..] [layout=cockpit|chase]",
+                 "Add a HUD surface (or move an existing one) on top of this view's layout. x,y is its centre and w,h its size, in "
+                 "fractions of the view: 0,0 is the middle (y up) and 1,1 the whole view.",
+                 [saved, this](const QStringList& a) { return saved(surfaces_.push(a)); });
+    c.addCommand("surface.pop", "<id> [layout=cockpit|chase]", "Remove a HUD surface from this view's layout.",
+                 [saved, this](const QStringList& a) { return saved(surfaces_.pop(a)); });
+    c.addCommand("surface.identify", "", "Toggle a test pattern and the name on every surface: the HUD's and the cockpit screens.",
+                 [this](const QStringList&) { surfaces_.identify = !surfaces_.identify; screenTimer_ = 0; return QString(surfaces_.identify ? "identifying surfaces (surface.identify again to stop)" : "surfaces back to normal"); });
+    c.addCommand("surface.reset", "", "Back to the ship's displays and the default HUD layouts (drops your changes).", [this](const QStringList&) {
+        const sj::asset::ShipModel* flown = lib_.ship("metis");
+        surfaces_.reset(flown ? flown->def : nullptr);
+        screenTimer_ = 0;
+        saveSettings();
+        return QString("displays reset to the defaults");
+    });
+    c.addCommand("display.assign", "<task|none> <surface> [surface...] [layout=cockpit|chase]",
+                 "Show a display task on one or more surfaces (a HUD surface in this view's layout, or a cockpit screen).",
+                 [saved, this](const QStringList& a) { screenTimer_ = 0; return saved(surfaces_.assign(a)); });
+    c.addCommand("display.tasks", "", "List the display tasks that can be shown on a surface.", [this](const QStringList&) { return surfaces_.tasks(); });
+
     c.addCommand("save", "", "Write the settings and binds to config.cfg now.", [this](const QStringList&) {
         if (!settingsWritable_) return QString("error: settings are not saved in screenshot runs");
         saveSettings();
@@ -473,7 +497,7 @@ void GameWindow::saveSettings() {
     settings_.fovCockpit = fovCockpit_;
     QDir().mkpath(configDir());
     QFile f(configDir() + "/config.cfg");
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(cmd_.archiveText().toUtf8());
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write((cmd_.archiveText() + surfaces_.overrideText()).toUtf8());
 }
 
 void GameWindow::toggleConsole() {

@@ -85,6 +85,16 @@ struct NodeDef {
     Vis vis = Vis::Always;
 };
 
+// A physical display in the cockpit: the surface a display task can be drawn on. Its pixels show on every piece
+// whose material is "Display<display>".
+struct ScreenDef {
+    QString id;                 // surface name, e.g. "cockpit.left"
+    int display = 0;            // material Display<n>
+    int width = 512, height = 320;   // texture size, pixels
+    QString task;               // display task shown by default ("" = blank)
+    bool transparent = false;   // see-through glass: unlit pixels show what's behind
+};
+
 struct ShipDef {
     QString id, name, cls, description, file;
     bool flyable = false;
@@ -92,6 +102,7 @@ struct ShipDef {
     std::vector<ChannelDef> channels;
     std::vector<SkinDef> skins;
     std::vector<NodeDef> nodes;
+    std::vector<ScreenDef> screens;
 };
 
 // An assembled ship: rigid groups ready for upload.

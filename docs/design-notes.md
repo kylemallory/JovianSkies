@@ -4,6 +4,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-27: Displays are tasks drawn on surfaces** (user's architecture)
+
+- **A display task** draws one instrument (systems, navigation, ship vs aim, radar, status console, the world markers, gates, alerts…) from the game state into whatever area it is given. It draws only from the context, so tasks can move to their own threads later. `display.tasks` lists them.
+- **A surface** is where a task is drawn. Each surface shows one task (`display.assign <task|none> <surface>…`).
+  - **HUD surfaces** are rectangles on the viewport, stacked in push order: `surface.push <id> <x,y> <w,h> [task= align= scale= opacity= margin= layout=]`, `surface.pop <id>`. Coordinates are viewport fractions: `0,0` is the centre (y up), `1,1` the whole view.
+  - **Each view has its own layout** (cockpit, chase). The defaults are a 3×3 grid (`hud.tl` … `hud.br`) plus full-screen layers: `hud.world` (markers and flight readouts), `hud.gates`, `hud.alerts` (hits, status line, warnings, notices) and `hud.overlay` (scoreboard, network, help).
+  - **Screens** are physical displays declared by the ship file (`"screens"`: id, `Display<n>` material, pixel size, default task, `transparent` for glass). They move with the ship and can't be pushed or popped. The Metis has four: left (systems), centre (ship vs aim), right (navigation), top (status console, 1024×192).
+- **Tasks have a design size** and are scaled to fit their surface, so the same instrument renders identically on a cockpit screen or a HUD tile. Full-screen layers draw in viewport coordinates (they project world directions), clipped to their surface.
+- **The player's changes** (push, pop, assign) are appended to `config.cfg` and replay over the ship's defaults; `surface.reset` drops them. `surface.list` shows every surface; `surface.identify` toggles a test pattern and name on each one, cockpit screens included.
+
 **2026-12-27: HUD scaled with the window; autopilot arrivals aim beside the moon**
 
 - **The HUD, menus and console are laid out for 1080 lines and scaled to the window** (2× at 4K), times `ui.hud_scale` (0.5–2, saved). Everything is scaled together (text, rings, panels, marker projection), so labels can't outgrow their boxes. The cockpit screens are textures and unaffected.

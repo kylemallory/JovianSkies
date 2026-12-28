@@ -441,6 +441,28 @@ void Library::loadShip(const QString& file) {
         }
         s->skins.push_back(d);
     }
+    for (const QJsonValue& v : o.value("screens").toArray()) {
+        const QJsonObject so = v.toObject();
+        ScreenDef d;
+        d.id = so.value("id").toString();
+        const QString where = "screen \"" + d.id + "\"";
+        if (d.id.isEmpty()) { c.err("screen without an \"id\""); continue; }
+        d.display = int(c.number(so, "display", 0, where));
+        const QJsonArray sz = so.value("size").toArray();
+        if (!sz.isEmpty()) {
+            if (sz.size() != 2) c.err(where + ": \"size\" must be [width, height]");
+            else { d.width = sz[0].toInt(); d.height = sz[1].toInt(); }
+        }
+        if (d.display < 0 || d.display > 15) c.err(where + ": \"display\" must be 0-15");
+        if (d.width < 16 || d.height < 16 || d.width > 2048 || d.height > 2048) c.err(where + ": \"size\" must be 16-2048 pixels each way");
+        d.task = so.value("task").toString();
+        d.transparent = so.value("transparent").toBool(false);
+        for (const ScreenDef& e : s->screens) {
+            if (e.id == d.id) c.err(where + ": two screens with this id");
+            if (e.display == d.display) c.err(where + ": display " + QString::number(d.display) + " is already screen \"" + e.id + "\"");
+        }
+        s->screens.push_back(d);
+    }
     int k = 0;
     for (const QJsonValue& v : o.value("nodes").toArray()) {
         const QJsonObject n = v.toObject();

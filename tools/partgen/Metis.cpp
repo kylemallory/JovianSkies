@@ -294,7 +294,7 @@ void buildMetis(Out& out) {
         p.category = "cockpit";
         p.attach = "cockpit.interior";
         p.description = "Seen only from the seat: three displays (systems left, ship diagram on the centre console, navigation right) "
-                        "kept out of the band the repeater fire rises through, and the armrests.";
+                        "kept out of the band the repeater fire rises through, a status console strip above the forward view, and the armrests.";
         for (int i = 0; i < 3; ++i) {
             const float azs[3] = {40.f, 0.f, -40.f}, es[3] = {-22.f, -50.f, -22.f};
             const float az = azs[i], e = es[i], rr = 0.82f, d = float(sj::kDeg);
@@ -304,6 +304,15 @@ void buildMetis(Out& out) {
             p.add("Frame", gen::box(0.38f, 0.26f, 0.02f), bez);
             QMatrix4x4 sm = m; sm.rotate(180, 0, 1, 0); sm.rotate(90, 1, 0, 0);
             p.add(QString("Display%1").arg(i), gen::quadXZ(0.34f, 0.2125f), sm);
+        }
+        {   // The status console: a wide strip above the forward view, ~80 columns x 6 lines
+            const float e = 30.f, rr = 0.82f, d = float(sj::kDeg);
+            QMatrix4x4 m = T(0, std::sin(e * d) * rr + 0.05f, std::cos(e * d) * rr);
+            m.rotate(-e, 1, 0, 0);
+            QMatrix4x4 bez = m; bez.translate(0, 0, 0.015f);
+            p.add("Frame", gen::box(0.6f, 0.145f, 0.02f), bez);
+            QMatrix4x4 sm = m; sm.rotate(180, 0, 1, 0); sm.rotate(90, 1, 0, 0);
+            p.add("Display3", gen::quadXZ(0.56f, 0.105f), sm);
         }
         for (float sx : {-1.f, 1.f}) p.add("Frame", gen::box(0.22f, 0.1f, 0.5f), T(sx * 0.48f, -0.45f, 0.2f));
         out.write(p);
@@ -325,6 +334,15 @@ void buildMetis(Out& out) {
     s.channel("radiator.extension", 0, 1, 1, "Droplet radiators: 0 stowed, 1 deployed");
     standardSkins(s, "Io Guard", "#a88a34");
     s.node("body").set("note", "Body frame: origin at the gimbal centre, +Z thrust.");
+    auto screen = [&](const char* id, int display, int w, int h, const char* task) {
+        J sc = J::obj();
+        sc.set("id", id); sc.set("display", display); sc.set("size", J::arr({w, h})); sc.set("task", task);
+        s.screens.push(sc);
+    };
+    screen("cockpit.left", 0, 512, 320, "systems");
+    screen("cockpit.center", 1, 512, 320, "ship.aim");
+    screen("cockpit.right", 2, 512, 320, "navigation");
+    screen("cockpit.top", 3, 1024, 192, "status");
     for (int side = 0; side < 2; ++side) {
         const QString X = side == 0 ? "L" : "R";
         J& arm = s.node("arm_" + X, "body", pid("crescent_arm"));

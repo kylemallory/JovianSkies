@@ -110,7 +110,7 @@ static void testLibrary() {
                 if (lib.materials()[size_t(p.material)].display >= 0) { ++displays; CHECK(p.vis == Vis::Interior); }
                 if (p.vis == Vis::Exterior) ++exterior;
             }
-        CHECK(displays == 3);
+        CHECK(displays == 4);   // systems, ship diagram, navigation, status console
         CHECK(exterior >= 1);   // pod glass
         // Posing: the collector slides out with the radiator channel.
         std::vector<QMatrix4x4> out;
@@ -240,6 +240,44 @@ static void testContributedPart() {
     CHECK(partErr && parentErr);
 }
 
+// Cockpit screens: the surfaces display tasks are drawn on. The Metis declares four, each backed by a Display<n>
+// material its model uses; a ship file that gives two screens one display is an error.
+static void testScreens() {
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR));
+    const ShipModel* m = lib.ship("metis");
+    CHECK(m && m->def);
+    if (!m || !m->def) return;
+    CHECK(m->def->screens.size() == 4);
+    for (const ScreenDef& sc : m->def->screens) {
+        bool used = false;
+        for (const ShipModel::Group& g : m->groups)
+            for (const Piece& pc : g.pieces) used |= lib.materials()[pc.material].display == sc.display;
+        CHECK(used);
+        CHECK(!sc.task.isEmpty());
+    }
+    bool top = false;
+    for (const ScreenDef& sc : m->def->screens) top |= sc.id == "cockpit.top" && sc.display == 3 && sc.width == 1024 && sc.height == 192 && sc.task == "status";
+    CHECK(top);
+
+    QTemporaryDir tmp;
+    auto put = [&](const QString& rel, const QByteArray& data) {
+        const QString path = tmp.filePath(rel);
+        QDir().mkpath(QFileInfo(path).path());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(data);
+    };
+    put("palette.json", R"({"materials": [{"name": "Hull", "color": "#808080"}]})");
+    put("parts/pod/part.json", R"({"format": "sj-part/1", "name": "Pod", "geometry": [{"shape": "box", "size": [1, 1, 1], "material": "Hull"}]})");
+    put("ships/pod.ship.json", R"({"format": "sj-ship/1", "id": "pod", "nodes": [{"id": "pod", "part": "pod"}],
+        "screens": [{"id": "a", "display": 0}, {"id": "b", "display": 0}]})");
+    Library bad;
+    CHECK(!bad.load(tmp.path()));
+    bool dupErr = false;
+    for (const QString& e : bad.errors()) dupErr |= e.contains("already screen");
+    CHECK(dupErr);
+}
+
 int main() {
     testObjParse();
     testObjRoundTrip();
@@ -248,6 +286,7 @@ int main() {
     testLibrary();
     testContributedPart();
     testFolderLayout();
+    testScreens();
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
     std::printf("All asset tests passed.\n");
     return 0;

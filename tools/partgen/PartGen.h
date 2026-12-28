@@ -63,7 +63,7 @@ struct Part {
 struct Ship {
     QString id, name, cls, description;
     bool flyable = false;
-    J specs = J::obj(), channels = J::arr(), skins = J::arr(), nodes = J::arr();
+    J specs = J::obj(), channels = J::arr(), skins = J::arr(), nodes = J::arr(), screens = J::arr();
     J& node(const QString& nid, const QString& parent = {}, const QString& part = {});
     void channel(const QString& name, double min, double max, double def, const QString& note);
 };

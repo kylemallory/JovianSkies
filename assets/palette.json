@@ -1,6 +1,6 @@
 {
   "format": "sj-palette/1",
-  "note": "Shared materials. OBJ usemtl names that match these use them; any other name must be defined in the part's .mtl. Display0-2 are the cockpit screens.",
+  "note": "Shared materials. OBJ usemtl names that match these use them; any other name must be defined in the part's .mtl. Display0-15 are cockpit screens (a ship's \"screens\" say which is which).",
   "materials": [
     {"name": "Hull", "color": "#5d636b", "metal": 0.4, "rough": 0.55},
     {"name": "HullLight", "color": "#a9aeb4", "metal": 0.35, "rough": 0.5},
@@ -81,6 +81,15 @@
       "emissive": "#1d4a5a",
       "emissiveScale": 0.6,
       "display": 2
+    },
+    {
+      "name": "Display3",
+      "color": "#05080a",
+      "metal": 0.1,
+      "rough": 0.3,
+      "emissive": "#1d4a5a",
+      "emissiveScale": 0.6,
+      "display": 3
     }
   ]
 }
