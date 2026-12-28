@@ -16,6 +16,15 @@ namespace {
 const QColor kAmber(255, 190, 110), kCyan(143, 227, 255), kGreen(130, 235, 160), kRed(255, 110, 80);
 const QColor kDim(150, 160, 170), kText(222, 228, 232), kWarn(255, 106, 61), kPanel(8, 11, 15, 185);
 
+// Font sizes for text drawn over the view, in logical px at 1080 lines (scaled with the window). Fine is the floor:
+// nothing on the HUD is smaller (9-12 px was too small to read even at 1080p; user, 27 Dec). Instruments with a design
+// size (the cockpit screens' panels) use their own units and are scaled with their surface.
+constexpr int kFine = 13, kBody = 15, kBig = 24;
+
+// Where the stack of banners starts (the gate banner, then notices, then warnings), below the status line. In the cockpit
+// it starts below the status console screen above the canopy (as seen from the seat), so it never covers it.
+double hudStackTop(const HudContext& c) { return c.cockpit ? 186 : 42; }
+
 QFont mono(int px, bool bold = false) {
     QFont f("DejaVu Sans Mono");
     f.setStyleHint(QFont::Monospace);
@@ -57,7 +66,7 @@ struct Projector {
     }
 };
 
-void label(QPainter& p, QPointF at, const QString& s, const QColor& col, int px = 11, bool bold = false) {
+void label(QPainter& p, QPointF at, const QString& s, const QColor& col, int px = kFine, bool bold = false) {
     p.setFont(mono(px, bold));
     p.setPen(col);
     p.drawText(at, s);
@@ -81,7 +90,7 @@ void edgeArrow(QPainter& p, const QSize& size, QPointF toward, const QColor& col
     p.setBrush(col);
     p.drawPath(tri);
     p.setBrush(Qt::NoBrush);
-    label(p, pos + QPointF(-std::cos(a) * 34 - 22, -std::sin(a) * 24 + 4), text, col, 10);
+    label(p, pos + QPointF(-std::cos(a) * 34 - 22, -std::sin(a) * 24 + 4), text, col, kFine);
 }
 
 struct Row { QString k, v; QColor col = kText; };
@@ -113,9 +122,9 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         const double s = tgt ? 7 : 5;
         p.drawPolygon(QPolygonF{{sp.x(), sp.y() - s}, {sp.x() + s, sp.y()}, {sp.x(), sp.y() + s}, {sp.x() - s, sp.y()}});
         const QString dist = fmtDist(range - kBodyInfo[b].radius);
-        p.setFont(mono(11, tgt));
+        p.setFont(mono(kFine, tgt));
         p.setPen(col);
-        p.drawText(QPointF(sp.x() + s + 4, sp.y() + 4), QString("%1  %2").arg(kBodyInfo[b].name, dist));
+        p.drawText(QPointF(sp.x() + s + 4, sp.y() + 5), QString("%1  %2").arg(kBodyInfo[b].name, dist));
     }
     const QPointF mid(c.size.width() / 2.0, c.size.height() / 2.0);
     // Off screen: pin to the edge, pointing the way to turn
@@ -131,7 +140,7 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
             p.setPen(QPen(kCyan, 1.2, Qt::DashLine));
             p.setBrush(Qt::NoBrush);
             p.drawPolygon(QPolygonF{{sp.x(), sp.y() - 10}, {sp.x() + 10, sp.y()}, {sp.x(), sp.y() + 10}, {sp.x() - 10, sp.y()}});
-            p.setFont(mono(11));
+            p.setFont(mono(kFine));
             p.setPen(kCyan);
             p.drawText(QPointF(sp.x() + 14, sp.y() + 16), QString("%1 AT ARRIVAL  %2 h").arg(QString(kBodyInfo[c.navTarget].name).toUpper()).arg(c.interceptIn / 3600, 0, 'f', 1));
         }
@@ -142,7 +151,7 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         const bool on = pr.toScreen(c.camPos + c.cueDir * 1e7, sp);
         const QColor col(255, 120, 230);
         p.setBrush(Qt::NoBrush);
-        p.setFont(mono(13, true));
+        p.setFont(mono(kFine, true));
         if (on) {
             p.setPen(QPen(col, 2.0));
             p.drawEllipse(sp, 14.0, 14.0);
@@ -165,16 +174,16 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
 }
 
 void panel(QPainter& p, QPointF topLeft, double width, const QString& title, const std::vector<Row>& rs) {
-    const double lh = 17, h = 30 + rs.size() * lh + 6;
+    const double lh = 19, h = 30 + rs.size() * lh + 6;
     const QRectF r(topLeft, QSizeF(width, h));
     p.setPen(QColor(39, 48, 58));
     p.setBrush(kPanel);
     p.drawRoundedRect(r, 5, 5);
     p.setBrush(Qt::NoBrush);
-    p.setFont(mono(11, true));
+    p.setFont(mono(kFine, true));
     p.setPen(kCyan);
     p.drawText(r.adjusted(10, 7, -10, 0), Qt::AlignLeft | Qt::AlignTop, title);
-    rows(p, QRectF(r.left() + 10, r.top() + 28, width - 20, rs.size() * lh), rs, 12, lh);
+    rows(p, QRectF(r.left() + 10, r.top() + 28, width - 20, rs.size() * lh), rs, kFine, lh);
 }
 
 void bar(QPainter& p, const QRectF& r, double frac, const QColor& col) {
@@ -348,7 +357,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         p.drawLine(sp + QPointF(-30, 0), sp + QPointF(-18, 0));
         p.drawLine(sp + QPointF(18, 0), sp + QPointF(30, 0));
         p.drawLine(sp + QPointF(0, -30), sp + QPointF(0, -18));
-        label(p, sp + QPointF(-12, 46), t.inhibit ? "BLOCKED" : "AIM", t.inhibit ? kWarn : kAmber, 10);
+        label(p, sp + QPointF(-12, 46), t.inhibit ? "BLOCKED" : "AIM", t.inhibit ? kWarn : kAmber, kFine);
     }
     auto diamond = [&](QPointF at, double r, bool filled, const QColor& col, Qt::PenStyle style) {
         QPolygonF d; d << at + QPointF(0, -r) << at + QPointF(r, 0) << at + QPointF(0, r) << at + QPointF(-r, 0);
@@ -359,14 +368,14 @@ void drawMarkers(QPainter& p, const HudContext& c) {
     };
     if (pr.toScreen(dirPoint(s.bodyForward()), sp)) {
         diamond(sp, 9, t.burning, kCyan, Qt::SolidLine);
-        label(p, sp + QPointF(-128, -10), t.burning ? "DRIVES (burning)" : "DRIVES", kCyan, 10);
+        label(p, sp + QPointF(-128, -10), t.burning ? "DRIVES (burning)" : "DRIVES", kCyan, kFine);
     } else {
         edgeArrow(p, c.size, sp, kCyan, "DRIVES");
     }
     if (t.hasCmd && !t.burning) {
         if (pr.toScreen(dirPoint(t.thrustCmdWorld), sp)) {
             diamond(sp, 12, false, kCyan, Qt::DashLine);
-            label(p, sp + QPointF(14, -8), "COMMANDED", kCyan, 10);
+            label(p, sp + QPointF(14, -8), "COMMANDED", kCyan, kFine);
         } else {
             edgeArrow(p, c.size, sp, kCyan, "CMD");
         }
@@ -381,7 +390,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             p.drawLine(sp + QPointF(-9, 0), sp + QPointF(-17, 0));
             p.drawLine(sp + QPointF(9, 0), sp + QPointF(17, 0));
             p.drawLine(sp + QPointF(0, -9), sp + QPointF(0, -17));
-            label(p, sp + QPointF(-60, 34), QString("PROGRADE %1 m/s").arg(fmt(vmag, 1)), kGreen, 10);
+            label(p, sp + QPointF(-60, 34), QString("PROGRADE %1 m/s").arg(fmt(vmag, 1)), kGreen, kFine);
         } else {
             edgeArrow(p, c.size, sp, kGreen, "PROGRADE");
         }
@@ -390,7 +399,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             p.drawEllipse(sp, 9, 9);
             p.drawLine(sp + QPointF(-6, -6), sp + QPointF(6, 6));
             p.drawLine(sp + QPointF(-6, 6), sp + QPointF(6, -6));
-            label(p, sp + QPointF(12, 18), "RETROGRADE", kGreen, 10);
+            label(p, sp + QPointF(12, 18), "RETROGRADE", kGreen, kFine);
         }
     }
     // Other ships: hostiles in red (the focused one gets range/closing and an edge arrow), allies in
@@ -406,8 +415,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             const double r = focus ? 16 : 12;
             p.drawRect(QRectF(sp - QPointF(r, r), QSizeF(2 * r, 2 * r)));
             bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 4), health / maxHealth, col);
-            label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(range)), col, 10);
-            if (focus) label(p, sp + QPointF(r + 4, 6), QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), col, 10);
+            label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(range)), col, kFine);
+            if (focus) label(p, sp + QPointF(r + 4, 9), QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), col, kFine);
         } else if (focus) {
             edgeArrow(p, c.size, sp, kRed, name);
         }
@@ -420,7 +429,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         const double r = 11;
         p.drawPolygon(QPolygonF({sp + QPointF(0, -r), sp + QPointF(r, 0), sp + QPointF(0, r), sp + QPointF(-r, 0)}));
         bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 3), health / kShipHealth, col);
-        label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(norm(pos - s.pos))), col, 10);
+        label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(norm(pos - s.pos))), col, kFine);
     };
     // Lead markers for the focused hostile: where to aim so each weapon's projectile meets it.
     if (w.focusAlive()) {
@@ -439,8 +448,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             p.drawEllipse(lp, 6, 6);
             p.drawLine(lp + QPointF(-10, 0), lp + QPointF(-6, 0));
             p.drawLine(lp + QPointF(6, 0), lp + QPointF(10, 0));
-            label(p, lp + QPointF(-4, -10), tag, col, 10, true);
-            label(p, lp + QPointF(9, 14), QString("%1 s").arg(fmt(t, 2)), col, 9);
+            label(p, lp + QPointF(-4, -10), tag, col, kFine, true);
+            label(p, lp + QPointF(9, 17), QString("%1 s").arg(fmt(t, 2)), col, kFine);
         };
         lead(metis::kBoltSpeed, metis::kBoltLife, kCyan, "P");
         lead(metis::kSlugSpeed, metis::kSlugLife, kAmber, "C");
@@ -471,9 +480,9 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
     for (double km : {2.0, 5.0, 10.0}) {
         p.setPen(QPen(QColor(60, 90, 100, 110), 1, Qt::DotLine));
         p.drawEllipse(ctr, scale(km * 1000), scale(km * 1000));
-        label(p, ctr + QPointF(3, -scale(km * 1000) + 10), QString::number(km, 'g', 2), QColor(90, 130, 140, 170), 8);
+        label(p, ctr + QPointF(3, -scale(km * 1000) + 10), QString::number(km, 'g', 2), QColor(90, 130, 140, 170), kFine);
     }
-    label(p, ctr + QPointF(-R, -R + 4), "RADAR 20 km", QColor(120, 200, 230, 200), 9, true);
+    label(p, ctr + QPointF(-R, -R + 4), "RADAR 20 km", QColor(120, 200, 230, 200), kFine, true);
     // Field of view wedge
     const double half = std::atan(std::tan(c.fov * kDeg / 2) * c.size.width() / std::max(1, c.size.height()));
     p.setPen(QPen(QColor(120, 200, 230, 70), 1));
@@ -521,7 +530,7 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
     if (w.zoneActive) {
         const double dz = norm(w.zonePos - pod);
         label(p, ctr + QPointF(-R, R + 18), dz < kZoneRadius ? QString("IN DRONE ZONE") : QString("ZONE %1").arg(fmtDist(dz)),
-              dz < kZoneRadius ? kWarn : QColor(255, 190, 80), 10, true);
+              dz < kZoneRadius ? kWarn : QColor(255, 190, 80), kFine, true);
     }
     p.restore();
 }
@@ -543,7 +552,7 @@ void drawThreats(QPainter& p, const HudContext& c) {
                 const double ang = std::atan(kZoneRadius / dz);
                 const double rpx = std::clamp(ang / (c.fov * kDeg / 2) * c.size.height() / 2, 10.0, 600.0);
                 p.drawEllipse(sp, rpx, rpx);
-                label(p, sp + QPointF(-40, -rpx - 6), QString("DRONE ZONE %1").arg(fmtDist(dz)), zc, 10, true);
+                label(p, sp + QPointF(-40, -rpx - 6), QString("DRONE ZONE %1").arg(fmtDist(dz)), zc, kFine, true);
             } else {
                 edgeArrow(p, c.size, sp, zc, "ZONE");
             }
@@ -572,7 +581,7 @@ void drawThreats(QPainter& p, const HudContext& c) {
                 p.drawLine(k, k - QPointF(qx * 9, 0));
                 p.drawLine(k, k - QPointF(0, qy * 9));
             }
-            label(p, sp + QPointF(-r0, -r0 - 6), "HIT BY " + name, col, 11, true);
+            label(p, sp + QPointF(-r0, -r0 - 6), "HIT BY " + name, col, kFine, true);
         } else {
             edgeArrow(p, c.size, sp, col, QString("HIT: %1 %2").arg(name, fmtDist(range)));
         }
@@ -580,8 +589,8 @@ void drawThreats(QPainter& p, const HudContext& c) {
 }
 
 void drawStatusLine(QPainter& p, const HudContext& c) {
-    p.setFont(mono(13, true));
-    const QRectF r(c.size.width() / 2.0 - 380, 12, 760, 24);
+    p.setFont(mono(kBody, true));
+    const QRectF r(c.size.width() / 2.0 - 500, 10, 1000, 26);
     p.setPen(Qt::NoPen);
     p.setBrush(kPanel);
     p.drawRoundedRect(r, 4, 4);
@@ -653,7 +662,7 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "Rear ring        look/shoot straight back through it.",
         "Nothing slows you down but thrust.",
     };
-    p.setFont(mono(12));
+    p.setFont(mono(kFine));
     for (int i = 0; i < left.size(); ++i) { p.setPen(i == 0 ? kCyan : kText); p.drawText(QPointF(r.left() + 24, r.top() + 34 + i * 25), left[i]); }
     for (int i = 0; i < right.size(); ++i) { p.setPen(i == 0 ? kCyan : kText); p.drawText(QPointF(r.left() + 420, r.top() + 34 + i * 25), right[i]); }
     p.setPen(kDim);
@@ -684,7 +693,9 @@ void screenTitle(QPainter& p, const QSizeF& area, const QString& title) {
 void taskSystems(QPainter& p, const QSizeF& area, const HudContext& c) {
     const Ship& s = c.world->ship;
     screenTitle(p, area, "SYSTEMS");
-    rows(p, QRectF(14, 48, area.width() - 28, 220), systemsRows(s), 17, 22);
+    const std::vector<Row> rs = systemsRows(s);
+    const double lh = std::min(22.0, (area.height() - 48 - 40) / std::max<size_t>(1, rs.size()));   // leave room for the heat bar
+    rows(p, QRectF(14, 48, area.width() - 28, rs.size() * lh), rs, lh >= 20 ? 17 : 15, lh);
     bar(p, QRectF(14, area.height() - 24, area.width() - 28, 10), s.heat / metis::kHeatMax, s.heat > 0.8 * metis::kHeatMax ? kWarn : kAmber);
     label(p, QPointF(14, area.height() - 30), "HEAT SINK", kDim, 13);
 }
@@ -693,7 +704,7 @@ void taskShipAim(QPainter& p, const QSizeF& area, const HudContext& c) {
     if (!c.world->self.alive) return;
     screenTitle(p, area, "YOUR SHIP vs. YOUR AIM");
     drawBodyDiagram(p, c.world->ship, QRectF(6, 44, area.width() - 12, area.height() - 54));
-    label(p, QPointF(14, area.height() - 8), "seen from above/behind your seat", kDim, 13);
+    label(p, QPointF(14, area.height() - 8), "seen from above/behind your seat", kDim, 17);
 }
 
 void taskNavigation(QPainter& p, const QSizeF& area, const HudContext& c) {
@@ -752,11 +763,11 @@ void drawGates(QPainter& p, const HudContext& c) {
         p.drawEllipse(sp, ri, ri);
         // countdown and what, close to the gate
         p.setPen(col);
-        p.setFont(mono(12, true));
+        p.setFont(mono(kBody, true));
         const QPointF at(sp.x() + std::max(ro, 18.0) * 0.72 + 8, sp.y() - std::max(ro, 18.0) * 0.72);
         p.drawText(at, burnNow ? (g.burning ? QString("BURN %1").arg(clock(g.cutIn)) : QString("BURN NOW")) : QString("COAST %1").arg(clock(g.ignIn)));
-        p.setFont(mono(10));
-        p.drawText(at + QPointF(0, 14), g.burning ? QString("%1 m/s to go").arg(g.dv, 0, 'f', 0) : QString("Δv %1 m/s").arg(g.dv, 0, 'f', 0));
+        p.setFont(mono(kFine));
+        p.drawText(at + QPointF(0, 17), g.burning ? QString("%1 m/s to go").arg(g.dv, 0, 'f', 0) : QString("Δv %1 m/s").arg(g.dv, 0, 'f', 0));
     } else {   // which way to turn
         QPointF d = sp - mid;
         const double len = std::hypot(d.x(), d.y());
@@ -767,23 +778,23 @@ void drawGates(QPainter& p, const HudContext& c) {
         p.setBrush(col);
         p.drawPolygon(QPolygonF{tip + d * 14, tip - d * 4 + nrm * 9, tip - d * 4 - nrm * 9});
         p.setBrush(Qt::NoBrush);
-        p.setFont(mono(11, true));
+        p.setFont(mono(kFine, true));
         p.drawText(tip - d * 26 + QPointF(-30, 4), burnNow ? (g.burning ? QString("BURN %1").arg(clock(g.cutIn)) : QString("BURN NOW")) : QString("COAST %1").arg(clock(g.ignIn)));
     }
     // Banner: what to do, and when
-    const QRectF band(W / 2.0 - 340, 36, 680, 40);
+    const QRectF band(W / 2.0 - 380, hudStackTop(c), 760, 44);
     p.setPen(Qt::NoPen);
     p.setBrush(flash ? QColor(60, 6, 4, 200) : QColor(30, 10, 28, 175));
     p.drawRoundedRect(band, 3, 3);
     p.setBrush(Qt::NoBrush);
     p.setPen(flash ? red : magenta);
-    p.setFont(mono(13, true));
-    p.drawText(band.adjusted(0, 2, 0, -20), Qt::AlignCenter, flash ? QString("OFF COURSE — aim into the gate") : c.navInstruction);
-    p.setFont(mono(11));
+    p.setFont(mono(kBody, true));
+    p.drawText(band.adjusted(0, 2, 0, -22), Qt::AlignCenter, flash ? QString("OFF COURSE — aim into the gate") : c.navInstruction);
+    p.setFont(mono(kFine));
     const QString line2 = g.burning ? QString("cut-off in %1  ·  %2 m/s to go").arg(clock(g.cutIn)).arg(g.dv, 0, 'f', 0)
                         : burnNow  ? QString("burn now  ·  Δv %1 m/s  ·  %2 s").arg(g.dv, 0, 'f', 0).arg(g.cutIn - g.ignIn, 0, 'f', 0)
                                    : QString("burn in %1  ·  Δv %2 m/s  ·  %3 s burn").arg(clock(g.ignIn)).arg(g.dv, 0, 'f', 0).arg(g.cutIn - g.ignIn, 0, 'f', 0);
-    p.drawText(band.adjusted(0, 20, 0, 0), Qt::AlignCenter, line2);
+    p.drawText(band.adjusted(0, 22, 0, -2), Qt::AlignCenter, line2);
 }
 
 
@@ -803,17 +814,17 @@ void taskWorld(QPainter& p, const QSizeF&, const HudContext& c) {
     p.drawEllipse(QPointF(W / 2.0, H / 2.0), 2.0, 2.0);
     const QPointF ctr(W / 2.0, H / 2.0);
     const double vmag = norm(w.relativeVelocity(c.ref));
-    label(p, ctr + QPointF(-260, -4), QString("%1 m/s").arg(fmt(vmag, 1)), kGreen, 15, true);
-    label(p, ctr + QPointF(-260, 14), QString("vs %1").arg(refFrameName(c.ref, c.world)), kGreen, 10);
+    label(p, ctr + QPointF(-260, -4), QString("%1 m/s").arg(fmt(vmag, 1)), kGreen, kBody, true);
+    label(p, ctr + QPointF(-260, 16), QString("vs %1").arg(refFrameName(c.ref, c.world)), kGreen, kFine);
     const Telemetry& t = s.tel;
     QString drive = "COAST";
     QColor dc = kDim;
     if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
     else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
-    label(p, ctr + QPointF(150, -4), drive, dc, 15, true);
-    label(p, ctr + QPointF(150, 14), QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), kDim, 10);
-    label(p, ctr + QPointF(-260, 32), QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, 13, true);
-    label(p, ctr + QPointF(150, 32), QString("COIL %1|%2%3").arg(s.ammo[0]).arg(s.ammo[1]).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
+    label(p, ctr + QPointF(150, -4), drive, dc, kBody, true);
+    label(p, ctr + QPointF(150, 16), QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), kDim, kFine);
+    label(p, ctr + QPointF(-260, 36), QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, kFine, true);
+    label(p, ctr + QPointF(150, 36), QString("COIL %1|%2%3").arg(s.ammo[0]).arg(s.ammo[1]).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
           t.coilAligning ? kAmber : kDim, 12, true);
 }
 
@@ -848,9 +859,10 @@ void taskAlerts(QPainter& p, const QSizeF&, const HudContext& c) {
     drawThreats(p, c);
     drawStatusLine(p, c);
     const QStringList warn = warnings(c);
-    const double y0 = 42 + c.toasts.size() * 24 + 4 + (c.gates.empty() ? 0 : 44);   // below the gate banner, never under it
+    const double toastTop = hudStackTop(c) + (c.gates.empty() ? 0 : 48);   // below the gate banner, never under it
+    const double y0 = toastTop + c.toasts.size() * 24 + 4;
     for (int i = 0; i < warn.size(); ++i) {
-        p.setFont(mono(14, true));
+        p.setFont(mono(kBody, true));
         const QRectF r(W / 2.0 - 320, y0 + i * 24, 640, 22);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(40, 8, 4, 170));
@@ -860,14 +872,14 @@ void taskAlerts(QPainter& p, const QSizeF&, const HudContext& c) {
         p.drawText(r, Qt::AlignCenter, warn[i]);
     }
     if (c.ejectHold > 0) {
-        p.setFont(mono(22, true));
+        p.setFont(mono(kBig, true));
         p.setPen(kWarn);
         p.drawText(QRectF(0, H / 2.0 + 60, W, 30), Qt::AlignCenter, QString("EJECTING — keep holding Backspace (%1 s)").arg(fmt(1.5 * (1 - c.ejectHold), 1)));
     }
     for (int i = 0; i < c.toasts.size(); ++i) {
-        p.setFont(mono(13, true));
+        p.setFont(mono(kBody, true));
         p.setPen(kAmber);
-        p.drawText(QRectF(W / 2.0 - 300, 42 + i * 24, 600, 22), Qt::AlignCenter, c.toasts[i]);
+        p.drawText(QRectF(W / 2.0 - 300, toastTop + i * 24, 600, 22), Qt::AlignCenter, c.toasts[i]);
     }
 }
 
@@ -895,12 +907,12 @@ void taskOverlays(QPainter& p, const QSizeF&, const HudContext& c) {
         p.drawRoundedRect(r, 6, 6);
         p.setBrush(Qt::NoBrush);
         double y = r.top() + 28;
-        label(p, QPointF(r.left() + 18, y), "NETWORK   [N] close", kCyan, 13, true); y += 24;
-        label(p, QPointF(r.left() + 18, y), c.netStatus, kText, 13); y += 26;
-        label(p, QPointF(r.left() + 18, y), c.netGames.isEmpty() ? "No other games found on the LAN yet (they announce every 5 s)." : "Press a number to join:  (L leaves your current game)", kDim, 12); y += 22;
-        for (const QString& g : c.netGames) { label(p, QPointF(r.left() + 30, y), g, kAmber, 13); y += 22; }
-        if (!c.netLog.isEmpty()) { y += 6; label(p, QPointF(r.left() + 18, y), "DAMAGE REPORTS (host)", kCyan, 12, true); y += 20; }
-        for (const QString& l : c.netLog) { label(p, QPointF(r.left() + 30, y), l, kDim, 11); y += 18; }
+        label(p, QPointF(r.left() + 18, y), "NETWORK   [N] close", kCyan, kFine, true); y += 24;
+        label(p, QPointF(r.left() + 18, y), c.netStatus, kText, kFine); y += 26;
+        label(p, QPointF(r.left() + 18, y), c.netGames.isEmpty() ? "No other games found on the LAN yet (they announce every 5 s)." : "Press a number to join:  (L leaves your current game)", kDim, kFine); y += 22;
+        for (const QString& g : c.netGames) { label(p, QPointF(r.left() + 30, y), g, kAmber, kFine); y += 22; }
+        if (!c.netLog.isEmpty()) { y += 6; label(p, QPointF(r.left() + 18, y), "DAMAGE REPORTS (host)", kCyan, kFine, true); y += 20; }
+        for (const QString& l : c.netLog) { label(p, QPointF(r.left() + 30, y), l, kDim, kFine); y += 20; }
     }
     if (c.help) drawHelp(p, c);
 }
@@ -908,11 +920,11 @@ void taskOverlays(QPainter& p, const QSizeF&, const HudContext& c) {
 void taskRadar(QPainter& p, const QSizeF& area, const HudContext& c) { drawRadar(p, c, QPointF(area.width() / 2, 112)); }
 
 void taskScore(QPainter& p, const QSizeF&, const HudContext& c) {
-    label(p, QPointF(6, 18), QString("KILLS %1   DEATHS %2").arg(c.world->self.kills).arg(c.world->self.deaths), kAmber, 14, true);
+    label(p, QPointF(6, 18), QString("KILLS %1   DEATHS %2").arg(c.world->self.kills).arg(c.world->self.deaths), kAmber, kBody, true);
 }
 
 void taskFooter(QPainter& p, const QSizeF& area, const HudContext& c) {
-    p.setFont(mono(11));
+    p.setFont(mono(kFine));
     p.setPen(kDim);
     const QString sound = !c.audio ? "no audio" : c.muted ? "muted [M]" : "sound [M]";
     if (c.cockpit) {

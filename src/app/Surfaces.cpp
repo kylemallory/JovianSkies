@@ -56,11 +56,11 @@ std::vector<HudSurface> defaultLayout(bool cockpit) {
     if (cockpit) {   // lean: the cockpit screens carry the rest
         set("hud.tl", "score");
         set("hud.tr", "radar");
-        set("hud.bc", "ship.aim", 0.37);
-    } else {         // chase view: no screens to look at, so the panels are on the HUD
-        set("hud.tl", "navigation", 0.7);
-        set("hud.tr", "systems", 0.6);
-        set("hud.bc", "ship.aim", 0.6);
+        set("hud.bc", "ship.aim", 0.5);   // a glance: the centre screen has it full size
+    } else {         // chase view: no screens to look at, so the panels are on the HUD, full size (they fit a grid cell at 1080p)
+        set("hud.tl", "navigation");
+        set("hud.tr", "systems");
+        set("hud.bc", "ship.aim", 0.7);   // smaller: it would cover the ship
         set("hud.br", "radar");
     }
     return v;

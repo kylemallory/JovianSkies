@@ -4,6 +4,12 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-27: HUD font sizes: a short ladder with a floor** (user: fine print too small even at 1080p)
+
+- Text drawn over the view uses three sizes, in logical px at 1080 lines (scaled with the window): **Fine 13** (the floor: labels, sub-lines, footer, radar), **Body 15** (main readouts, status line, gate banner, notices, warnings, score) and **Big 24** (ejecting). They were 8–22 px in about a dozen sizes, with fine print at 8–12.
+- Instruments with a design size (the cockpit screens' panels) keep their own units. In the chase view the HUD shows them full size, since they fit a grid cell at 1080p (they were shrunk to 0.6–0.7, which made their rows ~10 px). The exception is ship-vs-aim at 0.7, which would otherwise cover the ship.
+- The banner stack (gate banner, then notices, then warnings) starts below the status line, and in the cockpit below the status console screen, so it never covers it.
+
 **2026-12-27: Pick the GPU by vendor, not boot order**
 
 - On hybrid machines the game renders on the discrete GPU. It is now chosen by vendor: NVIDIA with its own driver first, then a non-Intel GPU beside an Intel chip, then the GPU that isn't driving the display. Guessing "the non-boot GPU is discrete" picked the Intel chip on a laptop driving its display from NVIDIA, and Mesa then ran the game on zink (OpenGL over Vulkan), which crashed and deadlocked under window resizes.
