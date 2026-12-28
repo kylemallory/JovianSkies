@@ -85,11 +85,12 @@ jobs:
           ls -la dist
       - name: Smoke test (render 60 frames; the runner has no GPU, so a copy runs on current Mesa llvmpipe)
         shell: bash
-        env: { GH_TOKEN: '${{ github.token }}', GALLIUM_DRIVER: llvmpipe }
+        env: { GH_TOKEN: '${{ github.token }}', GALLIUM_DRIVER: llvmpipe, QT_OPENGL: software }
         run: |
           gh release download -R pal1000/mesa-dist-win -p 'mesa3d-*-release-msvc.7z' -D "$RUNNER_TEMP"
           7z x -y -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP"/mesa3d-*-release-msvc.7z > /dev/null
-          cp -r build-release/deploy smoke && cp "$RUNNER_TEMP"/mesa/x64/*.dll smoke/
+          # Qt's software slot is opengl32sw.dll (else it finds the old one on PATH, in Qt's bin): current Mesa goes there
+          cp -r build-release/deploy smoke && cp "$RUNNER_TEMP"/mesa/x64/*.dll smoke/ && mv smoke/opengl32.dll smoke/opengl32sw.dll
           timeout 300 smoke/jovian-skies.exe --offline --no-drones --screenshot "$(cygpath -w "$PWD/shot-windows.png")" --frames 60 || true
           ls "$APPDATA/JovianSkies/Jovian Skies/logs" 2>/dev/null; cat "$APPDATA"/JovianSkies/*/logs/*.log 2>/dev/null | grep -E "gpu:|renderer|WARNING|CRITICAL" | head -20
           test -s shot-windows.png
@@ -100,7 +101,7 @@ jobs:
         with: { name: screenshot-windows, path: shot-windows.png, if-no-files-found: ignore }
 
   macos:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
