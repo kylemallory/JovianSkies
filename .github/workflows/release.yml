@@ -72,7 +72,8 @@ jobs:
         run: |
           VERSION="$(git describe --always --dirty)"
           cmake --install build-release --prefix build-release/deploy
-          windeployqt --release --no-translations build-release/deploy/jovian-skies.exe
+          # No opengl32sw.dll: Qt's software fallback is Mesa 11 (OpenGL 3.0), which can't run our 3.3 shaders
+          windeployqt --release --no-translations --no-opengl-sw build-release/deploy/jovian-skies.exe
           # The C++ runtime next to the exe (app-local), so it runs on a PC without it and needs no admin to install
           cp "$(cygpath -u "$VCToolsRedistDir")"/x64/Microsoft.VC*.CRT/*.dll build-release/deploy/
           mkdir -p dist
@@ -82,11 +83,14 @@ jobs:
             /DOutputDir="$(cygpath -w "$PWD/dist")" "$(cygpath -w packaging/windows/installer.iss)"
           (cd build-release/deploy && 7z a -tzip "../../dist/Jovian_Skies-$VERSION-windows-x64.zip" . > /dev/null)
           ls -la dist
-      - name: Smoke test (render 60 frames, Mesa software GL bundled as opengl32sw.dll)
+      - name: Smoke test (render 60 frames; the runner has no GPU, so a copy runs on current Mesa llvmpipe)
         shell: bash
-        env: { QT_OPENGL: software }
+        env: { GH_TOKEN: '${{ github.token }}', GALLIUM_DRIVER: llvmpipe }
         run: |
-          timeout 300 build-release/deploy/jovian-skies.exe --offline --no-drones --screenshot "$(cygpath -w "$PWD/shot-windows.png")" --frames 60 || true
+          gh release download -R pal1000/mesa-dist-win -p 'mesa3d-*-release-msvc.7z' -D "$RUNNER_TEMP"
+          7z x -y -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP"/mesa3d-*-release-msvc.7z > /dev/null
+          cp -r build-release/deploy smoke && cp "$RUNNER_TEMP"/mesa/x64/*.dll smoke/
+          timeout 300 smoke/jovian-skies.exe --offline --no-drones --screenshot "$(cygpath -w "$PWD/shot-windows.png")" --frames 60 || true
           ls "$APPDATA/JovianSkies/Jovian Skies/logs" 2>/dev/null; cat "$APPDATA"/JovianSkies/*/logs/*.log 2>/dev/null | grep -E "gpu:|renderer|WARNING|CRITICAL" | head -20
           test -s shot-windows.png
       - uses: actions/upload-artifact@v4
