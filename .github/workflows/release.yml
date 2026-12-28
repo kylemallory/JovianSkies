@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 env:
-  QT_VERSION: '6.8.3'
+  QT_VERSION: '6.10.*'   # 6.9+ (QImage::flipped); matches the local build
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -58,7 +58,7 @@ jobs:
         env: { QT_QPA_PLATFORM: offscreen }
         run: |
           cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-release
+          cmake --build build-release -- -k 0   # every error in one run
           ctest --test-dir build-release --output-on-failure
       - name: Package
         shell: bash
@@ -77,7 +77,7 @@ jobs:
         with: { name: windows, path: 'dist/*', retention-days: 14 }
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -89,7 +89,7 @@ jobs:
           brew list ninja > /dev/null 2>&1 || brew install ninja
           cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
-          cmake --build build-release
+          cmake --build build-release -- -k 0   # every error in one run
           ctest --test-dir build-release --output-on-failure
       - name: Package
         run: |

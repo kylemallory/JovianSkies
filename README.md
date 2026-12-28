@@ -15,7 +15,7 @@ The Sun, Jupiter and Io follow a real ephemeris. The sky is NASA's Deep Star Map
 
 ## Build
 
-Requires CMake 3.21+, a C++20 compiler, and Qt 6.5+ (Core, Gui, OpenGL, Network), with OpenGL 3.3.
+Requires CMake 3.21+, a C++20 compiler, and Qt 6.9+ (Core, Gui, OpenGL, Network), with OpenGL 3.3.
 Qt Multimedia is optional: with it you get sound, without it the game builds silent.
 
 ```sh

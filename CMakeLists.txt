@@ -42,7 +42,7 @@ set_tests_properties(core_flight PROPERTIES LABELS flight TIMEOUT 3600)
 
 # --- Qt client: Qt 6 Core/Gui/OpenGL/Network (Multimedia optional) ---
 if(SJ_BUILD_APP)
-  find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui OpenGL Network)
+  find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui OpenGL Network)
   qt_standard_project_setup()
 
   # Ship assets: shape library, OBJ/MTL, part and ship assembly files (Qt Core/Gui, no OpenGL)
@@ -132,7 +132,7 @@ if(SJ_BUILD_APP)
   endif()
   set_source_files_properties(src/app/Net.cpp src/app/GameBus.cpp PROPERTIES COMPILE_DEFINITIONS "SJ_BUILD_ID=\"${SJ_BUILD_ID}\"")
   # Sound is optional: built when Qt Multimedia is available, silent otherwise.
-  find_package(Qt6 6.5 QUIET OPTIONAL_COMPONENTS Multimedia)
+  find_package(Qt6 6.9 QUIET OPTIONAL_COMPONENTS Multimedia)
   if(TARGET Qt6::Multimedia)
     target_link_libraries(jovian-skies PRIVATE Qt6::Multimedia)
     target_compile_definitions(jovian-skies PRIVATE SJ_HAVE_AUDIO)

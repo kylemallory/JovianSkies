@@ -11,7 +11,9 @@ namespace sj::scenario {
 
 namespace {
 
-std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
+#if defined(__GNUC__) || defined(__clang__)
+std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));   // checks the arguments (GCC, Clang)
+#endif
 std::string fmt(const char* f, ...) {
     char buf[512];
     va_list a;
