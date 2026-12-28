@@ -94,7 +94,8 @@ void Console::draw(QPainter& p, const QSize& size, double now) {
     p.fillRect(QRect(0, 0, size.width(), H), QColor(4, 7, 10, 228));
     p.setPen(QColor(233, 168, 76, 160));
     p.drawLine(0, H, size.width(), H);
-    QFont f("monospace");
+    QFont f;
+    f.setFamilies({"DejaVu Sans Mono", "Menlo", "Consolas", "monospace"});   // Linux, macOS (DejaVu-derived), Windows
     f.setStyleHint(QFont::Monospace);
     f.setPixelSize(14);
     p.setFont(f);

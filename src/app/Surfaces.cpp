@@ -10,7 +10,8 @@
 namespace {
 
 QFont monoFont(int px, bool bold = false) {
-    QFont f("DejaVu Sans Mono");
+    QFont f;
+    f.setFamilies({"DejaVu Sans Mono", "Menlo", "Consolas", "monospace"});   // Linux, macOS (DejaVu-derived), Windows
     f.setStyleHint(QFont::Monospace);
     f.setPixelSize(std::max(1, px));
     f.setBold(bold);

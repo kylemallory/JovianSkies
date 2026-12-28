@@ -26,7 +26,8 @@ constexpr int kFine = 13, kBody = 15, kBig = 24;
 double hudStackTop(const HudContext& c) { return c.cockpit ? 186 : 42; }
 
 QFont mono(int px, bool bold = false) {
-    QFont f("DejaVu Sans Mono");
+    QFont f;
+    f.setFamilies({"DejaVu Sans Mono", "Menlo", "Consolas", "monospace"});   // Linux, macOS (DejaVu-derived), Windows
     f.setStyleHint(QFont::Monospace);
     f.setPixelSize(px);
     f.setBold(bold);

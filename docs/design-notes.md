@@ -4,6 +4,19 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: Windows, macOS and Linux builds from GitHub Actions** (user)
+
+- One workflow builds, tests and packages all three on GitHub-hosted runners (free for a public repo). A `v*` tag publishes a Release. All three come from one commit, so they share a build id and can play together on a LAN.
+- **One download, one action:** Windows gets an Inno Setup installer that installs per user, so there's no admin prompt (plus a zip). macOS gets a drag-to-Applications .dmg with a universal (Apple Silicon + Intel) app. Linux keeps the AppImage, now built on Ubuntu 22.04 so it runs on older distros.
+- **Not signed or notarised** (Apple Developer ID $99/yr; a Windows certificate ~$100–300/yr). The release notes say how to open them. Revisit if players outside the circle of friends arrive.
+- **Seen to run, not just built:** each job launches the packaged game and uploads a screenshot. The runners have no GPU: Linux uses Mesa under Xvfb; Windows uses current Mesa llvmpipe in a test copy. Qt's bundled `opengl32sw.dll` is Mesa 11 (OpenGL 3.0), can't run our 3.3 shaders, and isn't shipped.
+- **Platform details:**
+  - Windows and macOS launch without a terminal, so the log also goes to `<app data>/logs/session-*.log` (newest 10).
+  - The ship bus is a named pipe on Windows.
+  - The hybrid-GPU picker is Linux only; Windows exports the NVIDIA and AMD discrete-GPU hints.
+  - The macOS bundle carries the Local Network usage text that macOS 15 needs for LAN games.
+  - HUD fonts fall back to Menlo (macOS) and Consolas (Windows).
+
 **2026-12-28: Time warp eases; the gate's outer ring fades at the end** (user)
 
 - **Warp eases instead of jumping** (`core/TimeWarp.h`): one factor of 10 per 2.5 s of real time, up or down, to any rate (1× → 1000× takes 7.5 s). Dropping from 1000× to 1× in one frame made the ship appear to jump.

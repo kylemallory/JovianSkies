@@ -7,7 +7,7 @@ Guidance for AI coding agents (and humans) working on Jovian Skies.
 Jovian Skies is a physics-first, multiplayer 3D space fighter. The battle is in low orbit around Io. The player flies the SJ-2 Metis, a gimballed-pod fighter.
 
 - C++20, Qt 6 and CMake. Keyboard and mouse only.
-- Shipped to testers as an AppImage.
+- Shipped for Linux (AppImage), Windows (installer or zip) and macOS (.dmg), built by GitHub Actions.
 - Repository: https://github.com/kylemallory/JovianSkies. Day-to-day work goes on `develop`.
 
 **Read first:**
@@ -54,7 +54,12 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes), ON
 - **New voice clips:** run `tools/make_voice.sh` (needs espeak-ng), then re-run cmake so the clips get embedded.
 - **New or changed asset files** are picked up by cmake's glob on the next build. The game embeds `assets/`, so rebuild after editing them, or run with `--assets assets`.
 - **Built-in ships:** `sj_partgen --out assets` writes them from code (`tools/partgen`). It keeps existing files unless given `--force`; never use `--force` on parts someone has edited by hand.
-- **Releases:** `tools/make_appimage.sh` builds `dist/Jovian_Skies-<git describe>-x86_64.AppImage`. Keep only the newest AppImage in `dist/`.
+- **Releases:**
+  - `.github/workflows/release.yml` builds, tests and packages all three platforms on every push to `develop` (and `ci/**` branches). Each job also launches the packaged game and uploads a 60-frame screenshot (`screenshot-<os>` artifacts), so every platform is seen to run.
+  - Pushing a tag `v*` publishes a GitHub Release with the Windows installer and zip, the macOS .dmg and the AppImage, using `packaging/release-notes.md`. All come from one commit, so they share a build id and can play together.
+  - Locally, `tools/make_appimage.sh` builds `dist/Jovian_Skies-<git describe>-x86_64.AppImage`. Keep only the newest AppImage in `dist/`.
+  - Platform packaging lives in `packaging/` (Windows icon, resource script and Inno Setup script; the macOS Info.plist).
+  - Nothing is code-signed or notarised. Qt 6.9 is the minimum (CI uses 6.10).
 
 ## Layout
 
