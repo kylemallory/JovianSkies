@@ -653,6 +653,24 @@ static void testJupiterAndGates() {
 }
 
 // Time warp's coasting shortcut: a settled ship coasts exactly as the full step would move it.
+// Waiting days for a window under 1000x warp, the autopilot runs every step: it must not re-predict the whole
+// wait each time (it did, every 2 s of game time, and held 1000x down to ~100x).
+static void testWaitingIsCheap() {
+    World w; w.dronesEnabled = false; w.reset(); w.coastFast = true;
+    nav::Autopilot ap; ap.engage(w, kEuropa, 300e3);
+    CHECK(ap.phase() == nav::Autopilot::Phase::Wait);
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 5000; ++i) {
+        Controls c; c.podTarget = w.ship.qPod;
+        ap.control(w, c);
+        w.step(10.0 / 240, c);   // the long steps 1000x warp takes
+    }
+    const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 5000;
+    CHECK(ap.phase() == nav::Autopilot::Phase::Wait);
+    CHECK(us < 50);   // was ~360 us
+    std::printf("  waiting for a window: %.1f us per step (autopilot + physics)\n", us);
+}
+
 static void testCoastShortcut() {
     QuietWorld a, b;
     for (World* w : {&a, &b}) w->ship.reset({0, 0, env::kRIo + 300e3}, {1676, 0, 20}, Quat{});
@@ -789,12 +807,37 @@ static void testNavigation() {
         CHECK(a.self.alive && ap.phase() == nav::Autopilot::Phase::Done);
         CHECK(o.body == kEuropa && o.periAlt > 250e3 && o.apoAlt < 350e3);
     }
+    // Head-on arrival: straight at Europa's centre at 1.85 km/s from the edge of its sphere of influence. Radial thrust
+    // can't move periapsis there; the trim must go sideways and be sized sanely (it once froze a 10 km/s "trim" and
+    // emptied the tank), and the autopilot still settles into orbit.
+    {
+        QuietWorld a;
+        const Vec3 e = a.bodyPos(kEuropa), out = normalized(e - a.jupiterPos());
+        const Vec3 side = normalized(cross(Vec3{0, 1, 0}, out));
+        a.ship.reset(e + side * 9600e3, a.bodyVel(kEuropa) - side * 1850, Quat{});
+        nav::Autopilot ap;
+        ap.engage(a, kEuropa, 300e3);
+        const nav::Gate g0 = ap.nextGate(a);
+        CHECK(g0.dv > 100 && g0.dv < 1500);   // ~600 m/s sideways (10 km/s from the gradient estimate)
+        int steps = 0;
+        for (; steps < 240 * 10 * 3600 && a.self.alive && ap.active(); ++steps) {
+            Controls c = holdAttitude(a.ship);
+            ap.control(a, c);
+            a.step(1.0 / 240, c);
+        }
+        const World::OrbitInfo o = a.orbitAbout(a.ship.pos, a.ship.vel);
+        std::printf("  head-on arrival: first trim %.0f m/s; %s using %.0f kg; orbit %.0f x %.0f km\n", g0.dv, ap.status().c_str(), 8000 - a.ship.prop, o.periAlt / 1000, o.apoAlt / 1000);
+        CHECK(a.self.alive && ap.phase() == nav::Autopilot::Phase::Done);
+        CHECK(8000 - a.ship.prop < 2500);
+        CHECK(o.body == kEuropa && o.periAlt > 250e3 && o.apoAlt < 350e3);
+    }
 }
 
 int main() {
     testQuaternions();
     testMoons();
     testTerrain();
+    testWaitingIsCheap();
     testCoastShortcut();
     testJupiterAndGates();
     testNavigation();

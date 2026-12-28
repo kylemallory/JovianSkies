@@ -155,6 +155,8 @@ void GameWindow::registerCommands() {
     // ---------------- Controls ----------------
     c.addNumber("controls.mouse_sensitivity", "How far the aim turns per mouse movement.", Type::Float, 0.25, 3.0, 0.05,
                 [this] { return settings_.mouseSens; }, [this, changed](double x) { settings_.mouseSens = x; changed(); }, A, "×");
+    c.addNumber("ui.hud_scale", "Size of the HUD, menus and console text, on top of the automatic sizing (it grows with the window: 2x on a 4K screen).",
+                Type::Float, 0.5, 2.0, 0.1, [this] { return settings_.hudScale; }, [this, changed](double x) { settings_.hudScale = x; changed(); }, A, "×");
     c.addBool("controls.invert_y", "Mouse up looks down.", [this] { return settings_.invertY; },
               [this, changed](bool b) { settings_.invertY = b; changed(); }, A);
 

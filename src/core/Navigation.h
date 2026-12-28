@@ -117,6 +117,7 @@ private:
     double nextSolve_ = -1;
     Vec3 vg0_, v0_, gBall_;      // at the last Lambert solve: velocity to gain, our velocity, coasting acceleration
     double tSolved_ = 0;
+    Vec3 aimB_;                  // arriving at a moon: aim this far beside it (the B-plane offset), so we pass at the orbit's height, prograde
     Vec3 aimOff_;                // aim-point shift that makes the two-body solution right in the full model
     double nextAim_ = -1;
     double toGain_ = 0;

@@ -4,6 +4,15 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-27: HUD scaled with the window; autopilot arrivals aim beside the moon**
+
+- **The HUD, menus and console are laid out for 1080 lines and scaled to the window** (2× at 4K), times `ui.hud_scale` (0.5–2, saved). Everything is scaled together (text, rings, panels, marker projection), so labels can't outgrow their boxes. The cockpit screens are textures and unaffected.
+  - Open: some of the smaller font sizes are too small even at 1080p (user, 2026-12-27). Review the size ladder next.
+- **Arriving at a moon, the transfer aims beside it, not at its centre.** The offset is the impact parameter whose hyperbola has periapsis at the orbit's radius, on the side that makes the orbit prograde. Accurate course corrections had converged onto the centre (a collision course); now the approach needs no trim, just the capture burn.
+- **Periapsis trims are sized by angular momentum** (the along-track Δv to the needed h), not a gradient. The gradient goes to zero on a head-on approach and froze a 10 km/s "trim" that emptied the tank.
+- **A frozen departure burn hands over to the coast at cut-off.** Staying in the departure phase re-priced a whole new departure from the escape orbit (+500 m/s).
+- **The departure phase skips the generic two-body solve.** It steers by its own picked point and full-model solution, and a failed two-body solve (near-180° geometry) returned early so the burn never lit.
+
 **2026-12-25: Europa, Ganymede and Callisto; Jupiter's atmosphere**
 
 - **All four Galilean moons and Jupiter are bodies** (`core/Bodies.h`). The moons run on circular orbits in Jupiter's equatorial plane, with mean longitudes from Meeus.
@@ -308,6 +317,17 @@ Ships are built from **parts** (components) declared in data files. At startup e
 - **Remote projectiles are drawn on the same delay as remote ships.** Ships are interpolated 120 ms in the past, so their bolts are drawn 120 ms in the past too and leave the ship you see. Hit testing still uses true positions.
 
 ## Parked ideas
+
+**Autopilot modes and a propellant reserve** (user, 2026-12-27; next autopilot feature)
+
+- **Mode:** Timely (arrive soonest, spend propellant freely), Balanced (default) or Efficient (least propellant, take the time). The departure optimizer already prices each departure point and time of flight; the mode sets how it trades seconds against kilograms.
+- **Minimum arrival propellant** (default 15%): the autopilot refuses a trip it can't finish with the reserve left, and says so.
+
+**Things that can kill you on a long trip: radiation and life support** (user, 2026-12-27; its own milestone and design note)
+
+- Jupiter's radiation belts are lethal near Io. Dose depends on where and how long you fly, so it should weigh into route planning alongside time and propellant.
+- Consumables (air, water, power, thermal control) set how long a trip may take. Arriving with propellant is no use if the pilot has suffocated, frozen or cooked.
+- Scope guard: needs its own design (dose model, shielding, consumables, what the HUD shows) before any code.
 
 **Chart Plotter** (user, 2026-12-25; its own milestone, after navigation gates)
 

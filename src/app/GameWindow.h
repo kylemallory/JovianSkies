@@ -93,6 +93,9 @@ private:
     void toast(const QString& text, double seconds = 4.0);
     void say(VoiceLine line, bool urgent = false, const QString& text = {});
     HudContext hudContext(const CameraState& cam) const;
+    // The HUD, menus and console are laid out for 1080 lines and scaled up with the window (2x at 4K), times ui.hud_scale
+    double uiScale() const { return std::max(1.0, height() / 1080.0) * settings_.hudScale; }
+    QSize uiSize() const { const double s = uiScale(); return QSize(int(width() / s), int(height() / s)); }
     // Commands, console, menu and settings (GameCommands.cpp)
     void registerCommands();
     void loadConfig();

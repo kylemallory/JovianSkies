@@ -282,6 +282,7 @@ int TerrainRenderer::draw(const World& w, int body, const Vec3& camPos, const QM
     const Vec3 bp = w.bodyPos(body);
     const Vec3 camBody = rotY(camPos - bp, -rot);   // the camera in the body-fixed frame
     const double camDist = norm(camBody);
+    evict();   // before selecting: evicting after it freed patches just selected (by age, not yet stamped this frame)
     std::vector<Key>& sel = sel_;
     sel.clear();
     lastBody_ = body; lastCam_ = camPos;
@@ -290,7 +291,6 @@ int TerrainRenderer::draw(const World& w, int body, const Vec3& camPos, const QM
         if (!ready(root)) { request(root); continue; }
         select(w, root, camBody, camDist, sel);
     }
-    evict();
     if (sel.empty()) return 0;
     lastLook_ = look; lastLight_ = light;
     return drawSelected(w, viewProj, logC);
@@ -331,7 +331,9 @@ int TerrainRenderer::drawSelected(const World& w, const QMatrix4x4& viewProj, fl
     const QMatrix3x3 nm = rotM.normalMatrix();
     prog_.setUniformValue("uNormalMat", nm);
     for (const Key& k : sel) {
-        Patch& p = patches_[k];
+        const auto it = patches_.find(k);   // never operator[]: it would make an empty patch with no vertex array
+        if (it == patches_.end() || !it->second.vao) continue;
+        Patch& p = it->second;
         p.lastUsed = frame_;
         const Vec3 rel = bp + rotY(p.center, rot) - camPos;
         QMatrix4x4 m;

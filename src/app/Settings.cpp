@@ -60,6 +60,7 @@ void Settings::load() {
     effects = std::clamp(s.value("audio/effects", effects).toDouble(), 0.0, 1.0);
     voice = std::clamp(s.value("audio/voice", voice).toDouble(), 0.0, 1.0);
     mouseSens = std::clamp(s.value("controls/mouseSensitivity", mouseSens).toDouble(), 0.1, 5.0);
+    hudScale = std::clamp(s.value("ui/hudScale", hudScale).toDouble(), 0.5, 2.0);
     invertY = s.value("controls/invertY", invertY).toBool();
 }
 
@@ -83,6 +84,7 @@ void Settings::save() const {
     s.setValue("audio/effects", effects);
     s.setValue("audio/voice", voice);
     s.setValue("controls/mouseSensitivity", mouseSens);
+    s.setValue("ui/hudScale", hudScale);
     s.setValue("controls/invertY", invertY);
 }
 

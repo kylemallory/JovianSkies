@@ -624,7 +624,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     hc.world = &world_;
     hc.viewProj = Renderer::shipProjection(cam.fovDeg, cam.aspect) * Renderer::viewRotation(cam.q);
     hc.camPos = cam.pos;
-    hc.size = size();
+    hc.size = uiSize();   // drawn through a painter scaled by uiScale()
     hc.cockpit = cockpit_;
     hc.fov = cockpit_ ? fovCockpit_ : fovChase_;
     hc.chaseDist = chaseDist_;
@@ -896,8 +896,9 @@ void GameWindow::paintGL() {
         if (hud_ || menu_.isOpen() || console_.isOpen()) {
             QPainter p(this);
             if (hud_ && !menu_.isOpen()) drawHangar(p);
-            menu_.draw(p, size());
-            console_.draw(p, size(), clock_.elapsed() / 1000.0);
+            p.scale(uiScale(), uiScale());
+            menu_.draw(p, uiSize());
+            console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
         }
         savePendingShot();
         ++frame_;
@@ -961,9 +962,10 @@ void GameWindow::paintGL() {
         renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);
     if (hud_ || menu_.isOpen() || console_.isOpen()) {
         QPainter p(this);
+        p.scale(uiScale(), uiScale());
         if (hud_) drawHud(p, hc);
-        menu_.draw(p, size());
-        console_.draw(p, size(), clock_.elapsed() / 1000.0);
+        menu_.draw(p, uiSize());
+        console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
     }
     savePendingShot();
 
@@ -1016,7 +1018,7 @@ void GameWindow::keyReleaseEvent(QKeyEvent* e) {
 
 void GameWindow::mousePressEvent(QMouseEvent* e) {
     if (menu_.isOpen()) {
-        menu_.mousePress(e->position(), int(e->button()));
+        menu_.mousePress(e->position() / uiScale(), int(e->button()));
         if (!menu_.isOpen()) closeMenu();
         return;
     }
@@ -1036,7 +1038,7 @@ void GameWindow::mouseReleaseEvent(QMouseEvent* e) {
 }
 
 void GameWindow::mouseMoveEvent(QMouseEvent* e) {
-    if (menu_.isOpen()) { menu_.mouseMove(e->position()); return; }
+    if (menu_.isOpen()) { menu_.mouseMove(e->position() / uiScale()); return; }
     QPointF d;
     const QPoint centre = mapToGlobal(QPoint(width() / 2, height() / 2));
     if (captured_) {

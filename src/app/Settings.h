@@ -21,6 +21,8 @@ struct Settings {
     // Controls
     double mouseSens = 1.0;      // multiplier on the base aim rate
     bool invertY = false;
+    // Interface
+    double hudScale = 1.0;       // on top of the automatic scale (the HUD is laid out for 1080 lines and grows with the window)
 
     // Quality presets: 0 Low, 1 Medium, 2 High, 3 Ultra. preset() is -1 when the settings match none.
     static constexpr int kPresets = 4;
