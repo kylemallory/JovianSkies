@@ -639,7 +639,9 @@ static void testJupiterAndGates() {
 // wait each time (it did, every 2 s of game time, and held 1000x down to ~100x).
 static void testWaitingIsCheap() {
     World w; w.dronesEnabled = false; w.reset(); w.coastFast = true;
-    nav::Autopilot ap; ap.engage(w, kEuropa, 300e3);
+    nav::Autopilot ap;
+    ap.setPrefs({nav::TripMode::Efficient, 0.15});   // waits days for the cheapest window
+    ap.engage(w, kEuropa, 300e3);
     CHECK(ap.phase() == nav::Autopilot::Phase::Wait);
     const auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < 5000; ++i) {
@@ -758,6 +760,34 @@ static void testAutopilotLocksPodToDrive() {
     CHECK(angleBetween(d.podTarget, w.ship.qPod) < 1e-9);
 }
 
+// Trip modes trade time for delta-v, and the autopilot refuses a trip it can't finish with the reserve left
+static void testTripModes() {
+    QuietWorld w;
+    nav::Transfer t[3];
+    const nav::TripMode modes[] = {nav::TripMode::Efficient, nav::TripMode::Balanced, nav::TripMode::Timely};
+    for (int i = 0; i < 3; ++i) t[i] = nav::planTransfer(w, kEuropa, w.time, 300e3, 300e3, {modes[i], 0.15});
+    auto total = [&](const nav::Transfer& x) { return x.tDepart - w.time + x.tof; };
+    for (int i = 0; i < 3; ++i) CHECK(t[i].ok && t[i].fits);
+    CHECK(t[0].dv() <= t[1].dv() + 1e-6 && t[1].dv() <= t[2].dv() + 1e-6);
+    CHECK(total(t[0]) >= total(t[1]) - 1 && total(t[1]) >= total(t[2]) - 1);
+    CHECK(total(t[0]) > total(t[2]) + 3600);   // from the start orbit: Efficient waits days for a window
+    // The reserve
+    CHECK(nav::usableDeltaV(w.ship, 0) > nav::usableDeltaV(w.ship, 0.15));
+    CHECK(std::fabs(nav::usableDeltaV(w.ship, 0) - w.ship.deltaV()) < 1e-6);
+    w.ship.prop = 0.10 * metis::kPropMax;
+    CHECK(nav::usableDeltaV(w.ship, 0.15) == 0);
+    const nav::Transfer tight = nav::planTransfer(w, kEuropa, w.time, 300e3, 300e3, {}, 500);
+    CHECK(tight.ok && !tight.fits);
+    w.ship.prop = 0.25 * metis::kPropMax;   // ~1.7 km/s usable keeping 15%: short of the ~2.5 km/s trip
+    nav::Autopilot ap;
+    ap.engage(w, kEuropa, 300e3);
+    CHECK(ap.phase() == nav::Autopilot::Phase::Failed);
+    CHECK(ap.status().find("not enough propellant") == 0);
+    ap.setPrefs({nav::TripMode::Balanced, 0.0});   // no reserve: ~3.8 km/s, enough
+    ap.engage(w, kEuropa, 300e3);
+    CHECK(ap.phase() != nav::Autopilot::Phase::Failed);
+}
+
 // The escape hyperbola: right energy, the asymptote where asked, and from a circular orbit at the right point, a purely
 // sideways burn (periapsis) that's cheaper than pointing along v_inf
 static void testEscapeVelocity() {
@@ -824,8 +854,22 @@ static void testBurnPreview() {
     CHECK(later.ok && std::fabs(later.tBurn - (w.time + 610)) < 1e-6);
     CHECK(std::fabs(norm(later.burnAt) - r) < 5e3);
     CHECK(norm(later.burnAt - bp.burnAt) > 100e3);   // ten minutes along the orbit
+    // The stretch still to fly ends at the burn
+    CHECK(later.toBurn > 1 && later.toBurn < later.before.size());
+    CHECK(norm(later.before[later.toBurn - 1] - later.burnAt) < 50e3);
+    CHECK(bp.toBurn <= 1);   // burning now: nothing left before it
     nav::Gate none;
     CHECK(!nav::previewBurn(w, none, -1).ok);
+    // A path that strikes a body before the burn: said so, drawn to the impact, no made-up burn (it used to place the
+    // burn where the ship was and draw nonsense)
+    w.ship.reset({0, 0, r}, {0, 0, -1000}, Quat{});   // falling straight at Io
+    g.tIgnite = w.time + 3600;
+    g.tCutoff = w.time + 3620;
+    const nav::BurnPreview hit = nav::previewBurn(w, g, -1);
+    CHECK(hit.ok && hit.hitsFirst == kIo && hit.body == kIo);
+    CHECK(hit.toBurn == hit.before.size() && hit.after.empty());
+    CHECK(norm(hit.burnAt) < env::kRIo + 20e3);   // the path ends at the surface
+    CHECK(later.hitsFirst < 0);
 }
 
 // Scenarios start from a fresh world with a full tank, and the departure skips its wait to just before the burn.
@@ -844,6 +888,81 @@ static void testScenarioSetups() {
             CHECK(ap.nextBurnAt(w) - w.time < 300 && ap.nextBurnAt(w) - w.time > 200);
         }
     }
+}
+
+// The pose history (1 s of our own poses) survives the clock jumping back, as when one scenario follows another: the old
+// timeline's samples used to never age out, piling up until trimming them froze the game.
+static void testPoseHistoryClockJump() {
+    World w;
+    Controls c;
+    w.time = 20000;
+    run(w, 2, c);
+    CHECK(w.poseHistorySize() <= 241);
+    w.time = 100;   // a new scenario starts earlier
+    run(w, 2, c);
+    CHECK(w.poseHistorySize() <= 241);
+}
+
+// Every gate has a name: a burn under way keeps the name of the stage that lit it (it used to read just "burn")
+static void testBurnNames() {
+    const auto sc = scenario::make("europa-arrival");   // the capture burn lights within seconds
+    World w;
+    scenario::freshWorld(w);
+    w.coastFast = true;
+    nav::Autopilot ap;
+    std::string why;
+    CHECK(sc->setup(w, ap, why));
+    const double t0 = w.time;
+    nav::Gate g;
+    for (int i = 0; !g.burnNow && w.time - t0 < 120; ++i) {
+        Controls c;
+        c.podTarget = w.ship.qPod;
+        ap.control(w, c);
+        w.step(1.0 / 240, c);
+        if (i % 24 == 0) g = ap.nextGate(w);
+    }
+    CHECK(g.burnNow);
+    CHECK(g.name == "capture");
+}
+
+// One autopilot, trip after trip (the game reuses it): a trip starting with the clock earlier than the last one ended still
+// turns onto its burn ahead of time. The turn timer used to be left on the old clock, holding the turn to the last seconds.
+static void testAutopilotReusedAfterClockJump() {
+    nav::Autopilot ap;
+    std::string why;
+    {   // an earlier trip, late on the clock
+        World w;
+        scenario::freshWorld(w);
+        w.time = 1e6;
+        const auto sc = scenario::make("europa-departure");   // coasting to its burn: the turn timer is running
+        CHECK(sc->setup(w, ap, why));
+        for (int i = 0; i < 240 * 30; ++i) { Controls c; c.podTarget = w.ship.qPod; ap.control(w, c); w.step(1.0 / 240, c); }
+    }
+    World w;
+    scenario::freshWorld(w);
+    w.coastFast = true;
+    const auto sc = scenario::make("europa-departure");
+    CHECK(sc->setup(w, ap, why));
+    const double t0 = w.time;
+    double worst = 0, next = 0;
+    bool burning = false;
+    for (int i = 0; !burning && w.time - t0 < 3 * 3600; ++i) {
+        Controls c;
+        c.podTarget = w.ship.qPod;
+        ap.control(w, c);
+        w.step(1.0 / 240, c);
+        if (w.time < next) continue;
+        next = w.time + 1;
+        const double tb = ap.nextBurnAt(w);
+        if (tb < 0 || tb - w.time > 70) continue;
+        const nav::Gate g = ap.nextGate(w);
+        burning = g.burnNow;
+        if (!burning && norm(g.dir) > 0.5 && g.tIgnite - w.time < 55)
+            worst = std::max(worst, std::acos(std::clamp(dot(w.ship.bodyForward(), g.dir), -1.0, 1.0)) / kDeg);
+    }
+    CHECK(burning);
+    std::printf("    worst lineup in the burn's last 55 s: %.1f deg\n", worst);
+    CHECK(worst < 5);
 }
 
 // ---------------- Flight tier: the autopilot trips (core/Scenarios). With a display, run them in the game instead:
@@ -908,8 +1027,12 @@ int main(int argc, char** argv) {
         {"testShotsLeaveTheMuzzle", testShotsLeaveTheMuzzle, Tier::Fast},
         {"testAutopilotLocksPodToDrive", testAutopilotLocksPodToDrive, Tier::Fast},
         {"testScenarioSetups", testScenarioSetups, Tier::Fast},
+        {"testPoseHistoryClockJump", testPoseHistoryClockJump, Tier::Fast},
+        {"testBurnNames", testBurnNames, Tier::Fast},
+        {"testAutopilotReusedAfterClockJump", testAutopilotReusedAfterClockJump, Tier::Commit},
         {"testBurnPreview", testBurnPreview, Tier::Fast},
         {"testEscapeVelocity", testEscapeVelocity, Tier::Fast},
+        {"testTripModes", testTripModes, Tier::Fast},
         {"europa-departure", scenarioEuropaDeparture, Tier::Flight},
         {"europa-arrival", scenarioEuropaArrival, Tier::Flight},
         {"europa-headon", scenarioEuropaHeadOn, Tier::Flight},

@@ -31,12 +31,26 @@ struct Transfer {
     double dvDepart = 0, dvArrive = 0;  // m/s
     bool aimFixed = false;              // aim at a fixed point (a Jupiter orbit) rather than a moon's centre
     Vec3 aimJov;                        // that point, relative to Jupiter
+    bool fits = true;                   // within the delta-v we may spend (planTransfer's dvAvailable)
     double dv() const { return dvDepart + dvArrive; }
 };
-// Searches departure times over one synodic period from tNow and a range of flight times. When the
-// ship isn't inside a moon's sphere of influence (from == kJupiter), the departure is now, from the
-// ship's own position and velocity.
-Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, double arriveAlt);
+// How a trip trades time for propellant, and what must be left on arrival.
+enum class TripMode { Timely, Balanced, Efficient };
+struct TripPrefs {
+    TripMode mode = TripMode::Balanced;
+    double reserve = 0.15;     // fraction of a full tank left on arrival
+};
+double timeValue(TripMode m);  // m/s of delta-v a trip may spend to arrive an hour sooner (Efficient: 0)
+const char* tripModeName(TripMode m);   // "timely", "balanced", "efficient"
+// Delta-v we can spend and still keep the reserve, m/s
+double usableDeltaV(const Ship& s, double reserve);
+
+// Searches departure times over one synodic period from tNow and a range of flight times, for the least delta-v plus
+// the time it takes (wait and flight) at the mode's value. Only trips within dvAvailable are taken; if none is, the
+// cheapest is returned with fits = false. When the ship isn't inside a moon's sphere of influence (from == kJupiter),
+// the departure is now, from the ship's own position and velocity.
+Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, double arriveAlt, const TripPrefs& prefs = {},
+                      double dvAvailable = INFINITY);
 
 // Ballistic flight from (p, v) at game time t0 for `duration` s, with every body's gravity. Returns up
 // to maxPoints positions (world frame, at their own times), stopping early at an impact (hitBody >= 0).
@@ -76,6 +90,8 @@ struct BurnPreview {
     bool ok = false;
     int body = -1;                        // the frame
     std::vector<Vec3> before, after;      // m, relative to the body at each point's time
+    size_t toBurn = 0;                    // before[0..toBurn) is the stretch still to fly before the burn
+    int hitsFirst = -1;                   // our path strikes this body before the burn (no after: the burn can't happen)
     Vec3 ship;                            // where we are now (body frame)
     Vec3 burnAt, burnDir;                 // where the burn is centred (body frame), and its direction (unit)
     double tBurn = 0, dv = 0;
@@ -117,6 +133,8 @@ public:
     int target() const { return target_; }
     double altitude() const { return alt_; }
     const Transfer& plan() const { return plan_; }
+    void setPrefs(const TripPrefs& p) { prefs_ = p; }   // for the next engage
+    const TripPrefs& prefs() const { return prefs_; }
     double arrivalTime() const { return tArrive_; }
     const std::string& status() const { return status_; }
     static const char* phaseName(Phase p);
@@ -133,6 +151,7 @@ private:
     void pickDeparture(const World& w);
     DepartPick pick_;
     double nextPick_ = -1;
+    double nextRefine_ = -1;     // the departure burn re-solved from its ignition point (full gravity), in its last 2 minutes
     double idleBurn_ = 0;        // s "burning" with no thrust (flight director: the pilot didn't burn)
     double lastControl_ = -1;
     bool advisory_ = false;
@@ -142,6 +161,7 @@ private:
     int target_ = -1;
     double alt_ = 300e3;
     Transfer plan_;
+    TripPrefs prefs_;
     double tArrive_ = 0;
     bool burning_ = false;
     double nextSolve_ = -1;
@@ -159,6 +179,11 @@ private:
     double cooldown_ = -1;       // after a burn, the next one waits at least a minute (shown as a COAST gate)
     Vec3 pendingDir_;            // that next burn, while it waits
     double pendingDv_ = 0;
+    // What the burn is called ("departure", "capture", ...): set by the stage asking for thrust, kept for a burn
+    // under way and for one waiting out the cooldown, so every gate has a name
+    const char* burnName_ = "burn";
+    const char* frozenName_ = "burn";
+    const char* pendingName_ = "burn";
     Vec3 orientDir_;             // turning onto the next gate before its ignition
     double nextOrient_ = -1;
     bool holding_ = false;

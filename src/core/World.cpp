@@ -828,8 +828,13 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     // --- Projectiles -----------------------------------------------------------------------------
     const Vec3 myPos = ship.bodyOrigin();
     if (self.alive) {
+        // The clock can jump back (a scenario or a new game restarts it): samples from the old timeline would sit
+        // "in the future", never age out, and pile up 240 a second until trimming them stalls the frame.
+        if (!poseHistory_.empty() && poseHistory_.back().t > time) poseHistory_.clear();
         poseHistory_.push_back({time, myPos, ship.q});
-        while (!poseHistory_.empty() && poseHistory_.front().t < time - 1.0) poseHistory_.erase(poseHistory_.begin());
+        size_t old = 0;
+        while (old < poseHistory_.size() && poseHistory_[old].t < time - 1.0) ++old;
+        if (old) poseHistory_.erase(poseHistory_.begin(), poseHistory_.begin() + old);
     } else {
         poseHistory_.clear();
     }

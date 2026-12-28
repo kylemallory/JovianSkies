@@ -152,20 +152,35 @@ public:
         firstTrim_ = ap.nextGate(w).dv;
         return true;
     }
+    // Each burn's last 25 s: the drive axis already on it (under the autopilot the gate calls OFF COURSE from 30 s out).
+    // Not in the first 40 s: a burn due at once (the head-on trim) can't have been turned onto.
+    void observe(const World& w, const nav::Autopilot& ap) override {
+        if (w.time < nextLook_) return;
+        if (nextLook_ < 0) firstLook_ = w.time;
+        nextLook_ = w.time + 1;
+        if (w.time - firstLook_ < 40) return;
+        const double tb = ap.nextBurnAt(w);
+        if (tb < 0 || tb - w.time > 70) return;   // the gate solve only near a burn
+        const nav::Gate g = ap.nextGate(w);
+        const double ign = g.tIgnite - w.time;
+        if (g.burnNow || norm(g.dir) < 0.5 || ign > 25 || ign < 0) return;
+        worstLineup_ = std::max(worstLineup_, std::acos(std::clamp(dot(w.ship.bodyForward(), g.dir), -1.0, 1.0)) / kDeg);
+    }
     Result judge(const World& w, const nav::Autopilot& ap) const override {
         const World::OrbitInfo o = w.orbitAbout(w.ship.pos, w.ship.vel);
         const double used = startProp - w.ship.prop, limit = headOn_ ? 2500 : 1500;
         Result r;
         r.pass = w.self.alive && ap.phase() == nav::Autopilot::Phase::Done && o.body == kEuropa && o.periAlt > 250e3 && o.apoAlt < 350e3 &&
-                 used < limit && (!headOn_ || (firstTrim_ > 100 && firstTrim_ < 1500));
-        r.summary = fmt("%s after %.0f min using %.0f kg (limit %.0f); orbit %.0f x %.0f km (want 250-350)%s", ap.status().c_str(),
-                        (w.time - startTime) / 60, used, limit, o.periAlt / 1000, o.apoAlt / 1000,
-                        headOn_ ? fmt("; first trim %.0f m/s (want 100-1500)", firstTrim_).c_str() : "");
+                 used < limit && (!headOn_ || (firstTrim_ > 100 && firstTrim_ < 1500)) && worstLineup_ < 5;
+        r.summary = fmt("%s after %.0f min using %.0f kg (limit %.0f); orbit %.0f x %.0f km (want 250-350)%s; lined up %.1f deg off at worst in burns' last 25 s (want < 5)",
+                        ap.status().c_str(), (w.time - startTime) / 60, used, limit, o.periAlt / 1000, o.apoAlt / 1000,
+                        headOn_ ? fmt("; first trim %.0f m/s (want 100-1500)", firstTrim_).c_str() : "", worstLineup_);
         return r;
     }
 private:
     bool headOn_;
     double firstTrim_ = 0;
+    double nextLook_ = -1, firstLook_ = 0, worstLineup_ = 0;
 };
 
 } // namespace

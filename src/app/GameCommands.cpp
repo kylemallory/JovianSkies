@@ -367,6 +367,29 @@ void GameWindow::registerCommands() {
                     if (want != warp_) qInfo("time warp %dx", want);
                     warp_ = std::max(1, want);
                 });
+    // How trips trade time for propellant, and what's kept for arrival (the autopilot and the flight director's plan)
+    auto setPrefs = [this](sj::nav::TripPrefs p) {
+        autopilot_.setPrefs(p);
+        director_.setPrefs(p);
+        if (!autopilot_.active() && director_.phase() != sj::nav::Autopilot::Phase::Off) { director_.disengage(); planAt_ = -1e9; }   // plan again
+    };
+    c.addChoice("autopilot.mode", "How the autopilot plans trips: timely spends propellant to arrive sooner, efficient waits for the cheapest window (days, between moons).",
+                [] { return QVector<Option>{{"timely", "Timely"}, {"balanced", "Balanced"}, {"efficient", "Efficient"}}; },
+                [this] { return QString(sj::nav::tripModeName(autopilot_.prefs().mode)); },
+                [this, setPrefs](const QString& v) {
+                    sj::nav::TripPrefs p = autopilot_.prefs();
+                    p.mode = v == "timely" ? sj::nav::TripMode::Timely : v == "efficient" ? sj::nav::TripMode::Efficient : sj::nav::TripMode::Balanced;
+                    setPrefs(p);
+                    if (!loadingConfig_) saveSettings();
+                }, A);
+    c.addNumber("autopilot.reserve", "Propellant to keep for arrival, % of a full tank: the autopilot refuses trips that would leave less.", Type::Int, 0, 50, 5,
+                [this] { return std::round(autopilot_.prefs().reserve * 100); },
+                [this, setPrefs](double x) {
+                    sj::nav::TripPrefs p = autopilot_.prefs();
+                    p.reserve = x / 100;
+                    setPrefs(p);
+                    if (!loadingConfig_) saveSettings();
+                }, A, "%");
     c.addCommand("autopilot.goto", "<body> [altitude_km]", "Fly to a moon or Jupiter and settle into a circular orbit (default 300 km; Jupiter 100,000 km). Combine with time.warp.",
                  [this](const QStringList& a) -> QString {
         if (sharedGame()) return "error: the autopilot is for solo flights";
@@ -666,6 +689,8 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
         std::vector<Item> v;
         v.push_back(Item::info("", [this] { return "Name: " + QString::fromStdString(world_.localName) + "   (console: player.name \"New Name\"; takes effect next start)"; }));
         v.push_back(var("player.faction", "Faction"));
+        v.push_back(var("autopilot.mode", "Autopilot trips", "Timely: arrive sooner, spend more propellant. Efficient: wait for the cheapest window, which can be days."));
+        v.push_back(var("autopilot.reserve", "Autopilot reserve", "Propellant left on arrival. Trips that would leave less are refused."));
         v.push_back(Item::info("Ship selection, display colours and HUD layout come next."));
         page.lists.push_back(v);
     }

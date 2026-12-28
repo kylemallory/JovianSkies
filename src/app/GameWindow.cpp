@@ -753,7 +753,9 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
                 const Vec3 looking = autopilot_.active() ? s.bodyForward() : s.podForward();
                 hc.aimOffDeg = norm(g0.dir) > 0.5 ? std::acos(std::clamp(dot(looking, g0.dir), -1.0, 1.0)) / kDeg : 180;
                 const double bodyOff = norm(g0.dir) > 0.5 ? std::acos(std::clamp(dot(s.bodyForward(), g0.dir), -1.0, 1.0)) / kDeg : 180;
-                hc.gateArmed = burning || ign < 60;
+                // OFF COURSE from a minute out when you fly; the autopilot turns on from 90 s, so for it the alarm waits
+                // until 30 s: by then off course means something is wrong, not that it's still turning
+                hc.gateArmed = burning || ign < (autopilot_.active() ? 30 : 60);
                 hc.gateReady = hc.aimOffDeg < 3.0 && bodyOff < 3.0;
                 if (autopilot_.active())
                     hc.navInstruction = burning ? QString("AUTOPILOT — BURN") : QString("AUTOPILOT — COAST");
@@ -778,7 +780,7 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
         }
         hc.nav.push_back({"Delta-v in tank", QString("%1 km/s").arg(s.deltaV() / 1000, 0, 'f', 1)});
         hc.nav.push_back({"Autopilot [U]", autopilot_.active() ? QString::fromStdString(autopilot_.status()) : QString("off")});
-        hc.nav.push_back({"Time warp [. ,]", effWarp_ + 0.5 < warp_ ? QString("%1× (1× for turns and burns)").arg(warp_) : QString("%1×").arg(warp_)});
+        hc.nav.push_back({"Time warp [. ,]", effWarp_ + 0.5 < warp_ ? QString("%1× (%2× when coasting)").arg(int(std::lround(effWarp_))).arg(warp_) : QString("%1×").arg(warp_)});
     }
     hc.statusLog = statusLog_;
     hc.ejectHold = ejectHold_ / 1.5;
@@ -1361,8 +1363,10 @@ void GameWindow::logAutopilot(const char* what) {
 
 const sj::nav::BurnPreview* GameWindow::currentPreview() const {
     const double now = clock_.elapsed() / 1000.0;
-    if (now - previewAt_ > 0.5) {
-        const std::vector<sj::nav::Gate>& gs = currentGates();
+    const std::vector<sj::nav::Gate>& gs = currentGates();
+    // Five times a second during a burn, so the new orbit can be watched taking shape; twice otherwise
+    const bool burning = !gs.empty() && gs[0].burning;
+    if (now - previewAt_ > (burning ? 0.2 : 0.5)) {
         preview_ = gs.empty() ? sj::nav::BurnPreview{} : sj::nav::previewBurn(world_, gs[0], navTarget_);
         previewAt_ = now;
     }

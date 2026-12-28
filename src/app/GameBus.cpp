@@ -136,7 +136,8 @@ void GameWindow::startBus() {
                           {"status", QString::fromStdString(g.status())}, {"burning", g.burning()}, {"burn_to_go_ms", round3(g.toGain())},
                           {"next_burn_in_s", burnAt >= 0 ? QJsonValue(round3(burnAt - world_.time)) : QJsonValue()},
                           {"arrival_in_s", g.plan().ok ? QJsonValue(round3(g.arrivalTime() - world_.time)) : QJsonValue()},
-                          {"plan_dv_ms", g.plan().ok ? QJsonValue(round3(g.plan().dv())) : QJsonValue()}};
+                          {"plan_dv_ms", g.plan().ok ? QJsonValue(round3(g.plan().dv())) : QJsonValue()},
+                          {"trip_mode", sj::nav::tripModeName(autopilot_.prefs().mode)}, {"reserve_pct", round3(autopilot_.prefs().reserve * 100)}};
             QJsonArray gates;
             for (const sj::nav::Gate& gt : g.gates(world_))
                 gates.append(QJsonObject{{"name", QString::fromStdString(gt.name)}, {"ignition_in_s", round3(gt.tIgnite - world_.time)},

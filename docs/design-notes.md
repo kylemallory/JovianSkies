@@ -4,6 +4,20 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: Autopilot turns: bank, then pitch; lined up before the alarm** (user's observation and call)
+
+- Turning onto a burn, the steering rolls the body so the turn is about its pitch axis, then pitches. The user saw the roll and asked whether a pitch-and-yaw turn would be better. Tried: pitch and yaw only.
+- Measured headless over the Europa departure and the coast after it: roll-then-pitch 662 kg, pitch-and-yaw 726 kg. The Metis pitches 5× more easily than it yaws (inertia 56,500 vs 291,000 kg·m²), so banking onto the pitch axis, like an aircraft, is cheaper. The user chose roll-then-pitch, noting it takes longer and needs the time.
+- The autopilot starts turning 90 s before ignition (where warp drops to 1×), and its OFF COURSE alarm arms at 30 s (60 s when you fly by hand). The arrival scenarios fail if the drive axis is more than 5° off in a burn's last 25 s.
+- The departure burn is re-solved in full gravity from its ignition point in the last 2 minutes, so the gate points where the burn goes. It used to jump 5° at ignition.
+
+**2026-12-27: Autopilot trip modes and a propellant reserve** (user; was parked)
+
+- **`autopilot.mode`**: timely, balanced (default) or efficient. The planner scores each candidate trip as Δv plus the time it takes (wait for the window and flight), valued at 60, 10 or 0 m/s per hour. The near-window departure search uses the same trade. Efficient is the old behaviour.
+- From the start orbit to Europa: efficient waits 84 h to save 8 m/s (115.5 h door to door, 2,532 m/s); balanced leaves now (30.7 h, 2,540 m/s); timely leaves now on a faster transfer (28.5 h, 2,610 m/s). Jupiter has no window, so all three agree.
+- **`autopilot.reserve`** (default 15% of a full tank, 0–50%): only trips that leave it on arrival are planned, and the autopilot refuses a trip it can't finish, saying what the trip needs against what's usable. The check uses the planner's two-body Δv, which can be optimistic (see the polar start orbit, below).
+- Both are saved settings (Settings → Pilot) and on the ship bus (`nav_target.trip_mode`, `reserve_pct`).
+
 **2026-12-27: Burn preview; departures solve the escape hyperbola** (user: show why the autopilot does what it does)
 
 - **The burn preview** (`burn.preview` task): the path we're on and the path after the next burn, around the body that matters at the burn (the moon whose sphere of influence holds it, else Jupiter), seen from above the orbit plane. Beside it: time to the burn and its Δv, the orbit now and after (whole km under 1 Mm), and how close the target is passed, before and after (within 3 days). Paths are drawn until they leave the sphere of influence; beyond it a moon-centred path swings with the moon's orbit and confuses.
@@ -362,10 +376,11 @@ Ships are built from **parts** (components) declared in data files. At startup e
 
 ## Parked ideas
 
-**Autopilot modes and a propellant reserve** (user, 2026-12-27; next autopilot feature)
+**Autopilot coast roll: put the body on a consistent side of the view** (user, 2026-12-28)
 
-- **Mode:** Timely (arrive soonest, spend propellant freely), Balanced (default) or Efficient (least propellant, take the time). The departure optimizer already prices each departure point and time of flight; the mode sets how it trades seconds against kilograms.
-- **Minimum arrival propellant** (default 15%): the autopilot refuses a trip it can't finish with the reserve left, and says so.
+- Turns onto a burn bank onto the pitch axis (cheapest for the Metis). This roll is a separate one, between burns, for the view alone.
+- Orbiting with the body's rotation (prograde): roll so the body sits on the left of the view. Against it (retrograde): on the right.
+- Practical limits: a roll spends a little RCS propellant and briefly stops time warp's long steps. Do it once, slowly, just after a burn ends, not before each one.
 
 **Things that can kill you on a long trip: radiation and life support** (user, 2026-12-27; its own milestone and design note)
 

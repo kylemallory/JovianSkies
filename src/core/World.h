@@ -249,6 +249,7 @@ public:
     // Drag and entry heating from Jupiter's atmosphere on one ship; burn accumulates hull burn-through.
     Atmosphere applyAtmosphere(Ship& s, double& burn, double dt) const;
     double epochJD = 0;                        // Julian date at time 0 (ephem::kGameEpoch by default)
+    size_t poseHistorySize() const { return poseHistory_.size(); }   // for tests
 
 private:
     void updateSun();

@@ -52,7 +52,6 @@ std::vector<HudSurface> defaultLayout(bool cockpit) {
     v.push_back(full("hud.alerts", "alerts"));
     v.push_back(full("hud.overlay", "overlays"));
     auto set = [&](const char* id, const char* task, double scale = 1) { HudSurface* s = find(v, id); s->task = task; s->scale = scale; };
-    set("hud.bl", "footer");
     set("hud.ml", "burn.preview", cockpit ? 0.8 : 1.0);   // draws nothing until a burn is planned
     if (cockpit) {   // lean: the cockpit screens carry the rest
         set("hud.tl", "score");

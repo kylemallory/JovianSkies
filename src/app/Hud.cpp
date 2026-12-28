@@ -324,6 +324,8 @@ void drawBodyDiagram(QPainter& p, const Ship& s, const QRectF& area) {
     p.restore();
 }
 
+constexpr double kHintShown = 15, kHintFade = 2;   // s of wall clock: the controls hint, then its fade
+
 QString statusText(const HudContext& c) {
     const World& w = *c.world;
     const Telemetry& t = w.ship.tel;
@@ -331,7 +333,8 @@ QString statusText(const HudContext& c) {
     if (c.paused) return "PAUSED (P)";
     if (!w.self.alive) return w.authority ? QString("SHIP DESTROYED — respawning in %1 s").arg(fmt(std::max(0.0, w.self.respawnIn), 0))
                                           : QString("SHIP DESTROYED — respawning shortly");
-    if (!c.captured) return "Click the view to take mouse control (aim). W/S/A/D/R/F thrust relative to your aim. F1: help  Esc: menu";
+    // The controls hint: only for the game's first moments (it fades out), anyone who plays games knows the rest from F1
+    if (!c.captured) return c.wallClock < kHintShown + kHintFade ? "Click the view to take mouse control (aim). W/S/A/D/R/F thrust relative to your aim. F1: help  Esc: menu" : "";
     if (c.matching) return vmag > 0.2 ? QString("MATCHING VELOCITY with %1 — %2 m/s to go").arg(refFrameName(c.ref, c.world)).arg(fmt(vmag, 1))
                                       : QString("Velocity matched with %1").arg(refFrameName(c.ref, c.world));
     if (t.burning) return QString("BURNING — %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 2))
@@ -339,7 +342,7 @@ QString statusText(const HudContext& c) {
     if (t.hasCmd) return QString("SWINGING THRUST BODY — %1° to align%2").arg(fmt(t.alignErrDeg, 0), t.rcsTranslating ? " (RCS also pushing)" : "");
     if (t.dry) return "PROPELLANT EXHAUSTED — no thrust, no RCS. Hold Backspace to eject";
     if (t.coilAligning) return "COILGUN — swinging the body onto your aim";
-    return "COASTING — your velocity only changes when you thrust";
+    return "";   // coasting: nothing to say
 }
 
 void drawMarkers(QPainter& p, const HudContext& c) {
@@ -589,6 +592,10 @@ void drawThreats(QPainter& p, const HudContext& c) {
 }
 
 void drawStatusLine(QPainter& p, const HudContext& c) {
+    const QString text = statusText(c);
+    if (text.isEmpty()) return;
+    p.save();
+    if (!c.captured && c.world->self.alive && !c.paused) p.setOpacity(std::clamp((kHintShown + kHintFade - c.wallClock) / kHintFade, 0.0, 1.0));
     p.setFont(mono(kBody, true));
     const QRectF r(c.size.width() / 2.0 - 500, 10, 1000, 26);
     p.setPen(Qt::NoPen);
@@ -596,7 +603,8 @@ void drawStatusLine(QPainter& p, const HudContext& c) {
     p.drawRoundedRect(r, 4, 4);
     p.setBrush(Qt::NoBrush);
     p.setPen(!c.world->self.alive ? kWarn : kText);
-    p.drawText(r, Qt::AlignCenter, statusText(c));
+    p.drawText(r, Qt::AlignCenter, text);
+    p.restore();
 }
 
 void drawHelp(QPainter& p, const HudContext& c) {
@@ -704,7 +712,6 @@ void taskShipAim(QPainter& p, const QSizeF& area, const HudContext& c) {
     if (!c.world->self.alive) return;
     screenTitle(p, area, "YOUR SHIP vs. YOUR AIM");
     drawBodyDiagram(p, c.world->ship, QRectF(6, 44, area.width() - 12, area.height() - 54));
-    label(p, QPointF(14, area.height() - 8), "seen from above/behind your seat", kDim, 17);
 }
 
 void taskNavigation(QPainter& p, const QSizeF& area, const HudContext& c) {
@@ -950,7 +957,7 @@ void taskBurnPreview(QPainter& p, const QSizeF& area, const HudContext& c) {
     p.drawRoundedRect(QRectF(QPointF(0, 0), area).adjusted(1, 1, -1, -1), 6, 6);
     p.setBrush(Qt::NoBrush);
     const QColor magenta(255, 120, 230);
-    const bool generic = g.name.isEmpty() || g.name.contains("burn");   // "burn", "next burn": nothing to add
+    const bool generic = g.name.isEmpty() || g.name == "burn";   // unnamed: nothing to add
     label(p, QPointF(14, 28), generic ? QString("NEXT BURN") : QString("NEXT BURN: %1").arg(g.name.toUpper()), kCyan, 20, true);
     p.setPen(QColor(39, 48, 58));
     p.drawLine(QPointF(14, 38), QPointF(area.width() - 14, 38));
@@ -980,17 +987,33 @@ void taskBurnPreview(QPainter& p, const QSizeF& area, const HudContext& c) {
     p.setBrush(Qt::NoBrush);
     // Drawn until it leaves the body's sphere of influence: beyond, the body-centred path swings with the moon's orbit
     const double soi = soiRadius(bp->body);
-    auto path = [&](const std::vector<Vec3>& pts) {
-        QPainterPath pp(toPx(pts.front()));
-        for (const Vec3& q : pts) { if (norm(q) > soi) break; pp.lineTo(toPx(q)); }
+    auto path = [&](const std::vector<Vec3>& pts, size_t from = 0, size_t to = SIZE_MAX) {
+        to = std::min(to, pts.size());
+        QPainterPath pp(toPx(pts[std::min(from, pts.size() - 1)]));
+        for (size_t i = from; i < to; ++i) { if (norm(pts[i]) > soi) break; pp.lineTo(toPx(pts[i])); }
         return pp;
     };
+    // The path we're on: dashed, except the stretch still to fly before the burn, which shrinks as we close in
     p.setPen(QPen(QColor(150, 160, 170, 170), 1.4, Qt::DashLine));
-    p.drawPath(path(bp->before));
-    p.setPen(QPen(kCyan, 2.0));
-    p.drawPath(path(bp->after));
+    p.drawPath(path(bp->before, bp->toBurn ? bp->toBurn - 1 : 0));
+    const bool impact = bp->hitsFirst >= 0;   // our path strikes a body before the burn: no burn to show
+    if (!impact) {
+        p.setPen(QPen(kCyan, 2.0));
+        p.drawPath(path(bp->after));
+    }
+    if (bp->toBurn > 1) {
+        QPainterPath ahead = path(bp->before, 0, bp->toBurn);
+        if (!impact && bp->toBurn < bp->before.size()) ahead.lineTo(toPx(bp->burnAt));   // (the path reaches the burn)
+        p.setPen(QPen(impact ? kWarn : kAmber, 2.2));
+        p.drawPath(ahead);
+    }
     // The burn: a point and the way it pushes
     const QPointF b = toPx(bp->burnAt);
+    if (impact) {   // where it ends instead
+        p.setPen(QPen(kWarn, 2.0));
+        p.drawLine(b + QPointF(-5, -5), b + QPointF(5, 5));
+        p.drawLine(b + QPointF(-5, 5), b + QPointF(5, -5));
+    } else {
     QPointF d(dot(bp->burnDir, e1), -dot(bp->burnDir, e2));
     const double dl = std::hypot(d.x(), d.y());
     p.setPen(QPen(magenta, 2.0));
@@ -1002,12 +1025,30 @@ void taskBurnPreview(QPainter& p, const QSizeF& area, const HudContext& c) {
         p.drawLine(tip, tip - d * 7 + nrm * 5);
         p.drawLine(tip, tip - d * 7 - nrm * 5);
     }
-    // Us, now
+    }
+    // Us, now: an arrowhead the way we're going (along the path)
     const QPointF me = toPx(bp->ship);
-    p.setPen(Qt::NoPen);
+    QPointF fwd = toPx(bp->before[std::min<size_t>(2, bp->before.size() - 1)]) - toPx(bp->before.front());
+    const double fl = std::hypot(fwd.x(), fwd.y());
+    fwd = fl > 0.01 ? fwd / fl : QPointF(1, 0);
+    const QPointF side(-fwd.y(), fwd.x());
+    p.setPen(QPen(QColor(10, 14, 18), 1.0));
     p.setBrush(kAmber);
-    p.drawEllipse(me, 3.5, 3.5);
+    p.drawPolygon(QPolygonF({me + fwd * 9, me - fwd * 5 + side * 6, me - fwd * 2, me - fwd * 5 - side * 6}));
     p.setBrush(Qt::NoBrush);
+    // Labels, nudged away from the body's centre so they sit outside the orbit
+    // (inside the orbit for us when the two are close, so they don't collide)
+    auto tag = [&](const QPointF& at, const QString& s, const QColor& col, bool inward) {
+        QPointF out = at - ctr;
+        const double ol = std::hypot(out.x(), out.y());
+        out = ol > 1 ? out / ol : QPointF(0, -1);
+        if (inward) out = -out;
+        const double w = QFontMetricsF(mono(kFine, true)).horizontalAdvance(s);
+        label(p, at + out * 16 + QPointF(-w / 2 + out.x() * w / 2, 5), s, col, kFine, true);
+    };
+    const bool close = std::hypot(me.x() - b.x(), me.y() - b.y()) < 40;
+    tag(me, "YOU", kAmber, close);
+    tag(b, impact ? "IMPACT" : "BURN", impact ? kWarn : magenta, false);
     p.restore();
     label(p, plot.bottomLeft() + QPointF(4, -4), kBodyInfo[bp->body].name, kDim, 15);
 
@@ -1032,6 +1073,11 @@ void taskBurnPreview(QPainter& p, const QSizeF& area, const HudContext& c) {
         y += 46;
     };
     row(g.burning ? "BURNING" : "BURN IN", g.burning ? QString("%1 m/s to go").arg(fmt(g.dv, 0)) : QString("%1  Δv %2").arg(clock(g.ignIn), fmt(g.dv, 0)), magenta);
+    if (impact) {
+        row("NOW", QString("hits %1 first").arg(kBodyInfo[bp->hitsFirst].name), kWarn);
+        row("UNTIL CORRECTED", "no burn to preview", kDim);
+        return;
+    }
     row("NOW", orbit(bp->orbitBefore), kDim);
     row("AFTER", orbit(bp->orbitAfter), kCyan);
     if (bp->target >= 0 && bp->target != bp->body && bp->closestAfter < 1e29) {

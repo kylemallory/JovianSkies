@@ -144,7 +144,7 @@ the defaults at start-up.
 | `overlays` | full screen | `hud.overlay` | scoreboard, network panel, help |
 | `radar` | 230 × 250 | `hud.tr` (cockpit), `hud.br` (chase) | 20 km radar scope |
 | `score` | 300 × 26 | `hud.tl` (cockpit) | kills and deaths |
-| `footer` | 760 × 40 | `hud.bl` | view, FOV, sound, fps |
+| `footer` | 760 × 40 | (none by default) | view, FOV, sound, fps |
 | `systems` | 512 × 320, panel | `cockpit.left`; `hud.tr` (chase) | weapons, drives, propellant, heat |
 | `navigation` | 512 × 320, panel | `cockpit.right`; `hud.tl` (chase) | trip, orbit, reference frame |
 | `ship.aim` | 512 × 320, panel | `cockpit.center`; `hud.bc` | your ship vs. your aim, from above |

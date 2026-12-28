@@ -42,12 +42,14 @@ double trimDv(const Vec3& d, const Vec3& u, double mu, double rO) {
 // Differential corrector: the world-frame velocity at p (now) that reaches the target body's centre at
 // tArrive in the full gravity model (the target's own pull left out). Newton iterations on the miss,
 // with the Jacobian from finite differences. Returns false if it doesn't converge.
-bool shoot(const World& w, const Vec3& p, Vec3& v, double tArrive, int target, const Vec3& aimJov) {
-    // aimJov: the point to reach, relative to Jupiter at tArrive (a moon's centre, or a point on a Jupiter orbit)
-    const double tLeft = tArrive - w.time;
+bool shoot(const World& w, const Vec3& p, Vec3& v, double tArrive, int target, const Vec3& aimJov, double t0 = -1) {
+    // aimJov: the point to reach, relative to Jupiter at tArrive (a moon's centre, or a point on a Jupiter orbit).
+    // t0: when the ship is at p (default now: a later time solves a burn ahead of its ignition)
+    if (t0 < 0) t0 = w.time;
+    const double tLeft = tArrive - t0;
     const int skip = target == kJupiter ? -1 : target;   // a moon's own pull is left out (we aim at its centre)
     auto end = [&](const Vec3& vv, int& hit) {
-        const Prediction pr = predict(w, p, vv, w.time, tLeft, 2, -1, skip);
+        const Prediction pr = predict(w, p, vv, t0, tLeft, 2, -1, skip);
         hit = pr.hitBody;
         return pr.points.back() - w.bodyPosAt(kJupiter, pr.times.back()) - aimJov;
     };
@@ -56,8 +58,8 @@ bool shoot(const World& w, const Vec3& p, Vec3& v, double tArrive, int target, c
         const Vec3 miss = end(v, hit);
         if (hit >= 0) {   // fell back or struck something: more speed away from whatever we're near
             const int b = w.dominantBody(p);
-            const Vec3 rel = v - w.bodyVel(b);
-            v = w.bodyVel(b) + rel * 1.1;
+            const Vec3 rel = v - w.bodyVelAt(b, t0);
+            v = w.bodyVelAt(b, t0) + rel * 1.1;
             continue;
         }
         if (norm(miss) < 2e3) return true;
@@ -120,8 +122,27 @@ Lambert lambert(const Vec3& r1, const Vec3& r2, double tof, double mu, bool prog
     return out;
 }
 
-Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, double arriveAlt) {
+double timeValue(TripMode m) { return m == TripMode::Timely ? 60 : m == TripMode::Balanced ? 10 : 0; }
+const char* tripModeName(TripMode m) { return m == TripMode::Timely ? "timely" : m == TripMode::Balanced ? "balanced" : "efficient"; }
+
+double usableDeltaV(const Ship& s, double reserve) {
+    const double spend = s.prop - std::clamp(reserve, 0.0, 1.0) * metis::kPropMax;
+    if (spend <= 0) return 0;
+    return s.exhaustVel * std::log(s.mp.mass / (s.mp.mass - spend));
+}
+
+Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, double arriveAlt, const TripPrefs& prefs, double dvAvailable) {
     Transfer best;
+    // Better: affordable first, then least delta-v plus the time it takes at the mode's value
+    const double perSecond = timeValue(prefs.mode) / 3600;
+    auto cost = [&](const Transfer& t) { return t.dv() + perSecond * (t.tDepart - tNow + t.tof); };
+    auto better = [&](const Transfer& t, const Transfer& b) {
+        if (!b.ok) return true;
+        const bool ft = t.dv() <= dvAvailable, fb = b.dv() <= dvAvailable;
+        if (ft != fb) return ft;
+        return ft ? cost(t) < cost(b) : t.dv() < b.dv();
+    };
+    auto finish = [&](Transfer t) { if (t.ok) t.fits = t.dv() <= dvAvailable; return t; };
     const int from = w.dominantBody(w.ship.pos);
     best.from = from;
     best.to = to;
@@ -148,9 +169,9 @@ Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, doubl
             t.vInfArrive = norm(l.v2 - vCirc);
             t.dvDepart = from == kJupiter ? t.vInfDepart : circularDv(t.vInfDepart, kBodyInfo[from].mu, kBodyInfo[from].radius + parkAlt);
             t.dvArrive = t.vInfArrive;
-            if (!best.ok || t.dv() < best.dv()) best = t;
+            if (better(t, best)) best = t;
         }
-        return best;
+        return finish(best);
     }
     const double muJ = kBodyInfo[kJupiter].mu;
     const BodyInfo &A = kBodyInfo[from], &B = kBodyInfo[to];
@@ -177,9 +198,9 @@ Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, doubl
     if (from == kJupiter) {
         for (double f : fracs) {
             Transfer t;
-            if (evaluate(tNow, th * f, t) && (!best.ok || t.dv() < best.dv())) best = t;
+            if (evaluate(tNow, th * f, t) && better(t, best)) best = t;
         }
-        return best;
+        return finish(best);
     }
     // Over one synodic period (plus a little), coarse then fine
     const double nA = 2 * kPi / (360.0 / A.rateDegDay * 86400), nB = 2 * kPi / (360.0 / B.rateDegDay * 86400);
@@ -188,16 +209,16 @@ Transfer planTransfer(const World& w, int to, double tNow, double parkAlt, doubl
     for (double tDep = t0; tDep < t0 + syn * 1.05; tDep += step)
         for (double f : fracs) {
             Transfer t;
-            if (evaluate(tDep, th * f, t) && (!best.ok || t.dv() < best.dv())) best = t;
+            if (evaluate(tDep, th * f, t) && better(t, best)) best = t;
         }
     if (!best.ok) return best;
     const Transfer coarse = best;
     for (double tDep = std::max(t0, coarse.tDepart - step); tDep < coarse.tDepart + step; tDep += step / 20)
         for (double f = coarse.tof / th - 0.06; f < coarse.tof / th + 0.06; f += 0.01) {
             Transfer t;
-            if (evaluate(tDep, th * f, t) && t.dv() < best.dv()) best = t;
+            if (evaluate(tDep, th * f, t) && better(t, best)) best = t;
         }
-    return best;
+    return finish(best);
 }
 
 Prediction predict(const World& w, Vec3 p, Vec3 v, double t0, double duration, int maxPoints, int targetBody, int skipBody) {
@@ -258,13 +279,13 @@ Gate Autopilot::nextGate(const World& w) const {
         }
     };
     if (!frozen_ && w.time < cooldown_ && pendingDv_ > 1 && norm(pendingDir_) > 0.5) {   // the next burn, after a minute's notice
-        g.name = "next burn"; g.dv = pendingDv_; g.dir = pendingDir_; g.pos = s.pos; g.vel = s.vel;
+        g.name = pendingName_; g.dv = pendingDv_; g.dir = pendingDir_; g.pos = s.pos; g.vel = s.vel;
         g.tIgnite = cooldown_; g.tCutoff = cooldown_ + duration(pendingDv_);
         return g;
     }
     if (frozen_ || (burning_ && norm(cue_) > 0)) {   // BURN: hold this direction until the delta-v is reached
         g.burnNow = true; g.burning = true;
-        g.name = "burn"; g.dv = toGain_; g.dir = cue_; g.pos = s.pos; g.vel = s.vel;
+        g.name = frozen_ ? frozenName_ : burnName_; g.dv = toGain_; g.dir = cue_; g.pos = s.pos; g.vel = s.vel;
         g.tIgnite = w.time; g.tCutoff = w.time + duration(toGain_);
         return g;
     }
@@ -436,7 +457,7 @@ void Autopilot::pickDeparture(const World& w) {
             }
             const Vec3 vArr = toJupiter ? normalized(cross(Vec3{0, 1, 0}, aim)) * std::sqrt(muJ / rT) : jovV(w, target_, tk + tof);
             const double dv2 = toJupiter ? norm(l.v2 - vArr) : circularDv(norm(l.v2 - vArr), kBodyInfo[target_].mu, kBodyInfo[target_].radius + alt_);
-            const double cost = norm(burn) + dv2;
+            const double cost = norm(burn) + dv2 + timeValue(prefs_.mode) / 3600 * (tk - w.time + tof);   // the mode's trade, as planned
             cands.push_back({tk, cost, norm(burn), dv2, tof, pk, vk, normalized(burn)});
             if (cost < bestCost) bestCost = cost;
         }
@@ -534,6 +555,7 @@ void Autopilot::engage(const World& w, int target, double altitude, const Transf
     fallback_ = false;
     pick_ = {};
     nextPick_ = -1;
+    nextRefine_ = -1;
     repickFree_ = true;
     frozen_ = false;
     frozenDv_ = frozenApplied_ = 0;
@@ -546,11 +568,29 @@ void Autopilot::engage(const World& w, int target, double altitude, const Transf
     nextAim_ = -1;
     aimOff_ = {};
     aimB_ = {};
+    // Game-time timers and leftovers from an earlier trip: a new trip can start with the clock earlier (a scenario, a new
+    // game), and a turn scheduled "2 s from now" on the old clock held off turning onto every burn until the last seconds
+    nextOrient_ = -1;
+    orientDir_ = {};
+    pendingDv_ = 0;
+    toGain_ = 0;
+    cue_ = {};
+    man_ = kManNone;
+    burnName_ = frozenName_ = pendingName_ = "burn";
     if (target < kJupiter || target >= kBodyCount) { phase_ = Phase::Failed; status_ = "no such body"; return; }
     if (w.dominantBody(w.ship.pos) == target) { phase_ = Phase::Arrive; status_ = "arriving"; return; }
     plan_ = given && given->ok && given->to == target && given->tDepart + given->tof > w.time ? *given
-                                                                                            : planTransfer(w, target, w.time, std::max(0.0, w.orbitAbout(w.ship.pos, w.ship.vel).altitude), altitude);
+                                                                                            : planTransfer(w, target, w.time, std::max(0.0, w.orbitAbout(w.ship.pos, w.ship.vel).altitude), altitude,
+                                                                                                           prefs_, usableDeltaV(w.ship, prefs_.reserve));
     if (!plan_.ok) { phase_ = Phase::Failed; status_ = "no transfer found"; return; }
+    // Refuse a trip we can't finish with the reserve left (checked against our tank now, whoever planned it)
+    const double usable = usableDeltaV(w.ship, prefs_.reserve);
+    if (plan_.dv() > usable) {
+        char buf[160];
+        std::snprintf(buf, sizeof buf, "not enough propellant: the trip needs %.1f km/s, %.1f km/s is usable keeping a %.0f%% reserve",
+                      plan_.dv() / 1000, usable / 1000, prefs_.reserve * 100);
+        phase_ = Phase::Failed; status_ = buf; return;
+    }
     tArrive_ = plan_.tDepart + plan_.tof;
     phase_ = Phase::Wait;
     status_ = phaseName(phase_);
@@ -608,6 +648,7 @@ bool Autopilot::steer(const World& w, Controls& c) {
         if (w.time < cooldown_) {   // just after a burn: show the next one as a COAST gate (direction, delta-v), light it at cooldown's end
             pendingDir_ = normalized(c.thrustWorld);
             pendingDv_ = toGain_;
+            pendingName_ = burnName_;
             c.useWorldThrust = false; c.thrustWorld = {}; burning_ = false;
         }
         else if (toGain_ > 1.0) {   // ignition: freeze this burn
@@ -615,6 +656,7 @@ bool Autopilot::steer(const World& w, Controls& c) {
             frozen_ = true;
             frozenDir_ = normalized(c.thrustWorld);
             frozenDv_ = toGain_;
+            frozenName_ = burnName_;
             frozenApplied_ = 0;
             c.thrustWorld = frozenDir_;
             c.maxAccel = std::clamp(frozenDv_ * 0.8, 0.2, 40.0);
@@ -633,7 +675,8 @@ bool Autopilot::steer(const World& w, Controls& c) {
         const double tb = nextBurnAt(w);
         if (tb >= 0 && tb - w.time < 300 || w.time < cooldown_) {
             const std::vector<Gate> g = gates(w);
-            if (!g.empty() && !g[0].burnNow && g[0].tIgnite - w.time < 60 && norm(g[0].dir) > 0) orientDir_ = g[0].dir;
+            // From 90 s out (where warp drops to 1x): lined up before the gate's last minute, when it calls OFF COURSE
+            if (!g.empty() && !g[0].burnNow && g[0].tIgnite - w.time < 90 && norm(g[0].dir) > 0) orientDir_ = g[0].dir;
         }
     }
     if (r && !c.useWorldThrust && norm(orientDir_) > 0) {
@@ -809,9 +852,30 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
     if (phase_ == Phase::Depart) {
         if (!burning_ && !fallback_) {
             // Coast to the cheapest departure point on our path, then light half the burn early
-            if (w.time >= nextPick_) pickDeparture(w);
+            if (w.time >= nextPick_) { pickDeparture(w); nextRefine_ = -1; }
             const double a = std::max(0.5, std::min(40.0, s.maxAccel() * 0.95));
-            const double tIgn = pick_.tCentre - (pick_.dv / a + 2) / 2;
+            double tIgn = pick_.tCentre - (pick_.dv / a + 2) / 2;
+            // In the last stretch before ignition, solve the burn now from where we'll be at ignition, in the full gravity
+            // model, exactly as ignition will: the gate (and the turn onto it) then points where the burn goes. The picked
+            // direction comes from a two-body hyperbola and was 3-5 degrees off, so the ship swung at the last moment.
+            if (pick_.ok && tIgn - w.time < 120 && tIgn > w.time + 1 && w.time >= nextRefine_) {
+                nextRefine_ = w.time + 10;
+                const Prediction toIgn = predict(w, s.pos, s.vel, w.time, tIgn - w.time, 2);
+                if (toIgn.hitBody < 0) {
+                    const Vec3 vI = toIgn.endVel;
+                    Vec3 vw = vI + pick_.dir * pick_.dv;
+                    const double tArr = pick_.tCentre + pick_.tof;
+                    const double keep = tArrive_;
+                    tArrive_ = tArr;   // (the aim point depends on it)
+                    const Vec3 aim = aimAt(w);
+                    tArrive_ = keep;
+                    if (shoot(w, toIgn.points.back(), vw, tArr, target_, aim, tIgn)) {
+                        pick_.dir = normalized(vw - vI);
+                        pick_.dv = norm(vw - vI);
+                        tIgn = pick_.tCentre - (pick_.dv / a + 2) / 2;
+                    }
+                }
+            }
             if (!pick_.ok || w.time < tIgn) { status_ = "coasting to the departure burn"; toGain_ = 0; return true; }
             // Ignition: solve the burn from where we actually are, in the full gravity model
             tArrive_ = pick_.tCentre + pick_.tof;
@@ -829,6 +893,7 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
                 burning_ = true;
                 shot_ = true;
                 status_ = "departure burn";
+                burnName_ = "departure";
             } else {
                 fallback_ = true;   // steer by the two-body solution (below), retrying the full one every 5 s
                 const Lambert l = lambert(r, aimAt(w), tArrive_ - w.time, muJ);
@@ -842,7 +907,7 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
                 vg0_ = vw - s.vel; v0_ = v; tSolved_ = w.time;
                 const Vec3 aJ = (w.bodyVelAt(kJupiter, w.time + 1) - w.bodyVelAt(kJupiter, w.time - 1)) * 0.5;
                 gBall_ = w.gravity(s.pos) - aJ;
-                burning_ = true; shot_ = true; status_ = "departure burn";
+                burning_ = true; shot_ = true; status_ = "departure burn"; burnName_ = "departure";
             }
         }
     steerFallback:
@@ -851,6 +916,7 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
             toGain_ = norm(vgL);
             burning_ = toGain_ > 1.0;
             status_ = "departure: correcting course (two-body)";
+            burnName_ = "departure";
             if (burning_) { c.useWorldThrust = true; c.thrustWorld = vgL; c.maxAccel = std::clamp(toGain_ * 0.8, 0.2, 40.0); }
             else { fallback_ = false; plan_.aimJov = aimAt(w); phase_ = Phase::Coast; status_ = phaseName(phase_); nextSolve_ = -1; nextAim_ = -1; }
             return true;
@@ -891,6 +957,7 @@ bool Autopilot::transferControl(const World& w, Controls& c) {
         if (!burning_ && need > 5.0) { burning_ = true; nextSolve_ = -1; }
         else if (burning_ && need < 0.5) { burning_ = false; nextSolve_ = -1; nextAim_ = w.time + 900; }
         status_ = burning_ ? "course correction" : "coasting";
+        burnName_ = "course correction";
     }
     if (burning_) {
         c.useWorldThrust = true;
@@ -945,6 +1012,7 @@ bool Autopilot::arriveControl(const World& w, Controls& c) {
         toGain_ = norm(err);
         burning_ = toGain_ > (burning_ && man_ == kManRetro ? 0.5 : 2.0);
         if (burning_) { man_ = kManRetro; descentDone_ = true; }
+        burnName_ = target_ == kJupiter ? "orbit insertion" : "capture";
         std::snprintf(buf, sizeof buf, "arriving: capture burn (periapsis to %.0f km)", alt_ / 1000);
         status_ = burning_ ? buf : "arriving: coasting to periapsis";
         if (burning_) {
@@ -971,6 +1039,7 @@ bool Autopilot::arriveControl(const World& w, Controls& c) {
         toGain_ = norm(err);
         burning_ = bDescent ? toGain_ > 0.5 : toGain_ > 2.0;
         if (burning_) { descentDone_ = true; man_ = kManDescent; }   // once started, out here it's one burn (however it ends)
+        burnName_ = "descent";
         std::snprintf(buf, sizeof buf, "arriving: descent burn (periapsis to %.0f km)", alt_ / 1000);
         status_ = burning_ ? buf : "arriving: coasting to periapsis";
         if (burning_) {
@@ -996,6 +1065,7 @@ trim:
         dvNeed = std::min(std::fabs(rp - rO) / gn, trimDv(d, u, mu, rO));
         want = g / gn * (rp < rO ? 1.0 : -1.0);
         burning_ = bTrim ? dvNeed > 0.3 : dvNeed > 2.0; if (burning_) man_ = kManTrim;
+        burnName_ = "periapsis trim";
         std::snprintf(buf, sizeof buf, "arriving: setting periapsis to %.0f km", alt_ / 1000);
         status_ = burning_ ? buf : "arriving: coasting to periapsis";
         toGain_ = dvNeed;
@@ -1028,6 +1098,7 @@ trim:
         return false;
     }
     burning_ = e > (burning_ && man_ == kManCirc ? 0.5 : 2.0); if (burning_) man_ = kManCirc;
+    burnName_ = "retro-burn into orbit";   // (what the gate called it on the way down)
     toGain_ = e;
     status_ = burning_ ? "arriving: retro-burn to circularise" : "arriving: settling";
     if (burning_) {
@@ -1116,13 +1187,21 @@ BurnPreview previewBurn(const World& w, const Gate& g, int target) {
     if (tm > w.time + 1) {
         const Prediction toBurn = predict(w, s.pos, s.vel, w.time, tm - w.time, 2);
         if (toBurn.points.empty()) return bp;
+        // Striking a body first (an arrival aimed close, before the corrections): the prediction stops there and its
+        // last point is where we are now, not the burn. Say so and show the path to the impact.
+        if (toBurn.hitBody >= 0) bp.hitsFirst = toBurn.hitBody;
         pm = toBurn.points.back();
         vm = toBurn.endVel;
     }
-    // The frame: the moon whose sphere of influence holds the burn, else Jupiter
+    // The frame: the moon whose sphere of influence holds the burn, else Jupiter (for an impact first: the body we're
+    // near now, if that's the one we strike, else Jupiter)
     int b = kJupiter;
-    for (int m = kIo; m < kBodyCount; ++m)
-        if (norm(pm - w.bodyPosAt(m, tm)) < soiRadius(m)) b = m;
+    if (bp.hitsFirst >= 0) {
+        if (w.dominantBody(s.pos) == bp.hitsFirst) b = bp.hitsFirst;
+    } else {
+        for (int m = kIo; m < kBodyCount; ++m)
+            if (norm(pm - w.bodyPosAt(m, tm)) < soiRadius(m)) b = m;
+    }
     bp.body = b;
     bp.tBurn = tm;
     bp.dv = g.dv;
@@ -1137,7 +1216,9 @@ BurnPreview previewBurn(const World& w, const Gate& g, int target) {
     // How much path to show: one orbit if bound (the burn point is on it, give or take the tide), else long enough to see
     // where it goes - an escape runs up to 3 days, enough to reach any moon's neighbour
     const double toBurn = tm - w.time;
-    const double spanBefore = bp.orbitBefore.bound ? std::min(period(bp.orbitBefore) * 1.02, 12 * 3600.0) : std::clamp(toBurn + 3600, 3600.0, 12 * 3600.0);
+    // (unbound: past the burn by an hour, so the stretch still to fly reaches it, up to 4 days)
+    const double spanBefore = bp.orbitBefore.bound && bp.hitsFirst < 0 ? std::min(period(bp.orbitBefore) * 1.02, 12 * 3600.0)
+                                                                       : std::clamp(toBurn + 3600, 3600.0, 96 * 3600.0);
     const double spanAfter = bp.orbitAfter.bound ? std::min(period(bp.orbitAfter) * 1.02, 12 * 3600.0) : 72 * 3600.0;
     auto rel = [&](const Prediction& pr, std::vector<Vec3>& out, double& closest) {
         out.reserve(pr.points.size());
@@ -1147,10 +1228,21 @@ BurnPreview previewBurn(const World& w, const Gate& g, int target) {
         }
     };
     const Prediction before = predict(w, s.pos, s.vel, w.time, spanBefore, 240, target);
-    const Prediction after = predict(w, pm, vAfter, tm, spanAfter, 240, target);
-    if (before.points.size() < 2 || after.points.size() < 2) return bp;
+    if (before.points.size() < 2) return bp;
     rel(before, bp.before, bp.closestBefore);
+    if (bp.hitsFirst >= 0) {   // no burn to preview: where we are and where it ends
+        bp.orbitBefore = bp.orbitAfter = orbitSummary(b, s.pos - w.bodyPos(b), s.vel - w.bodyVel(b));
+        bp.ship = s.pos - w.bodyPos(b);
+        bp.burnAt = bp.before.back();
+        bp.burnDir = g.dir;
+        bp.toBurn = bp.before.size();
+        bp.ok = true;
+        return bp;
+    }
+    const Prediction after = predict(w, pm, vAfter, tm, spanAfter, 240, target);
+    if (after.points.size() < 2) return bp;
     rel(after, bp.after, bp.closestAfter);
+    while (bp.toBurn < before.times.size() && before.times[bp.toBurn] <= tm) ++bp.toBurn;
     bp.ship = s.pos - w.bodyPos(b);
     bp.burnAt = pm - w.bodyPosAt(b, tm);
     bp.burnDir = g.dir;
