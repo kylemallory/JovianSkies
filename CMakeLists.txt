@@ -118,7 +118,11 @@ if(SJ_BUILD_APP)
   # Sky and planet photographs (~16 MB of JPEG): linked as objects, stored uncompressed.
   file(GLOB SJ_TEXTURE_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures/*.jpg)
   if(SJ_TEXTURE_FILES)
-    qt_add_resources(jovian-skies "textures" PREFIX "/" BIG_RESOURCES OPTIONS -no-compress FILES ${SJ_TEXTURE_FILES})
+    if(APPLE)   # BIG_RESOURCES patches a single-architecture object file; a universal (arm64 + x86_64) build can't use it
+      qt_add_resources(jovian-skies "textures" PREFIX "/" OPTIONS -no-compress FILES ${SJ_TEXTURE_FILES})
+    else()
+      qt_add_resources(jovian-skies "textures" PREFIX "/" BIG_RESOURCES OPTIONS -no-compress FILES ${SJ_TEXTURE_FILES})
+    endif()
   endif()
   # Build id (git commit) so games refuse to join a different build.
   execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
@@ -146,8 +150,40 @@ if(SJ_BUILD_APP)
       target_compile_options(${t} PRIVATE -Wall -Wextra)
     endforeach()
   endif()
-  include(GNUInstallDirs)
-  install(TARGETS jovian-skies RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-  install(FILES packaging/jovian-skies.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-  install(FILES packaging/jovian-skies.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+  # Packaging per platform: Linux AppImage (tools/make_appimage.sh), Windows installer and macOS .dmg
+  # (.github/workflows/release.yml).
+  if(WIN32)
+    # A windowed program (no console); the log also goes to a file (main.cpp). Icon from the resource script.
+    set_target_properties(jovian-skies PROPERTIES WIN32_EXECUTABLE ON)
+    target_sources(jovian-skies PRIVATE packaging/windows/jovian-skies.rc)
+    install(TARGETS jovian-skies RUNTIME DESTINATION .)
+  elseif(APPLE)
+    # An app bundle, "Jovian Skies.app". The icon set is made from the PNG with the system's own tools.
+    set(SJ_ICONSET ${CMAKE_CURRENT_BINARY_DIR}/jovian-skies.iconset)
+    set(SJ_ICNS ${CMAKE_CURRENT_BINARY_DIR}/jovian-skies.icns)
+    file(MAKE_DIRECTORY ${SJ_ICONSET})
+    foreach(sz 16 32 128 256)
+      math(EXPR sz2 "${sz} * 2")
+      execute_process(COMMAND sips -z ${sz} ${sz} ${CMAKE_CURRENT_SOURCE_DIR}/packaging/jovian-skies.png --out ${SJ_ICONSET}/icon_${sz}x${sz}.png OUTPUT_QUIET)
+      execute_process(COMMAND sips -z ${sz2} ${sz2} ${CMAKE_CURRENT_SOURCE_DIR}/packaging/jovian-skies.png --out ${SJ_ICONSET}/icon_${sz}x${sz}@2x.png OUTPUT_QUIET)
+    endforeach()
+    execute_process(COMMAND iconutil -c icns ${SJ_ICONSET} -o ${SJ_ICNS})
+    set_source_files_properties(${SJ_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(jovian-skies PRIVATE ${SJ_ICNS})
+    set_target_properties(jovian-skies PROPERTIES
+      MACOSX_BUNDLE ON
+      OUTPUT_NAME "Jovian Skies"
+      MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in
+      MACOSX_BUNDLE_BUNDLE_NAME "Jovian Skies"
+      MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.kylemallory.jovianskies"
+      MACOSX_BUNDLE_ICON_FILE jovian-skies.icns
+      MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+      MACOSX_BUNDLE_BUNDLE_VERSION ${SJ_BUILD_ID})
+    install(TARGETS jovian-skies BUNDLE DESTINATION .)
+  else()
+    include(GNUInstallDirs)
+    install(TARGETS jovian-skies RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(FILES packaging/jovian-skies.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES packaging/jovian-skies.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+  endif()
 endif()

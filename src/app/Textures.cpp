@@ -1,5 +1,6 @@
 #include "app/Textures.h"
 
+#include <numbers>
 #include <QPainter>
 #include <QRadialGradient>
 #include <QRandomGenerator>
@@ -14,10 +15,10 @@ QImage jupiter(int W, int H) {
     QRandomGenerator rng(7);
     const float zone[3] = {236, 224, 200}, belt[3] = {146, 96, 64}, orange[3] = {206, 138, 84}, polar[3] = {118, 116, 112};
     for (int y = 0; y < H; ++y) {
-        const double lat = (0.5 - double(y) / H) * M_PI;
+        const double lat = (0.5 - double(y) / H) * std::numbers::pi;
         uchar* row = img.scanLine(y);
         for (int x = 0; x < W; ++x) {
-            const double lon = double(x) / W * 2 * M_PI;
+            const double lon = double(x) / W * 2 * std::numbers::pi;
             const double l2 = lat + 0.010 * std::sin(lon * 6 + lat * 40) + 0.005 * std::sin(lon * 17 + lat * 95) +
                               0.0025 * std::sin(lon * 43 - lat * 160);
             double t = 0.5 + 0.5 * std::cos(l2 * 13.5 + 0.55 * std::sin(l2 * 3.3));

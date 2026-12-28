@@ -9,8 +9,43 @@
 #include <QDir>
 #include <QFile>
 #include <QSurfaceFormat>
+#include <QDateTime>
+#include <QStandardPaths>
 
 #include <cstdio>
+
+#ifndef Q_OS_LINUX
+// Windows and macOS start the game without a terminal, so the log also goes to a file (for playtest summaries):
+// <app data>/logs/session-YYYYMMDD-HHMMSS.log, newest 10 kept. Linux players run it from a terminal or redirect it.
+namespace {
+QFile* gLog = nullptr;
+QtMessageHandler gDefaultHandler = nullptr;
+void logToFile(QtMsgType type, const QMessageLogContext& ctx, const QString& msg) {
+    if (gLog) {
+        gLog->write(qFormatLogMessage(type, ctx, msg).toUtf8() + '\n');
+        gLog->flush();
+    }
+    if (gDefaultHandler) gDefaultHandler(type, ctx, msg);
+}
+void openLogFile() {
+    const QDir dir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/logs");
+    QDir().mkpath(dir.path());
+    const QStringList old = dir.entryList({"session-*.log"}, QDir::Files, QDir::Name | QDir::Reversed);
+    for (int i = 9; i < old.size(); ++i) QFile::remove(dir.filePath(old[i]));
+    gLog = new QFile(dir.filePath(QDateTime::currentDateTime().toString("'session-'yyyyMMdd-HHmmss'.log'")));
+    if (!gLog->open(QIODevice::WriteOnly | QIODevice::Text)) { delete gLog; gLog = nullptr; return; }
+    gDefaultHandler = qInstallMessageHandler(logToFile);
+}
+} // namespace
+#endif
+
+#ifdef Q_OS_WIN
+// Hybrid laptops on Windows: the drivers read these from the executable and render it on the discrete GPU
+extern "C" {
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
 
 int main(int argc, char** argv) {
     // Mouse capture recentres the cursor, which native Wayland does not allow; use XWayland there.
@@ -31,6 +66,7 @@ int main(int argc, char** argv) {
     // when it isn't the display GPU. Mesa drivers (AMD, Intel, nouveau): DRI_PRIME when it isn't the display GPU.
     // A machine with one GPU needs nothing. All must be set before the GL library loads.
     QString gpuNote = "one GPU";
+#ifdef Q_OS_LINUX
     {
         struct Gpu { QString vendor; bool boot; };
         std::vector<Gpu> gpus;
@@ -64,6 +100,11 @@ int main(int argc, char** argv) {
             }
         }
     }
+#else
+    // Windows: the exports below ask NVIDIA Optimus and AMD switchable graphics for the discrete GPU. macOS picks itself.
+    gpuNote = "chosen by the system";
+    (void)gpu;
+#endif
 
     QSurfaceFormat fmt;
     fmt.setRenderableType(QSurfaceFormat::OpenGL);
@@ -78,8 +119,11 @@ int main(int argc, char** argv) {
     // Timestamp every log line.
     qSetMessagePattern("%{time yyyy-MM-dd hh:mm:ss.zzz} %{if-warning}WARNING %{endif}%{if-critical}CRITICAL %{endif}%{message}");
     QGuiApplication app(argc, argv);
-    qInfo("gpu: %s", qPrintable(gpuNote));
     QGuiApplication::setApplicationName("Jovian Skies");
+#ifndef Q_OS_LINUX
+    openLogFile();
+#endif
+    qInfo("gpu: %s", qPrintable(gpuNote));
 
     QCommandLineParser parser;
     parser.setApplicationDescription("Jovian Skies: physics-first space combat around Io.");

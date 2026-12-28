@@ -2,6 +2,7 @@
 
 #ifdef SJ_HAVE_AUDIO
 
+#include <numbers>
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSink>
@@ -75,14 +76,14 @@ protected:
             const float white = float(rand01() * 2 - 1);
             // Drive: deep rumble. Noise through two low-pass stages (~70 Hz) for the roar,
             // two sub-bass tones that beat against each other, and a slow throb.
-            const float kLow = float(2 * M_PI * 70.0 / rate_);
+            const float kLow = float(2 * std::numbers::pi * 70.0 / rate_);
             dLp1_ += (white - dLp1_) * kLow;
             dLp2_ += (dLp1_ - dLp2_) * kLow;
-            const float kMid = float(2 * M_PI * 260.0 / rate_);
+            const float kMid = float(2 * std::numbers::pi * 260.0 / rate_);
             dMid_ += (white - dMid_) * kMid;
-            drivePhase_ += 2 * M_PI * 31.0 * pt * dt;
-            subPhase_ += 2 * M_PI * 46.5 * pt * dt;
-            throbPhase_ += 2 * M_PI * 2.7 * dt;
+            drivePhase_ += 2 * std::numbers::pi * 31.0 * pt * dt;
+            subPhase_ += 2 * std::numbers::pi * 46.5 * pt * dt;
+            throbPhase_ += 2 * std::numbers::pi * 2.7 * dt;
             const float throb = 0.82f + 0.18f * float(std::sin(throbPhase_));
             float s = sDrive_ * throb * (11.0f * dLp2_ + 0.9f * dMid_ + 0.34f * float(std::sin(drivePhase_)) + 0.22f * float(std::sin(subPhase_)));
             // RCS: soft band-limited hiss (no harsh top end)
@@ -90,7 +91,7 @@ protected:
             rHi_ += (white - rHi_) * 0.35f;
             s += sRcs_ * 0.07f * (rHi_ - rLo_);
             // Servo: low, quiet motor hum
-            servoPhase_ += 2 * M_PI * (150.0 + 90.0 * sServo_) * dt;
+            servoPhase_ += 2 * std::numbers::pi * (150.0 + 90.0 * sServo_) * dt;
             s += sServo_ * 0.025f * float(std::sin(servoPhase_) + 0.3 * std::sin(2.0 * servoPhase_));
             // One-shots
             for (size_t k = 0; k < active_.size();) {
@@ -101,7 +102,7 @@ protected:
                 case Voice::Shot: {
                     // "Pew": a fast downward sweep with a soft attack, warm harmonics and a sub-octave body.
                     const double f = 170 + 950 * std::exp(-a.t * 16);
-                    a.phase += 2 * M_PI * f * dt;
+                    a.phase += 2 * std::numbers::pi * f * dt;
                     const double attack = std::min(1.0, a.t / 0.004);
                     const double env = attack * std::exp(-a.t * 11);
                     const double tone = std::sin(a.phase) + 0.35 * std::sin(2 * a.phase + 0.5) + 0.5 * std::sin(0.5 * a.phase);
@@ -111,22 +112,22 @@ protected:
                     break;
                 }
                 case Voice::Hit:
-                    a.phase += 2 * M_PI * 2300 * dt;
+                    a.phase += 2 * std::numbers::pi * 2300 * dt;
                     v = float((std::sin(a.phase) * 0.25 + white * 0.25) * std::exp(-a.t * 45));
                     done = a.t > 0.2;
                     break;
                 case Voice::Explosion: {
                     const float cutoff = float(0.02 + 0.25 * std::exp(-a.t * 3));
                     a.lp += (white - a.lp) * cutoff;
-                    a.phase += 2 * M_PI * (55 * std::exp(-a.t * 2) + 25) * dt;
+                    a.phase += 2 * std::numbers::pi * (55 * std::exp(-a.t * 2) + 25) * dt;
                     v = float((a.lp * 2.6 + 0.9 * std::sin(a.phase) * std::exp(-a.t * 3)) * std::exp(-a.t * 1.2) * 0.65);
                     done = a.t > 3.5;
                     break;
                 }
                 case Voice::Spawn: {
                     const double f = 380 + 900 * std::min(1.0, a.t / 0.3);
-                    a.phase += 2 * M_PI * f * dt;
-                    v = float(std::sin(a.phase) * 0.12 * std::sin(std::min(1.0, a.t / 0.35) * M_PI));
+                    a.phase += 2 * std::numbers::pi * f * dt;
+                    v = float(std::sin(a.phase) * 0.12 * std::sin(std::min(1.0, a.t / 0.35) * std::numbers::pi));
                     done = a.t > 0.35;
                     break;
                 }
@@ -137,8 +138,8 @@ protected:
                     done = i0 + 1 >= buf.size();
                     if (!done) {
                         const float x = buf[i0];
-                        a.lp += (x - a.lp) * float(1.0 - std::exp(-2 * M_PI * 4500.0 / rate_));
-                        a.hp += (a.lp - a.hp) * float(1.0 - std::exp(-2 * M_PI * 250.0 / rate_));
+                        a.lp += (x - a.lp) * float(1.0 - std::exp(-2 * std::numbers::pi * 4500.0 / rate_));
+                        a.hp += (a.lp - a.hp) * float(1.0 - std::exp(-2 * std::numbers::pi * 250.0 / rate_));
                         v = (a.lp - a.hp) * 0.6f;
                     }
                     a.pos += 1.0;
@@ -146,7 +147,7 @@ protected:
                 }
                 case Voice::Coil: {
                     // Coilgun: a deep electromagnetic "thoom" with a crack on top.
-                    a.phase += 2 * M_PI * (38 + 110 * std::exp(-a.t * 9)) * dt;
+                    a.phase += 2 * std::numbers::pi * (38 + 110 * std::exp(-a.t * 9)) * dt;
                     a.lp += (white - a.lp) * float(0.02 + 0.3 * std::exp(-a.t * 30));
                     // Long tail: the low body rings down over ~1.8 s.
                     v = float((0.75 * std::sin(a.phase) * std::exp(-a.t * 2.2) + 1.4 * a.lp * std::exp(-a.t * 3.0)) * 0.6);
@@ -157,7 +158,7 @@ protected:
                     // Electrical discharge across the hull: sputtering crackle over a low thump.
                     a.lp += (white - a.lp) * 0.6f;
                     const double crackle = (rand01() < 0.08 * std::exp(-a.t * 4)) ? (rand01() * 2 - 1) * 1.8 : 0.0;
-                    a.phase += 2 * M_PI * (95 * std::exp(-a.t * 6) + 40) * dt;
+                    a.phase += 2 * std::numbers::pi * (95 * std::exp(-a.t * 6) + 40) * dt;
                     v = float((0.55 * (white - a.lp) * std::exp(-a.t * 7) + crackle + 1.1 * std::sin(a.phase) * std::exp(-a.t * 9)) * 0.55);
                     done = a.t > 0.8;
                     break;
@@ -165,7 +166,7 @@ protected:
                 case Voice::ImpactSlug: {
                     // Heavy kinetic hit: inharmonic metal partials ringing over a deep boom.
                     const double t = a.t;
-                    a.phase += 2 * M_PI * dt;
+                    a.phase += 2 * std::numbers::pi * dt;
                     const double ring = 0.45 * std::sin(a.phase * 173) * std::exp(-t * 3.0) + 0.35 * std::sin(a.phase * 461) * std::exp(-t * 4.5)
                                       + 0.25 * std::sin(a.phase * 907) * std::exp(-t * 6.0) + 0.15 * std::sin(a.phase * 1381) * std::exp(-t * 9.0);
                     const double boom = 1.4 * std::sin(a.phase * (48 + 70 * std::exp(-t * 8))) * std::exp(-t * 2.5);
@@ -176,15 +177,15 @@ protected:
                 }
                 case Voice::Chime: {
                     const double f = a.t < 0.18 ? 988 : 740;
-                    a.phase += 2 * M_PI * f * dt;
+                    a.phase += 2 * std::numbers::pi * f * dt;
                     const double tt = a.t < 0.18 ? a.t : a.t - 0.18;
                     v = float(std::sin(a.phase) * 0.09 * std::exp(-tt * 9));
                     done = a.t > 0.6;
                     break;
                 }
                 case Voice::Warning:
-                    a.phase += 2 * M_PI * 620 * dt;
-                    v = float(std::sin(a.phase) * 0.07 * std::sin(std::min(1.0, a.t / 0.16) * M_PI));
+                    a.phase += 2 * std::numbers::pi * 620 * dt;
+                    v = float(std::sin(a.phase) * 0.07 * std::sin(std::min(1.0, a.t / 0.16) * std::numbers::pi));
                     done = a.t > 0.16;
                     break;
                 }

@@ -1,0 +1,118 @@
+# Builds Jovian Skies for Linux (AppImage), Windows (installer + zip) and macOS (.dmg, Apple Silicon + Intel).
+# Every push to develop: build, test, and keep the packages as run artifacts (14 days).
+# A tag v*: also publish a GitHub Release with all of them attached.
+# All three come from one commit, so they share a build id and can play together on a LAN.
+name: Release builds
+
+on:
+  push:
+    branches: [develop, 'ci/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  QT_VERSION: '6.8.3'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    # The oldest supported runner, so the AppImage runs on older distros (glibc 2.35+)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # git describe: the build id
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libegl1 libfuse2 libpulse0
+      - uses: jurplel/install-qt-action@v4
+        with: { version: '${{ env.QT_VERSION }}', modules: 'qtmultimedia', cache: true }
+      - name: linuxdeploy
+        run: |
+          mkdir -p "$RUNNER_TEMP/linuxdeploy" && cd "$RUNNER_TEMP/linuxdeploy"
+          curl -fsSLO https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fsSLO https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x *.AppImage
+      - name: Build, test and package
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: tools/make_appimage.sh "$RUNNER_TEMP/linuxdeploy"
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/*.AppImage, retention-days: 14 }
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: jurplel/install-qt-action@v4
+        with: { version: '${{ env.QT_VERSION }}', arch: 'win64_msvc2022_64', modules: 'qtmultimedia', cache: true }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build and test
+        shell: bash
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-release
+          ctest --test-dir build-release --output-on-failure
+      - name: Package
+        shell: bash
+        run: |
+          VERSION="$(git describe --always --dirty)"
+          cmake --install build-release --prefix build-release/deploy
+          windeployqt --release --no-translations --compiler-runtime build-release/deploy/jovian-skies.exe
+          mkdir -p dist
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -x "$ISCC" ] || { choco install innosetup -y --no-progress > /dev/null; }
+          MSYS_NO_PATHCONV=1 "$ISCC" /DAppVersion="$VERSION" /DSourceDir="$(cygpath -w "$PWD/build-release/deploy")" \
+            /DOutputDir="$(cygpath -w "$PWD/dist")" "$(cygpath -w packaging/windows/installer.iss)"
+          (cd build-release/deploy && 7z a -tzip "../../dist/Jovian_Skies-$VERSION-windows-x64.zip" . > /dev/null)
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: 'dist/*', retention-days: 14 }
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: jurplel/install-qt-action@v4
+        with: { version: '${{ env.QT_VERSION }}', modules: 'qtmultimedia', cache: true }
+      - name: Build and test
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          brew list ninja > /dev/null 2>&1 || brew install ninja
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build build-release
+          ctest --test-dir build-release --output-on-failure
+      - name: Package
+        run: |
+          VERSION="$(git describe --always --dirty)"
+          APP="build-release/Jovian Skies.app"
+          macdeployqt "$APP"
+          # Not notarised (that needs a paid Apple Developer ID): an ad-hoc signature, which Apple Silicon requires to run
+          codesign --force --deep --sign - "$APP"
+          mkdir -p dmg dist && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "Jovian Skies" -srcfolder dmg -format UDZO "dist/Jovian_Skies-$VERSION-macOS.dmg"
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/*.dmg, retention-days: 14 }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Publish
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Jovian Skies $GITHUB_REF_NAME" --notes-file packaging/release-notes.md

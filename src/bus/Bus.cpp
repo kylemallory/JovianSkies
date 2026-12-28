@@ -30,6 +30,9 @@ Bus::Bus(sj::cmd::System& cmd, QObject* parent) : QObject(parent), cmd_(cmd) {
 Bus::~Bus() { close(); }
 
 QString Bus::defaultSocketPath() {
+#ifdef Q_OS_WIN
+    return "jovian-skies-bus";   // a named pipe, \\.\pipe\jovian-skies-bus (Windows has no socket files)
+#endif
     QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (dir.isEmpty()) dir = QDir::tempPath();
     return dir + "/jovian-skies/bus.sock";
@@ -38,11 +41,14 @@ QString Bus::defaultSocketPath() {
 bool Bus::listen(const QString& socketPath, quint16 tcpPort) {
     close();
     error_.clear();
-    if (socketPath.toUtf8().size() > 100) {   // sockaddr_un holds ~107 bytes, and a per-process name may be longer
+    const bool isFile = socketPath.contains('/');   // a Unix socket file; a bare name is a Windows named pipe
+    if (isFile && socketPath.toUtf8().size() > 100) {   // sockaddr_un holds ~107 bytes, and a per-process name may be longer
         error_ = "socket path too long for a Unix socket (keep it under 100 characters): " + socketPath;
     } else if (!socketPath.isEmpty()) {
-        QDir().mkpath(QFileInfo(socketPath).absolutePath());
-        QFile::setPermissions(QFileInfo(socketPath).absolutePath(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        if (isFile) {
+            QDir().mkpath(QFileInfo(socketPath).absolutePath());
+            QFile::setPermissions(QFileInfo(socketPath).absolutePath(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        }
         QString path = socketPath;
         // Another game already serving here? Use a per-process name. A stale file from a crash: replace it.
         {
@@ -50,7 +56,8 @@ bool Bus::listen(const QString& socketPath, quint16 tcpPort) {
             probe.connectToServer(path);
             if (probe.waitForConnected(100)) {
                 probe.disconnectFromServer();
-                path = QFileInfo(path).absolutePath() + QString("/bus-%1.sock").arg(QCoreApplication::applicationPid());
+                path = isFile ? QFileInfo(path).absolutePath() + QString("/bus-%1.sock").arg(QCoreApplication::applicationPid())
+                              : path + QString("-%1").arg(QCoreApplication::applicationPid());
             }
         }
         QLocalServer::removeServer(path);

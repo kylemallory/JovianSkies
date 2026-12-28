@@ -51,9 +51,13 @@ int main(int argc, char** argv) {
     b.addTopic({"ship.state", "State.", 10, 60, [&] { ++samples; return QJsonObject{{"speed", 1676.0}}; }});
     b.setHello([] { return QJsonObject{{"build", "test"}}; });
     b.setFlightPolicy([&] { return shared ? QString("error: flight input from apps is off in shared games") : QString(); });
+#ifdef Q_OS_WIN
+    const QString path = QString("sj-bus-test-%1").arg(QCoreApplication::applicationPid());   // a named pipe
+#else
     const QString path = tmp.filePath("bus.sock");
+#endif
     CHECK(b.listen(path));
-    CHECK(b.socketPath() == path);
+    CHECK(b.socketPath().endsWith(path));   // Windows reports the full pipe name, \\.\pipe\<name>
 
     QLocalSocket c;
     c.connectToServer(path);
@@ -116,7 +120,7 @@ int main(int argc, char** argv) {
     // A second game on the same path gets its own socket
     bus::Bus b2(cs);
     CHECK(b2.listen(path));
-    CHECK(b2.socketPath() != path && b2.socketPath().contains("bus-"));
+    CHECK(!b2.socketPath().endsWith(path) && b2.socketPath().contains(QString::number(QCoreApplication::applicationPid())));
 
     c.disconnectFromServer();
     pump(100);
