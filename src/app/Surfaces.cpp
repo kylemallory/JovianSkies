@@ -151,12 +151,43 @@ labels:
     p.restore();
 }
 
+const char* powerName(Power p) { return p == Power::On ? "on" : p == Power::Off ? "off" : "hidden"; }
+
+bool parsePower(const QString& s, Power& p) {
+    if (s == "on") p = Power::On;
+    else if (s == "off") p = Power::Off;
+    else if (s == "hidden") p = Power::Hidden;
+    else return false;
+    return true;
+}
+
+namespace {
+// What an "off" surface shows: the card a powered display shows with nothing running
+void drawOffline(QPainter& p, const QRectF& r, bool screen) {
+    p.save();
+    if (!screen) {
+        p.setPen(QColor(39, 48, 58, 160));
+        p.setBrush(QColor(8, 12, 16, 150));
+        p.drawRoundedRect(r, 5, 5);
+    }
+    const int px = int(std::clamp(r.height() / 6, 10.0, 28.0));
+    p.setFont(monoFont(px, true));
+    p.setPen(QColor(90, 104, 112));
+    p.drawText(r, Qt::AlignCenter, "OFFLINE");
+    p.restore();
+}
+} // namespace
+
 void Surfaces::reset(const sj::asset::ShipDef* ship) {
     cockpit_ = defaultLayout(true);
     chase_ = defaultLayout(false);
     screens_.clear();
     if (ship)
-        for (const sj::asset::ScreenDef& d : ship->screens) screens_.push_back({d, d.task, d.opacity, d.brightness});
+        for (const sj::asset::ScreenDef& d : ship->screens) {
+            ScreenSurface sc{d, d.task, d.opacity, d.brightness};
+            parsePower(d.power, sc.power);
+            screens_.push_back(sc);
+        }
     overrides_.clear();
 }
 
@@ -283,20 +314,45 @@ QString Surfaces::set(const QStringList& a) {
     return {};
 }
 
+QString Surfaces::power(const QStringList& a) {
+    if (a.size() < 2) return "error: usage: surface.power <surface>... on|off|hidden|toggle [layout=cockpit|chase]";
+    QString lay, state;
+    QStringList ids;
+    for (const QString& x : a) {
+        QString k, v;
+        if (parseKv(x, k, v) && k == "layout") lay = v;
+        else if (x == "on" || x == "off" || x == "hidden" || x == "toggle") state = x;
+        else ids << x;
+    }
+    if (state.isEmpty() || ids.isEmpty()) return "error: usage: surface.power <surface>... on|off|hidden|toggle [layout=cockpit|chase]";
+    std::vector<HudSurface>& L = layout(lay, cockpitView_);
+    auto next = [&](Power cur) { Power p = cur; if (state == "toggle") p = cur == Power::On ? Power::Off : Power::On; else parsePower(state, p); return p; };
+    for (const QString& id : ids) {
+        bool found = false;
+        if (HudSurface* s = find(L, id)) { s->power = next(s->power); found = true; }
+        for (ScreenSurface& s : screens_) if (s.def.id == id) { s.power = next(s.power); found = true; }
+        if (!found) return "error: no surface " + id + " (surface.list shows them)";
+    }
+    if (recording_) overrides_ << "surface.power " + ids.join(' ') + " " + state + " layout=" + QString(&L == &cockpit_ ? "cockpit" : "chase");
+    return {};
+}
+
 QString Surfaces::list(bool cockpit) const {
     QStringList out;
     auto lay = [&](const char* name, const std::vector<HudSurface>& L, bool active) {
         out << QString("%1 HUD layout%2 (drawn in this order):").arg(name, active ? " (this view)" : "");
         for (const HudSurface& s : L)
             out << QString("  %1  at %2,%3  size %4,%5  align %6  task %7").arg(s.id, -12).arg(s.x, 0, 'g', 3).arg(s.y, 0, 'g', 3)
-                       .arg(s.w, 0, 'g', 3).arg(s.h, 0, 'g', 3).arg(s.align, -2).arg(s.task.isEmpty() ? "none" : s.task) + look(s.opacity, s.brightness);
+                       .arg(s.w, 0, 'g', 3).arg(s.h, 0, 'g', 3).arg(s.align, -2).arg(s.task.isEmpty() ? "none" : s.task) + look(s.opacity, s.brightness) +
+                       (s.power != Power::On ? QString("  power %1").arg(powerName(s.power)) : QString());
     };
     lay("Cockpit", cockpit_, cockpit);
     lay("Chase", chase_, !cockpit);
     out << (screens_.empty() ? QString("This ship has no cockpit screens.") : QString("Cockpit screens (from the ship):"));
     for (const ScreenSurface& s : screens_)
         out << QString("  %1  display %2  %3x%4 px%5  task %6").arg(s.def.id, -16).arg(s.def.display).arg(s.def.width).arg(s.def.height)
-                   .arg(s.def.transparent ? "  glass" : "").arg(s.task.isEmpty() ? "none" : s.task) + look(s.opacity, s.brightness);
+                   .arg(s.def.transparent ? "  glass" : "").arg(s.task.isEmpty() ? "none" : s.task) + look(s.opacity, s.brightness) +
+                   (s.power != Power::On ? QString("  power %1").arg(powerName(s.power)) : QString());
     return out.join('\n');
 }
 
@@ -321,12 +377,34 @@ void Surfaces::drawHud(QPainter& p, const HudContext& c) const {
             const bool grid = std::find(seen.begin(), seen.end(), r) == seen.end();
             seen.push_back(r);
             if (!grid && stack == 0) stack = 1;
-            drawTestPattern(p, r.adjusted(2, 2, -2, -2), s.id, s.task, false, stack, grid);
+            drawTestPattern(p, r.adjusted(2, 2, -2, -2), s.id, s.task + (s.power != Power::On ? QString(" (%1)").arg(powerName(s.power)) : QString()),
+                            false, stack, grid);
             continue;
         }
+        if (s.power == Power::Hidden) continue;   // nothing at all, and the task doesn't run
         const DisplayTask* t = s.task.isEmpty() ? nullptr : displayTask(s.task);
         if (!t) continue;
         const QRectF area = r.adjusted(s.margin, s.margin, -s.margin, -s.margin);
+        if (s.power == Power::Off) {   // the card where the task would be (a full-screen layer: a small one in the middle)
+            QRectF box = area;
+            if (!t->design.isEmpty()) {
+                const double k = std::min({area.width() / t->design.width(), area.height() / t->design.height(), s.scale});
+                const QSizeF sz = t->design * k;
+                double x = area.left() + (area.width() - sz.width()) / 2, y = area.top() + (area.height() - sz.height()) / 2;
+                if (s.align.contains('l')) x = area.left();
+                if (s.align.contains('r')) x = area.right() - sz.width();
+                if (s.align.startsWith('t')) y = area.top();
+                if (s.align.startsWith('b')) y = area.bottom() - sz.height();
+                box = QRectF(QPointF(x, y), sz);
+            } else {
+                box = QRectF(area.center() - QPointF(90, 20), QSizeF(180, 40));
+            }
+            p.save();
+            p.setOpacity(s.opacity);
+            drawOffline(p, box, false);
+            p.restore();
+            continue;
+        }
         if (s.opacity >= 1 && s.brightness == 1) { drawTaskIn(p, *t, area, c, s.align, s.scale, true); continue; }
         if (s.opacity <= 0) continue;
         // Opacity and brightness apply to the finished image, not to each stroke: draw it offscreen, then lay it down
@@ -372,11 +450,12 @@ QImage Surfaces::drawScreen(const ScreenSurface& s, const HudContext& c) const {
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::TextAntialiasing);
     const QRectF r(0, 0, s.def.width, s.def.height);
-    if (identify) { drawTestPattern(p, r, s.def.id, s.task, true); return img; }
+    if (identify) { drawTestPattern(p, r, s.def.id, s.task + (s.power != Power::On ? QString(" (%1)").arg(powerName(s.power)) : QString()), true); return img; }
     if (!s.def.transparent) {
         p.setPen(QPen(QColor(52, 66, 75), 3));
         p.drawRect(r.adjusted(4, 4, -4, -4));
     }
+    if (s.power == Power::Off) { drawOffline(p, r, true); return img; }
     if (const DisplayTask* t = s.task.isEmpty() ? nullptr : displayTask(s.task)) drawTaskIn(p, *t, r.adjusted(6, 6, -6, -6), c, "c", 10, false);
     return img;
 }

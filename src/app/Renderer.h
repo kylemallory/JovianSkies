@@ -73,6 +73,7 @@ public:
     // A cockpit screen's finished image. Opaque screens lay it over their own material at `opacity`; glass ones add its light
     // (times opacity) to what's behind. `brightness` multiplies it (and can exceed 1).
     void setScreen(int display, const QImage& img, bool transparent = false, float opacity = 1, float brightness = 1);
+    void powerOffScreen(int display);   // dark glass, as an unpowered screen (until the next setScreen)
     static constexpr int kMaxScreens = 16;
 
     static QMatrix4x4 viewRotation(const sj::Quat& q);
@@ -126,7 +127,7 @@ private:
     GLint maxSamples_ = 4;
     QString gpuName_;
     int targetSamples_ = -1, nativeH_ = 0;
-    struct ScreenTex { GLuint tex = 0; int w = 0, h = 0; bool transparent = false; float opacity = 1, brightness = 1; };
+    struct ScreenTex { GLuint tex = 0; int w = 0, h = 0; bool transparent = false, powered = true; float opacity = 1, brightness = 1; };
     ScreenTex screens_[kMaxScreens];
     GLuint screenOff_ = 0;   // a dark pixel for displays nothing has drawn on (powered off)
     const sj::asset::Library* lib_ = nullptr;

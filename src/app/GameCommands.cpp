@@ -318,6 +318,10 @@ void GameWindow::registerCommands() {
                  "How a surface's finished image is laid down: opacity (0 invisible, 1 solid) and brightness (a multiplier). On a cockpit "
                  "screen, below full opacity you see its panel through the image.",
                  [saved, this](const QStringList& a) { screenTimer_ = 0; return saved(surfaces_.set(a)); });
+    c.addCommand("surface.power", "<surface>... on|off|hidden|toggle [layout=cockpit|chase]",
+                 "Power surfaces without changing the layout. on: the task runs and draws. off: the surface shows \"OFFLINE\" and its task "
+                 "doesn't run. hidden: nothing at all (a cockpit screen goes dark). toggle: on <-> off. An alias of these makes a mode.",
+                 [saved, this](const QStringList& a) { screenTimer_ = 0; return saved(surfaces_.power(a)); });
     c.addCommand("surface.identify", "", "Toggle a test pattern and the name on every surface: the HUD's and the cockpit screens.",
                  [this](const QStringList&) { surfaces_.identify = !surfaces_.identify; screenTimer_ = 0; return QString(surfaces_.identify ? "identifying surfaces (surface.identify again to stop)" : "surfaces back to normal"); });
     c.addCommand("surface.reset", "", "Back to the ship's displays and the default HUD layouts (drops your changes).", [this](const QStringList&) {
@@ -382,6 +386,38 @@ void GameWindow::registerCommands() {
         return QString("autopilot: to %1, departing in %2, flight %3, delta-v %4 m/s")
             .arg(kBodyInfo[b].name, fmtHours(p.tDepart - world_.time), fmtHours(p.tof)).arg(p.dv(), 0, 'f', 0);
     }).flags = sj::cmd::Flight;
+    c.addCommand("scenario.list", "", "List the autopilot test scenarios.", [](const QStringList&) {
+        QStringList out{"Scenarios (scenario.run <id|all>):"};
+        for (const std::string& id : sj::scenario::ids()) out << QString("  %1  %2").arg(QString::fromStdString(id), -18).arg(sj::scenario::make(id)->description());
+        return out.join('\n');
+    });
+    c.addCommand("scenario.run", "<id|all>... [exit]",
+                 "Fly autopilot test scenarios one after another, on screen, at 1000x warp, with a PASS/FAIL verdict for each. Restarts the "
+                 "solo game with drones off. With exit, the game quits afterwards (exit code 1 if any failed).",
+                 [this](const QStringList& a) -> QString {
+        if (sharedGame()) return "error: scenarios are for solo games";
+        QStringList ids;
+        scenarioExit_ = false;
+        for (const QString& x : a) {
+            if (x == "exit") scenarioExit_ = true;
+            else if (x == "all") for (const std::string& id : sj::scenario::ids()) ids << QString::fromStdString(id);
+            else if (!sj::scenario::make(x.toStdString())) return "error: no scenario " + x + " (scenario.list shows them)";
+            else ids << x;
+        }
+        if (ids.isEmpty()) return "error: usage: scenario.run <id|all>... [exit]";
+        scenarioRan_ = scenarioFailed_ = 0;
+        scenarioQueue_ = ids.mid(1);
+        return startScenario(ids[0]);
+    }).flags = sj::cmd::Flight;
+    c.addCommand("scenario.stop", "", "Stop the running scenario (no verdict).", [this](const QStringList&) {
+        if (!scenario_) return QString("no scenario running");
+        scenario_.reset();
+        scenarioQueue_.clear();
+        autopilot_.disengage();
+        warp_ = 1;
+        world_.dronesEnabled = opt_.drones;
+        return QString("scenario stopped");
+    });
     c.addCommand("autopilot.toggle", "", "Fly to the navigation target (J), or turn the autopilot off.", [this](const QStringList&) -> QString {
         if (autopilot_.active()) { autopilot_.disengage(); logAutopilot("disengaged"); toast("Autopilot off"); return "autopilot off"; }
         if (navTarget_ < 0) { toast("Pick a target first [J]"); return "error: pick a target with nav.target (J) first"; }

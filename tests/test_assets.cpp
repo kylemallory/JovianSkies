@@ -278,24 +278,28 @@ static void testScreens() {
     CHECK(dupErr);
 
     // How the finished image is laid down: opacity 0-1 and brightness 0-4 (defaults 1), anything else refused
-    for (const ScreenDef& sc : m->def->screens) CHECK(sc.opacity == 1 && sc.brightness == 1);
+    for (const ScreenDef& sc : m->def->screens) CHECK(sc.opacity == 1 && sc.brightness == 1 && sc.power == "on");
     put("ships/pod.ship.json", R"({"format": "sj-ship/1", "id": "pod", "nodes": [{"id": "pod", "part": "pod"}],
-        "screens": [{"id": "a", "display": 0, "opacity": 0.5, "brightness": 1.5, "transparent": true}]})");
+        "screens": [{"id": "a", "display": 0, "opacity": 0.5, "brightness": 1.5, "transparent": true, "power": "hidden"}]})");
     Library look;
     CHECK(look.load(tmp.path()));
     const ShipModel* pod = look.ship("pod");
     CHECK(pod && pod->def && pod->def->screens.size() == 1);
     if (pod && pod->def && !pod->def->screens.empty()) {
         const ScreenDef& sc = pod->def->screens[0];
-        CHECK(sc.opacity == 0.5 && sc.brightness == 1.5 && sc.transparent);
+        CHECK(sc.opacity == 0.5 && sc.brightness == 1.5 && sc.transparent && sc.power == "hidden");
     }
     put("ships/pod.ship.json", R"({"format": "sj-ship/1", "id": "pod", "nodes": [{"id": "pod", "part": "pod"}],
-        "screens": [{"id": "a", "display": 0, "opacity": 1.5, "brightness": 9}]})");
+        "screens": [{"id": "a", "display": 0, "opacity": 1.5, "brightness": 9, "power": "dim"}]})");
     Library range;
     CHECK(!range.load(tmp.path()));
-    bool opErr = false, brErr = false;
-    for (const QString& e : range.errors()) { opErr |= e.contains("\"opacity\" must be 0-1"); brErr |= e.contains("\"brightness\" must be 0-4"); }
-    CHECK(opErr && brErr);
+    bool opErr = false, brErr = false, pwErr = false;
+    for (const QString& e : range.errors()) {
+        opErr |= e.contains("\"opacity\" must be 0-1");
+        brErr |= e.contains("\"brightness\" must be 0-4");
+        pwErr |= e.contains("\"power\" must be on, off or hidden");
+    }
+    CHECK(opErr && brErr && pwErr);
 }
 
 int main() {

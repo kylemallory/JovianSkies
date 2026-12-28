@@ -15,6 +15,11 @@ How the game's instruments are drawn, and how to add a new one. The decision beh
     are textures on the cockpit mesh and move with the ship.
 - Every surface has an **opacity** and a **brightness**. They apply to the task's finished image, so tasks don't handle
   them.
+- Every surface has a **power** state:
+  - `on` (the default): its task runs and draws;
+  - `off`: the surface shows a fixed "OFFLINE" card, and its task doesn't run;
+  - `hidden`: nothing at all. A HUD surface draws nothing; a cockpit screen goes dark, like unpowered glass.
+  Off and hidden surfaces cost nothing per frame, and changing power never changes the layout.
 
 | File | What |
 |---|---|
@@ -114,8 +119,17 @@ ship bus (`tools/jsbus.py "display.assign fuel hud.ml"`).
 | `surface.push <id> <x,y> <w,h> [task= align= scale= opacity= brightness= margin= layout=]` | add or move a HUD surface. `x,y` is the centre in view fractions (0,0 the middle, y up); `w,h` the size (1,1 the whole view) |
 | `surface.pop <id>` | remove a HUD surface (screens can't be removed) |
 | `surface.set <id> [opacity=0-1] [brightness=0-4]` | how a surface's finished image is laid down |
-| `surface.identify` | toggle a test pattern and name on every surface |
+| `surface.power <id>... on\|off\|hidden\|toggle` | power surfaces without changing the layout (`toggle`: on ↔ off) |
+| `surface.identify` | toggle a test pattern and name on every surface (with its power state) |
 | `surface.reset` | back to the ship's and the built-in defaults |
+
+**Modes** are aliases of these commands. For example, put these in `autoexec.cfg` to switch between a navigation and a
+combat set of displays, without tearing anything down:
+
+```
+alias mode.nav "surface.power cockpit.right hud.tr on; surface.power hud.tl hidden"
+alias mode.combat "surface.power cockpit.right off; surface.power hud.tr hud.tl on"
+```
 
 Without `layout=`, commands act on the view you're in. The player's changes are saved to `config.cfg` and replayed over
 the defaults at start-up.

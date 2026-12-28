@@ -4,10 +4,17 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-27: The autopilot locks the gimbal to the drive axis** (user)
+
+- While the autopilot flies, the pod faces along the drive axis, so the pilot looks where the thrust goes. The pod no longer holds the pilot's last aim while the body swings under it, which cost attitude-jet propellant.
+- Off-course indicators measure the drive axis while the autopilot flies, and the pilot's aim when flying by hand (which is the drive axis once the body has swung round).
+- When the autopilot lets go, the pilot's aim takes over from wherever the pod is: no snap. As a flight director (advisory), the autopilot leaves the pod alone.
+
 **2026-12-27: Test tiers** (user's call)
 
 - **fast** runs after every build and must stay at seconds, so it never holds up a fix. **commit** adds slower checks before committing. **flight** (the autopilot trips, minutes each) runs only when asked: `ctest -C flight -L flight`.
 - The core test binary prints each test's time and takes test names, so a stuck test shows by name.
+- **Flight tests are visible** (user, emphatically). The autopilot trips are scenarios in `src/core/Scenarios.cpp` (setup, end condition, verdict). On a machine with a display they fly in the game, on screen, with the status console narrating (`jovian-skies --scenario <ids|all>`, or `scenario.run` in the console). Without a display they run headless at 240 Hz. Both use the same scenario code.
 
 **2026-12-27: Displays are tasks drawn on surfaces** (user's architecture)
 
@@ -18,6 +25,7 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
   - **Screens** are physical displays declared by the ship file (`"screens"`: id, `Display<n>` material, pixel size, default task, `transparent` for glass). They move with the ship and can't be pushed or popped. The Metis has four: left (systems), centre (ship vs aim), right (navigation), top (status console, 1024×192).
 - **Tasks have a design size** and are scaled to fit their surface, so the same instrument renders identically on a cockpit screen or a HUD tile. Full-screen layers draw in viewport coordinates (they project world directions), clipped to their surface.
 - **Opacity and brightness** belong to every surface and apply to the task's *finished* image, so a task's solid background dims and turns see-through with the rest. On an opaque cockpit screen you then see the screen's own material (the dark panel) through it; a `transparent` screen is glass, whose image adds light to what's behind. Set in the ship file, by `surface.push`, or with `surface.set <id> opacity=.. brightness=..`.
+- **Power: on, off, hidden** (user). Every surface has one. On runs its task; off shows a fixed "OFFLINE" card and runs no task; hidden shows nothing (cockpit screens go dark). It changes what's drawn without tearing down layouts, so modes (e.g. navigation vs combat) are just aliases of `surface.power`. No built-in modes or binds.
 - **The status console** keeps what the ship is doing pinned at the top (wrapping to two lines), with recent notices below: newest at the bottom, solid, older ones fading to half.
 - **The player's changes** (push, pop, assign, set) are appended to `config.cfg` and replay over the ship's defaults; `surface.reset` drops them. `surface.list` shows every surface; `surface.identify` toggles a test pattern and name on each one, cockpit screens included.
 

@@ -14,6 +14,7 @@
 #include "bus/Bus.h"
 #include "core/Bodies.h"
 #include "core/Navigation.h"
+#include "core/Scenarios.h"
 #include "core/World.h"
 
 #include <QElapsedTimer>
@@ -192,6 +193,14 @@ private:
     // Navigation (4.3) and the solo autopilot
     int warp_ = 1;                 // time compression: 1, 10, 25 or 100
     sj::nav::Autopilot autopilot_;
+    // Flight test scenarios (core/Scenarios.h), flown on screen
+    std::unique_ptr<sj::scenario::Scenario> scenario_;
+    QStringList scenarioQueue_;
+    bool apWasActive_ = false;
+    bool scenarioExit_ = false;   // quit when the queue is done (exit code 1 if any failed)
+    int scenarioRan_ = 0, scenarioFailed_ = 0;
+    QString startScenario(const QString& id);
+    void checkScenario();
     sj::nav::Autopilot director_;  // the same guidance, advisory: cues for flying it by hand
     double offCourseSaid_ = -1e9;  // wall clock of the last "off course" call
     double effWarp_ = 1;           // the warp actually running: 1x through turns and burns, ramping back to warp_

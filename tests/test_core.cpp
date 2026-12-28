@@ -4,6 +4,7 @@
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
 #include "core/Navigation.h"
+#include "core/Scenarios.h"
 #include "core/Terrain.h"
 #include "core/World.h"
 
@@ -630,29 +631,7 @@ static void testJupiterAndGates() {
     const nav::Gate g0 = ap.nextGate(w);
     CHECK(g0.name == "departure" && !g0.burnNow && g0.tIgnite > w.time && g0.tCutoff - g0.tIgnite > 30 && norm(g0.dir) > 0.99);
     CHECK(ap.gates(w).size() == 1);
-    double insertionPlanned = -1, insertionActual = -1, lastIgn = g0.tIgnite;
-    int jumps = 0;
-    int steps = 0;
-    for (; steps < 240 * 20 * 3600 && w.self.alive && ap.active(); ++steps) {
-        Controls c = holdAttitude(w.ship);
-        ap.control(w, c);
-        w.step(1.0 / 240, c);
-        if (insertionActual < 0 && ap.phase() == nav::Autopilot::Phase::Arrive && ap.burning()) insertionActual = w.time;
-        if (steps % 240 == 0) {   // once a second: the gate's ignition time shouldn't wander while we coast to it
-            const nav::Gate g = ap.nextGate(w);
-            if (!g.burnNow && g.name == "departure") { if (std::fabs(g.tIgnite - lastIgn) > 30) ++jumps; lastIgn = g.tIgnite; }
-            if (insertionPlanned < 0 && (g.name == "orbit insertion" || g.name == "retro-burn into orbit")) insertionPlanned = g.tIgnite;
-        }
-    }
-    const World::OrbitInfo o = w.orbitAbout(w.ship.pos, w.ship.vel);
-    std::printf("  Io -> Jupiter: %s after %.1f h using %.0f kg; orbit %.0f x %.0f km; insertion burn %.1f min from the first plan's gate\n",
-                ap.status().c_str(), steps / 240.0 / 3600, 8000 - w.ship.prop, o.periAlt / 1e3, o.apoAlt / 1e3, (insertionActual - insertionPlanned) / 60);
-    CHECK(w.self.alive && ap.phase() == nav::Autopilot::Phase::Done && o.body == kJupiter);
-    const double tol = 0.02 * (env::kRJupiter + 100000e3) + 50e3;   // "in orbit": both within 2% of the orbit's radius
-    CHECK(std::fabs(o.periAlt - 100000e3) < tol && std::fabs(o.apoAlt - 100000e3) < tol);
-    CHECK(8000 - w.ship.prop < 4500);
-    CHECK(std::fabs(insertionActual - insertionPlanned) < 40 * 60);   // the insertion gate, first shown after departure, was right to within 40 min
-    CHECK(jumps <= 2);                                                  // the departure countdown held steady
+    // The flight itself is the io-jupiter scenario (flight tier)
 }
 
 // Time warp's coasting shortcut: a settled ship coasts exactly as the full step would move it.
@@ -755,86 +734,47 @@ static void testNavigation() {
         const nav::Prediction down = nav::predict(w, {0, 0, r}, {0, 0, -500}, w.time, 7000, 50);
         CHECK(down.hitBody == kIo);
     }
-    // The autopilot flies the departure: afterwards the ballistic path passes inside Europa's sphere of influence
-    {
-        nav::Autopilot ap;
-        w.time = t.tDepart - 600;   // skip most of the wait
-        w.ship.reset({0, 0, env::kRIo + 300e3}, {std::sqrt(env::kMuIo / (env::kRIo + 300e3)), 0, 0}, Quat{});
-        ap.engage(w, kEuropa, 300e3, &t);
-        CHECK(ap.phase() == nav::Autopilot::Phase::Wait && ap.plan().tDepart - w.time < 3600);
-        const double prop0 = w.ship.prop;
-        int steps = 0;
-        for (; steps < 240 * 4 * 3600 && w.self.alive && ap.phase() != nav::Autopilot::Phase::Coast; ++steps) {
-            Controls c = holdAttitude(w.ship);
-            ap.control(w, c);
-            w.step(1.0 / 240, c);
-        }
-        CHECK(w.self.alive && ap.phase() == nav::Autopilot::Phase::Coast);
-        {
-            const nav::Prediction p2 = nav::predict(w, w.ship.pos, w.ship.vel, w.time, ap.arrivalTime() - w.time, 2, -1, kEuropa);
-            std::printf("    burn end t+%.0f: |v rel Io| %.0f m/s at r %.0f km, togain %.1f; ballistic hit %d\n", steps / 240.0, norm(w.ship.vel), norm(w.ship.pos) / 1000, ap.toGain(), p2.hitBody);
-        }
-        // Corrections continue while Io's gravity drags on us: fly on until we've left its sphere of influence
-        int out = 0;
-        for (; steps < 240 * 6 * 3600 && w.self.alive && out < 240 * 300; ++steps) {
-            Controls c = holdAttitude(w.ship);
-            ap.control(w, c);
-            w.step(1.0 / 240, c);
-            if (norm(w.ship.pos) > 3.2 * soiRadius(kIo) && !ap.burning()) ++out;
-        }
-        const nav::Prediction pr = nav::predict(w, w.ship.pos, w.ship.vel, w.time, ap.arrivalTime() - w.time + 3 * 3600, 400, kEuropa);
-        std::printf("    end: %s, r from Io %.0f km, hit %d, phase %s\n", ap.status().c_str(), norm(w.ship.pos) / 1000, pr.hitBody, nav::Autopilot::phaseName(ap.phase()));
-        std::printf("  departure and escape flown in %.0f s using %.0f kg; predicted closest approach to Europa %.0f km (sphere of influence %.0f km)\n",
-                    steps / 240.0, prop0 - w.ship.prop, pr.closestTarget / 1000, soiRadius(kEuropa) / 1000);
-        CHECK(pr.hitBody < 0 || pr.hitBody == kEuropa);
-        CHECK(pr.closestTarget < soiRadius(kEuropa));
-        CHECK(prop0 - w.ship.prop < 2500);   // ~1.35 km/s of departure delta-v plus losses to Io's gravity
-    }
-    // Arrival: from 8,000 km out (inside the sphere of influence), drifting, the autopilot settles into a 300 km orbit around Europa
-    {
-        QuietWorld a;
-        const Vec3 e = a.bodyPos(kEuropa), out = normalized(e - a.jupiterPos());
-        a.ship.reset(e + normalized(out + Vec3{0, 0.2, 0.5}) * 8000e3, a.bodyVel(kEuropa) + Vec3{400, -100, 900}, Quat{});
-        nav::Autopilot ap;
-        ap.engage(a, kEuropa, 300e3);
-        CHECK(ap.phase() == nav::Autopilot::Phase::Arrive);
-        int steps = 0;
-        for (; steps < 240 * 10 * 3600 && a.self.alive && ap.active(); ++steps) {
-            Controls c = holdAttitude(a.ship);
-            ap.control(a, c);
-            a.step(1.0 / 240, c);
-        }
-        const World::OrbitInfo o = a.orbitAbout(a.ship.pos, a.ship.vel);
-        std::printf("  arrival: %s after %.0f min using %.0f kg; orbit %.0f x %.0f km\n", ap.status().c_str(), steps / 240.0 / 60, 8000 - a.ship.prop, o.periAlt / 1000, o.apoAlt / 1000);
-        CHECK(8000 - a.ship.prop < 1500);
-        CHECK(a.self.alive && ap.phase() == nav::Autopilot::Phase::Done);
-        CHECK(o.body == kEuropa && o.periAlt > 250e3 && o.apoAlt < 350e3);
-    }
-    // Head-on arrival: straight at Europa's centre at 1.85 km/s from the edge of its sphere of influence. Radial thrust
-    // can't move periapsis there; the trim must go sideways and be sized sanely (it once froze a 10 km/s "trim" and
-    // emptied the tank), and the autopilot still settles into orbit.
-    {
-        QuietWorld a;
-        const Vec3 e = a.bodyPos(kEuropa), out = normalized(e - a.jupiterPos());
-        const Vec3 side = normalized(cross(Vec3{0, 1, 0}, out));
-        a.ship.reset(e + side * 9600e3, a.bodyVel(kEuropa) - side * 1850, Quat{});
-        nav::Autopilot ap;
-        ap.engage(a, kEuropa, 300e3);
-        const nav::Gate g0 = ap.nextGate(a);
-        CHECK(g0.dv > 100 && g0.dv < 1500);   // ~600 m/s sideways (10 km/s from the gradient estimate)
-        int steps = 0;
-        for (; steps < 240 * 10 * 3600 && a.self.alive && ap.active(); ++steps) {
-            Controls c = holdAttitude(a.ship);
-            ap.control(a, c);
-            a.step(1.0 / 240, c);
-        }
-        const World::OrbitInfo o = a.orbitAbout(a.ship.pos, a.ship.vel);
-        std::printf("  head-on arrival: first trim %.0f m/s; %s using %.0f kg; orbit %.0f x %.0f km\n", g0.dv, ap.status().c_str(), 8000 - a.ship.prop, o.periAlt / 1000, o.apoAlt / 1000);
-        CHECK(a.self.alive && ap.phase() == nav::Autopilot::Phase::Done);
-        CHECK(8000 - a.ship.prop < 2500);
-        CHECK(o.body == kEuropa && o.periAlt > 250e3 && o.apoAlt < 350e3);
-    }
+    // The departure and arrivals are the europa-* scenarios (flight tier)
 }
+
+// While the autopilot flies, the pod is locked to the drive axis: the pilot looks where the thrust goes, and the pod
+// doesn't fight the body's swings. As a flight director (advisory) it leaves the pod to the pilot.
+static void testAutopilotLocksPodToDrive() {
+    QuietWorld w;
+    w.ship.reset({0, 0, env::kRIo + 300e3}, {std::sqrt(env::kMuIo / (env::kRIo + 300e3)), 0, 0}, Quat::fromAxisAngle({0, 1, 0}, 0.4));
+    w.ship.qPod = Quat::fromAxisAngle({1, 0, 0}, 0.9);   // the pilot looking somewhere else
+    nav::Autopilot ap;
+    ap.engage(w, kEuropa, 300e3);
+    Controls c;
+    c.podTarget = w.ship.qPod;
+    CHECK(ap.control(w, c));
+    CHECK(angleBetween(c.podTarget, w.ship.q) < 1e-9);
+    nav::Autopilot fd;
+    fd.setAdvisory(true);
+    fd.engage(w, kEuropa, 300e3);
+    Controls d;
+    d.podTarget = w.ship.qPod;
+    fd.control(w, d);
+    CHECK(angleBetween(d.podTarget, w.ship.qPod) < 1e-9);
+}
+
+// ---------------- Flight tier: the autopilot trips (core/Scenarios). With a display, run them in the game instead:
+// jovian-skies --scenario all. These are the same trips at a fixed 240 Hz, for machines without one.
+static void runScenario(const char* id) {
+    const auto sc = scenario::make(id);
+    CHECK(sc != nullptr);
+    if (!sc) return;
+    World w;
+    const scenario::Result r = scenario::runHeadless(*sc, w, [](const World& w, const nav::Autopilot& ap) {
+        std::printf("    t+%.1f h  %s: %s\n", w.time / 3600, nav::Autopilot::phaseName(ap.phase()), ap.status().c_str());
+    });
+    std::printf("  %s: %s — %s\n", id, r.pass ? "PASS" : "FAIL", r.summary.c_str());
+    if (!r.pass) { std::printf("FAIL scenario %s\n", id); ++g_failures; }
+}
+static void scenarioEuropaDeparture() { runScenario("europa-departure"); }
+static void scenarioEuropaArrival() { runScenario("europa-arrival"); }
+static void scenarioEuropaHeadOn() { runScenario("europa-headon"); }
+static void scenarioIoJupiter() { runScenario("io-jupiter"); }
 
 // Tiers: fast runs after every build (keep it to seconds), commit before committing, flight (the autopilot trips) only
 // when asked. `sj_core_tests [fast|commit|commit_only|flight|all] [name...]`; with no tier, fast + commit.
@@ -849,8 +789,8 @@ int main(int argc, char** argv) {
         {"testTerrain", testTerrain, Tier::Fast},
         {"testWaitingIsCheap", testWaitingIsCheap, Tier::Fast},
         {"testCoastShortcut", testCoastShortcut, Tier::Fast},
-        {"testJupiterAndGates", testJupiterAndGates, Tier::Flight},
-        {"testNavigation", testNavigation, Tier::Flight},
+        {"testJupiterAndGates", testJupiterAndGates, Tier::Fast},
+        {"testNavigation", testNavigation, Tier::Fast},
         {"testJupiterAtmosphere", testJupiterAtmosphere, Tier::Fast},
         {"testEphemeris", testEphemeris, Tier::Fast},
         {"testMassModel", testMassModel, Tier::Fast},
@@ -878,6 +818,11 @@ int main(int argc, char** argv) {
         {"testGimbalLockPointsBodyAtAim", testGimbalLockPointsBodyAtAim, Tier::Fast},
         {"testEjectRespawnsWithoutCredit", testEjectRespawnsWithoutCredit, Tier::Fast},
         {"testShotsLeaveTheMuzzle", testShotsLeaveTheMuzzle, Tier::Fast},
+        {"testAutopilotLocksPodToDrive", testAutopilotLocksPodToDrive, Tier::Fast},
+        {"europa-departure", scenarioEuropaDeparture, Tier::Flight},
+        {"europa-arrival", scenarioEuropaArrival, Tier::Flight},
+        {"europa-headon", scenarioEuropaHeadOn, Tier::Flight},
+        {"io-jupiter", scenarioIoJupiter, Tier::Flight},
     };
     std::string tier = argc > 1 ? argv[1] : "commit";
     std::vector<std::string> only(argv + std::min(argc, 2), argv + argc);

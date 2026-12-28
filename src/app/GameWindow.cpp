@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QScreen>
 #include <QRandomGenerator>
+#include <QCoreApplication>
 #include <QTimer>
 #include <QWheelEvent>
 
@@ -747,7 +748,9 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
                 hc.gates.push_back(gv);
                 const double ign = g0.tIgnite - world_.time;
                 const bool burning = g0.burning || g0.burnNow;
-                hc.aimOffDeg = norm(g0.dir) > 0.5 ? std::acos(std::clamp(dot(s.podForward(), g0.dir), -1.0, 1.0)) / kDeg : 180;
+                // On or off course: the drive axis while the autopilot flies, your aim when you fly by hand
+                const Vec3 looking = autopilot_.active() ? s.bodyForward() : s.podForward();
+                hc.aimOffDeg = norm(g0.dir) > 0.5 ? std::acos(std::clamp(dot(looking, g0.dir), -1.0, 1.0)) / kDeg : 180;
                 const double bodyOff = norm(g0.dir) > 0.5 ? std::acos(std::clamp(dot(s.bodyForward(), g0.dir), -1.0, 1.0)) / kDeg : 180;
                 hc.gateArmed = burning || ign < 60;
                 hc.gateReady = hc.aimOffDeg < 3.0 && bodyOff < 3.0;
@@ -831,10 +834,15 @@ void GameWindow::paintGL() {
             const bool longStep = stepDt > kStep && world_.ship.settled(cs) && accum_ >= stepDt;
             const double h = longStep ? stepDt : kStep;   // never a long step through a turn or a burn
             world_.step(h, cs);
+            if (scenario_) scenario_->observe(world_, autopilot_);
             accum_ -= h;
             ++n;
             if ((n & 255) == 0 && budget.elapsed() > 40) { accum_ = 0; break; }   // the machine can't keep up: run slower than asked
         }
+        checkScenario();
+        // While the autopilot flies, the pod is locked to the drive axis; your aim takes over from there when it lets go
+        if (autopilot_.active() || apWasActive_) podTarget_ = world_.ship.qPod;
+        apWasActive_ = autopilot_.active();
         if (autopilot_.active() && autopilot_.status() != lastApStatus_) {
             lastApStatus_ = autopilot_.status();
             notice(QString("Autopilot: %1").arg(QString::fromStdString(lastApStatus_)));
@@ -1003,7 +1011,15 @@ void GameWindow::paintGL() {
     screenTimer_ -= dt;
     if (cockpit_ && screenTimer_ <= 0) {   // refresh the cockpit displays at 10 Hz
         screenTimer_ = 0.1;
-        for (const ScreenSurface& sc : surfaces_.screens()) renderer_.setScreen(sc.def.display, surfaces_.drawScreen(sc, hc), sc.def.transparent, float(sc.opacity), float(sc.brightness));
+        for (const ScreenSurface& sc : surfaces_.screens()) {
+            // Only a screen that's on runs its task; off shows its fixed card (uploaded once); hidden is dark glass
+            const bool same = sc.shown && sc.shownPower == sc.power && !surfaces_.identify;
+            if (sc.power == Power::Hidden && !surfaces_.identify) renderer_.powerOffScreen(sc.def.display);
+            else if (sc.power == Power::On || surfaces_.identify || !same)
+                renderer_.setScreen(sc.def.display, surfaces_.drawScreen(sc, hc), sc.def.transparent, float(sc.opacity), float(sc.brightness));
+            sc.shown = !surfaces_.identify;
+            sc.shownPower = sc.power;
+        }
     }
 
     if (qEnvironmentVariableIsSet("SJ_DEBUG_INTERP") && !world_.remotes.empty()) {
@@ -1274,6 +1290,65 @@ bool GameWindow::warpSafe() const {
     for (const Drone& d : world_.drones) if (norm(d.ship.pos - world_.ship.pos) < 100e3) return false;
     for (const RemoteShip& r : world_.remotes) if (r.st.alive && r.id != world_.localId && norm(r.pos - world_.ship.pos) < 100e3) return false;
     return true;
+}
+
+QString GameWindow::startScenario(const QString& id) {
+    scenario_ = sj::scenario::make(id.toStdString());
+    if (!scenario_) return "error: no scenario " + id + " (scenario.list shows them)";
+    autopilot_.disengage();
+    sj::scenario::freshWorld(world_);
+    std::string why;
+    if (!scenario_->setup(world_, autopilot_, why)) {
+        scenario_.reset();
+        return "error: scenario " + id + " couldn't start: " + QString::fromStdString(why);
+    }
+    scenario_->startTime = world_.time;
+    scenario_->startProp = world_.ship.prop;
+    navTarget_ = autopilot_.target();
+    world_.navBody = navTarget_;
+    planAt_ = -1e9;
+    podTarget_ = world_.ship.qPod;
+    warp_ = 1000;
+    lastApPhase_ = autopilot_.phase();
+    statusLog_.clear();
+    notice(QString("Scenario %1: %2").arg(id, scenario_->description()));
+    qInfo("scenario %s: started. %s", qPrintable(id), scenario_->description());
+    logAutopilot("engaged");
+    toast(QString("Scenario %1").arg(id), 6);
+    return QString("scenario %1 started: %2").arg(id, scenario_->description());
+}
+
+// After each frame's steps: is the running scenario over? Judge it, report, and start the next in the queue.
+void GameWindow::checkScenario() {
+    if (!scenario_) return;
+    const bool timeUp = world_.time - scenario_->startTime >= scenario_->maxSeconds();
+    if (!scenario_->finished(world_, autopilot_) && !timeUp) return;
+    sj::scenario::Result r = scenario_->judge(world_, autopilot_);
+    if (timeUp) { r.pass = false; r.summary = "ran out of time: " + r.summary; }
+    const QString id = scenario_->id();
+    ++scenarioRan_;
+    if (!r.pass) ++scenarioFailed_;
+    qInfo("scenario %s: %s — %s", qPrintable(id), r.pass ? "PASS" : "FAIL", r.summary.c_str());
+    notice(QString("Scenario %1: %2 — %3").arg(id, r.pass ? "PASS" : "FAIL", QString::fromStdString(r.summary)));
+    toast(QString("Scenario %1: %2").arg(id, r.pass ? "PASS" : "FAIL"), 10);
+    scenario_.reset();
+    autopilot_.disengage();
+    warp_ = 1;
+    while (!scenarioQueue_.isEmpty()) {
+        const QString next = scenarioQueue_.takeFirst();
+        const QString m = startScenario(next);
+        if (!m.startsWith("error")) return;
+        qWarning("%s", qPrintable(m));
+        ++scenarioRan_;
+        ++scenarioFailed_;
+    }
+    qInfo("scenarios: %d run, %d failed", scenarioRan_, scenarioFailed_);
+    notice(QString("Scenarios done: %1 run, %2 failed").arg(scenarioRan_).arg(scenarioFailed_));
+    world_.dronesEnabled = opt_.drones;
+    if (scenarioExit_) {
+        const int rc = scenarioFailed_ ? 1 : 0;
+        QTimer::singleShot(3000, this, [rc] { QCoreApplication::exit(rc); });   // a moment to read the verdict
+    }
 }
 
 void GameWindow::logAutopilot(const char* what) {

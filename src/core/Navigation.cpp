@@ -532,6 +532,12 @@ void Autopilot::engage(const World& w, int target, double altitude, const Transf
 }
 
 bool Autopilot::control(const World& w, Controls& c) {
+    const bool flying = steer(w, c);
+    if (flying && !advisory_) c.podTarget = w.ship.q;   // gimbal locked: the pod faces along the drive axis
+    return flying;
+}
+
+bool Autopilot::steer(const World& w, Controls& c) {
     // Our path just changed under thrust we didn't command (the pilot flying): find the departure point again.
     // And as a flight director: a "burn" with the drive silent for 20 s means the pilot didn't make it - start over.
     const double dtc = lastControl_ < 0 ? 0 : std::clamp(w.time - lastControl_, 0.0, 10.0);

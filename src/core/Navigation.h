@@ -69,8 +69,9 @@ public:
     // Advisory (a flight director for a human pilot): the ship's thrust is the pilot's, so a burn the pilot
     // doesn't make is abandoned and re-planned rather than waited for
     void setAdvisory(bool a) { advisory_ = a; }
-    // Fills c (thrust only; the pod attitude is left to the pilot). Returns false when not flying.
-    // Also usable as a flight director: run it on a scratch Controls and show cue() to the pilot.
+    // Fills c: the thrust, and the pod locked to the drive axis (the pilot looks where the thrust goes, and the pod
+    // doesn't fight the body's swings). Returns false when not flying.
+    // Also usable as a flight director (setAdvisory): run it on a scratch Controls and show cue(); the pod is left alone.
     bool control(const World& w, Controls& c);
     Vec3 cue() const { return cue_; }            // world direction to thrust now (zero: coast)
     // Game time of the next planned burn: the departure window, then the capture as we near the target
@@ -93,6 +94,7 @@ public:
     static const char* phaseName(Phase p);
 
 private:
+    bool steer(const World& w, Controls& c);
     bool controlImpl(const World& w, Controls& c);
     bool transferControl(const World& w, Controls& c);
     Vec3 aimAt(const World& w) const;   // where the transfer aims, relative to Jupiter at arrival

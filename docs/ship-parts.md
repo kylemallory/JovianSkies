@@ -143,6 +143,7 @@ Swap keys are a material's full name or its short name (`ScorchedPaint`). Textur
 - `size`: texture pixels, `[width, height]` (default 512 × 320). Match the quad's aspect.
 - `task`: the display task shown by default (`display.tasks` lists them).
 - `transparent`: glass. Its light adds to what's behind it, instead of replacing it.
+- `power` (`on`, `off` or `hidden`; default `on`): the screen's state at start. Off shows "OFFLINE" and runs no task; hidden is a dark, unpowered screen. Players change it with `surface.power`.
 - `opacity` (0–1, default 1) and `brightness` (0–4, default 1): how the finished image is laid down. Below full opacity, an opaque screen shows its own material through the image; on glass, both scale the light it adds. The player can change them with `surface.set`.
 
 **Joints.** A node's joint moves it, and everything below it, relative to its parent:

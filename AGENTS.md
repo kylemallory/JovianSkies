@@ -36,7 +36,8 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build -L fast         # after every build: seconds
 ctest --test-dir build                 # before committing: fast + commit tiers
-ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes); only when navigation changes
+ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes), ON SCREEN when there's a display
+./build/jovian-skies --scenario europa-arrival   # one scenario on screen (scenario.list shows them; "all" for every one)
 ./build/jovian-skies                   # the game (LAN multiplayer by default; --offline to disable)
 ./build/jovian-skies --hangar          # ship viewer
 ./build/jovian-skies --check-assets    # validate assets/ (add --assets assets to read from disk)
@@ -82,6 +83,7 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes); on
   - Core tests have a tier in `tests/test_core.cpp`'s `main`: **fast** (keep the whole tier to seconds), **commit** (slower checks) or **flight** (autopilot trips).
   - `sj_core_tests <name>...` runs single tests; it prints each test's time.
   - Run the flight tier when changing `src/core/Navigation*` or anything the autopilot flies through.
+  - **Flight tests are scenarios** (`src/core/Scenarios.cpp`): a start, an end and a verdict. With a display they fly in the game, on screen, so people can watch; never run them hidden when someone could be watching. Headless (`SJ_HEADLESS=1`, or no display) is for servers.
 - **Multiplayer:**
   - Games refuse to join a different build (git describe).
   - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ06`).

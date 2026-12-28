@@ -20,6 +20,12 @@
 
 class QPainter;
 
+// A surface's power: on runs its task; off shows a fixed "OFFLINE" card (no task); hidden shows nothing (a cockpit
+// screen goes dark). Off and hidden surfaces cost nothing per frame.
+enum class Power { On, Off, Hidden };
+const char* powerName(Power p);
+bool parsePower(const QString& s, Power& p);
+
 struct HudSurface {
     QString id, task;
     double x = 0, y = 0, w = 1, h = 1;   // centre and size in viewport fractions: (0,0) the centre, y up; full screen is 1 x 1
@@ -27,6 +33,7 @@ struct HudSurface {
     double scale = 1;                    // most a task's design size is scaled up (it always shrinks to fit)
     double opacity = 1;                  // of the finished image: 0 invisible, 1 solid
     double brightness = 1;               // multiplies the finished image's colour
+    Power power = Power::On;
     double margin = 12;                  // logical px kept clear inside the edges
 };
 
@@ -34,6 +41,9 @@ struct ScreenSurface {
     sj::asset::ScreenDef def;
     QString task;
     double opacity = 1, brightness = 1;   // how the finished image is laid onto the screen's material (start from the ship's)
+    Power power = Power::On;
+    mutable bool shown = false;           // the off card is already on the screen (drawn once, not every refresh)
+    mutable Power shownPower = Power::On;
 };
 
 class Surfaces {
@@ -49,6 +59,7 @@ public:
     QString pop(const QStringList& args);      // <id> [layout=..]
     QString assign(const QStringList& args);   // <task|none> <surface> [surface...] [layout=..]
     QString set(const QStringList& args);      // <surface> [opacity=..] [brightness=..] [layout=..]
+    QString power(const QStringList& args);    // <surface>... on|off|hidden|toggle [layout=..]
     QString list(bool cockpit) const;
     QString tasks() const;
     bool identify = false;                     // test pattern and name on every surface

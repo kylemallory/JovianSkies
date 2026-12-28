@@ -19,6 +19,7 @@ add_library(sj_core STATIC
   src/core/ShipDesign.cpp
   src/core/Terrain.cpp
   src/core/Navigation.cpp
+  src/core/Scenarios.cpp
   src/core/World.cpp
 )
 target_include_directories(sj_core PUBLIC src)
@@ -33,7 +34,8 @@ target_link_libraries(sj_core_tests PRIVATE sj_core)
 # `ctest -C flight -L flight` for the autopilot trips (minutes), which plain ctest never runs.
 add_test(NAME core COMMAND sj_core_tests fast)
 add_test(NAME core_commit COMMAND sj_core_tests commit_only)
-add_test(NAME core_flight CONFIGURATIONS flight COMMAND sj_core_tests flight)
+# Flight: on screen in the game when there's a display (set SJ_HEADLESS=1 to force headless), otherwise headless
+add_test(NAME core_flight CONFIGURATIONS flight COMMAND ${CMAKE_SOURCE_DIR}/tools/flight_tests.sh ${CMAKE_BINARY_DIR} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 set_tests_properties(core PROPERTIES LABELS "fast;commit")
 set_tests_properties(core_commit PROPERTIES LABELS commit)
 set_tests_properties(core_flight PROPERTIES LABELS flight TIMEOUT 3600)

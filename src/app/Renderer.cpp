@@ -582,11 +582,16 @@ void Renderer::buildPlanets() {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, off);
 }
 
+void Renderer::powerOffScreen(int display) {
+    if (display >= 0 && display < kMaxScreens) screens_[display].powered = false;
+}
+
 void Renderer::setScreen(int display, const QImage& img, bool transparent, float opacity, float brightness) {
     if (display < 0 || display >= kMaxScreens || img.isNull()) return;
     ScreenTex& s = screens_[display];
     const QImage im = img.convertToFormat(QImage::Format_RGBA8888);
     s.transparent = transparent;
+    s.powered = true;
     s.opacity = std::clamp(opacity, 0.0f, 1.0f);
     s.brightness = std::max(0.0f, brightness);
     if (!s.tex) {
@@ -1154,11 +1159,12 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             for (const DisplayDraw& d : displays) {
                 if (d.screen < 0 || d.screen >= kMaxScreens || screens_[d.screen].transparent != (pass == 1)) continue;
                 const ScreenTex& st = screens_[d.screen];
-                screenProg_.setUniformValue("uOpacity", st.tex ? st.opacity : 1.0f);
-                screenProg_.setUniformValue("uBrightness", st.tex ? st.brightness : 1.0f);
+                const bool lit = st.tex && st.powered;
+                screenProg_.setUniformValue("uOpacity", lit ? st.opacity : 1.0f);
+                screenProg_.setUniformValue("uBrightness", lit ? st.brightness : 1.0f);
                 screenProg_.setUniformValue("uModel", d.model);
                 screenProg_.setUniformValue("uNormalMat", d.model.normalMatrix());
-                glBindTexture(GL_TEXTURE_2D, screens_[d.screen].tex ? screens_[d.screen].tex : screenOff_);
+                glBindTexture(GL_TEXTURE_2D, lit ? st.tex : screenOff_);
                 d.mesh->draw(this);
             }
         }

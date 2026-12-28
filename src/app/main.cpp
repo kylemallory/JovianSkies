@@ -104,9 +104,11 @@ int main(int argc, char** argv) {
     QCommandLineOption noHud("no-hud", "Hide the HUD (screenshots).");
     QCommandLineOption winOpt("window", "Window size, e.g. 1920x1080 (screenshots).", "WxH");
     QCommandLineOption orbitPitch("orbit-pitch", "Initial chase-camera pitch in degrees (screenshots).", "deg", "0");
+    QCommandLineOption scenarioOpt("scenario", "Fly autopilot test scenarios on screen, then exit with 0 if all passed: "
+                                   "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
     parser.addOptions({shot, frames, cockpit, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
-                       assets, check, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt});
+                       assets, check, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
     if (parser.isSet(check)) {
@@ -148,6 +150,10 @@ int main(int argc, char** argv) {
     opt.msaa = parser.value(msaaOpt).toInt();
     opt.aim = parser.value(aimOpt);
     opt.cmd = parser.value(cmdOpt);
+    if (parser.isSet(scenarioOpt)) {   // a flight test: solo, and it ends the game when it's done
+        opt.network = false;
+        opt.cmd += (opt.cmd.isEmpty() ? "" : "; ") + QString("scenario.run %1 exit").arg(parser.value(scenarioOpt).replace(',', ' '));
+    }
     opt.bus = parser.value(busOpt);
     opt.hud = !parser.isSet(noHud);
     if (parser.isSet(winOpt)) { const QStringList wh = parser.value(winOpt).split('x'); if (wh.size() == 2) opt.window = QSize(wh[0].toInt(), wh[1].toInt()); }
