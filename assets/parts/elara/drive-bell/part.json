@@ -1,0 +1,61 @@
+{
+  "format": "sj-part/1",
+  "id": "elara/drive-bell",
+  "name": "Large magnetic nozzle",
+  "category": "drive",
+  "attach": "nozzle.magnetic.large",
+  "description": "Superconducting coil bell that shapes the drive plasma.",
+  "specs": {
+    "mass_kg": 3000,
+    "nozzle": true
+  },
+  "geometry": [
+    {
+      "shape": "lathe",
+      "material": "Copper",
+      "segments": 32,
+      "profile": [
+        [
+          0.7,
+          0
+        ],
+        [
+          1.3,
+          -0.8
+        ],
+        [
+          2.2,
+          -2.4
+        ],
+        [
+          3.1,
+          -4.2
+        ]
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Tungsten",
+      "R": 3.1,
+      "r": 0.12,
+      "segments": 32,
+      "pos": [
+        0,
+        0,
+        -4.2
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Tungsten",
+      "R": 1.8,
+      "r": 0.1,
+      "segments": 32,
+      "pos": [
+        0,
+        0,
+        -1.7
+      ]
+    }
+  ]
+}

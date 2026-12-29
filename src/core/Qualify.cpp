@@ -56,6 +56,7 @@ const char* legName(Leg l) {
 }
 
 constexpr double kDriveTime = 5, kRcsTime = 3, kAimTime = 6, kAimRange = 2000, kAimRate = 8 * kDeg;
+constexpr double kRcsZone = 30;   // m: the station arrival's last stretch, on RCS alone
 
 class Qualify : public Scenario {
 public:
@@ -125,13 +126,27 @@ public:
             c.coilTrigger = w.time - t0_ > 2.2 && !s.spec->coilguns.muzzles.empty() ? 1 : 0;
             break;
         case Leg::Station: {
+            // The trigger is a press count: the weapons leg's one press stays counted (back to 0 would be a second press,
+            // and the hull would swing back onto the aim for another shot)
+            c.coilTrigger = s.spec->coilguns.muzzles.empty() ? 0 : 1;
             followHull(s, c);
             const Vec3 err = target_ - (s.pos - refPos_);
             const double d = norm(err);
-            const double vWant = std::min(stationA_ * 6, std::sqrt(2 * 0.6 * stationA_ * d));
+            // Drive in, then the last kRcsZone metres on RCS with the hull held still: a big hull can't flip for every
+            // small correction (a 46 m corvette takes ~4 s), and chasing them with the drive becomes a limit cycle. The
+            // profile is continuous: the drive phase plans to reach the zone at a speed the RCS can brake from.
+            const double rA = rcsAccel(s);
+            const double vZone = std::sqrt(2 * 0.6 * rA * kRcsZone);
+            const double vWant = d > kRcsZone ? std::min(stationA_ * 6, std::sqrt(vZone * vZone + 2 * 0.6 * stationA_ * (d - kRcsZone)))
+                                              : std::sqrt(2 * 0.6 * rA * d);
             const Vec3 dv = (d > 1e-3 ? err * (vWant / d) : Vec3{}) - v;
             const double n = norm(dv);
-            if (n > 0.02) world(c, dv * (1.0 / n), std::min(stationA_, 1.5 * n), true);
+            if (d > kRcsZone) {
+                if (n > 0.02) world(c, dv * (1.0 / n), std::min(stationA_, 1.5 * n), true);
+            } else {
+                c.bodyRateMax = 1e-4;   // the hull holds still: only the RCS pushes
+                if (n > 0.02) world(c, dv * (1.0 / n), std::min(rA / 0.6 * 0.9, 1.5 * n), true);
+            }
             break;
         }
         }
@@ -313,6 +328,18 @@ private:
     // chasing the hull's roll through a flip is more than the gimbal can slew. Other styles keep the hold: their aim steers the hull.
     static void followHull(const Ship& s, Controls& c) {
         if (s.spec->control == ControlStyle::Gimbal) c.podTarget = lookAlong(s.bodyForward(), s.qPod.rotate({0, 1, 0}));
+    }
+
+    // What the RCS can surely give along any body axis, m/s^2: 60% of the weakest axis's upper bound (every nozzle with
+    // a component along it, at full force; the torque balance takes some of it)
+    static double rcsAccel(const Ship& s) {
+        double weakest = 1e9;
+        for (const Vec3& ax : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}}) {
+            double f = 0;
+            for (const Thruster& th : s.spec->rcs) f += std::max(0.0, dot(th.force, ax)) * th.fmax;
+            weakest = std::min(weakest, f);
+        }
+        return std::max(0.05, 0.6 * weakest / s.mp.mass);
     }
 
     static void world(Controls& c, const Vec3& dir, double maxAccel, bool rcs) {

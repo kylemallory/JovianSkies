@@ -1,0 +1,68 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/collar",
+  "name": "Docking collar",
+  "category": "docking",
+  "attach": "dock.collar",
+  "description": "Standard docking collar and hatch. The port faces outward from the ring.",
+  "specs": {
+    "mass_kg": 800,
+    "port": "dock"
+  },
+  "geometry": [
+    {
+      "shape": "cylinder",
+      "material": "HullLight",
+      "r": 1.2,
+      "length": 0.9,
+      "pos": [
+        0,
+        0,
+        0.45
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Ring",
+      "R": 1.15,
+      "r": 0.12,
+      "pos": [
+        0,
+        0,
+        0.9
+      ]
+    },
+    {
+      "shape": "annulus",
+      "material": "Dark",
+      "rIn": 0.7,
+      "rOut": 1.08,
+      "pos": [
+        0,
+        0,
+        0.92
+      ]
+    },
+    {
+      "shape": "sphere",
+      "material": "Accent",
+      "r": 0.06,
+      "pos": [
+        1.15,
+        0,
+        0.95
+      ]
+    }
+  ],
+  "sockets": [
+    {
+      "id": "face",
+      "type": "dock",
+      "pos": [
+        0,
+        0,
+        0.95
+      ]
+    }
+  ]
+}

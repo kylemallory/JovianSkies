@@ -68,10 +68,10 @@ Read with: `docs/roadmap.md`, and in `docs/design-notes.md` the notes "Every shi
   - **Done, 5c: community ships in-band** (SJ10). Registry by id and fingerprint (`registerForeignSpec`); packages (`assets/ShipPackage`: strict paths, size limits, budgets, fingerprint check; test `testShipPackages`); `app/CommunityShips` (offer, approve, install, cache under `<app data>/ship-cache`); TCP on the game's port number in `Net` (upload from a guest, fetch by other guests, only from pilots in the game); `net.ships`, `net.approve`, `net.reject`, `net.ship_approval ask|auto`; `Renderer::addForeignShip`. A guest with a refused hull joins in the Metis and flies its own from the respawn after approval. Guests keep to the host's clock by simulating extra or fewer steps (`takeClockDebt`), not by nudging the clock.
     - Tested with three local games (upload, approve, respawn in it, fetch, cache), and seen drawn on the host's screen (placed with `net.teleport Guesty near Hosty`). **Still to do:** a co-op session over the LAN.
     - Not done (deliberately): packages aren't re-checked when a guest later changes its local folder mid-game (the fingerprint changes, so it's a new offer); the host doesn't keep approvals between sessions.
-- **Phase 6: validation ships.**
-  - An original Expanse-style corvette (committed): about 46 m, stacked decks, one big drive, point-defence turrets, a keel spinal gun, docking collars and an airlock.
-  - A **Rocinante** definition in `local-assets/`, git-ignored and never committed.
-  - Load it with `--local-assets local-assets` (phase 5d).
+- **Done, phase 6: validation ships** (design note "Phase 6 validation ships").
+  - **SJ-7 Elara** (committed): original 41 m corvette, all shape-based part files under `assets/parts/elara/`, plus a shared `docking/collar`. Course 12/12.
+  - **Rocinante** in `local-assets/` (git-ignored, never committed): 46 m. Course 12/12 with `--local-assets local-assets --scenario qualify:rocinante`. It's the user's custom ship for co-op (phase 5c path), not yet tried with other players.
+  - Item 1 is complete apart from a co-op session to try community ships (the Rocinante) over the LAN.
 - **Item 2** (refuelling) is next on the roadmap: a hose first, then physical docking with collisions, contact, a latch and a common collar part. Ports are already in ShipSpec.
 
 ## Open

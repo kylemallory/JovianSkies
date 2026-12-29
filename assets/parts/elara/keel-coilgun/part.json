@@ -1,0 +1,205 @@
+{
+  "format": "sj-part/1",
+  "id": "elara/keel-coilgun",
+  "name": "Keel coilgun",
+  "category": "weapon",
+  "attach": "weapon.coilgun.spinal",
+  "description": "25 m coilgun along the keel: 8 kg slugs at 11 km/s, one every 5 s. The whole ship aims it.",
+  "specs": {
+    "mass_kg": 7000,
+    "length_m": 25,
+    "slug_kg": 8,
+    "muzzle_velocity_km_s": 11,
+    "rounds": 20,
+    "recharge_s": 5,
+    "heat_J": 500000000.0,
+    "life_s": 4
+  },
+  "geometry": [
+    {
+      "shape": "box",
+      "material": "Armor",
+      "size": [
+        1.6,
+        1.2,
+        3
+      ],
+      "pos": [
+        0,
+        0,
+        1.5
+      ]
+    },
+    {
+      "shape": "box",
+      "material": "Pipe",
+      "size": [
+        0.3,
+        0.45,
+        23
+      ],
+      "pos": [
+        0.42,
+        0,
+        13.5
+      ]
+    },
+    {
+      "shape": "box",
+      "material": "Pipe",
+      "size": [
+        0.3,
+        0.45,
+        23
+      ],
+      "pos": [
+        -0.42,
+        0,
+        13.5
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        3
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        7
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        9
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        11
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        13
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        15
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        17
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        19
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        21
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 0.62,
+      "r": 0.09,
+      "pos": [
+        0,
+        0,
+        23
+      ]
+    },
+    {
+      "shape": "cylinder",
+      "material": "Dark",
+      "r": 0.5,
+      "length": 0.6,
+      "pos": [
+        0,
+        0,
+        25.1
+      ]
+    }
+  ],
+  "sockets": [
+    {
+      "id": "muzzle",
+      "type": "muzzle",
+      "pos": [
+        0,
+        0,
+        25.5
+      ]
+    }
+  ]
+}

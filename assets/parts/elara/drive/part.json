@@ -1,0 +1,73 @@
+{
+  "format": "sj-part/1",
+  "id": "elara/drive",
+  "name": "Corvette reactor and drive",
+  "category": "drive",
+  "attach": "drive.core",
+  "description": "Fusion reactor feeding one large magnetic nozzle. Thrust 4 MN at 50 km/s exhaust.",
+  "specs": {
+    "mass_kg": 14000,
+    "jet_power_W": 100000000000.0,
+    "exhaust_velocity_km_s": [
+      50,
+      300
+    ]
+  },
+  "geometry": [
+    {
+      "shape": "cylinder",
+      "material": "Armor",
+      "r": 3.2,
+      "length": 0.3,
+      "pos": [
+        0,
+        0,
+        -0.15
+      ]
+    },
+    {
+      "shape": "cylinder",
+      "material": "Dark",
+      "r": 2.6,
+      "length": 2.4,
+      "pos": [
+        0,
+        0,
+        -1.5
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 2.65,
+      "r": 0.2,
+      "pos": [
+        0,
+        0,
+        -0.9
+      ]
+    },
+    {
+      "shape": "torus",
+      "material": "Copper",
+      "R": 2.65,
+      "r": 0.2,
+      "pos": [
+        0,
+        0,
+        -2.1
+      ]
+    }
+  ],
+  "sockets": [
+    {
+      "id": "nozzle",
+      "type": "nozzle.magnetic.large",
+      "pos": [
+        0,
+        0,
+        -2.7
+      ]
+    }
+  ]
+}

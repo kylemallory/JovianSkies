@@ -1,6 +1,8 @@
 // Jovian Skies: client entry point.
 
 #include "app/GameWindow.h"
+#include "app/ProfileSheet.h"
+#include "assets/ShipSpecBuild.h"
 #include "app/Settings.h"
 #include "assets/Assembly.h"
 
@@ -148,6 +150,8 @@ int main(int argc, char** argv) {
     QCommandLineOption localAssets("local-assets", "Lay another asset folder (parts/, ships/) over the ships, replacing any part or ship with the same id. "
                                    "Repeatable. <app data>/local-assets is always added when it exists.", "dir");
     QCommandLineOption check("check-assets", "Validate the ship assets (see --assets), print a report, and exit.");
+    QCommandLineOption profileSheet("profile-sheet", "Draw every ship to scale (side and top) on one contact sheet and exit.", "file.png");
+    QCommandLineOption pxPerM("px-per-m", "Scale for --profile-sheet, pixels per metre (default 100: 1 px per cm).", "n", "100");
     QCommandLineOption hangar("hangar", "Open the hangar viewer: every ship on a turntable, with joints and skins.");
     QCommandLineOption ship("ship", "Hangar: ship id to show first (e.g. metis, thebe).", "id");
     QCommandLineOption skin("skin", "Hangar: skin number to show first (0 = as built).", "n", "0");
@@ -164,7 +168,7 @@ int main(int argc, char** argv) {
                                    "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
     parser.addOptions({shot, frames, cockpit, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
-                       assets, localAssets, check, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
+                       assets, localAssets, check, profileSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
     // Local ship folders (roadmap item 1, phase 5d): the user's own folder, then any given on the command line
@@ -174,6 +178,21 @@ int main(int argc, char** argv) {
         if (QFileInfo(own).isDir()) overlays << own;
         overlays << parser.values(localAssets);
     }
+    if (parser.isSet(profileSheet)) {
+        sj::asset::Library lib;
+        const QString root = parser.isSet(assets) ? parser.value(assets) : QStringLiteral(":/assets");
+        if (!lib.load(root, overlays)) {
+            for (const QString& e : lib.errors()) std::fprintf(stderr, "error: %s\n", qPrintable(e));
+            return 1;
+        }
+        QString why;
+        if (!writeProfileSheet(lib, parser.value(profileSheet), parser.value(pxPerM).toDouble(), why)) {
+            std::fprintf(stderr, "profile sheet: %s\n", qPrintable(why));
+            return 1;
+        }
+        std::printf("wrote %s (%zu ships)\n", qPrintable(parser.value(profileSheet)), lib.ships().size());
+        return 0;
+    }
     if (parser.isSet(check)) {
         sj::asset::Library lib;
         const QString root = parser.isSet(assets) ? parser.value(assets) : QStringLiteral(":/assets");
@@ -182,9 +201,29 @@ int main(int argc, char** argv) {
         for (const QString& e : lib.errors()) std::fprintf(stderr, "error: %s\n", qPrintable(e));
         for (const QString& w : lib.warnings()) std::fprintf(stderr, "warning: %s\n", qPrintable(w));
         std::printf("%s: %d parts, %zu ships, %zu materials\n", qPrintable(root), lib.partCount(), lib.ships().size(), lib.materials().size());
-        for (const sj::asset::ShipModel* m : lib.ships())
+        for (const sj::asset::ShipModel* m : lib.ships()) {
             std::printf("  %-10s %-16s %6d triangles, %2zu nodes, %zu rigid groups, %zu skins\n", qPrintable(m->def->id), qPrintable(m->def->name),
                         m->triangles, m->nodes.size(), m->groups.size(), m->skins.size());
+            // Its flight figures, for ship authors: mass, drive, and how far the thrust line misses the centre of mass
+            sj::ShipSpec s;
+            QStringList problems;
+            if (!sj::asset::buildShipSpec(lib, *m, s, problems)) {
+                for (const QString& p : problems) std::printf("             does not fly: %s\n", qPrintable(p));
+                continue;
+            }
+            const std::vector<int> ammo(s.coilguns.muzzles.size(), s.coilguns.rounds);
+            const sj::MassProps full = sj::massProps(s, s.propMax, 1.0, ammo), dry = sj::massProps(s, 0, 1.0, ammo);
+            std::printf("             %.1f t full (%.1f t water), drive %.0f GW: %.1f g full, %.1f g dry; turns at up to %.0f deg/s\n",
+                        full.mass / 1000, s.propMax / 1000, s.jetPower / 1e9, s.thrust(50e3) / full.mass / 9.81, s.thrust(50e3) / dry.mass / 9.81,
+                        s.bodyRateMax / sj::kDeg);
+            if (!s.drives.empty()) {
+                sj::Vec3 d{};
+                for (const sj::Vec3& p : s.drives) d += p;
+                d = d * (1.0 / double(s.drives.size()));
+                std::printf("             thrust line at x %.2f y %.2f; centre of mass full x %.2f y %.2f, dry x %.2f y %.2f (aim for under ~0.05 m)\n",
+                            d.x, d.y, full.com.x, full.com.y, dry.com.x, dry.com.y);
+            }
+        }
         std::printf("%s\n", ok ? (lib.warnings().isEmpty() ? "OK" : "OK (with warnings)") : "FAILED");
         return ok ? 0 : 1;
     }

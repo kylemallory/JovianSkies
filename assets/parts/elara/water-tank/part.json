@@ -1,0 +1,20 @@
+{
+  "format": "sj-part/1",
+  "id": "elara/water-tank",
+  "name": "Main water tank",
+  "category": "tank",
+  "attach": "tank.water.large",
+  "description": "16 t of water: propellant, coolant and radiation shielding for the crew decks.",
+  "specs": {
+    "mass_kg": 1500,
+    "capacity_kg": 16000
+  },
+  "geometry": [
+    {
+      "shape": "cylinder",
+      "material": "Gold",
+      "r": 1.45,
+      "length": 7
+    }
+  ]
+}

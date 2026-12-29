@@ -46,6 +46,7 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes, on 
 ./build/jovian-skies --hangar          # ship viewer
 ./build/jovian-skies --check-assets    # validate assets/ (add --assets assets to read from disk)
 ./build/jovian-skies --local-assets local-assets   # lay a local ship folder over the built-in ships (docs/ship-parts.md)
+./build/jovian-skies --profile-sheet ships.png     # every ship to scale on one contact sheet (--px-per-m, default 100 = 1 px/cm)
 ```
 
 - **Screenshots for checking visuals:**

@@ -4,6 +4,17 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: Phase 6 validation ships: the SJ-7 Elara corvette, and a local Rocinante** (user: go ahead with phase 6; the Rocinante is the custom ship for co-op)
+
+- **SJ-7 Elara** (committed): an original 41 m, 142 t corvette. Hexagonal three-deck hull over a flared drive bay, one 100 GW drive (2.9 g full, 4.4 g dry), a 25 m keel coilgun (8 kg at 11 km/s, 0.48 GJ), chin repeaters, four point-defence turrets (shape only), four folding radiator wings, a dorsal docking collar and a port airlock (shape only until item 2). 48 t of water. Heavy RCS clusters (250 kN nozzles) fore and aft turn it: 90° in about 5 s.
+- Built only from part files with shapes (lathes, boxes, toruses): no meshes, no generator. A shared `docking/collar` part carries `port: "dock"`.
+- **Rocinante** (`local-assets/`, git-ignored, never committed): 46 m, 157 t, 200 GW (5.2 g full), a 30 m keel railgun (5 kg at 20 km/s, 1.0 GJ), bow torpedo tubes (shape only), six point-defence mounts. It reuses the Elara's bridge, RCS, bell and tanks, so its package carries those built-in parts too. Within every community-ship budget.
+- Both pass the qualification course 12/12, and fly it under the conformance checker with no flags.
+- **Course pilot fixes** (found flying the Rocinante; they change the course for every hull, and all eight re-passed):
+  - The coilgun trigger is a press count, and the course put it back to 0 after the weapons leg, which read as a second press: every coilgun hull swung back onto the aim at the start of the station leg (up to its coilgun timeout or recharge, 4–7 s). The count now stays.
+  - The station arrival's last 30 m are on RCS with the hull held still, within what the nozzles surely give (60% of the weakest axis). Chasing small corrections with the drive meant flipping a 46 m hull for each (about 4 s), a limit cycle. The speed profile is continuous: the drive phase plans to reach 30 m at a speed the RCS can brake from. Station arrivals now take 11.6–15.3 s for every hull.
+- **Tools for ship authors:** `--profile-sheet <file.png> [--px-per-m 100]` draws every ship to scale on one contact sheet (side and top, 1 m grid, a 1.8 m figure), in software from the asset library (user asked for a 1 px per cm comparison). `--check-assets` now prints each ship's mass, acceleration, turn rate and how far its thrust line misses the centre of mass.
+
 **2026-12-28: Remote ships are drawn at the present; the host can teleport pilots** (user asked for the teleport)
 
 - Remote ships are still interpolated behind the shared clock (smooth over packet jitter), then carried forward on their own velocity to the present. The delay is measured per pilot (user): running mean lateness + 4 running deviations + the mean update gap, 30–400 ms, eased at ≤5% of real time; ~50 ms on a LAN, was a fixed 120. Drawn in the past, a ship in orbit sat ~200 m behind where it was, so a wingman looked 200 m back and shooters aimed at an old position. What a ship does within those 0.12 s still shows late (a 7 g burn: 0.5 m).

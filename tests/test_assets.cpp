@@ -98,8 +98,8 @@ static void testLibrary() {
     for (const QString& w : lib.warnings()) std::printf("  warning: %s\n", qPrintable(w));
     CHECK(ok);
     CHECK(lib.warnings().isEmpty());
-    CHECK(lib.ships().size() == 6);
-    for (const char* id : {"metis", "amalthea", "thebe", "adrastea", "himalia", "carme"}) {
+    CHECK(lib.ships().size() == 7);
+    for (const char* id : {"metis", "amalthea", "thebe", "adrastea", "himalia", "carme", "elara"}) {
         const ShipModel* s = lib.ship(id);
         CHECK(s);
         if (!s) continue;
@@ -276,7 +276,7 @@ static void testOverlayFolders() {
     CHECK(ok);
     CHECK(lib.ship("thebe") && lib.ship("thebe")->def->name == "Thebe Mk2");
     CHECK(lib.ship("kestrel") && lib.ship("metis"));
-    CHECK(lib.ships().size() == 7);
+    CHECK(lib.ships().size() == 8);
 
     put("dup/ships/a.ship.json", t);
     put("dup/ships/b.ship.json", t);   // kestrel twice in one folder

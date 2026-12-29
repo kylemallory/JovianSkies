@@ -1,0 +1,416 @@
+{
+  "format": "sj-ship/1",
+  "id": "elara",
+  "name": "SJ-7 Elara",
+  "class": "Corvette",
+  "flyable": true,
+  "description": "A 41 m corvette: three crew decks over a fusion drive, a 25 m keel coilgun, chin repeaters and four point-defence turrets. Slow to turn next to a fighter, but it carries 48 t of water and hits hard.",
+  "specs": {
+    "length_m": 41
+  },
+  "flight": {
+    "control": "fixed",
+    "cockpit": "bridge",
+    "eye": [
+      0,
+      1.25,
+      0.2
+    ],
+    "g_limits": {
+      "x_pos": 9,
+      "x_neg": 4,
+      "z_pos": 5,
+      "z_neg": 2.5,
+      "y": 3
+    },
+    "heat_capacity_J": 40000000000.0,
+    "waste_idle_W": 5000000.0,
+    "waste_drive_W": 60000000.0,
+    "body_reject_W": 2000000.0,
+    "tvc_lever": 0.6,
+    "roll_lever": 0.25,
+    "body_rate_max_deg_s": 40,
+    "coilgun_align_deg": 1.0,
+    "coilgun_timeout_s": 6
+  },
+  "channels": [
+    {
+      "name": "radiator.extension",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "note": "Radiator wings: 0 folded, 1 open"
+    }
+  ],
+  "skins": [
+    {
+      "id": "worn",
+      "name": "Battle-worn",
+      "description": "Months on the line: grime streaks, chipped paint, scorched armour.",
+      "materials": [
+        {
+          "name": "HullWorn",
+          "color": "#5d636b",
+          "metal": 0.35,
+          "rough": 0.7,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "ArmorWorn",
+          "color": "#2d3238",
+          "metal": 0.25,
+          "rough": 0.85,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "PipeWorn",
+          "color": "#6d7279",
+          "metal": 0.6,
+          "rough": 0.6,
+          "texture": "skins/wear.png"
+        }
+      ],
+      "swap": {
+        "Hull": "HullWorn",
+        "HullLight": "HullWorn",
+        "Armor": "ArmorWorn",
+        "Pipe": "PipeWorn"
+      }
+    },
+    {
+      "id": "livery",
+      "name": "Callisto Pickets",
+      "description": "Navy grey over the worn hull.",
+      "materials": [
+        {
+          "name": "Paint",
+          "color": "#4f5b66",
+          "metal": 0.3,
+          "rough": 0.6,
+          "texture": "skins/wear.png"
+        },
+        {
+          "name": "ArmorWorn",
+          "color": "#2d3238",
+          "metal": 0.25,
+          "rough": 0.85,
+          "texture": "skins/wear.png"
+        }
+      ],
+      "swap": {
+        "Hull": "Paint",
+        "HullLight": "Paint",
+        "Armor": "ArmorWorn"
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "hull",
+      "part": "elara/hull",
+      "note": "Ship frame: +Z toward the bow."
+    },
+    {
+      "id": "bridge",
+      "parent": "hull",
+      "part": "elara/bridge",
+      "socket": "bridge"
+    },
+    {
+      "id": "mast",
+      "parent": "hull",
+      "part": "sensors/mast",
+      "socket": "mast"
+    },
+    {
+      "id": "drive",
+      "parent": "hull",
+      "part": "elara/drive",
+      "socket": "drive"
+    },
+    {
+      "id": "drive_nozzle",
+      "parent": "drive",
+      "part": "elara/drive-bell",
+      "socket": "nozzle"
+    },
+    {
+      "id": "tank_1",
+      "parent": "hull",
+      "part": "elara/water-tank",
+      "pos": [
+        0,
+        1.75,
+        -1
+      ]
+    },
+    {
+      "id": "tank_2",
+      "parent": "hull",
+      "part": "elara/water-tank",
+      "pos": [
+        -1.52,
+        -0.88,
+        -1
+      ]
+    },
+    {
+      "id": "tank_3",
+      "parent": "hull",
+      "part": "elara/water-tank",
+      "pos": [
+        1.52,
+        -0.88,
+        -1
+      ]
+    },
+    {
+      "id": "capacitor",
+      "parent": "hull",
+      "part": "power/capacitor-bank",
+      "pos": [
+        0,
+        -2.2,
+        -6
+      ]
+    },
+    {
+      "id": "keel_gun",
+      "parent": "hull",
+      "part": "elara/keel-coilgun",
+      "socket": "keel"
+    },
+    {
+      "id": "collar",
+      "parent": "hull",
+      "part": "docking/collar",
+      "socket": "collar",
+      "dir": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": "airlock",
+      "parent": "hull",
+      "part": "elara/airlock",
+      "socket": "airlock",
+      "dir": [
+        0.866,
+        0.5,
+        0
+      ]
+    },
+    {
+      "id": "repeater_L",
+      "parent": "hull",
+      "part": "weapons/plasma-repeater",
+      "pos": [
+        1.2,
+        -2.55,
+        15.2
+      ]
+    },
+    {
+      "id": "repeater_R",
+      "parent": "hull",
+      "part": "weapons/plasma-repeater",
+      "pos": [
+        -1.2,
+        -2.55,
+        15.2
+      ]
+    },
+    {
+      "id": "pdc_dorsal_fore",
+      "parent": "hull",
+      "part": "weapons/laser-turret",
+      "pos": [
+        0,
+        3.15,
+        10.6
+      ]
+    },
+    {
+      "id": "pdc_dorsal_aft",
+      "parent": "hull",
+      "part": "weapons/laser-turret",
+      "pos": [
+        0,
+        3.57,
+        -8.0
+      ]
+    },
+    {
+      "id": "pdc_ventral_L",
+      "parent": "hull",
+      "part": "weapons/laser-turret",
+      "pos": [
+        2.85,
+        -1.645,
+        -3.0
+      ],
+      "rot": [
+        0,
+        0,
+        -120
+      ]
+    },
+    {
+      "id": "pdc_ventral_R",
+      "parent": "hull",
+      "part": "weapons/laser-turret",
+      "pos": [
+        -2.85,
+        -1.645,
+        -3.0
+      ],
+      "rot": [
+        0,
+        0,
+        120
+      ]
+    },
+    {
+      "id": "radiator_fore_L",
+      "parent": "hull",
+      "part": "cooling/radiator-wing",
+      "pos": [
+        3.8,
+        0,
+        -4.8
+      ],
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "radiator.extension",
+        "scale": 80,
+        "offset": -80,
+        "min": -80,
+        "max": 0,
+        "maxRate": 30
+      }
+    },
+    {
+      "id": "radiator_fore_R",
+      "parent": "hull",
+      "part": "cooling/radiator-wing",
+      "pos": [
+        -3.8,
+        0,
+        -4.8
+      ],
+      "mirror": "x",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "radiator.extension",
+        "scale": 80,
+        "offset": -80,
+        "min": -80,
+        "max": 0,
+        "maxRate": 30
+      }
+    },
+    {
+      "id": "radiator_aft_L",
+      "parent": "hull",
+      "part": "cooling/radiator-wing",
+      "pos": [
+        4.4,
+        0,
+        -11.0
+      ],
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "radiator.extension",
+        "scale": 80,
+        "offset": -80,
+        "min": -80,
+        "max": 0,
+        "maxRate": 30
+      }
+    },
+    {
+      "id": "radiator_aft_R",
+      "parent": "hull",
+      "part": "cooling/radiator-wing",
+      "pos": [
+        -4.4,
+        0,
+        -11.0
+      ],
+      "mirror": "x",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "radiator.extension",
+        "scale": 80,
+        "offset": -80,
+        "min": -80,
+        "max": 0,
+        "maxRate": 30
+      }
+    },
+    {
+      "id": "rcs_fore_L",
+      "parent": "hull",
+      "part": "elara/rcs-cluster",
+      "pos": [
+        3.82,
+        0,
+        9.0
+      ]
+    },
+    {
+      "id": "rcs_fore_R",
+      "parent": "hull",
+      "part": "elara/rcs-cluster",
+      "pos": [
+        -3.82,
+        0,
+        9.0
+      ],
+      "mirror": "x"
+    },
+    {
+      "id": "rcs_aft_L",
+      "parent": "hull",
+      "part": "elara/rcs-cluster",
+      "pos": [
+        4.42,
+        0,
+        -13.4
+      ]
+    },
+    {
+      "id": "rcs_aft_R",
+      "parent": "hull",
+      "part": "elara/rcs-cluster",
+      "pos": [
+        -4.42,
+        0,
+        -13.4
+      ],
+      "mirror": "x"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "format": "sj-part/1",
+  "id": "elara/airlock",
+  "name": "Crew airlock",
+  "category": "structure",
+  "attach": "structure.airlock",
+  "description": "Two-person airlock on the port side of the crew deck.",
+  "specs": {
+    "mass_kg": 600
+  },
+  "geometry": [
+    {
+      "shape": "box",
+      "material": "Armor",
+      "size": [
+        2.2,
+        2.6,
+        0.5
+      ],
+      "pos": [
+        0,
+        0,
+        0.25
+      ]
+    },
+    {
+      "shape": "box",
+      "material": "HullLight",
+      "size": [
+        1.2,
+        2.0,
+        0.06
+      ],
+      "pos": [
+        0,
+        0,
+        0.52
+      ]
+    },
+    {
+      "shape": "box",
+      "material": "Accent",
+      "size": [
+        0.3,
+        0.08,
+        0.04
+      ],
+      "pos": [
+        0,
+        1.15,
+        0.53
+      ]
+    }
+  ]
+}
