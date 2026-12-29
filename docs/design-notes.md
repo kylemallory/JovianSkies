@@ -4,6 +4,17 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: HUD rules from the second Metis review
+
+- **Colour roles:** amber is the aim cue (pips, lead slot) and caution (heat 70–89%, low propellant, aligning). Red is a hostile or danger (heat from 90%, empty, the astern plate). Routine states are dim near-white (the coilgun charging after every shot); four amber readouts per routine shot wore the colour out. Green is only for allies. Every readout of one quantity uses the same rule.
+- **One countdown per quantity, at the aim.** Cockpit screens refresh at 10 Hz, so they show state words (RDY, CHG, ALIGN, EMPTY), never a second number. The HUD's state words have a fixed width, so plates don't change size when the gun fires.
+- **Fixed homes for alerts, not placement by free space:** the astern plate sits just above the readout blocks at every field of view; the warning banner in a slot above it, sized to its words; toasts above the banner. A cue that moved with the field of view had to be searched for.
+- **Toasts never repeat what a banner, a plate or the target box shows** (no lock toast; heat warnings are voice only).
+- **Heat at the aim:** from 70%, a thermometer arc on its own ring right of the reticle, with a track and a 90% tick, and a measured trend on the HEAT row; DRIVE CUT when the drive stops burning. An arc that shared the threat ring could be mistaken for a bearing.
+- **Velocity markers** only above 5 m/s (hidden below 3), never within 30 px of the aim. When aligned, the reticle is the marker.
+- **The radar fits the fight:** 2, 5 or 10 km, the smallest holding every hostile within 10 km, while one is within 6 km.
+- Review history: journal 2026-12-29.
+
 ### 2026-12-28: Cockpit information must be readable in a fight; review method revised
 
 - **Anything a pilot needs in a fight** must be readable in the default forward view without turning the head, at the narrowest and widest field of view. Screens seen only when looking down or at a wide view are secondary, whatever they show. This replaces "secondary data goes on the console", which hid combat data where it couldn't be seen.
