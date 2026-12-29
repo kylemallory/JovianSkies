@@ -4,7 +4,11 @@
   "name": "Crew pod",
   "category": "cockpit",
   "attach": "cockpit.pod",
-  "description": "Octagonal pressure pod in the nose, couch reclined ~30 deg. A 1.5 t water jacket doubles as radiation shielding and drains last.",
+  "description": "Octagonal pressure pod with a glazed nose. The pilot sits at the back of the glazing (eye at 0, 0.25, 2.55). A 1.5 t water jacket doubles as radiation shielding and drains last.",
   "specs": {"mass_kg": 2200, "jacket_water_kg": 1500, "crew": 1},
-  "geometry": [{"mesh": "mesh.obj"}, {"mesh": "mesh.exterior.obj", "visible": "exterior"}]
+  "geometry": [
+    {"mesh": "mesh.obj"},
+    {"mesh": "mesh.exterior.obj", "visible": "exterior"},
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ]
 }

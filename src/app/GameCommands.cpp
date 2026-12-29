@@ -194,12 +194,15 @@ void GameWindow::registerCommands() {
                     changed();
                 }, A);
 
+    // The pilot's view, saved: this is a first-person game, so the cockpit is the default
+    c.addBool("view.cockpit", "Cockpit view (off: chase view). Saved; the cockpit is the default.", [this] { return cockpit_; },
+              [this](bool b) { cockpit_ = b; }, A);
+
     // ---------------- Interface, view, ship, game (not saved) ----------------
     c.addBool("ui.hud", "Show the HUD.", [this] { return hud_; }, [this](bool b) { hud_ = b; });
     c.addBool("ui.help", "Show the controls and HUD legend.", [this] { return help_; }, [this](bool b) { help_ = b; });
     c.addBool("ui.net", "Show the network panel (games on the LAN).", [this] { return showNet_; }, [this](bool b) { showNet_ = b; });
     c.addBool("ui.scores", "Show the scoreboard.", [this] { return showScores_; }, [this](bool b) { showScores_ = b; });
-    c.addBool("view.cockpit", "Cockpit view (off: chase view).", [this] { return cockpit_; }, [this](bool b) { cockpit_ = b; });
     c.addChoice("view.ref", "Velocity reference frame for the HUD markers, the dust and the match-velocity assist.",
                 [this] {
                     QVector<Option> o{{"target", "Target"}, {"orbit", "Circular orbit"}, {"body", "Nearest body"}};

@@ -59,17 +59,28 @@ void buildThebe(Out& out) {
         p.category = "structure";
         p.description = "Faceted octagonal fuselage with the cockpit under a bubble canopy in the nose. Light structure, little armour: speed is the protection.";
         p.specs.set("mass_kg", 2600);
-        p.add("Hull", gen::lathe({{0, -4.2f}, {0.55f, -4.2f}, {0.75f, -3.6f}, {0.8f, 2.0f}, {0.62f, 4.5f}, {0.32f, 6.6f}, {0, 7.4f}}, 8, kPi / 8, 2 * kPi, true));
-        p.add("Armor", gen::box(0.3f, 0.22f, 6.0f), T(0, 0.8f, -0.8f));
+        // Tail, cockpit section and nose. The cockpit section is drawn from outside only: from the seat (eye at 0, 0.8, 2.5)
+        // you see the cockpit tub and, through the canopy, out over the nose
+        auto oct = [](std::vector<std::pair<float, float>> pr) { return gen::lathe(pr, 8, kPi / 8, 2 * kPi, true); };
+        p.add("Hull", oct({{0, -4.2f}, {0.55f, -4.2f}, {0.75f, -3.6f}, {0.8f, 1.3f}}));
+        p.add("Hull", oct({{0.8f, 1.3f}, {0.8f, 2.0f}, {0.72f, 3.9f}}), QMatrix4x4(), Vis::Exterior);
+        p.add("Hull", oct({{0.72f, 3.9f}, {0.62f, 4.5f}, {0.32f, 6.6f}, {0, 7.4f}}));
+        p.add("Hull", oct({{0, 1.3f}, {0.8f, 1.3f}}));   // the bulkhead behind the seat, both sides
+        p.add("Armor", gen::box(0.3f, 0.22f, 4.4f), T(0, 0.8f, -1.6f));
         p.add("Armor", gen::box(0.22f, 0.18f, 3.0f), T(0, -0.82f, -1.5f));
-        for (float sx : {-1.f, 1.f}) p.add("Accent", gen::box(0.04f, 0.03f, 1.6f), T(sx * 0.5f, 0.62f, 2.6f) * rotY(sx * 3.f));
+        for (float sx : {-1.f, 1.f}) p.add("Accent", gen::box(0.04f, 0.03f, 1.4f), T(sx * 0.46f, 0.5f, 5.0f) * rotY(sx * 4.f));
         MeshData canopy;
         canopy.append(gen::sphere(1.0f, 24, 8, 0, 2 * kPi, 0, kPi / 2), QMatrix4x4());
-        QMatrix4x4 cm = T(0, 0.5f, 4.3f); cm.scale(0.42f, 0.34f, 1.15f);
+        QMatrix4x4 cm = T(0, 0.55f, 2.6f); cm.scale(0.5f, 0.45f, 1.3f);
         p.add("Glass", canopy, cm, Vis::Exterior);
-        QMatrix4x4 fm = T(0, 0.5f, 4.3f); fm.scale(0.43f, 0.35f, 1.16f);
-        p.add("Dark", gen::torus(1.0f, 0.03f, 6, 32, kPi), fm * rotY(90));   // centre rib
-        p.add("Dark", gen::torus(1.0f, 0.04f, 6, 32), fm * rotX(90));        // canopy sill
+        QMatrix4x4 fm = T(0, 0.55f, 2.6f); fm.scale(0.51f, 0.46f, 1.31f);
+        p.add("Frame", gen::torus(1.0f, 0.04f, 6, 32), fm * rotX(90));        // canopy sill
+        p.add("Frame", gen::torus(1.0f, 0.025f, 6, 16, kPi), T(0, 0.55f, 3.3f) * QMatrix4x4(0.47f, 0, 0, 0, 0, 0.4f, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));   // windscreen bow
+        // The cockpit tub, seen only from the seat
+        for (float sx : {-1.f, 1.f}) p.add("Wall", gen::box(0.04f, 0.95f, 2.5f), T(sx * 0.47f, 0.08f, 2.6f), Vis::Interior);
+        p.add("Wall", gen::box(0.98f, 0.04f, 2.5f), T(0, -0.4f, 2.6f), Vis::Interior);
+        p.add("Wall", gen::box(0.98f, 1.0f, 0.04f), T(0, 0.1f, 1.36f), Vis::Interior);
+        p.add("Frame", gen::box(0.9f, 0.95f, 0.5f), T(0, 0.1f, 3.72f) * rotX(-12), Vis::Interior);   // instrument coaming
         p.socket("drive", "drive.core", {0, 0, -4.2f});
         p.socket("tank_L", "tank.water", {1.18f, -0.1f, -0.4f});
         p.socket("tank_R", "tank.water", {-1.18f, -0.1f, -0.4f});
@@ -180,9 +191,24 @@ void buildAdrastea(Out& out) {
         p.description = "Spherical crew pod that is also the main turret: two coilguns on its flanks and repeaters under the chin. "
                         "It slews on a yaw ring and pitches inside it, so the ring hull never has to turn to shoot.";
         p.specs.set("mass_kg", 3100); p.specs.set("crew", 1);
-        p.add("Hull", gen::sphere(1.2f, 20, 12));
-        p.add("Armor", gen::torus(1.2f, 0.09f, 8, 40), rotY(90));
-        p.add("Glass", gen::sphere(1.215f, 16, 3, kPi * 0.3f, kPi * 0.4f, kPi * 0.42f, kPi * 0.16f), QMatrix4x4(), Vis::Exterior);
+        // The pilot's eye is at the centre. The shell is drawn from outside only; from the seat, an inner wall with the
+        // window cut out of it: 90 deg across, 25 deg up and 22 deg down
+        const float ph0 = kPi * 0.25f, phL = kPi * 0.5f, th0 = kPi * 0.36f, thL = kPi * 0.26f;
+        p.add("Hull", gen::sphere(1.2f, 20, 12), QMatrix4x4(), Vis::Exterior);
+        p.add("Wall", inward(gen::sphere(1.16f, 20, 5, 0, 2 * kPi, 0, th0)), QMatrix4x4(), Vis::Interior);
+        p.add("Wall", inward(gen::sphere(1.16f, 20, 6, 0, 2 * kPi, th0 + thL, kPi - th0 - thL)), QMatrix4x4(), Vis::Interior);
+        p.add("Wall", inward(gen::sphere(1.16f, 16, 3, ph0 + phL, 2 * kPi - phL, th0, thL)), QMatrix4x4(), Vis::Interior);
+        p.add("Glass", gen::sphere(1.205f, 16, 4, ph0, phL, th0, thL), QMatrix4x4(), Vis::Exterior);
+        for (int k = 0; k <= 4; ++k) {   // window mullions
+            const float ph = ph0 + phL * float(k) / 4;
+            // an arc in the meridian plane at azimuth ph (+X carried to (-cos ph, 0, sin ph)), from the sill to the head
+            p.add("Frame", gen::torus(1.19f, 0.025f, 6, 8, thL), rotY((kPi + ph) * 180 / kPi) * rotZ(90 - (th0 + thL) * 180 / kPi));
+        }
+        for (float th : {th0, th0 + thL}) {   // sill and head: horizontal arcs across the window (torus about Y at height cos th)
+            const float r = 1.19f * std::sin(th);
+            p.add("Frame", gen::torus(r, 0.025f, 6, 12, phL), T(0, 1.19f * std::cos(th), 0) * rotX(90) * rotZ(-(ph0 * 180 / kPi) + 180 - phL * 180 / kPi));
+        }
+        p.add("Armor", gen::torus(1.2f, 0.09f, 8, 40, 300 * kPi / 180), rotY(90) * rotZ(210));   // gapped across the window
         for (float sx : {-1.f, 1.f}) p.add("Pipe", gen::cylinderZ(0.16f, 0.16f, 0.6f, 12, true), T(sx * 1.25f, 0, 0) * rotY(90));
         p.socket("coilgun_L", "weapon.coilgun", {1.25f, 0.15f, -0.9f});
         p.socket("coilgun_R", "weapon.coilgun", {-1.25f, 0.15f, -0.9f});
@@ -193,11 +219,12 @@ void buildAdrastea(Out& out) {
     {
         Part p;
         p.id = "adrastea/yaw-ring";
-        p.name = "Turret yaw ring";
+        p.name = "Turret yaw yoke";
         p.category = "gimbal";
-        p.description = "Bearing ring in the hull collar; carries the pitch trunnions.";
+        p.description = "U-shaped yoke under the pod, slewing in the hull collar; carries the pitch trunnions. "
+                        "It passes below the pod so nothing crosses the pilot's view.";
         p.specs.set("mass_kg", 500);
-        p.add("Ring", gen::torus(1.38f, 0.08f, 8, 48), rotX(90));
+        p.add("Ring", gen::torus(1.38f, 0.08f, 8, 32, kPi), rotZ(180));   // the lower half, trunnion to trunnion
         for (float sx : {-1.f, 1.f}) p.add("Dark", gen::cylinderZ(0.2f, 0.2f, 0.25f, 14, true), T(sx * 1.38f, 0, 0) * rotY(90));
         out.write(p);
     }
@@ -273,11 +300,15 @@ void buildHimalia(Out& out) {
         p.name = "Armoured cab";
         p.category = "cockpit";
         p.attach = "cockpit.cab";
-        p.description = "Small hexagonal crew cab on a pylon above the barrel, with a narrow forward vision slit.";
+        p.description = "Small hexagonal crew cab on a pylon above the barrel, with a framed glass nose. Eye at (0, 0.1, 0.3).";
         p.specs.set("mass_kg", 1700); p.specs.set("crew", 1);
-        p.add("Hull", gen::lathe({{0, -1.6f}, {0.75f, -1.6f}, {0.85f, -1.0f}, {0.85f, 0.8f}, {0.6f, 1.6f}, {0, 1.9f}}, 6, 0, 2 * kPi, true));
-        p.add("Glass", gen::box(0.9f, 0.12f, 0.5f), T(0, 0.5f, 1.25f) * rotX(32), Vis::Exterior);
-        p.add("Armor", gen::box(0.5f, 0.9f, 2.0f), T(0, -0.6f, -0.2f));
+        // The body is drawn from outside only; from the seat, its inner wall and the glazed nose
+        p.add("Hull", gen::lathe({{0, -1.6f}, {0.75f, -1.6f}, {0.85f, -1.0f}, {0.85f, 0.8f}}, 6, 0, 2 * kPi, true), QMatrix4x4(), Vis::Exterior);
+        const std::vector<std::pair<float, float>> nose{{0.85f, 0.8f}, {0.6f, 1.6f}, {0, 1.9f}};
+        p.add("Glass", gen::lathe(nose, 6, 0, 2 * kPi, true), QMatrix4x4(), Vis::Exterior);
+        p.add("Frame", latheFrame(nose, 6, 0, 0.045f));
+        p.add("Wall", inward(gen::lathe({{0, -1.55f}, {0.7f, -1.55f}, {0.8f, -1.0f}, {0.8f, 0.8f}}, 6, 0, 2 * kPi, true)), QMatrix4x4(), Vis::Interior);
+        p.add("Armor", gen::box(0.5f, 0.9f, 2.0f), T(0, -0.6f, -0.2f), Vis::Exterior);   // the pylon, under the floor
         p.socket("mast", "sensor.mast", {0, 0.85f, -0.6f});
         out.write(p);
     }

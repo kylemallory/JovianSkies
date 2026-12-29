@@ -5,11 +5,26 @@
   "class": "Lancer (long-range coilgun)",
   "flyable": true,
   "description": "Built around a 20 m spinal coilgun with three Metis drives at the breech. One heavy shot every few seconds out to 40 km; poor at turning, so it needs escorts close in.",
-  "specs": {"length_m": 22, "mass_dry_kg": 26000, "propellant_kg": 5550},
+  "specs": {
+    "length_m": 22,
+    "mass_dry_kg": 26000,
+    "propellant_kg": 5550
+  },
   "flight": {
     "control": "fixed",
     "cockpit": "cab",
-    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3}
+    "g_limits": {
+      "x_pos": 9,
+      "x_neg": 4,
+      "z_pos": 5,
+      "z_neg": 2.5,
+      "y": 3
+    },
+    "eye": [
+      0,
+      0.1,
+      0.3
+    ]
   },
   "channels": [
     {
@@ -48,7 +63,12 @@
           "texture": "skins/wear.png"
         }
       ],
-      "swap": {"Hull": "HullWorn", "HullLight": "HullWorn", "Armor": "ArmorWorn", "Pipe": "PipeWorn"}
+      "swap": {
+        "Hull": "HullWorn",
+        "HullLight": "HullWorn",
+        "Armor": "ArmorWorn",
+        "Pipe": "PipeWorn"
+      }
     },
     {
       "id": "livery",
@@ -70,68 +90,28 @@
           "texture": "skins/wear.png"
         }
       ],
-      "swap": {"Hull": "Paint", "HullLight": "Paint", "Armor": "ArmorWorn"}
+      "swap": {
+        "Hull": "Paint",
+        "HullLight": "Paint",
+        "Armor": "ArmorWorn"
+      }
     }
   ],
   "nodes": [
     {"id": "spine", "part": "himalia/spinal-coilgun", "note": "Ship frame: +Z toward the muzzle."},
     {"id": "cab", "parent": "spine", "part": "himalia/cab", "socket": "cab"},
     {"id": "mast", "parent": "cab", "part": "sensors/mast", "socket": "mast"},
-    {
-      "id": "coil",
-      "parent": "spine",
-      "part": "shields/deflector-coil",
-      "pos": [0, 0.75, 3],
-      "scale": 0.8
-    },
-    {
-      "id": "drive_1",
-      "parent": "spine",
-      "part": "thruster/fusion",
-      "pos": [0, 1.75, -8.6],
-      "rot": [0, 0, 90]
-    },
-    {
-      "id": "drive_1_nozzle",
-      "parent": "drive_1",
-      "part": "thruster/magnetic-nozzle",
-      "socket": "nozzle"
-    },
-    {"id": "tank_1", "parent": "spine", "part": "fuel/water-tank", "pos": [1.08253, 0.625, -3.6]},
-    {
-      "id": "drive_2",
-      "parent": "spine",
-      "part": "thruster/fusion",
-      "pos": [-1.51554, -0.875, -8.6],
-      "rot": [0, 0, 210]
-    },
-    {
-      "id": "drive_2_nozzle",
-      "parent": "drive_2",
-      "part": "thruster/magnetic-nozzle",
-      "socket": "nozzle"
-    },
-    {"id": "tank_2", "parent": "spine", "part": "fuel/water-tank", "pos": [-1.08253, 0.625, -3.6]},
-    {
-      "id": "drive_3",
-      "parent": "spine",
-      "part": "thruster/fusion",
-      "pos": [1.51554, -0.875, -8.6],
-      "rot": [0, 0, 330]
-    },
-    {
-      "id": "drive_3_nozzle",
-      "parent": "drive_3",
-      "part": "thruster/magnetic-nozzle",
-      "socket": "nozzle"
-    },
-    {"id": "tank_3", "parent": "spine", "part": "fuel/water-tank", "pos": [0, -1.25, -3.6]},
-    {
-      "id": "capacitor_L",
-      "parent": "spine",
-      "part": "himalia/capacitor-bank",
-      "socket": "capacitor_L"
-    },
+    {"id": "coil", "parent": "spine", "part": "shields/deflector-coil", "pos": [ 0, 0.75, 3 ], "scale": 0.8},
+    {"id": "drive_1", "parent": "spine", "part": "thruster/fusion", "pos": [ 0, 1.75, -8.6 ], "rot": [ 0, 0, 90 ]},
+    {"id": "drive_1_nozzle", "parent": "drive_1", "part": "thruster/magnetic-nozzle", "socket": "nozzle"},
+    {"id": "tank_1", "parent": "spine", "part": "fuel/water-tank", "pos": [ 1.08253, 0.625, -3.6 ]},
+    {"id": "drive_2", "parent": "spine", "part": "thruster/fusion", "pos": [ -1.51554, -0.875, -8.6 ], "rot": [ 0, 0, 210 ]},
+    {"id": "drive_2_nozzle", "parent": "drive_2", "part": "thruster/magnetic-nozzle", "socket": "nozzle"},
+    {"id": "tank_2", "parent": "spine", "part": "fuel/water-tank", "pos": [ -1.08253, 0.625, -3.6 ]},
+    {"id": "drive_3", "parent": "spine", "part": "thruster/fusion", "pos": [ 1.51554, -0.875, -8.6 ], "rot": [ 0, 0, 330 ]},
+    {"id": "drive_3_nozzle", "parent": "drive_3", "part": "thruster/magnetic-nozzle", "socket": "nozzle"},
+    {"id": "tank_3", "parent": "spine", "part": "fuel/water-tank", "pos": [ 0, -1.25, -3.6 ]},
+    {"id": "capacitor_L", "parent": "spine", "part": "himalia/capacitor-bank", "socket": "capacitor_L"},
     {
       "id": "wing_L",
       "parent": "spine",
@@ -139,7 +119,11 @@
       "socket": "wing_L",
       "joint": {
         "type": "revolute",
-        "axis": [0, 0, 1],
+        "axis": [
+          0,
+          0,
+          1
+        ],
         "channel": "radiator.extension",
         "scale": 80,
         "offset": -80,
@@ -148,14 +132,9 @@
         "maxRate": 30
       }
     },
-    {"id": "rcs_fore_L", "parent": "spine", "part": "rcs/thruster-block", "pos": [0.5, 0, 12.6]},
-    {"id": "rcs_aft_L", "parent": "spine", "part": "rcs/thruster-block", "pos": [0.84, 0, -6.6]},
-    {
-      "id": "capacitor_R",
-      "parent": "spine",
-      "part": "himalia/capacitor-bank",
-      "socket": "capacitor_R"
-    },
+    {"id": "rcs_fore_L", "parent": "spine", "part": "rcs/thruster-block", "pos": [ 0.5, 0, 12.6 ]},
+    {"id": "rcs_aft_L", "parent": "spine", "part": "rcs/thruster-block", "pos": [ 0.84, 0, -6.6 ]},
+    {"id": "capacitor_R", "parent": "spine", "part": "himalia/capacitor-bank", "socket": "capacitor_R"},
     {
       "id": "wing_R",
       "parent": "spine",
@@ -164,7 +143,11 @@
       "mirror": "x",
       "joint": {
         "type": "revolute",
-        "axis": [0, 0, 1],
+        "axis": [
+          0,
+          0,
+          1
+        ],
         "channel": "radiator.extension",
         "scale": 80,
         "offset": -80,
@@ -173,19 +156,14 @@
         "maxRate": 30
       }
     },
-    {
-      "id": "rcs_fore_R",
-      "parent": "spine",
-      "part": "rcs/thruster-block",
-      "pos": [-0.5, 0, 12.6],
-      "mirror": "x"
-    },
-    {
-      "id": "rcs_aft_R",
-      "parent": "spine",
-      "part": "rcs/thruster-block",
-      "pos": [-0.84, 0, -6.6],
-      "mirror": "x"
-    }
+    {"id": "rcs_fore_R", "parent": "spine", "part": "rcs/thruster-block", "pos": [ -0.5, 0, 12.6 ], "mirror": "x"},
+    {"id": "rcs_aft_R", "parent": "spine", "part": "rcs/thruster-block", "pos": [ -0.84, 0, -6.6 ], "mirror": "x"},
+    {"id": "interior", "parent": "cab", "part": "cockpit/gimbal/interior", "pos": [ 0, 0.1, 0.3 ], "visible": "interior", "scale": 0.8}
+  ],
+  "screens": [
+    {"id": "cockpit.left", "display": 0, "size": [ 512, 320 ], "task": "systems"},
+    {"id": "cockpit.center", "display": 1, "size": [ 512, 320 ], "task": "ship.aim"},
+    {"id": "cockpit.right", "display": 2, "size": [ 512, 320 ], "task": "navigation"},
+    {"id": "cockpit.top", "display": 3, "size": [ 1024, 192 ], "task": "status"}
   ]
 }

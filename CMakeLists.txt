@@ -51,6 +51,7 @@ if(SJ_BUILD_APP)
   # Ship assets: shape library, OBJ/MTL, part and ship assembly files (Qt Core/Gui, no OpenGL)
   add_library(sj_assets STATIC
     src/assets/Assembly.cpp
+    src/assets/Interference.cpp
     src/assets/Obj.cpp
     src/assets/Shapes.cpp
     src/assets/ShipSpecBuild.cpp

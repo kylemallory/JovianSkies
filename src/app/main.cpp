@@ -2,6 +2,7 @@
 
 #include "app/GameWindow.h"
 #include "app/ProfileSheet.h"
+#include "assets/Interference.h"
 #include "assets/ShipSpecBuild.h"
 #include "app/Settings.h"
 #include "assets/Assembly.h"
@@ -133,7 +134,8 @@ int main(int argc, char** argv) {
     parser.addHelpOption();
     QCommandLineOption shot("screenshot", "Render at a fixed 60 Hz, save a PNG after --frames frames, and quit.", "file");
     QCommandLineOption frames("frames", "Frames to simulate before the screenshot (default 120).", "n", "120");
-    QCommandLineOption cockpit("cockpit", "Start in the cockpit view.");
+    QCommandLineOption cockpit("cockpit", "Start in the cockpit view (the default unless the pilot saved the chase view).");
+    QCommandLineOption chase("chase", "Start in the chase view.");
     QCommandLineOption hold("hold", "Keys held from the start, e.g. W (testing).", "keys");
     QCommandLineOption noHelp("no-help", "Do not show the help overlay at start (the default now; F1 shows it).");
     QCommandLineOption headYaw("head-yaw", "Initial free-look head turn in degrees (testing).", "deg", "0");
@@ -167,7 +169,7 @@ int main(int argc, char** argv) {
     QCommandLineOption scenarioOpt("scenario", "Fly autopilot test scenarios on screen, then exit with 0 if all passed: "
                                    "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
-    parser.addOptions({shot, frames, cockpit, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
+    parser.addOptions({shot, frames, cockpit, chase, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
                        assets, localAssets, check, profileSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
@@ -204,6 +206,9 @@ int main(int argc, char** argv) {
         for (const sj::asset::ShipModel* m : lib.ships()) {
             std::printf("  %-10s %-16s %6d triangles, %2zu nodes, %zu rigid groups, %zu skins\n", qPrintable(m->def->id), qPrintable(m->def->name),
                         m->triangles, m->nodes.size(), m->groups.size(), m->skins.size());
+            // Parts that pass through each other, at rest or anywhere in their joints' travel
+            for (const sj::asset::Interference& x : sj::asset::findInterference(lib, *m))
+                std::printf("             CLIPS: %s and %s (%s; %d of %d poses)\n", qPrintable(x.a), qPrintable(x.b), qPrintable(x.pose), x.poses, x.of);
             // Its flight figures, for ship authors: mass, drive, and how far the thrust line misses the centre of mass
             sj::ShipSpec s;
             QStringList problems;
@@ -231,7 +236,7 @@ int main(int argc, char** argv) {
     Options opt;
     opt.screenshot = parser.value(shot);
     opt.frames = parser.value(frames).toInt();
-    opt.cockpit = parser.isSet(cockpit);
+    opt.view = parser.isSet(chase) ? 2 : parser.isSet(cockpit) ? 1 : 0;
     opt.hold = parser.value(hold);
     opt.help = false;   // hidden at start; F1 toggles it (--no-help kept for old scripts)
     opt.headYawDeg = parser.value(headYaw).toDouble();

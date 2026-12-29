@@ -119,6 +119,7 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
     const QString moving = s.control == ControlStyle::Gimbal ? gimbalRoot : s.control == ControlStyle::Turret ? cockpit : QString();
     double bound = 0, podMass = 0, podR = 0;
     bool haveCockpit = false;
+    QMatrix4x4 cockpitAt;   // the cockpit node in the body frame, at rest (the eye is given in its frame)
     int coilIndex = 0;
     for (size_t i = 0; i < model.nodes.size(); ++i) {
         const ShipModel::NodeInfo& ni = model.nodes[i];
@@ -154,6 +155,7 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
         const bool isCockpit = ni.id == cockpit;
         if (isCockpit) {
             haveCockpit = true;
+            cockpitAt = M;
             e.kind = MassElement::Kind::Pod;
             s.jacketMax += num(sp, "jacket_water_kg", 0);
             podR = std::max({size.x(), size.y(), size.z()}) / 2;
@@ -258,7 +260,10 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
     s.podAccel = num(fl, "pod_accel_deg_s2", 1500) * kDeg;
     s.bodyRateMax = num(fl, "body_rate_max_deg_s", 200) * kDeg;
     s.alignTolerance = num(fl, "align_tolerance_deg", 5) * kDeg;
-    s.eye = vec(fl, "eye", {});
+    {   // the eye is given in the cockpit's frame; the camera wants it in the body frame
+        const Vec3 e = vec(fl, "eye", {});
+        s.eye = v3(cockpitAt.map(QVector3D(float(e.x), float(e.y), float(e.z))));
+    }
     // Turret limits from the ship's channels (degrees). Turret pitch is positive nose-down in the files; the spec's is
     // positive nose-up, about the turret's own X.
     for (const ChannelDef& c : def.channels) {

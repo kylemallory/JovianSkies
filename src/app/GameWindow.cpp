@@ -33,7 +33,7 @@ QString fmt1(double v) { return QString::number(v, 'f', 1); }
 constexpr double kDetectRange = 30000, kAcquireRange = 8000;
 } // namespace
 
-GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), help_(opt.help) {
+GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2), help_(opt.help) {
     setTitle("Jovian Skies");
     settingsWritable_ = opt.screenshot.isEmpty();
     hud_ = opt.hud;
@@ -95,6 +95,7 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
     world_.localName = qEnvironmentVariable("USER", QHostInfo::localHostName()).left(24).toStdString();
     // The saved configuration (config.cfg, autoexec.cfg); command-line options win.
     loadConfig();
+    if (opt.view) cockpit_ = opt.view == 1;   // a command-line view beats the saved one
     startBus();
     if (!opt.name.isEmpty()) world_.localName = opt.name.left(24).toStdString();
     if (opt.faction >= 0) world_.localFaction = std::clamp(opt.faction, 0, kFactionCount - 1);

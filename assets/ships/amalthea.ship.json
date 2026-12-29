@@ -10,12 +10,23 @@
     "mass_dry_kg": 12000,
     "mass_wet_kg": 20000,
     "propellant_kg": 8000,
-    "jet_power_W": 3.9e+10
+    "jet_power_W": 39000000000.0
   },
   "flight": {
     "control": "fixed",
     "cockpit": "pod",
-    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3}
+    "g_limits": {
+      "x_pos": 9,
+      "x_neg": 4,
+      "z_pos": 5,
+      "z_neg": 2.5,
+      "y": 3
+    },
+    "eye": [
+      0,
+      0.25,
+      2.55
+    ]
   },
   "channels": [
     {
@@ -68,7 +79,12 @@
           "texture": "skins/wear.png"
         }
       ],
-      "swap": {"Hull": "HullWorn", "HullLight": "HullWorn", "Armor": "ArmorWorn", "Pipe": "PipeWorn"}
+      "swap": {
+        "Hull": "HullWorn",
+        "HullLight": "HullWorn",
+        "Armor": "ArmorWorn",
+        "Pipe": "PipeWorn"
+      }
     },
     {
       "id": "livery",
@@ -90,7 +106,11 @@
           "texture": "skins/wear.png"
         }
       ],
-      "swap": {"Hull": "Paint", "HullLight": "Paint", "Armor": "ArmorWorn"}
+      "swap": {
+        "Hull": "Paint",
+        "HullLight": "Paint",
+        "Armor": "ArmorWorn"
+      }
     }
   ],
   "nodes": [
@@ -98,31 +118,29 @@
     {"id": "pod", "parent": "spine", "part": "amalthea/crew-pod", "socket": "pod"},
     {"id": "coil", "parent": "spine", "part": "shields/deflector-coil", "socket": "coil"},
     {"id": "tank_L", "parent": "spine", "part": "fuel/propellant-tank", "socket": "tank_L"},
-    {
-      "id": "tank_R",
-      "parent": "spine",
-      "part": "fuel/propellant-tank",
-      "socket": "tank_R",
-      "mirror": "x"
-    },
+    {"id": "tank_R", "parent": "spine", "part": "fuel/propellant-tank", "socket": "tank_R", "mirror": "x"},
     {
       "id": "turret",
       "parent": "spine",
       "part": "weapons/laser-turret",
       "socket": "turret",
-      "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "turret.yaw", "maxRate": 90}
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "channel": "turret.yaw",
+        "maxRate": 90
+      }
     },
     {"id": "mast", "parent": "spine", "part": "sensors/mast", "socket": "mast"},
     {"id": "gun", "parent": "spine", "part": "amalthea/keel-coilgun", "socket": "gun"},
     {"id": "capacitor", "parent": "spine", "part": "power/capacitor-bank", "socket": "capacitor"},
     {"id": "reactor", "parent": "spine", "part": "power/reactor", "socket": "reactor"},
     {"id": "shield", "parent": "spine", "part": "power/shadow-shield", "socket": "shield"},
-    {
-      "id": "radiator_L",
-      "parent": "spine",
-      "part": "cooling/radiator-housing",
-      "socket": "radiator_L"
-    },
+    {"id": "radiator_L", "parent": "spine", "part": "cooling/radiator-housing", "socket": "radiator_L"},
     {
       "id": "radiator_panel_L",
       "parent": "radiator_L",
@@ -130,7 +148,11 @@
       "socket": "panel",
       "joint": {
         "type": "stretch",
-        "axis": [1, 0, 0],
+        "axis": [
+          1,
+          0,
+          0
+        ],
         "channel": "radiator.extension",
         "min": 0.02,
         "max": 1,
@@ -139,19 +161,8 @@
     },
     {"id": "rcs_fore_L", "parent": "spine", "part": "rcs/station", "socket": "rcs_fore_L"},
     {"id": "rcs_aft_L", "parent": "spine", "part": "rcs/station", "socket": "rcs_aft_L"},
-    {
-      "id": "rcs_outrigger_L",
-      "parent": "spine",
-      "part": "rcs/outrigger",
-      "socket": "rcs_aft_L"
-    },
-    {
-      "id": "radiator_R",
-      "parent": "spine",
-      "part": "cooling/radiator-housing",
-      "socket": "radiator_R",
-      "mirror": "x"
-    },
+    {"id": "rcs_outrigger_L", "parent": "spine", "part": "rcs/outrigger", "socket": "rcs_aft_L"},
+    {"id": "radiator_R", "parent": "spine", "part": "cooling/radiator-housing", "socket": "radiator_R", "mirror": "x"},
     {
       "id": "radiator_panel_R",
       "parent": "radiator_R",
@@ -159,34 +170,20 @@
       "socket": "panel",
       "joint": {
         "type": "stretch",
-        "axis": [1, 0, 0],
+        "axis": [
+          1,
+          0,
+          0
+        ],
         "channel": "radiator.extension",
         "min": 0.02,
         "max": 1,
         "maxRate": 0.4
       }
     },
-    {
-      "id": "rcs_fore_R",
-      "parent": "spine",
-      "part": "rcs/station",
-      "socket": "rcs_fore_R",
-      "mirror": "x"
-    },
-    {
-      "id": "rcs_aft_R",
-      "parent": "spine",
-      "part": "rcs/station",
-      "socket": "rcs_aft_R",
-      "mirror": "x"
-    },
-    {
-      "id": "rcs_outrigger_R",
-      "parent": "spine",
-      "part": "rcs/outrigger",
-      "socket": "rcs_aft_R",
-      "mirror": "x"
-    },
+    {"id": "rcs_fore_R", "parent": "spine", "part": "rcs/station", "socket": "rcs_fore_R", "mirror": "x"},
+    {"id": "rcs_aft_R", "parent": "spine", "part": "rcs/station", "socket": "rcs_aft_R", "mirror": "x"},
+    {"id": "rcs_outrigger_R", "parent": "spine", "part": "rcs/outrigger", "socket": "rcs_aft_R", "mirror": "x"},
     {
       "id": "nozzle",
       "parent": "spine",
@@ -194,13 +191,24 @@
       "socket": "nozzle",
       "joint": {
         "type": "revolute",
-        "axis": [1, 0, 0],
+        "axis": [
+          1,
+          0,
+          0
+        ],
         "channel": "nozzle.pitch",
         "min": -8,
         "max": 8,
         "maxRate": 20,
         "maxTorque": 200000
       }
-    }
+    },
+    {"id": "interior", "parent": "pod", "part": "cockpit/gimbal/interior", "pos": [ 0, 0.25, 2.55 ], "visible": "interior"}
+  ],
+  "screens": [
+    {"id": "cockpit.left", "display": 0, "size": [ 512, 320 ], "task": "systems"},
+    {"id": "cockpit.center", "display": 1, "size": [ 512, 320 ], "task": "ship.aim"},
+    {"id": "cockpit.right", "display": 2, "size": [ 512, 320 ], "task": "navigation"},
+    {"id": "cockpit.top", "display": 3, "size": [ 1024, 192 ], "task": "status"}
   ]
 }

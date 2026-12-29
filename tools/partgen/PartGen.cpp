@@ -82,6 +82,29 @@ J v3(const QVector3D& v) { return v3(v.x(), v.y(), v.z()); }
 
 QMatrix4x4 T(float x, float y, float z) { QMatrix4x4 m; m.translate(x, y, z); return m; }
 QMatrix4x4 T(const QVector3D& p) { return T(p.x(), p.y(), p.z()); }
+MeshData inward(MeshData m) {
+    for (size_t k = 3; k + 2 < m.data.size(); k += 8) { m.data[k] = -m.data[k]; m.data[k + 1] = -m.data[k + 1]; m.data[k + 2] = -m.data[k + 2]; }
+    return m;
+}
+
+MeshData latheFrame(const std::vector<std::pair<float, float>>& profile, int seg, float phiStart, float bar) {
+    MeshData out;
+    auto corner = [&](size_t i, int k) {
+        const float phi = phiStart + 6.2831853f * float(k) / float(seg), r = profile[i].first;
+        return QVector3D(r * std::sin(phi), -r * std::cos(phi), profile[i].second);
+    };
+    auto barBetween = [&](const QVector3D& a, const QVector3D& b) {
+        if ((b - a).length() < 1e-3f) return;
+        out.append(gen::box(bar, bar, (b - a).length() + bar), orientZ((a + b) / 2, b - a));
+    };
+    for (size_t i = 0; i < profile.size(); ++i)
+        for (int k = 0; k < seg; ++k) {
+            if (profile[i].first > 1e-3f) barBetween(corner(i, k), corner(i, k + 1));
+            if (i + 1 < profile.size()) barBetween(corner(i, k), corner(i + 1, k));
+        }
+    return out;
+}
+
 QMatrix4x4 orientZ(const QVector3D& pos, const QVector3D& dir) {
     QMatrix4x4 m; m.translate(pos); m.rotate(QQuaternion::rotationTo({0, 0, 1}, dir.normalized())); return m;
 }

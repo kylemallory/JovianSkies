@@ -5,7 +5,11 @@
   "category": "structure",
   "description": "Faceted octagonal fuselage with the cockpit under a bubble canopy in the nose. Light structure, little armour: speed is the protection.",
   "specs": {"mass_kg": 2600},
-  "geometry": [{"mesh": "mesh.obj"}, {"mesh": "mesh.exterior.obj", "visible": "exterior"}],
+  "geometry": [
+    {"mesh": "mesh.obj"},
+    {"mesh": "mesh.exterior.obj", "visible": "exterior"},
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ],
   "sockets": [
     {"id": "drive", "type": "drive.core", "pos": [0, 0, -4.2]},
     {"id": "tank_L", "type": "tank.water", "pos": [1.18, -0.1, -0.4]},

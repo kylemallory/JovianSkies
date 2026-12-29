@@ -32,7 +32,7 @@ jovian-skies --assets assets --check-assets            # validate everything, pr
 jovian-skies --assets assets --profile-sheet ships.png # every ship to scale, side and top (--px-per-m, default 100)
 ```
 
-`--check-assets` prints each ship's full mass, acceleration, turn rate and where its thrust line passes the centre of mass, full and dry. Keep that miss under about 5 cm (move the drive's socket), or the drive turns the ship as it burns. Add `--local-assets <dir>` to check a local ship.
+`--check-assets` prints `CLIPS:` lines for parts that pass through each other (at rest, or anywhere in their joints' travel; a part and the one it's mounted on are not counted), and each ship's full mass, acceleration, turn rate and where its thrust line passes the centre of mass, full and dry. Keep that miss under about 5 cm (move the drive's socket), or the drive turns the ship as it burns. Add `--local-assets <dir>` to check a local ship.
 
 **Local folders** add ships and parts without touching `assets/`. A local folder has the same layout (`parts/`, `ships/`; no palette) and is laid over the built-in library: a part or ship with an id that's already loaded replaces it, and new ships can use the built-in parts. Skin textures are found beside the ship file, so copy `ships/skins/` too if a ship uses them.
 

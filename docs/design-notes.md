@@ -4,6 +4,14 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: First person first: every ship gets a cockpit you can fly from; the cockpit is the default view** (user: "this game is literally a first-person space shooter")
+
+- Seven of eight ships had no usable cockpit: the eye sat inside solid hull. Two causes. `flight.eye` was read in the body frame, though the docs say the cockpit frame (only the Metis, whose pod is at the origin, worked); it is now mapped through the cockpit node. And no ship but the Metis had been fitted for a pilot.
+- **Glass cockpits** for the Amalthea and Carme (glazed, framed nose on the crew pod), Thebe (larger canopy over a cockpit tub), Adrastea (a 90° window in the turret pod; the yaw ring became a yoke under the pod so it no longer crosses the view) and Himalia (glazed nose on the cab). The method, as the Metis: the shell is drawn from outside only, an inner wall from inside only, glass from outside only. Each uses the Metis's screens and interior (scaled for small cabs).
+- **Camera cockpits** for big ships without glass (the Rocinante, the Elara) are the next milestone: a camera part, each camera rendered to its own buffer, a display task that shows a camera on a fixed screen, and commands, aliases and binds to put cameras on screens. Glass stays for the small ships.
+- **The cockpit is the default view**, and `view.cockpit` is saved. `--chase` starts in the chase view; a view given on the command line beats the saved one.
+- **Interference check** (`--check-assets` prints `CLIPS:` lines): every pair of placed parts, except a part and the one it is mounted on, tested at rest and, for parts that move, over a grid of joint positions. It found the clipping the user reported (the Adrastea's guns, the Himalia's wings, the Carme's radiators), and about 70 more overlaps, some of them deliberate joints, still to sort through.
+
 **2026-12-28: Phase 6 validation ships: the SJ-7 Elara corvette, and a local Rocinante** (user: go ahead with phase 6; the Rocinante is the custom ship for co-op)
 
 - **SJ-7 Elara** (committed): an original 41 m, 142 t corvette. Hexagonal three-deck hull over a flared drive bay, one 100 GW drive (2.9 g full, 4.4 g dry), a 25 m keel coilgun (8 kg at 11 km/s, 0.48 GJ), chin repeaters, four point-defence turrets (shape only), four folding radiator wings, a dorsal docking collar and a port airlock (shape only until item 2). 48 t of water. Heavy RCS clusters (250 kN nozzles) fore and aft turn it: 90° in about 5 s.

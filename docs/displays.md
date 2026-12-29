@@ -105,7 +105,7 @@ Use screenshots, which never touch the player's settings:
 --cmd "surface.set hud.ml opacity=0.5 brightness=1.5"
 ```
 
-Check it at least on one HUD tile and one cockpit screen, in both views (drop `--cockpit` for the chase view), and at
+Check it at least on one HUD tile and one cockpit screen, in both views (add `--chase` for the chase view), and at
 4K (`--window 3840x2160`) if it has fine print. For a running game, the same commands go through the console or the
 ship bus (`tools/jsbus.py "display.assign fuel hud.ml"`).
 

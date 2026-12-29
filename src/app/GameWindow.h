@@ -27,7 +27,7 @@
 struct Options {
     QString screenshot;      // render N frames at a fixed 60 Hz, save, quit (for testing)
     int frames = 120;
-    bool cockpit = false;
+    int view = 0;   // 0: the saved setting (cockpit by default), 1: --cockpit, 2: --chase
     QString hold;            // keys held from the start, e.g. "W" (testing)
     bool help = false;
     double headYawDeg = 0;   // initial head turn (testing the Alt free-look)

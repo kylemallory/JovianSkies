@@ -47,6 +47,11 @@ QMatrix4x4 orientZ(const QVector3D& pos, const QVector3D& dir);   // local +Z al
 QMatrix4x4 rotX(float deg);
 QMatrix4x4 rotY(float deg);
 QMatrix4x4 rotZ(float deg);
+// Cockpits: the same mesh with its normals turned inward (an inner wall lit from inside)
+MeshData inward(MeshData m);
+// Window frame for a glazed lathe section: a bar along every corner edge and a ring of bars at every profile point
+// (profile and corner angles as gen::lathe; corner k at phiStart + k * 2 pi / seg)
+MeshData latheFrame(const std::vector<std::pair<float, float>>& profile, int seg, float phiStart, float bar);
 
 struct Part {
     QString id;            // its folder under parts/: "<family>/<component>" (shared) or "<ship>/<component>"

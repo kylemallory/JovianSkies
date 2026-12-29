@@ -5,7 +5,11 @@
   "category": "cockpit",
   "description": "Spherical crew pod that is also the main turret: two coilguns on its flanks and repeaters under the chin. It slews on a yaw ring and pitches inside it, so the ring hull never has to turn to shoot.",
   "specs": {"mass_kg": 3100, "crew": 1},
-  "geometry": [{"mesh": "mesh.obj"}, {"mesh": "mesh.exterior.obj", "visible": "exterior"}],
+  "geometry": [
+    {"mesh": "mesh.obj"},
+    {"mesh": "mesh.exterior.obj", "visible": "exterior"},
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ],
   "sockets": [
     {"id": "coilgun_L", "type": "weapon.coilgun", "pos": [1.25, 0.15, -0.9]},
     {"id": "coilgun_R", "type": "weapon.coilgun", "pos": [-1.25, 0.15, -0.9]},

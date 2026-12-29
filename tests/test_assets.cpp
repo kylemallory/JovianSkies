@@ -1,6 +1,7 @@
 // Asset tests: OBJ/MTL parsing, joints, and every part and ship in assets/ loading cleanly.
 
 #include "assets/Assembly.h"
+#include "assets/Interference.h"
 #include "assets/Obj.h"
 #include "assets/ShipPackage.h"
 #include "assets/ShipSpecBuild.h"
@@ -284,6 +285,63 @@ static void testOverlayFolders() {
     CHECK(!dup.load(SJ_ASSET_DIR, {tmp.filePath("dup")}));
     Library missing;
     CHECK(!missing.load(SJ_ASSET_DIR, {tmp.filePath("nowhere")}));
+}
+
+// Interference: an arm that swings through a post is found (in some poses, not all); moved clear, nothing is
+static void testInterference() {
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    auto put = [&](const QString& rel, const QByteArray& data) {
+        const QString path = tmp.filePath(rel);
+        QDir().mkpath(QFileInfo(path).path());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(data);
+    };
+    put("t/parts/t/block/part.json", R"({"format": "sj-part/1", "id": "t/block", "name": "Block", "category": "structure",
+        "geometry": [{"shape": "box", "material": "Hull", "size": [1, 1, 1]}]})");
+    put("t/parts/t/arm/part.json", R"({"format": "sj-part/1", "id": "t/arm", "name": "Arm", "category": "structure",
+        "geometry": [{"shape": "box", "material": "Hull", "size": [0.2, 0.2, 3], "pos": [0, 0, 1.5]}]})");
+    auto ship = [](const char* id, const char* postPos) {
+        return QByteArray(R"({"format": "sj-ship/1", "id": ")") + id + R"(", "name": "T",
+            "channels": [{"name": "swing", "min": -90, "max": 90, "default": 0}],
+            "nodes": [{"id": "root", "part": "t/block"},
+                      {"id": "post", "parent": "root", "part": "t/block", "pos": )" + postPos + R"(},
+                      {"id": "arm", "parent": "root", "part": "t/arm",
+                       "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "swing", "min": -90, "max": 90}}]})";
+    };
+    put("t/ships/hits.ship.json", ship("hits", "[2, 0, 0]"));     // at swing 90 the arm lies along +X, through the post
+    put("t/ships/clear.ship.json", ship("clear", "[0, 3, 0]"));   // above the arm's sweep
+    Library lib;
+    const bool ok = lib.load(SJ_ASSET_DIR, {tmp.filePath("t")});
+    for (const QString& e : lib.errors()) std::printf("  error: %s\n", qPrintable(e));
+    CHECK(ok);
+    const ShipModel* hits = lib.ship("hits");
+    const ShipModel* clear = lib.ship("clear");
+    CHECK(hits && clear);
+    if (!hits || !clear) return;
+    const auto found = findInterference(lib, *hits);
+    CHECK(found.size() == 1);   // root-post and root-arm are mounted on each other: not counted
+    if (found.size() == 1) {
+        CHECK((found[0].a == "post" && found[0].b == "arm") || (found[0].a == "arm" && found[0].b == "post"));
+        CHECK(found[0].poses == 1 && found[0].of == 5);   // swing -90, -45, 0, 45, 90: only at 90
+    }
+    CHECK(findInterference(lib, *clear).empty());
+}
+
+// The pilot's eye is given in the cockpit's frame: the Amalthea's sits 2.55 m up its pod, wherever the pod is mounted
+static void testEyeInCockpitFrame() {
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR));
+    const ShipModel* m = lib.ship("amalthea");
+    CHECK(m);
+    if (!m) return;
+    sj::ShipSpec s;
+    QStringList problems;
+    CHECK(buildShipSpec(lib, *m, s, problems));
+    QVector3D pod;
+    for (const ShipModel::NodeInfo& n : m->nodes) if (n.id == "pod") pod = n.inGroup.map(QVector3D(0, 0.25f, 2.55f));
+    CHECK(std::fabs(s.eye.x - pod.x()) < 1e-4 && std::fabs(s.eye.y - pod.y()) < 1e-4 && std::fabs(s.eye.z - pod.z()) < 1e-4);
+    CHECK(pod.z() > 3);   // the pod is in the nose, well forward of the root
 }
 
 // Cockpit screens: the surfaces display tasks are drawn on. The Metis declares four, each backed by a Display<n>
@@ -584,6 +642,8 @@ int main() {
     testFolderLayout();
     testOverlayFolders();
     testScreens();
+    testInterference();
+    testEyeInCockpitFrame();
     testMetisSpecFromData();
     testAllShipSpecs();
     testEveryHullFlies();

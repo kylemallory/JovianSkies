@@ -54,13 +54,17 @@ void buildAmalthea(Out& out) {
         p.name = "Crew pod";
         p.category = "cockpit";
         p.attach = "cockpit.pod";
-        p.description = "Octagonal pressure pod in the nose, couch reclined ~30 deg. A 1.5 t water jacket doubles as radiation shielding and drains last.";
+        p.description = "Octagonal pressure pod with a glazed nose. The pilot sits at the back of the glazing (eye at 0, 0.25, 2.55). "
+                        "A 1.5 t water jacket doubles as radiation shielding and drains last.";
         p.specs.set("mass_kg", 2200); p.specs.set("jacket_water_kg", 1500); p.specs.set("crew", 1);
-        p.add("Hull", lathe8({{0, 0}, {1.0f, 0}, {1.12f, 0.3f}, {1.15f, 2.5f}, {1.05f, 3.2f}, {0.7f, 3.9f}, {0.3f, 4.25f}, {0, 4.35f}}));
+        // The shell is drawn from outside only; from the seat the inner wall and the glazed nose are what you see
+        p.add("Hull", lathe8({{0, 0}, {1.0f, 0}, {1.12f, 0.3f}, {1.15f, 2.5f}, {1.05f, 3.2f}}), QMatrix4x4(), Vis::Exterior);
+        const std::vector<std::pair<float, float>> nose{{1.05f, 3.2f}, {0.7f, 3.9f}, {0.3f, 4.25f}, {0, 4.35f}};
+        p.add("Glass", lathe8(nose), QMatrix4x4(), Vis::Exterior);
+        p.add("Frame", latheFrame(nose, 8, kPi / 8, 0.05f));
+        p.add("Wall", inward(lathe8({{0, 0.05f}, {0.95f, 0.05f}, {1.07f, 0.32f}, {1.1f, 2.5f}, {1.0f, 3.2f}})), QMatrix4x4(), Vis::Interior);
         p.add("Armor", lathe8({{1.18f, 0.42f}, {1.27f, 0.6f}, {1.27f, 2.3f}, {1.18f, 2.46f}}));
         for (float z : {1.05f, 1.8f}) p.add("Dark", lathe8({{1.272f, z}, {1.272f, z + 0.04f}}));
-        p.add("Glass", gen::box(0.52f, 0.025f, 0.7f), T(0, 0.822f, 3.55f) * rotX(26.56f), Vis::Exterior);
-        p.add("Dark", gen::box(0.6f, 0.02f, 0.78f), T(0, 0.812f, 3.55f) * rotX(26.56f));
         out.write(p);
     }
     {   // Deflector coil

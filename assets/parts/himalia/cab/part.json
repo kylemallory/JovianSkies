@@ -4,8 +4,12 @@
   "name": "Armoured cab",
   "category": "cockpit",
   "attach": "cockpit.cab",
-  "description": "Small hexagonal crew cab on a pylon above the barrel, with a narrow forward vision slit.",
+  "description": "Small hexagonal crew cab on a pylon above the barrel, with a framed glass nose. Eye at (0, 0.1, 0.3).",
   "specs": {"mass_kg": 1700, "crew": 1},
-  "geometry": [{"mesh": "mesh.obj"}, {"mesh": "mesh.exterior.obj", "visible": "exterior"}],
+  "geometry": [
+    {"mesh": "mesh.obj"},
+    {"mesh": "mesh.exterior.obj", "visible": "exterior"},
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ],
   "sockets": [{"id": "mast", "type": "sensor.mast", "pos": [0, 0.85, -0.6]}]
 }

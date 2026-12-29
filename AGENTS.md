@@ -50,7 +50,8 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes, on 
 ```
 
 - **Screenshots for checking visuals:**
-  - `--screenshot out.png --frames N` renders at a fixed 60 Hz and exits. Combine it with `--cockpit`, `--hold W`, `--orbit-yaw`, `--offline` and `--no-drones`.
+  - `--screenshot out.png --frames N` renders at a fixed 60 Hz and exits. It starts in the cockpit (the default view); add `--chase` for the chase view. Combine it with `--hold W`, `--orbit-yaw`, `--offline` and `--no-drones`.
+  - **This is a first-person game:** check every visual and ship change from the cockpit first.
   - In the hangar, combine it with `--hangar --ship <id> --skin <n>`.
   - A running game can be driven and watched through the ship bus: `tools/jsbus.py "<commands>"`, `tools/jsbus.py --sub ship.state`. Use `--bus <short path>` for a test instance (Unix socket paths must stay under ~100 characters).
   - Prefer `--cmd "..."` to drive the game: any console command, e.g. `--cmd "console; hangar.open thebe; video.preset low"`. Older testing flags (`--menu`, `--render-height`, `--msaa`, `--hold`, `--aim`) still work.
