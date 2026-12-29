@@ -24,6 +24,7 @@ struct HudContext {
     sj::Vec3 camPos;
     QSize size;               // logical pixels
     bool cockpit = false;
+    bool stripOn = false;         // a cockpit screen shows the status strip: notices go to its log, not over the canopy
     bool radarOnScreen = false;   // a cockpit screen shows the radar (radar.screen): radar.dock draws nothing
     double fov = 60;
     double chaseDist = 26;

@@ -4,6 +4,17 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: The gunsight's lower field, a master caution strip, one look for HUD and screens
+
+From the cockpit recheck (owner picked items 1, 3 and 5 of the five priorities):
+- **The target's numbers are one block beside its box:** name and range, each weapon's lead time with its pip's glyph, then closing and hull. A leader joins block and box when they sit apart.
+  - The label must not cover the readouts, the warning banners or the reticle. It may cover a screen's edge.
+- **The HUD radar yields:** it draws first (under everything), sits on the floor of the gap between the side screens, and fades to about 30% wherever the target's box or label is over it.
+- **The status strip is the master caution panel and the event log.** A master caution lamp (dark, amber MASTER CAUTION, red MASTER WARNING) and six tiles: heat, hull, propellant, dose, O2 and coilgun, each with its value and bar.
+  - In the cockpit, notices go to the strip's log instead of floating over the canopy. The chase view keeps them on screen.
+- **The HUD uses the screens' look:** chamfered translucent plates with lit corner brackets (cyan for ours, red for a hostile's), and gauges in cyan, amber and red.
+- Held, from the same list: the centre screen (raising it would take the radar's place) and the side screens at 60°.
+
 ### 2026-12-29: Navigation and targeting are separate displays
 
 - **Navigation** is always about celestial bodies: your orbit, the trip, burns. **Targeting** is always about the selected contact (enemy, friend, later stations) and the others near us. Neither display switches to the other's job.

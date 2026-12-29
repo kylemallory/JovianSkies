@@ -770,7 +770,10 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     hc.navTarget = navTarget_;
     hc.wallClock = clock_.elapsed() / 1000.0;
     for (const ScreenSurface& sc : surfaces_.screens())   // the radar on a cockpit screen: the HUD's copy stands down
+    {
         if (sc.task == "radar.screen" && sc.power == Power::On) hc.radarOnScreen = true;
+        if (sc.task == "status" && sc.power == Power::On) hc.stripOn = true;
+    }
     // The marker captions: the first 15 s (with the controls hint), then a 2 s fade; screenshots show the steady state
     hc.markerLabels = markerLabels_ ? 1.0 : !opt_.screenshot.isEmpty() ? 0.0 : std::clamp((17.0 - hc.wallClock) / 2.0, 0.0, 1.0);
     hc.warp = effWarp_;
@@ -1105,7 +1108,6 @@ void GameWindow::paintGL() {
         for (const QRectF& r : renderer_.screenRects())
             hc.screenRects.push_back(QRectF(QPointF((r.left() + 1) / 2 * hc.size.width(), (1 - r.bottom()) / 2 * hc.size.height()),
                                             QPointF((r.right() + 1) / 2 * hc.size.width(), (1 - r.top()) / 2 * hc.size.height())));
-        if (cockpit_ && !hc.radarOnScreen) hc.screenRects.push_back(radarDockRect(hc.size, hc.screenRects));   // the radar between the screens: a keep-out too
         if (hud_) surfaces_.drawHud(p, hc);
         menu_.draw(p, uiSize());
         console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
