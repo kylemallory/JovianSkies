@@ -12,6 +12,7 @@ public:
     void upload(QOpenGLExtraFunctions* f, const MeshData& d);
     void draw(QOpenGLExtraFunctions* f) const;
     int count = 0;
+    QVector3D lo, hi;   // bounding box (model space)
 private:
     QOpenGLVertexArrayObject vao_;
     QOpenGLBuffer vbo_{QOpenGLBuffer::VertexBuffer};

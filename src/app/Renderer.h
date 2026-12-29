@@ -13,6 +13,7 @@
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLShaderProgram>
 
+#include <QRectF>
 #include <map>
 #include <memory>
 #include <vector>
@@ -86,6 +87,11 @@ private:
     struct GPart { std::unique_ptr<GpuMesh> mesh; int mat = 0; sj::asset::Vis vis = sj::asset::Vis::Always; };
     struct GpuShip { const sj::asset::ShipModel* model = nullptr; const sj::asset::Library* lib = nullptr; std::vector<std::vector<GPart>> groups; };
     struct DisplayDraw { QMatrix4x4 model; const GpuMesh* mesh; int screen; };
+public:
+    // The cockpit screens' extents in the last frame, in normalised device coordinates (x right, y up, -1..1)
+    const std::vector<QRectF>& screenRects() const { return screenRects_; }
+private:
+    std::vector<QRectF> screenRects_;
 
     // Light reaching a point near Io from the Sun, Io's day side and Jupiter (linear, Sun = kSunE).
     struct Lighting { QVector3D sunE, ioE, jupE, jupDir, up; };

@@ -1167,6 +1167,20 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     for (const ShipDraw& sd : in.showcase)
         if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr);
 
+    screenRects_.clear();
+    for (const DisplayDraw& d : displays) {   // where each cockpit screen lands in the view (NDC), so the HUD can keep off it
+        const QMatrix4x4 mvp = vp * d.model;
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        bool ok = true;
+        for (int k = 0; k < 8 && ok; ++k) {
+            const QVector3D c((k & 1) ? d.mesh->hi.x() : d.mesh->lo.x(), (k & 2) ? d.mesh->hi.y() : d.mesh->lo.y(), (k & 4) ? d.mesh->hi.z() : d.mesh->lo.z());
+            const QVector4D q = mvp * QVector4D(c, 1);
+            if (q.w() <= 1e-4f) { ok = false; break; }   // a corner behind the eye: skip the screen
+            x0 = std::min(x0, q.x() / q.w()); x1 = std::max(x1, q.x() / q.w());
+            y0 = std::min(y0, q.y() / q.w()); y1 = std::max(y1, q.y() / q.w());
+        }
+        if (ok && x1 > -1 && x0 < 1 && y1 > -1 && y0 < 1) screenRects_.push_back(QRectF(QPointF(x0, y0), QPointF(x1, y1)));   // (QRectF::united ignores empty rects)
+    }
     if (!displays.empty()) {   // Cockpit displays
         screenProg_.bind();
         screenProg_.setUniformValue("uViewProj", vp);

@@ -163,23 +163,30 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         if (range < kBodyInfo[b].radius * 1.5 || !pr.toScreen(bp, sp)) continue;
         const bool tgt = b == c.navTarget;
         const QColor col = tgt ? kCyan : QColor(170, 180, 190, 190);
-        p.setPen(QPen(col, tgt ? 1.6 : 1.0));
-        p.setBrush(Qt::NoBrush);
         const double s = tgt ? 7 : 5;
-        p.drawRect(QRectF(sp.x() - s * 0.8, sp.y() - s * 0.8, s * 1.6, s * 1.6));   // a square: diamonds mean the coilgun
-        // No name over the gunsight: within 90 px of the centre only the marker is drawn
-        if (!tgt && std::hypot(sp.x() - c.size.width() / 2.0, sp.y() - c.size.height() / 2.0) < 90) continue;
+        const QRectF mk(sp.x() - s * 0.8, sp.y() - s * 0.8, s * 1.6, s * 1.6);
+        // A body's square is drawn with its name, or alone for the navigation target; never on the reticle or a readout.
+        // (An orphan square near the aim read as a fourth reticle tick, or a contact)
+        auto marker = [&]() {
+            if (takenHit(mk.adjusted(-4, -4, 4, 4))) return;
+            p.setPen(QPen(col, tgt ? 1.6 : 1.0));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(mk);   // a square: diamonds mean the coilgun
+        };
+        // No name over the gunsight: within 90 px of the centre only the target's marker is drawn
+        if (std::hypot(sp.x() - c.size.width() / 2.0, sp.y() - c.size.height() / 2.0) < 90) { if (tgt) marker(); continue; }
         // In the cockpit, nothing is written over the console and coaming: below about 30 deg under the pod's horizon
         // the line of sight ends on the interior, not on glass
         if (c.cockpit) {
             const Vec3 dp = w.ship.qPod.conj().rotate(normalized(bp - c.camPos));
-            if (dp.y < -0.5) continue;
+            if (dp.y < -0.5) { if (tgt) marker(); continue; }
         }
         const QString text = QString("%1  %2").arg(kBodyInfo[b].name, fmtDist(range - kBodyInfo[b].radius));
         QPointF at(sp.x() + s + 4, sp.y() - 9);   // above the marker's line, off a frame member
         QRectF r = textRect(at, text, kFine, tgt);
         if (r.right() > c.size.width() - 4) { at.setX(sp.x() - s - 4 - (r.width() - 6)); r = textRect(at, text, kFine, tgt); }   // flip left, never cut off
-        if (takenHit(r.adjusted(-6, -6, 6, 6))) continue;   // a readout, warning or arrow is there (or nearly): the marker alone says enough
+        if (takenHit(r.adjusted(-6, -6, 6, 6))) { if (tgt) marker(); continue; }   // a readout, warning or arrow is there (or nearly)
+        marker();
         g_taken.push_back(r);
         p.setFont(mono(kFine, tgt));
         p.setPen(col);
@@ -448,6 +455,13 @@ QString statusText(const HudContext& c) {
     return "";   // coasting: nothing to say
 }
 
+// A slim notched arrowhead centred on m, pointing along d (unit, screen space), len px long. Twice as long as it is wide,
+// so its direction reads at a glance (a fat triangle read as pointing down whatever its rotation)
+static QPolygonF steerArrow(QPointF m, QPointF d, double len) {
+    const QPointF n(-d.y(), d.x());
+    return QPolygonF{m + d * (len / 2), m - d * (len / 2) + n * (len * 0.32), m - d * (len * 0.22), m - d * (len / 2) - n * (len * 0.32)};
+}
+
 void drawMarkers(QPainter& p, const HudContext& c) {
     const World& w = *c.world;
     const Ship& s = w.ship;
@@ -539,12 +553,43 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             const QString l1 = QString("%1 %2").arg(name, fmtDist(range));
             const QString l2 = focus ? QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)) : QString();
             const QString l3 = focus ? QString("hull %1%").arg(fmt(100 * health / std::max(1.0, maxHealth), 0)) : QString();
-            const QPointF a1 = sp + QPointF(r + 6, -6), a2 = sp + QPointF(r + 6, 11), a3 = sp + QPointF(r + 6, 27);
-            QRectF lr = textRect(a1, l1, kFine, focus);
-            if (focus) lr = lr.united(textRect(a2, l2, kFine)).united(textRect(a3, l3, kFine));
+            // Right of the box; if that lands on a screen or another label, left of it, then above it
+            bool full = focus;   // all three lines; one when there's no clear room for three
+            auto block = [&](QPointF a) {
+                QRectF b = textRect(a, l1, kFine, focus);
+                if (full) b = b.united(textRect(a + QPointF(0, 17), l2, kFine)).united(textRect(a + QPointF(0, 33), l3, kFine));
+                return b;
+            };
+            // Candidates: right, left, above, then right and left raised. The first clear one wins; if none is, the one
+            // overlapping the least (the screens and labels it would cover)
+            QPointF a1;
+            double best = 1e18;
+            auto place = [&]() {
+                const double up = r + (full ? 33 : 0) + 10, bw = block(QPointF(0, 0)).width();
+                const QPointF cands[] = {sp + QPointF(r + 6, -6), sp + QPointF(-r - bw, -6), sp + QPointF(-bw / 2 + 3, -up),
+                                         sp + QPointF(r + 6, -up), sp + QPointF(-r - bw, -up)};
+                a1 = cands[0];
+                best = 1e18;
+                for (const QPointF& cand : cands) {
+                    const QRectF bb = block(cand);
+                    double cover = 0;
+                    for (const QRectF& t : g_taken) { const QRectF i = t.intersected(bb); cover += i.width() * i.height(); }
+                    if (cover < best) { best = cover; a1 = cand; }
+                    if (cover == 0) break;
+                }
+            };
+            place();
+            if (best > 0 && full) {   // no clear room for three lines: try the name and range alone
+                const QPointF a3l = a1; const double b3 = best;
+                full = false;
+                place();
+                if (best > 0.25 * b3) { full = true; a1 = a3l; best = b3; }   // not much better: keep three lines, least covered
+            }
+            const QPointF a2 = a1 + QPointF(0, 17), a3 = a1 + QPointF(0, 33);
+            const QRectF lr = block(a1);
             if (focus) plate(p, lr.adjusted(-1, 0, 1, 0), 155);
             label(p, a1, l1, focus ? kHostileText : col, kFine, focus);
-            if (focus) { label(p, a2, l2, kText, kFine); label(p, a3, l3, QColor(196, 206, 214), kFine); }
+            if (full) { label(p, a2, l2, kText, kFine); label(p, a3, l3, QColor(196, 206, 214), kFine); }
             g_taken.push_back(lr);
             g_taken.push_back(QRectF(sp - QPointF(r + 2, r + 2), QSizeF(2 * r + 4, 2 * r + (focus ? 4 : 12))));   // the box (and its bar)
         } else if (focus || range < 6000) {   // off screen: the target, and any hostile close enough to matter (one astern)
@@ -557,16 +602,16 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             const double th = std::atan2(ay, ax) / kDeg;
             if (reticleOn) {
                 const double pulse = range < 3000 ? 0.6 + 0.4 * (0.5 + 0.5 * std::sin(c.wallClock * 4 * M_PI)) : 1.0;   // 2 Hz inside 3 km
-                const QColor ac = faded(focus ? QColor(255, 74, 58) : col, pulse);
+                const QColor ac = faded(QColor(255, 64, 50), pulse);   // full red for any hostile: the faded label red read as salmon
                 const QRectF ring(reticle - QPointF(40, 40), QSizeF(80, 80));
-                p.setPen(QPen(QColor(0, 0, 0, 160), 6, Qt::SolidLine, Qt::FlatCap));
-                p.drawArc(ring, int((-th - 20) * 16), 40 * 16);
-                p.setPen(QPen(ac, 4, Qt::SolidLine, Qt::FlatCap));
-                p.drawArc(ring, int((-th - 20) * 16), 40 * 16);
+                p.setPen(QPen(QColor(0, 0, 0, 150), 8, Qt::SolidLine, Qt::FlatCap));   // a dark backing: holds up over the Milky Way
+                p.drawArc(ring, int((-th - 25) * 16), 50 * 16);
+                p.setPen(QPen(ac, 5, Qt::SolidLine, Qt::FlatCap));
+                p.drawArc(ring, int((-th - 25) * 16), 50 * 16);
                 const QPointF d(std::cos(th * kDeg), std::sin(th * kDeg)), nn(-d.y(), d.x()), tip = reticle + d * 49;
                 p.setPen(QPen(QColor(0, 0, 0, 160), 1));
                 p.setBrush(ac);
-                p.drawPolygon(QPolygonF{tip, tip - d * 7 + nn * 5, tip - d * 7 - nn * 5});   // a chevron pointing outward: turn this way
+                p.drawPolygon(steerArrow(tip - d * 6, d, 13));   // pointing outward: turn this way
                 p.setBrush(Qt::NoBrush);
             }
             if (dot(u, aimF) < -0.5) {
@@ -684,7 +729,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         const QPointF m(box.left() + 13, box.center().y()), d(std::cos(astern.steer * kDeg), std::sin(astern.steer * kDeg)), nn(-d.y(), d.x());
         p.setPen(Qt::NoPen);
         p.setBrush(kText);
-        p.drawPolygon(QPolygonF{m + d * 7, m - d * 5 + nn * 6, m - d * 5 - nn * 6});
+        p.drawPolygon(steerArrow(m, d, 16));   // the same arrow as on the reticle's ring
         p.setBrush(Qt::NoBrush);
         label(p, at, text, QColor(246, 246, 246), kFine, true);
     }
@@ -971,13 +1016,14 @@ void taskNavigation(QPainter& p, const QSizeF& area, const HudContext& c) {
 // Brief screens for the cockpit: the six rows that matter in a fight, in type big enough to read at a glance from the
 // seat (the screens are ~0.8 m away and well off-axis), each value a short tab after its label
 void briefRows(QPainter& p, const QSizeF& area, const std::vector<Row>& rs, double top, double bottom) {
-    const double lh = std::min(52.0, (bottom - top) / std::max<size_t>(1, rs.size()));   // few rows, large type: read at a glance
-    const int px = int(lh * 0.62);
+    // Few rows, large type, spread over the panel (rows bunched at the top left a dead band at the bottom)
+    const double lh = std::min(78.0, (bottom - top) / std::max<size_t>(1, rs.size()));
+    const int px = int(std::min(52.0, lh) * 0.62);
     const double tab = area.width() * 0.47;
     for (size_t i = 0; i < rs.size(); ++i) {
         const QRectF rr(16, top + i * lh, area.width() - 32, lh);
-        p.setFont(mono(int(px * 0.86)));
-        p.setPen(QColor(182, 192, 202));   // labels at ~70% luminance: readable, still a step below the values
+        p.setFont(mono(int(px * 0.86), true));
+        p.setPen(QColor(184, 196, 204));   // labels bold, a step below the values (thin grey ones misread: COIL as COTL)
         p.drawText(rr, Qt::AlignLeft | Qt::AlignVCenter, rs[i].k);
         p.setFont(mono(px, true));
         p.setPen(rs[i].col);
@@ -1071,10 +1117,14 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
             std::sort(others.begin(), others.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
             // The next hostile by bearing and height (names repeat; bearings don't): four rows in large type
             for (size_t i = 0; i < others.size() && rs.size() < 4; ++i) {
-                const Vec3 u = s.qPod.conj().rotate(normalized(others[i].second->pos - s.pos));
+                // In the HUD's words ("Behind left", "HIGH"), so a glance from the astern cue to here confirms, not translates
+                const Vec3 u = s.qPod.conj().rotate(normalized(others[i].second->pos - s.pos));   // pod frame: +X left, +Z ahead
                 const double el = std::asin(std::clamp(u.y, -1.0, 1.0)) / kDeg;
-                rs.push_back({QString("%1 o'clock").arg(clockOf(s, others[i].second->pos)),
-                              QString("%1 %2").arg(el > 10 ? "HIGH" : el < -10 ? "LOW" : "LEVEL", fmtDist(others[i].first)), QColor(255, 150, 130)});
+                const double hx = -u.x, hy = -u.y, hn = std::hypot(hx, hy);
+                const QString side = hn > 1e-3 && hx / hn < -0.3 ? "left" : hn > 1e-3 && hx / hn > 0.3 ? "right" : "";
+                const QString where = u.z < -0.5 ? (side.isEmpty() ? "Behind" : "Behind " + side)
+                                    : u.z > 0.5 ? "Ahead" : side.isEmpty() ? (el > 0 ? "Above" : "Below") : side == "left" ? "Left" : "Right";
+                rs.push_back({where, QString("%1 %2").arg(el > 10 ? "HIGH" : el < -10 ? "LOW" : "LEVEL", fmtDist(others[i].first)), QColor(255, 150, 130)});
             }
         }
 
@@ -1194,9 +1244,12 @@ Readouts readoutLayout(const HudContext& c) {
     if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
     else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
     R.r.push_back({drive, dc, kBody, true});
-    if (!s.ammo.empty())
-        R.r.push_back({QString("COIL %1%2").arg(ammoText(s, "|")).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
-                       t.coilAligning ? kAmber : kText, kFine, true});
+    if (!s.ammo.empty()) {   // and whether it can fire now: the state is the decision at the pip
+        int left = 0;
+        for (const auto& a : s.ammo) left += int(a);
+        const QString state = left == 0 ? "EMPTY" : t.coilAligning ? "ALIGN" : c.coilCooldown > 0 ? QString("CHG %1 s").arg(fmt(c.coilCooldown, 1)) : "RDY";
+        R.r.push_back({QString("COIL %1 %2").arg(ammoText(s, "|"), state), left == 0 ? kRed : state == "RDY" ? kText : kAmber, kFine, true});
+    }
     // Propellant and heat end fights, so they live here, in view, not on a console below the coaming. The underline is
     // the glance read: amber past 70% heat or under 20% propellant, red past 90% / under 10%
     const double propF = s.spec->propMax > 0 ? s.prop / s.spec->propMax : 0, heatF = s.spec->heatMax > 0 ? s.heat / s.spec->heatMax : 0;
@@ -1225,13 +1278,20 @@ void drawReadouts(QPainter& p, const HudContext& c, const Readouts& R) {
         double y = box.top() + 16;
         for (const RLine& l : *lines) {
             label(p, QPointF(box.left() + 7, y), l.t, l.col, l.px, l.bold);
-            if (l.bar >= 0) {   // a gauge under the row: a visible track with quarter ticks, filled to the fraction
-                const QRectF track(box.left() + 7, y + 3, box.width() - 14, 3);
-                p.fillRect(track, QColor(255, 255, 255, 64));
-                p.fillRect(QRectF(track.left(), track.top(), track.width() * std::clamp(l.bar, 0.0, 1.0), track.height()),
-                           l.col == kText ? QColor(222, 228, 232, 215) : l.col);
-                for (double q : {0.25, 0.5, 0.75}) p.fillRect(QRectF(track.left() + q * track.width() - 0.5, track.top() - 2, 1, 2), QColor(255, 255, 255, 120));
-                if (l.caution > 0) p.fillRect(QRectF(track.left() + l.caution * track.width() - 1, track.top() - 3, 2, 6), kAmber);
+            if (l.bar >= 0) {   // a gauge under the row: four cells, so it reads as a gauge even when full (a full bar read as a rule)
+                const double x0 = box.left() + 7, wd = box.width() - 14, gap = 2, cw = (wd - 3 * gap) / 4, y0 = y + 3, ht = 4;
+                const double f = std::clamp(l.bar, 0.0, 1.0) * 4;
+                const QColor fill = l.col == kText ? QColor(222, 228, 232, 220) : l.col;
+                for (int k = 0; k < 4; ++k) {
+                    const QRectF cell(x0 + k * (cw + gap), y0, cw, ht);
+                    p.fillRect(cell, QColor(255, 255, 255, 40));
+                    p.setPen(QPen(QColor(255, 255, 255, 90), 1));
+                    p.setBrush(Qt::NoBrush);
+                    p.drawRect(cell.adjusted(0.5, 0.5, -0.5, -0.5));
+                    const double part = std::clamp(f - k, 0.0, 1.0);
+                    if (part > 0) p.fillRect(QRectF(cell.left(), cell.top(), cell.width() * part, ht), fill);
+                }
+                if (l.caution > 0) p.fillRect(QRectF(x0 + l.caution * wd - 1, y0 - 2, 2, ht + 4), kAmber);
             }
             y += 18;
         }
@@ -1251,6 +1311,7 @@ void taskWorld(QPainter& p, const QSizeF&, const HudContext& c) {
             g_taken.push_back(QRectF(W / 2.0 - 320, toastTop + c.toasts.size() * 24 + 4, 640, nw * 24.0));
         }
         g_taken.push_back(QRectF(W - 230, 0, 230, 230));   // radar
+        if (c.cockpit) for (const QRectF& r : c.screenRects) g_taken.push_back(r.adjusted(-6, -6, 6, 6));   // the side screens
     }
     drawMarkers(p, c);   // target box and arrows first: body labels give way to them
     drawBodyMarkers(p, c);

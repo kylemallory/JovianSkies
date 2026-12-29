@@ -1,7 +1,13 @@
 #include "app/Mesh.h"
+#include <algorithm>
 
 void GpuMesh::upload(QOpenGLExtraFunctions* f, const MeshData& d) {
     count = d.count();
+    lo = QVector3D(1e9f, 1e9f, 1e9f), hi = -lo;
+    for (size_t i = 0; i + 2 < d.data.size(); i += 8) {
+        const QVector3D v(d.data[i], d.data[i + 1], d.data[i + 2]);
+        for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], v[k]); hi[k] = std::max(hi[k], v[k]); }
+    }
     vao_.create();
     vao_.bind();
     vbo_.create();

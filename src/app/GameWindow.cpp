@@ -1052,7 +1052,7 @@ void GameWindow::paintGL() {
     }
     in.cockpit = cockpit_ && world_.self.alive;
     buildOverlays(in, dt);
-    const HudContext hc = hudContext(in.cam);
+    HudContext hc = hudContext(in.cam);   // not const: the screens' rects are added after the render
 
     screenTimer_ -= dt;
     if (cockpit_ && screenTimer_ <= 0) {   // refresh the cockpit displays at 10 Hz
@@ -1079,6 +1079,10 @@ void GameWindow::paintGL() {
     if (hud_ || menu_.isOpen() || console_.isOpen()) {
         QPainter p(this);
         p.scale(uiScale(), uiScale());
+        hc.screenRects.clear();   // the cockpit screens just drawn, in HUD pixels: the HUD keeps its labels off them
+        for (const QRectF& r : renderer_.screenRects())
+            hc.screenRects.push_back(QRectF(QPointF((r.left() + 1) / 2 * hc.size.width(), (1 - r.bottom()) / 2 * hc.size.height()),
+                                            QPointF((r.right() + 1) / 2 * hc.size.width(), (1 - r.top()) / 2 * hc.size.height())));
         if (hud_) surfaces_.drawHud(p, hc);
         menu_.draw(p, uiSize());
         console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
