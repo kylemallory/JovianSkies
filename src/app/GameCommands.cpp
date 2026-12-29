@@ -336,6 +336,12 @@ void GameWindow::registerCommands() {
             return err.isEmpty() ? QString() : "error: " + err;
         };
     };
+    c.addCommand("net.lag", "", "How far behind the clock each other pilot is drawn (interpolation), and how late their updates arrive.",
+                 [this](const QStringList&) {
+                     if (!net_) return QString("error: networking is off (--offline)");
+                     const QStringList l = net_->interpStats();
+                     return l.isEmpty() ? QString("no other pilots") : l.join('\n');
+                 });
     c.addCommand("net.teleport", "<pilot> near <pilot> [m] | orbit <km> | at <x> <y> <z>",
                  "Host: move a pilot (name, number from net.pilots, or me). near: beside another pilot on a parallel "
                  "track, at their velocity (default 75 m). orbit: a circular orbit at that altitude over the same ground. at: a point in km from Io's "

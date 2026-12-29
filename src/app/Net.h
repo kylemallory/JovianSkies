@@ -79,6 +79,7 @@ public:
     QString unban(const QString& who);   // a name or address from bans()
     QStringList bans() const;
     QStringList pilots() const;          // host: "id name address", one per guest
+    QStringList interpStats() const;   // each remote pilot's delay and lateness, for net.lag
     // Guest: seconds of game time to simulate beyond (or short of) the frame's own, to keep to the host's clock
     double takeClockDebt() { const double d = clockDebt_; clockDebt_ = 0; return d; }
 
@@ -99,7 +100,18 @@ private slots:
 
 private:
     struct Sample { double t; sj::Vec3 pos, vel; sj::Quat q, qPod; };
-    struct Interp { std::deque<Sample> s; };
+    // A remote ship's samples, and how far behind the clock to draw it. The delay must cover how late samples arrive
+    // (our clock minus their stamp: latency plus any clock offset) and the gap to the next one, so there are always
+    // two to interpolate between. Estimated as TCP estimates its retransmit timer: a running mean plus 4 running
+    // mean deviations, plus the mean gap.
+    struct Interp {
+        std::deque<Sample> s;
+        double lateMean = 0, lateDev = 0, gapMean = 1.0 / 30;
+        bool primed = false;
+        double delay = 0.12;          // applied, s: eases toward target()
+        double target() const;
+        void record(const Sample& smp, double now);   // now: our game clock when it arrived
+    };
     struct Guest {
         int id = 0;
         QString name;
@@ -172,7 +184,8 @@ private:
     std::set<quint64> removedFrom_;  // guest: hosts that removed us (never auto-joined again this session)
     std::set<QString> uploaded_, fetching_, fetchFailed_;   // guest: hulls ("id/fp") sent to or asked of this host
     const sj::ShipSpec* wantedHull_ = nullptr;
-    double clockDebt_ = 0;   // guest: see takeClockDebt   // guest: the hull the host refused, to fly once it's approved
+    double clockDebt_ = 0;   // guest: see takeClockDebt
+    double lastInterp_ = 0;  // applyInterpolation's last call (now)   // guest: the hull the host refused, to fly once it's approved
     std::deque<quint32> seenNotices_;
 
     // Both

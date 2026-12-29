@@ -27,10 +27,12 @@ namespace {
 constexpr quint32 kMagic = 0x534A3130;   // "SJ10": community ships (packages over TCP, HullApproved); SJ09 notices and removal
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
-// Remote ships are interpolated kInterpDelay behind the shared (host-synchronised) game clock, using the
+// Remote ships are interpolated a measured delay (Interp::target) behind the shared (host-synchronised) game clock, using the
 // sender's own timestamps, so uneven packet arrival does not show up as jitter; then carried forward by their
 // velocity to the present. Without that a ship in orbit (~1.7 km/s) was drawn ~200 m behind where it is.
-constexpr double kAnnounceInterval = 5.0, kSendInterval = 1.0 / 30, kTimeout = 5.0, kInterpDelay = 0.12;
+constexpr double kAnnounceInterval = 5.0, kSendInterval = 1.0 / 30, kTimeout = 5.0;
+constexpr double kInterpMin = 0.03, kInterpMax = 0.4;   // s: the bounds of a remote ship's interpolation delay
+constexpr double kInterpEase = 0.05;                     // the delay changes by at most 5% of real time (no visible jumps)
 #ifndef SJ_BUILD_ID
 #define SJ_BUILD_ID "dev"
 #endif
@@ -686,8 +688,10 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             r->st.alive = true; r->st.respawnIn = 0; r->st.spawnedAt = w_.time;
             r->pos = smp.pos; r->vel = smp.vel; r->q = smp.q; r->qPod = smp.qPod;
         }
-        auto& buf = interp_[id].s;
+        auto& in = interp_[id];
+        auto& buf = in.s;
         if (!buf.empty() && smp.t <= buf.back().t) break;   // late or duplicate: keep samples in time order
+        in.record(smp, w_.time);
         buf.push_back(smp);
         while (buf.size() > 32) buf.pop_front();
         break;
@@ -784,8 +788,10 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             if (r->st.alive && !alive) w_.explode(r->pos, r->vel);
             r->st.health = health; r->st.alive = alive; r->st.kills = kills; r->st.deaths = deaths;
             smp.t = hostTime;
-            auto& buf = interp_[id].s;
+            auto& in = interp_[id];
+            auto& buf = in.s;
             if (!buf.empty() && smp.t <= buf.back().t) continue;
+            in.record(smp, w_.time);
             buf.push_back(smp);
             while (buf.size() > 32) buf.pop_front();
         }
@@ -995,6 +1001,35 @@ void NetSession::sendShipState() {
     outReports_.erase(std::remove_if(outReports_.begin(), outReports_.end(), [](const OutReport& o) { return o.sendsLeft <= 0; }), outReports_.end());
 }
 
+void NetSession::Interp::record(const Sample& smp, double now) {
+    const double late = now - smp.t;
+    if (std::fabs(late) > 2) return;   // a clock snap, not latency
+    if (!primed) { lateMean = late; lateDev = 0.01; primed = true; }
+    else {
+        const double err = late - lateMean;
+        lateMean += err / 8;
+        lateDev += (std::fabs(err) - lateDev) / 4;
+    }
+    if (!s.empty()) gapMean += (std::min(0.5, smp.t - s.back().t) - gapMean) / 8;
+}
+
+double NetSession::Interp::target() const {
+    return std::clamp(lateMean + 4 * lateDev + gapMean, kInterpMin, kInterpMax);
+}
+
+QStringList NetSession::interpStats() const {
+    QStringList l;
+    for (const RemoteShip& r : w_.remotes) {
+        auto it = interp_.find(r.id);
+        if (it == interp_.end() || r.drone) continue;
+        const Interp& in = it->second;
+        l << QString("%1: drawn %2 ms behind (aiming for %3); updates arrive %4 ms late ± %5, every %6 ms")
+                 .arg(QString::fromStdString(r.name)).arg(in.delay * 1000, 0, 'f', 0).arg(in.target() * 1000, 0, 'f', 0)
+                 .arg(in.lateMean * 1000, 0, 'f', 1).arg(in.lateDev * 1000, 0, 'f', 1).arg(in.gapMean * 1000, 0, 'f', 0);
+    }
+    return l;
+}
+
 bool NetSession::sample(const Interp& in, double t, Sample& out) {
     const auto& s = in.s;
     if (s.empty()) return false;
@@ -1021,16 +1056,22 @@ bool NetSession::sample(const Interp& in, double t, Sample& out) {
     out = s.back();   // past the newest sample: extrapolate briefly
     const double dt = std::min(0.5, t - out.t);
     out.pos += out.vel * dt;
+    out.t += dt;
     return true;
 }
 
 void NetSession::applyInterpolation(double now) {
-    const double t = w_.time - kInterpDelay;   // shared game clock, not packet arrival time
+    const double dt = std::clamp(now - lastInterp_, 0.0, 0.1);
+    lastInterp_ = now;
     for (RemoteShip& r : w_.remotes) {
         Sample smp;
         auto it = interp_.find(r.id);
+        if (it == interp_.end()) continue;
+        Interp& in = it->second;
+        in.delay += std::clamp(in.target() - in.delay, -kInterpEase * dt, kInterpEase * dt);
+        const double t = w_.time - in.delay;   // shared game clock, not packet arrival time
         // Carried forward on its own velocity: what it does in those 0.12 s isn't known yet (a 7 g burn: 0.5 m)
-        if (it != interp_.end() && sample(it->second, t, smp)) { r.pos = smp.pos + smp.vel * kInterpDelay; r.vel = smp.vel; r.q = smp.q; r.qPod = smp.qPod; }
+        if (sample(in, t, smp)) { r.pos = smp.pos + smp.vel * (w_.time - smp.t); r.vel = smp.vel; r.q = smp.q; r.qPod = smp.qPod; }
     }
     if (role_ == Role::Guest) {
         // Pilots no longer in snapshots have left the game.
