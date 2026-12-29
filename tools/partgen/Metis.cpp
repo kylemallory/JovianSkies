@@ -297,8 +297,13 @@ void buildMetis(Out& out) {
                 p.add("Wall", inner, QMatrix4x4(), Vis::Exterior);   // seen only through the glass from outside
                 p.add("Tungsten", deep, QMatrix4x4(), Vis::Interior);   // mid grey: reads as a tank panel, not a hole
                 p.add("Pipe", rim, QMatrix4x4(), Vis::Interior);
-                p.add("Ring", gen::cylinderZ(0.045f, 0.045f, 0.03f, 12, true), orientZ(mid * (R - 0.105f), mid), Vis::Interior);   // fill port
-                p.add("Dark", gen::cylinderZ(0.02f, 0.02f, 0.034f, 8, true), orientZ(mid * (R - 0.106f), mid), Vis::Interior);
+                p.add("Pipe", gen::cylinderZ(0.024f, 0.024f, 0.03f, 12, true), orientZ(mid * (R - 0.105f), mid), Vis::Interior);   // fill port
+                p.add("Ring", gen::torus(0.026f, 0.006f, 6, 14), orientZ(mid * (R - 0.12f), mid), Vis::Interior);                  // its raised rim
+                {   // a seam band across the panel: it reads at its real size
+                    const QVector3D up0 = QVector3D::crossProduct(c, QVector3D(0, 1, 0)).length() > 0.1f ? QVector3D(0, 1, 0) : QVector3D(1, 0, 0);
+                    const QVector3D across = QVector3D::crossProduct(c, up0).normalized();
+                    p.add("Dark", gen::box(0.012f, 0.004f, 0.36f), orientZ(mid * (R - 0.094f) + QVector3D::crossProduct(across, c).normalized() * 0.09f, across), Vis::Interior);
+                }
             }
             else {
                 p.add("Glass", face, QMatrix4x4(), Vis::Exterior);   // from the seat you look out through the cage
@@ -381,7 +386,7 @@ void buildMetis(Out& out) {
                 QMatrix4x4 hood = m; hood.translate(0, h / 2 + 0.018f, -0.01f);
                 p.add("Frame", gen::box(w + 0.02f, 0.008f, 0.03f), hood);
                 QMatrix4x4 hl = hood; hl.translate(0, 0.004f, -0.015f);
-                p.add("Ring", gen::box(w + 0.02f, 0.012f, 0.012f), hl);   // its front edge in light metal: the outline reads on black
+                p.add("Gold", gen::box(w + 0.02f, 0.01f, 0.01f), hl);   // its front edge in the ship's ochre, framing Io with the coaming
                 const float out = az > 0 ? 1.f : -1.f;
                 QMatrix4x4 ol = m; ol.translate(out * (w / 2 + 0.01f), 0, -0.002f);
                 p.add("Ring", gen::box(0.01f, h + 0.026f, 0.008f), ol);   // and the outer edge
@@ -398,6 +403,13 @@ void buildMetis(Out& out) {
         // Systems left and navigation right: fully in the default view, low and out of the line of fire
         screen(0, 33.f, -24.f, 0.82f, 0.29f, 0.18f, true);
         screen(2, -33.f, -24.f, 0.82f, 0.29f, 0.18f, true);
+        {   // A breaker strip on the left sill, beside the coaming's end
+            const float az = 25.f, e = -39.5f;
+            const QVector3D dir(std::sin(az * d) * std::cos(e * d), std::sin(e * d), std::cos(az * d) * std::cos(e * d));
+            QMatrix4x4 m = T(dir * 0.97f); m.rotate(az, 0, 1, 0); m.rotate(-e, 1, 0, 0);
+            p.add("Frame", gen::box(0.13f, 0.035f, 0.05f), m);
+            for (int k = 0; k < 5; ++k) p.add(k == 0 ? "Cyan" : "Lens", gen::box(0.01f, 0.008f, 0.006f), m * T(-0.048f + k * 0.024f, 0.02f, -0.012f));
+        }
         // Coaming: a dark lip across the foot of the forward glass, so the guns rise from structure
         for (int k = -3; k <= 3; ++k) {
             const float az = k * 6.5f, e = -37.f;
@@ -467,11 +479,12 @@ void buildMetis(Out& out) {
         screen(3, 0.f, -44.f, 0.76f, 0.38f, 0.072f);   // the status strip on the shelf above the diagram
         // Seat: pan, back and armrests with side-sticks; the arms are braced under load
         // The pilot: torso and thighs in a dark flight suit, a five-point harness in tan
-        p.add("Dark", gen::box(0.36f, 0.5f, 0.2f), T(0, -0.47f, -0.07f));
+        // Torso, grey flight suit: kept low and slim, so looking down you see the harness and lap past it, not a wall
+        p.add("Tungsten", gen::box(0.34f, 0.34f, 0.16f), T(0, -0.56f, -0.08f) * rotX(-8));
         for (float sx : {-1.f, 1.f}) {
-            p.add("Tungsten", gen::box(0.15f, 0.13f, 0.46f), T(sx * 0.1f, -0.75f, 0.18f) * rotX(6));     // thigh (grey flight suit), down to the knee
-            p.add("Tungsten", gen::box(0.14f, 0.12f, 0.1f), T(sx * 0.1f, -0.8f, 0.42f));                 // knee
-            const QVector3D sh(sx * 0.12f, -0.3f, 0.04f), hip(sx * 0.17f, -0.68f, 0.05f), bk(0, -0.6f, 0.06f);
+            p.add("Pipe", gen::box(0.15f, 0.13f, 0.46f), T(sx * 0.1f, -0.75f, 0.18f) * rotX(6));     // thigh (grey flight suit, lit by the screens), down to the knee
+            p.add("Pipe", gen::box(0.14f, 0.12f, 0.1f), T(sx * 0.1f, -0.8f, 0.42f));                 // knee
+            const QVector3D sh(sx * 0.12f, -0.4f, 0.02f), hip(sx * 0.19f, -0.7f, 0.04f), bk(0, -0.62f, 0.1f);
             {   // shoulder strap: dark webbing with thin ochre edges
                 const QMatrix4x4 st = orientZ((sh + bk) / 2, bk - sh);
                 p.add("Frame", gen::box(0.05f, 0.01f, (bk - sh).length()), st);
@@ -479,8 +492,8 @@ void buildMetis(Out& out) {
             }
             p.add("Gold", gen::box(0.05f, 0.01f, (bk - hip).length()), orientZ((hip + bk) / 2, bk - hip));   // lap strap, solid ochre
         }
-        p.add("Foil", gen::cylinderZ(0.06f, 0.06f, 0.02f, 20, true), T(0, -0.6f, 0.07f));   // rotary buckle
-        p.add("Cyan", gen::cylinderZ(0.016f, 0.016f, 0.006f, 12, true), T(0, -0.6f, 0.082f));
+        p.add("Foil", gen::cylinderZ(0.06f, 0.06f, 0.02f, 20, true), T(0, -0.62f, 0.11f) * rotX(-35));   // rotary buckle, on the lap, facing up toward the eye
+        p.add("Cyan", gen::cylinderZ(0.018f, 0.018f, 0.006f, 12, true), T(0, -0.62f, 0.11f) * rotX(-35) * T(0, 0, 0.012f));
         p.add("Hull", gen::box(0.46f, 0.08f, 0.46f), T(0, -0.82f, 0.12f));
         p.add("HullLight", gen::box(0.46f, 0.02f, 0.02f), T(0, -0.77f, 0.35f));   // the seat pan's front edge
         p.add("Ring", gen::box(0.5f, 0.01f, 0.3f), T(0, -1.05f, 0.62f) * rotX(-20));   // deck plate under the feet
@@ -493,10 +506,11 @@ void buildMetis(Out& out) {
             // Side-stick on the pad's forward end, ~15 cm tall: boot, shaft, a dark grip canted forward and in,
             // a lit trigger and a hat switch. Its top stays just below the default view
             p.add("Tungsten", gen::box(0.06f, 0.025f, 0.06f), T(sx * 0.32f, -0.437f, 0.27f));
-            p.add("Pipe", gen::cylinderZ(0.0125f, 0.0125f, 0.06f, 10, true), T(sx * 0.32f, -0.4f, 0.27f) * rotX(-90));
-            const QMatrix4x4 g = T(sx * 0.318f, -0.33f, 0.28f) * rotX(10) * rotZ(sx * 5);
-            p.add("Pipe", gen::box(0.04f, 0.12f, 0.045f), g * T(0, 0.01f, 0));
-            p.add("Cyan", gen::box(0.018f, 0.024f, 0.008f), g * T(0, 0.03f, 0.026f));   // trigger
+            p.add("Pipe", gen::cylinderZ(0.0125f, 0.0125f, 0.04f, 10, true), T(sx * 0.32f, -0.41f, 0.27f) * rotX(-90));
+            const QMatrix4x4 g = T(sx * 0.318f, -0.36f, 0.27f) * rotX(10) * rotZ(sx * 5);   // the cap stays just below the default view
+            p.add("Dark", gen::cylinderZ(0.019f, 0.015f, 0.12f, 12, true), g * T(0, 0.01f, 0) * rotX(-90 + 15));   // grip, tapered, canted forward
+            p.add("Ring", gen::sphere(0.018f, 10, 8), g * T(0, 0.065f, 0.016f));                                   // cap
+            p.add("Cyan", gen::box(0.014f, 0.018f, 0.008f), g * T(0, 0.035f, 0.03f));                             // trigger
             p.add("Ring", gen::cylinderZ(0.008f, 0.008f, 0.012f, 8, true), g * T(0, 0.055f, 0) * rotX(-90));   // hat
         }
         out.write(p);

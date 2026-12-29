@@ -468,8 +468,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 4), health / maxHealth, col);
             label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(range)), col, kFine);
             if (focus) label(p, sp + QPointF(r + 4, 9), QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), col, kFine);
-        } else if (focus) {
-            edgeArrow(p, c.size, sp, kRed, name);
+        } else if (focus || range < 6000) {   // off screen: the target, and any hostile close enough to matter (one astern)
+            edgeArrow(p, c.size, sp, focus ? kRed : col, name);
         }
     };
     auto ally = [&](const Vec3& pos, double health, const QString& name) {
@@ -499,8 +499,9 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             p.drawEllipse(lp, 6, 6);
             p.drawLine(lp + QPointF(-10, 0), lp + QPointF(-6, 0));
             p.drawLine(lp + QPointF(6, 0), lp + QPointF(10, 0));
-            label(p, lp + QPointF(-4, -10), tag, col, kFine, true);
-            label(p, lp + QPointF(9, 17), QString("%1 s").arg(fmt(t, 2)), col, kFine);
+            // weapon and time of flight to the left: the target's own range and closing lines sit to its right, and a lead close to
+            // the target would land on them. The coilgun's sits a line lower than the repeater's, so the two never collide
+            label(p, lp + QPointF(-92, tag == "C" ? 22 : 8), QString("%1 %2 s").arg(tag, fmt(t, 2)), col, kFine);
         };
         const sj::RepeaterSpec& rep = s.spec->repeaters;
         const sj::CoilgunSpec& coil = s.spec->coilguns;
@@ -537,8 +538,14 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
     }
     label(p, ctr + QPointF(-R, -R + 4), "RADAR 20 km", QColor(120, 200, 230, 200), kFine, true);
     // Astern, shaded (the 120 degrees you can't see without turning your head), and the view's wedge
+    bool astern = false;   // a hostile in the arc astern tints it: red means danger, never decoration
+    for (const RemoteShip& r : w.remotes) {
+        if (!r.st.alive || r.faction == w.localFaction) continue;
+        const Vec3 l = qi.rotate(r.pos - pod);
+        if (std::hypot(l.x, l.z) < kMax && std::atan2(std::fabs(l.x), -l.z) < 60 * kDeg) astern = true;
+    }
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(255, 120, 80, 26));
+    p.setBrush(astern ? QColor(255, 90, 70, 60) : QColor(150, 160, 170, 22));
     p.drawPie(QRectF(ctr.x() - R, ctr.y() - R, 2 * R, 2 * R), 210 * 16, 120 * 16);
     p.setBrush(Qt::NoBrush);
     const double half = std::atan(std::tan(c.fov * kDeg / 2) * c.size.width() / std::max(1, c.size.height()));
@@ -821,9 +828,11 @@ void taskSystemsBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
         if (r.k.startsWith("Heat") && s.heat > 0.7 * s.spec->heatMax && r.col != kWarn) r.col = kAmber;   // caution before warning
         if (r.k.startsWith("Radiators") && r.v == "OUT") { r.v = "DEPLOYED"; r.col = kGreen; }   // shedding heat
     }
-    briefRows(p, area, rs, 46, area.height() - 30);
-    label(p, QPointF(16, area.height() - 10), "HEAT", QColor(150, 160, 170), kFine);
-    bar(p, QRectF(60, area.height() - 20, area.width() - 76, 10), s.heat / s.spec->heatMax, s.heat > 0.8 * s.spec->heatMax ? kWarn : kAmber);
+    briefRows(p, area, rs, 46, area.height() - 34);
+    const QRectF hb(16, area.height() - 26, area.width() - 32, 10);   // the heat row's bar, a tick at the 70% caution point
+    bar(p, hb, s.heat / s.spec->heatMax, s.heat > 0.7 * s.spec->heatMax ? (s.heat > 0.9 * s.spec->heatMax ? kWarn : kAmber) : kGreen);
+    p.setPen(QPen(QColor(200, 205, 210), 2));
+    p.drawLine(QPointF(hb.left() + 0.7 * hb.width(), hb.top() - 3), QPointF(hb.left() + 0.7 * hb.width(), hb.bottom() + 3));
 }
 
 // The console strip: four cells, each a small label over a large value, readable from the seat at a glance
@@ -868,8 +877,8 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
             const double range = norm(d), closure = -dot(w.focusVel() - s.vel, d) / std::max(1.0, range);   // m/s, + closing
             const double slug = s.spec->coilguns.slugSpeed;
             rs.resize(3);
-            rs.push_back({"Closure", fmt(closure, 0) + " m/s", closure > 0.5 ? kAmber : kText});
-            rs.push_back({"Slug time", slug > 0 ? fmt(range / (slug + std::max(0.0, closure)), 2) + " s" : QString("—")});
+            rs.push_back({"Closing", fmt(closure, 1) + " m/s", closure > 0.5 ? kAmber : kText});   // the same word and decimals as the HUD
+            rs.push_back({"Time to hit (C)", slug > 0 ? fmt(range / (slug + std::max(0.0, closure)), 2) + " s" : QString("—")});   // the HUD's "C" lead
             if (closure > 1) rs.push_back({"Intercept", fmt(range / closure, 0) + " s"});
         }
         if (rs.size() >= 2 && rs[1].v == "—") { rs[0] = {"Target", "NO TARGET", kDim}; rs.erase(rs.begin() + 1); }   // one line, not two dashes
