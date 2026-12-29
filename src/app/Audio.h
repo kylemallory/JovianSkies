@@ -1,4 +1,5 @@
 #pragma once
+#include <QStringList>
 // Procedural sound: everything is synthesised in real time (no audio files).
 // Space is silent; these are the sounds the pilot would hear through the structure,
 // plus cockpit cues. Built only when Qt Multimedia is available (SJ_HAVE_AUDIO);
@@ -42,6 +43,7 @@ public:
     // Cockpit voice: queued so lines never overlap; urgent lines jump the queue.
     // Falls back to a chime when the clip is not built in.
     void say(VoiceLine line, bool urgent = false);
+    static QStringList lineNames();   // file names, in VoiceLine order ("target_detected", ...)
 
 private:
     struct Impl;

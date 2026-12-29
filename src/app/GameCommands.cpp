@@ -158,6 +158,15 @@ void GameWindow::registerCommands() {
     };
     c.addChoice("snd.plasma", "The plasma repeater's sound: a recorded sample (assets/sfx/weapons) or the synthesised one.", weaponSounds,
                 [this] { return settings_.plasmaSound; }, [this, changed](const QString& v) { settings_.plasmaSound = v; changed(); }, A);
+    c.addCommand("snd.say", "<line>", "Play a voice callout with its chime (info, warning or critical), e.g. snd.say hull_critical. No argument lists them.",
+                 [this](const QStringList& a) {
+                     const QStringList names = Audio::lineNames();
+                     if (a.isEmpty()) return names.join(' ');
+                     const int i = names.indexOf(a[0]);
+                     if (i < 0) return QString("error: no line \"%1\" (snd.say lists them)").arg(a[0]);
+                     audio_.say(VoiceLine(i));
+                     return QString();
+                 });
     c.addChoice("snd.coilgun", "The coilgun's sound: a recorded sample (assets/sfx/weapons) or the synthesised one.", weaponSounds,
                 [this] { return settings_.coilSound; }, [this, changed](const QString& v) { settings_.coilSound = v; changed(); }, A);
 

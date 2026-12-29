@@ -1,5 +1,17 @@
 #include "app/Audio.h"
 
+static const char* kVoiceFiles[int(VoiceLine::Count)] = {
+    "target_detected", "target_acquired", "target_destroyed", "ship_destroyed", "hull_damage", "hull_critical",
+    "heat_warning", "heat_critical", "propellant_low", "propellant_critical", "altitude_warning",
+    "radiators_deployed", "radiators_stowed", "incoming_fire", "coilgun_empty",
+    "pilot_joined", "pilot_left", "connected", "connection_lost", "drone_level_up", "friendly_fire", "drones_inbound", "autopilot_off", "autopilot_on", "off_course"};
+
+QStringList Audio::lineNames() {
+    QStringList l;
+    for (const char* n : kVoiceFiles) l << n;
+    return l;
+}
+
 #ifdef SJ_HAVE_AUDIO
 
 #include <algorithm>
@@ -19,7 +31,7 @@
 
 namespace {
 
-enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Alert, Coil, ImpactPlasma, ImpactSlug, Sample };
+enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Alert, Critical, Coil, ImpactPlasma, ImpactSlug, Sample };
 
 // rate and gain: a Sample's playback speed (pitch) and level.
 struct Active { Voice v; double t = 0; double phase = 0; float lp = 0; float hp = 0; double pos = 0; int clip = -1; float rate = 1, gain = 1; };
@@ -210,8 +222,18 @@ protected:
                     done = a.t > 0.6;
                     break;
                 }
+                case Voice::Critical: {
+                    // Critical callouts: three fast, sharp high beeps (0.33 s)
+                    const int k = std::min(2, int(a.t / 0.11));
+                    const double tt = a.t - k * 0.11;
+                    a.phase += 2 * std::numbers::pi * 1480.0 * dt;
+                    const double env = std::min(1.0, tt / 0.003) * (tt < 0.07 ? 1.0 : std::max(0.0, 1.0 - (tt - 0.07) / 0.01));   // 70 ms on, 40 ms off
+                    v = float((std::sin(a.phase) + 0.33 * std::sin(3 * a.phase) + 0.2 * std::sin(5 * a.phase)) * 0.12 * env);
+                    done = a.t > 0.33;
+                    break;
+                }
                 case Voice::Alert: {
-                    // Urgent callouts: two quick rising beeps, at once, while the effects fade down for the line (0.3 s)
+                    // Warning callouts: two quick rising beeps (0.27 s)
                     const bool second = a.t >= 0.15;
                     const double tt = second ? a.t - 0.15 : a.t;
                     a.phase += 2 * std::numbers::pi * (second ? 1175.0 : 880.0) * dt;
@@ -226,7 +248,7 @@ protected:
                     done = a.t > 0.16;
                     break;
                 }
-                const bool voice = a.v == Voice::Clip || a.v == Voice::Chime || a.v == Voice::Alert;
+                const bool voice = a.v == Voice::Clip || a.v == Voice::Chime || a.v == Voice::Alert || a.v == Voice::Critical;
                 talking |= a.v == Voice::Clip;
                 if (!muted) { if (voice) sv += v * vv; else s += v * fx; }
                 a.t += dt;
@@ -330,11 +352,24 @@ struct Audio::Impl {
     }
 };
 
-static const char* kVoiceFiles[int(VoiceLine::Count)] = {
-    "target_detected", "target_acquired", "target_destroyed", "ship_destroyed", "hull_damage", "hull_critical",
-    "heat_warning", "heat_critical", "propellant_low", "propellant_critical", "altitude_warning",
-    "radiators_deployed", "radiators_stowed", "incoming_fire", "coilgun_empty",
-    "pilot_joined", "pilot_left", "connected", "connection_lost", "drone_level_up", "friendly_fire", "drones_inbound", "autopilot_off", "autopilot_on", "off_course"};
+
+
+// Each line's tier picks its chime, played at once (on the voice channel, while the effects fade down for the line):
+// info a soft two-note ding, warning two rising beeps, critical three sharp high beeps. Critical lines jump the queue.
+enum class Tier { Info, Warning, Critical };
+static Tier tierOf(VoiceLine l) {
+    switch (l) {
+    case VoiceLine::ShipDestroyed: case VoiceLine::HullCritical: case VoiceLine::HeatCritical: case VoiceLine::PropellantCritical:
+    case VoiceLine::AltitudeWarning:
+        return Tier::Critical;
+    case VoiceLine::HullDamage: case VoiceLine::HeatWarning: case VoiceLine::PropellantLow: case VoiceLine::IncomingFire:
+    case VoiceLine::FriendlyFire: case VoiceLine::OffCourse: case VoiceLine::AutopilotOff: case VoiceLine::CoilgunEmpty:
+    case VoiceLine::ConnectionLost: case VoiceLine::DronesInbound:
+        return Tier::Warning;
+    default:
+        return Tier::Info;
+    }
+}
 
 Audio::Audio() : d_(std::make_unique<Impl>()) {
     for (int& c : d_->clip) c = -1;
@@ -415,9 +450,10 @@ void Audio::impact(bool slug) { if (d_->synth) d_->synth->trigger(slug ? Voice::
 void Audio::say(VoiceLine line, bool urgent) {
     if (!d_->synth) return;
     const int c = d_->clip[int(line)];
-    if (c < 0) { d_->synth->trigger(urgent ? Voice::Alert : Voice::Chime); return; }
-    // Urgent lines get the alert first, at once: it covers the effects' fade-down before the line can start
-    if (d_->synth->queueVoice(c, urgent) && urgent) d_->synth->trigger(Voice::Alert);
+    const Tier t = tierOf(line);
+    const Voice chime = t == Tier::Critical ? Voice::Critical : t == Tier::Warning ? Voice::Alert : Voice::Chime;
+    if (c < 0) { d_->synth->trigger(chime); return; }
+    if (d_->synth->queueVoice(c, urgent || t == Tier::Critical)) d_->synth->trigger(chime);   // not again for a line already queued
 }
 
 #else   // no Qt Multimedia: silent stubs
