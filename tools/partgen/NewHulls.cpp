@@ -202,9 +202,11 @@ void buildAdrastea(Out& out) {
         // window cut out of it: 90 deg across, 25 deg up and 22 deg down
         const float ph0 = kPi * 0.25f, phL = kPi * 0.5f, th0 = kPi * 0.36f, thL = kPi * 0.26f;
         p.add("Hull", gen::sphere(1.2f, 20, 12), QMatrix4x4(), Vis::Exterior);
-        p.add("Dark", inward(gen::sphere(1.16f, 20, 5, 0, 2 * kPi, 0, th0)), QMatrix4x4(), Vis::Interior);
-        p.add("Dark", inward(gen::sphere(1.16f, 20, 6, 0, 2 * kPi, th0 + thL, kPi - th0 - thL)), QMatrix4x4(), Vis::Interior);
-        p.add("Dark", inward(gen::sphere(1.16f, 16, 3, ph0 + phL, 2 * kPi - phL, th0, thL)), QMatrix4x4(), Vis::Interior);
+        // The three bands overlap by 0.015 rad (about 2 cm), so no seam between them lets light through
+        const float ov = 0.015f;
+        p.add("Dark", inward(gen::sphere(1.16f, 20, 5, 0, 2 * kPi, 0, th0 + ov)), QMatrix4x4(), Vis::Interior);
+        p.add("Dark", inward(gen::sphere(1.16f, 20, 6, 0, 2 * kPi, th0 + thL - ov, kPi - th0 - thL + ov)), QMatrix4x4(), Vis::Interior);
+        p.add("Dark", inward(gen::sphere(1.16f, 16, 3, ph0 + phL - ov, 2 * kPi - phL + 2 * ov, th0, thL)), QMatrix4x4(), Vis::Interior);
         p.add("Glass", gen::sphere(1.205f, 16, 4, ph0, phL, th0, thL), QMatrix4x4(), Vis::Exterior);
         for (int k = 0; k <= 3; ++k) {   // window mullions: three panes, so no bar crosses the middle of the view
             const float ph = ph0 + phL * float(k) / 3;

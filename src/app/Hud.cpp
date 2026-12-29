@@ -1482,6 +1482,8 @@ Readouts readoutLayout(const HudContext& c) {
     if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
     else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
     R.r.push_back({drive, dc, kBody, true});
+    // A hull with no guns at all says so where the weapon line would be, so a dead trigger is never a mystery
+    if (s.ammo.empty() && s.spec->repeaters.muzzles.empty()) R.r.push_back({"NO GUNS", kAmber, kFine, true});
     if (!s.ammo.empty()) {   // and whether it can fire now: the state is the decision at the pip
         int left = 0;
         for (const auto& a : s.ammo) left += int(a);
@@ -1513,7 +1515,7 @@ Readouts readoutLayout(const HudContext& c) {
         if (hullF < 0.5) l.push_back(R.l[2]);
         std::vector<RLine> r;
         for (const RLine& x : R.r) {
-            const bool keep = x.t.startsWith("COIL") || x.t.startsWith("RADS") || (x.t.startsWith("PROP") && propF < 0.25) ||
+            const bool keep = x.t.startsWith("COIL") || x.t == "NO GUNS" || x.t.startsWith("RADS") || (x.t.startsWith("PROP") && propF < 0.25) ||
                               (x.t.startsWith("HEAT") && heatF >= 0.5) || (!x.t.startsWith("COAST") && &x == &R.r[0]);
             if (keep) r.push_back(x);
         }
@@ -2212,13 +2214,14 @@ void taskSystems(QPainter& p, const QSizeF& a, const HudContext& c) {
     p.setPen(kSub);
     p.drawText(QRectF(pr.right() + 6, 237, 144, 12), Qt::AlignRight | Qt::AlignVCenter, "ve " + fmt(ve / 1000, 0) + " km/s [PgUp/Dn]");
     // Chips: the coilguns (until the armament display), the drives, radiators, gimbal lock and RCS jets
+    const bool noGuns = s.ammo.empty() && s.spec->repeaters.muzzles.empty();
     const QString coil = s.ammo.empty() ? QString("none") : ammoText(s, "|") + " " + (empty ? "EMPTY" : t.coilAligning ? "ALN" : s.coilCooldown > 0 ? "CHG" : "RDY");
     QString drive = "COAST";
     if (t.burning) drive = "BURN " + fmt(t.throttle * 100, 0) + "%";
     else if (t.hasCmd) drive = "ALIGN " + fmt(t.alignErrDeg, 0) + "°";
     const QString rads = s.radExt > 0.98 ? "DEPLOYED" : s.radExt < 0.02 ? "STOWED" : "MOVING";
     struct Ch { QString k, v; int lv; };
-    std::vector<Ch> chips{{"COIL", coil, lCoil}, {"DRIVE", drive, 0}, {"RADIATORS", rads, s.radExt < 0.02 ? 1 : 0}};
+    std::vector<Ch> chips{{noGuns ? "GUNS" : "COIL", noGuns ? QString("NONE") : coil, lCoil}, {"DRIVE", drive, 0}, {"RADIATORS", rads, s.radExt < 0.02 ? 1 : 0}};
     if (s.spec->control != ControlStyle::Fixed)
         chips.push_back({s.spec->control == ControlStyle::Turret ? "TURRET [Z]" : "GIMBAL [Z]", t.gimbalLocked ? "LOCKED" : "FREE", t.gimbalLocked ? 1 : 0});
     chips.push_back({"RCS JETS", QString::number(jetsFiring(s)), 0});
@@ -2678,13 +2681,14 @@ void taskStatus(QPainter& p, const QSizeF& a, const HudContext& c) {
     }
     // The tiles, three by two
     struct T { const char* k; QString v; double f; int lv; double mark; QColor markC; };
-    const QString coilV = !hasCoil ? QString("—") : rounds == 0 ? QString("EMPTY") : s.coilCooldown > 0 ? QString("%1 CHG").arg(rounds) : QString::number(rounds);
+    const bool noGuns = !hasCoil && s.spec->repeaters.muzzles.empty();   // a hull with no weapons says so plainly
+    const QString coilV = noGuns ? QString("NONE") : !hasCoil ? QString("—") : rounds == 0 ? QString("EMPTY") : s.coilCooldown > 0 ? QString("%1 CHG").arg(rounds) : QString::number(rounds);
     const T tiles[] = {{"HEAT", fmt(100 * heat, 0) + "%", heat, lHeat, 0.7, kAm},
                        {"HULL", fmt(100 * hull, 0) + "%", hull, lHull, 0.3, kRd},
                        {"PROP", fmt(s.prop / 1000, 2) + " t", prop, lProp, 800 / std::max(1.0, s.spec->propMax), kRd},
                        {"RAD", doseText(s.dose), s.dose / (1.2 * kDoseCritical), lRad, kDoseCaution / (1.2 * kDoseCritical), kAm},
                        {"O2", fmt(100 * o2, 0) + "%", o2, lO2, kO2Caution, kAm},
-                       {"COIL", coilV, hasCoil ? double(rounds) / maxRounds : 0, lCoil, -1, kAm}};
+                       {noGuns ? "GUNS" : "COIL", coilV, hasCoil ? double(rounds) / maxRounds : 0, lCoil, -1, kAm}};
     const double x0 = 672, y0 = 14, gx = 8, gy = 8, tw = (a.width() - 16 - x0 - 2 * gx) / 3, th = (a.height() - 14 - y0 - gy) / 2;
     for (int i = 0; i < 6; ++i) {
         const T& t = tiles[i];
