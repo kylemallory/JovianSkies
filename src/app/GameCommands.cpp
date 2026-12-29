@@ -198,6 +198,9 @@ void GameWindow::registerCommands() {
     c.addBool("view.cockpit", "Cockpit view (off: chase view). Saved; the cockpit is the default.", [this] { return cockpit_; },
               [this](bool b) { cockpit_ = b; }, A);
 
+    c.addBool("ui.marker_labels", "Keep the AIM and DRIVES labels beside the reticle. Off: they show for the first 15 s, then fade.",
+              [this] { return markerLabels_; }, [this](bool b) { markerLabels_ = b; }, A);
+
     // ---------------- Interface, view, ship, game (not saved) ----------------
     c.addBool("ui.hud", "Show the HUD.", [this] { return hud_; }, [this](bool b) { hud_ = b; });
     c.addBool("ui.help", "Show the controls and HUD legend.", [this] { return help_; }, [this](bool b) { help_ = b; });

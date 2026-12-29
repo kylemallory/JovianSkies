@@ -62,6 +62,7 @@ struct HudContext {
     bool gateReady = false;        // aim inside the inner ring and the drives lined up
     bool gateArmed = false;        // last 60 s before ignition, or burning: stay inside the ring
     double wallClock = 0;          // s, for flashing
+    double markerLabels = 1;       // 0-1: opacity of the AIM and DRIVES captions (they teach the markers, then fade)
     bool navUnaffordable = false;  // the trip needs more delta-v than the tank holds
     QString statusNow;             // status console: what the ship is doing now (empty: the status line)
     QStringList statusLog;         // status console: recent notices, newest first

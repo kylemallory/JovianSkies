@@ -190,7 +190,7 @@ void buildMetis(Out& out) {
         const float rz = float(kSightRingZ), rr = float(kSightRingR);
         p.add("Hull", gen::torus(rr, float(kSightRingTube), 16, 72));
         p.add("Dark", gen::torus(float(kSightHoleR) + 0.02f, 0.045f, 8, 72));
-        p.add("Accent", gen::torus(rr, 0.02f, 6, 72), T(0, 0, float(kSightRingTube)));
+        p.add("Ring", gen::torus(rr, 0.02f, 6, 72), T(0, 0, float(kSightRingTube)));   // a metal lip (a lit ring read as a yellow plate from the seat)
         for (float sy : {-1.f, 1.f}) p.add("Armor", gen::box(0.8f, 0.42f, 0.62f), T(0, sy * (rr + 0.2f), 0));
         for (float sx : {-1.f, 1.f}) {
             const double a = (-90 + sx * kArcGapDeg) * sj::kDeg, r = (kRin + crescentOuter(-90 + sx * kArcGapDeg)) / 2;
@@ -222,7 +222,7 @@ void buildMetis(Out& out) {
         o.description = "Pitch ring. Doubles as the superconducting deflector coil.";
         o.specs.set("mass_kg", 400);
         o.add("Ring", gen::torus(float(kRingOuter), 0.09f, 10, 64));
-        o.add("Copper", gen::torus(float(kRingOuter), 0.035f, 6, 64), T(0, 0, 0.1f));
+        o.add("Tungsten", gen::torus(float(kRingOuter), 0.035f, 6, 64), T(0, 0, 0.1f));   // the coil's winding: dark, so it doesn't draw the eye overhead
         for (float sy : {-1.f, 1.f})
             o.add("Pipe", gen::cylinderZ(0.08f, 0.08f, float(kRingOuter - kRingMiddle) + 0.1f, 10, true), T(0, sy * float(kRingOuter + kRingMiddle) / 2, 0) * rotX(90));
         out.write(o);
@@ -333,7 +333,7 @@ void buildMetis(Out& out) {
             const QVector3D hc = QVector3D(0.55f, 0.25f, -0.8f).normalized() * (R - 0.1f);
             QMatrix4x4 hm = orientZ(hc, hc);
             p.add("Pipe", gen::torus(0.26f, 0.022f, 6, 24), hm, Vis::Interior);
-            p.add("Accent", gen::box(0.16f, 0.025f, 0.03f), hm * T(0, -0.18f, -0.03f), Vis::Interior);
+            p.add("Gold", gen::box(0.16f, 0.025f, 0.03f), hm * T(0, -0.18f, -0.03f), Vis::Interior);   // painted handle
         }
         // Forward of the chin and toed in 1.5 deg, so from the seat the barrels reach up toward the gunsight
         p.socket("repeater_L", "weapon.repeater", {0.5f, -0.98f, 0.3f}, {0, -1.5f, 0});
@@ -407,6 +407,19 @@ void buildMetis(Out& out) {
                 const QVector3D back = m.map(QVector3D(0, 0, 0.075f));
                 const QVector3D foot = dir * 1.1f;
                 p.add("Frame", gen::box(0.035f, 0.035f, (foot - back).length()), orientZ((back + foot) / 2, foot - back));
+                // What the eye sees carrying it: a post from under the housing down to the coaming, a thin brace splayed
+                // outboard, and the screen's cable down the post (the arm above is hidden behind the screen)
+                auto onCoaming = [&](float a) {
+                    const float ce = -37.f;
+                    return QVector3D(std::sin(a * d) * std::cos(ce * d), std::sin(ce * d), std::cos(a * d) * std::cos(ce * d)) * 0.97f;
+                };
+                const QVector3D top = m.map(QVector3D(0, -h / 2 - 0.012f, 0.05f)), base = onCoaming(az * 0.92f);
+                p.add("Frame", gen::box(0.04f, 0.04f, (base - top).length()), orientZ((top + base) / 2, base - top));
+                p.add("Tungsten", gen::box(0.07f, 0.03f, 0.06f), orientZ(top, base - top));   // the clamp under the housing
+                const QVector3D btop = m.map(QVector3D(out * w * 0.3f, -h / 2 - 0.012f, 0.05f)), bbase = onCoaming(az * 1.18f);
+                p.add("Frame", gen::box(0.02f, 0.02f, (bbase - btop).length()), orientZ((btop + bbase) / 2, bbase - btop));
+                const QVector3D ctop = m.map(QVector3D(-out * 0.03f, -h / 2 - 0.012f, 0.065f)), cbase = onCoaming(az * 0.92f) + QVector3D(-out * 0.03f, 0, 0.02f);
+                p.add("Dark", gen::cylinderZ(0.0075f, 0.0075f, (cbase - ctop).length(), 6, true), orientZ((ctop + cbase) / 2, cbase - ctop));
             }
             QMatrix4x4 sm = m; sm.rotate(180, 0, 1, 0); sm.rotate(90, 1, 0, 0);
             p.add(QString("Display%1").arg(display), gen::quadXZ(w, h), sm);
@@ -416,8 +429,8 @@ void buildMetis(Out& out) {
         // Systems left and navigation right: fully in the default view, low and out of the line of fire
         // Side screens: inboard and up from where they were (15-33 deg out, 14-26 deg down), so both are whole in the
         // narrowest view players use (60 deg: about +-37 deg across, +-30 deg up and down)
-        screen(0, 24.f, -20.f, 0.8f, 0.25f, 0.156f, true);
-        screen(2, -24.f, -20.f, 0.8f, 0.25f, 0.156f, true);
+        screen(0, 24.f, -18.5f, 0.8f, 0.25f, 0.156f, true);
+        screen(2, -24.f, -18.5f, 0.8f, 0.25f, 0.156f, true);
         {   // A breaker strip on the left sill, beside the coaming's end
             const float az = 25.f, e = -39.5f;
             const QVector3D dir(std::sin(az * d) * std::cos(e * d), std::sin(e * d), std::cos(az * d) * std::cos(e * d));
@@ -434,7 +447,7 @@ void buildMetis(Out& out) {
             QMatrix4x4 top = m; top.translate(0, 0.032f, -0.045f);
             p.add("Ring", gen::box(0.12f, 0.006f, 0.07f), top);    // a light top face, catching the light
             QMatrix4x4 lip = m; lip.translate(0, 0.033f, -0.082f);
-            p.add("Gold", gen::box(0.12f, 0.014f, 0.014f), lip);     // the ship's ochre on its edge (paint, not a light: cyan is the gunsight's)
+            p.add("Ring", gen::box(0.12f, 0.014f, 0.014f), lip);     // a metal edge (amber means caution, so no ochre on structure)
         }
         // The console under the forward view, below the band the repeater fire rises through: the ship diagram, and
         // under it the status strip (it used to hang in the overhead glass, where targets go in a turn)
@@ -455,12 +468,12 @@ void buildMetis(Out& out) {
             const QVector3D dir(std::sin(a * d) * std::cos(e * d), std::sin(e * d), std::cos(a * d) * std::cos(e * d));
             p.add("Tungsten", gen::box(0.065f, 0.055f, 0.03f), orientZ(dir * 0.86f, dir));
             p.add("Ring", gen::box(0.05f, 0.04f, 0.008f), orientZ(dir * 0.842f, dir));
-            const char* dot = (r * 3 + k) % 4 == 0 ? "Cyan" : (r * 3 + k) % 4 == 2 ? "Accent" : "Lens";
+            const char* dot = (r * 3 + k) % 4 == 0 ? "Cyan" : "Lens";   // no amber lamp at rest: amber is a caution
             p.add(dot, gen::box(0.016f, 0.016f, 0.005f), orientZ(dir * 0.836f, dir) * T(0, 0.01f, 0));
         }
         // Emergency oxygen bottle clamped to the shell beside the right armrest
         p.add("HullLight", gen::cylinderZ(0.05f, 0.05f, 0.34f, 14, true), T(-0.53f, -0.45f, -0.17f) * rotX(-75));
-        p.add("Accent", gen::cylinderZ(0.052f, 0.052f, 0.025f, 14, true), T(-0.53f, -0.45f, -0.17f) * rotX(-75));
+        p.add("Gold", gen::cylinderZ(0.052f, 0.052f, 0.025f, 14, true), T(-0.53f, -0.45f, -0.17f) * rotX(-75));   // painted band, not a light
         for (float dz : {-0.1f, 0.1f}) p.add("Ring", gen::cylinderZ(0.054f, 0.054f, 0.015f, 14, true), T(-0.53f, -0.45f, -0.17f) * rotX(-75) * T(0, 0, dz));   // clamps
         p.add("Tungsten", gen::cylinderZ(0.018f, 0.018f, 0.06f, 8, true), T(-0.53f, -0.28f, -0.125f) * rotX(-75));   // valve
         // Grab handles on the frame beside the screens: each runs along the most upright member near the bearing, on two
@@ -497,7 +510,7 @@ void buildMetis(Out& out) {
                 const QVector3D a = P.verts[size_t(i)], b = P.verts[size_t(j)];
                 if (a.z() > -0.25f || b.z() > -0.25f || std::fabs(a.y()) > 0.45f || std::fabs(b.y()) > 0.45f) continue;   // the band behind the seat
                 const QVector3D pa = a * rp, pb = b * rp;
-                p.add("Copper", gen::cylinderZ(0.0125f, 0.0125f, (pb - pa).length(), 8, true), orientZ((pa + pb) / 2, pb - pa));
+                p.add("Pipe", gen::cylinderZ(0.0125f, 0.0125f, (pb - pa).length(), 8, true), orientZ((pa + pb) / 2, pb - pa));   // grey: copper read as a second frame colour
                 for (const QVector3D& v : {a, b}) p.add("Ring", gen::box(0.04f, 0.04f, 0.04f), orientZ(v * (R - 0.11f), v));   // clamp at the node
             }
             for (float az : {125.f, 235.f}) {   // valves on the members nearest these bearings
@@ -506,8 +519,8 @@ void buildMetis(Out& out) {
                 for (size_t k = 0; k < P.verts.size(); ++k) if ((P.verts[k] - want.normalized()).length() < (P.verts[best] - want.normalized()).length()) best = k;
                 const QVector3D at = P.verts[best];
                 p.add("Ring", gen::box(0.07f, 0.07f, 0.06f), orientZ(at * (R - 0.13f), at));
-                p.add("Accent", gen::box(0.1f, 0.014f, 0.014f), orientZ(at * (R - 0.175f), at));   // T-handle
-                p.add("Accent", gen::box(0.014f, 0.014f, 0.05f), orientZ(at * (R - 0.155f), at));
+                p.add("Gold", gen::box(0.1f, 0.014f, 0.014f), orientZ(at * (R - 0.175f), at));   // T-handle, painted (it glowed: an unexplained light)
+                p.add("Gold", gen::box(0.014f, 0.014f, 0.05f), orientZ(at * (R - 0.155f), at));
             }
         }
         screen(3, 0.f, -44.f, 0.76f, 0.38f, 0.072f);   // the status strip on the shelf above the diagram
@@ -524,7 +537,11 @@ void buildMetis(Out& out) {
                 p.add("Frame", gen::box(0.05f, 0.01f, (bk - sh).length()), st);
                 for (int e2 = -1; e2 <= 1; e2 += 2) p.add("Gold", gen::box(0.006f, 0.012f, (bk - sh).length()), st * T(e2 * 0.024f, 0, 0));
             }
-            p.add("Gold", gen::box(0.05f, 0.01f, (bk - hip).length()), orientZ((hip + bk) / 2, bk - hip));   // lap strap, solid ochre
+            {   // lap strap: dark webbing with thin ochre edges, like the shoulder straps (solid ochre read as a floor brace)
+                const QMatrix4x4 st = orientZ((hip + bk) / 2, bk - hip);
+                p.add("Frame", gen::box(0.05f, 0.01f, (bk - hip).length()), st);
+                for (int e2 = -1; e2 <= 1; e2 += 2) p.add("Gold", gen::box(0.006f, 0.012f, (bk - hip).length()), st * T(e2 * 0.024f, 0, 0));
+            }
         }
         p.add("Foil", gen::cylinderZ(0.06f, 0.06f, 0.02f, 20, true), T(0, -0.62f, 0.11f) * rotX(-35));   // rotary buckle, on the lap, facing up toward the eye
         p.add("Ring", gen::cylinderZ(0.018f, 0.018f, 0.006f, 12, true), T(0, -0.62f, 0.11f) * rotX(-35) * T(0, 0, 0.012f));   // release knob
@@ -555,7 +572,7 @@ void buildMetis(Out& out) {
             const QMatrix4x4 g = T(sx * 0.318f, -0.36f, 0.27f) * rotX(10) * rotZ(sx * 5);   // the cap stays just below the default view
             p.add("Dark", gen::cylinderZ(0.019f, 0.015f, 0.12f, 12, true), g * T(0, 0.01f, 0) * rotX(-90 + 15));   // grip, tapered, canted forward
             p.add("Ring", gen::sphere(0.018f, 10, 8), g * T(0, 0.065f, 0.016f));                                   // cap
-            p.add("Cyan", gen::box(0.014f, 0.018f, 0.008f), g * T(0, 0.035f, 0.03f));                             // trigger
+            p.add("Ring", gen::box(0.014f, 0.018f, 0.008f), g * T(0, 0.035f, 0.03f));                             // trigger (cyan is the gunsight's)
             p.add("Ring", gen::cylinderZ(0.008f, 0.008f, 0.012f, 8, true), g * T(0, 0.055f, 0) * rotX(-90));   // hat
         }
         out.write(p);

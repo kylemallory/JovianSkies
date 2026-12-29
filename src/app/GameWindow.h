@@ -154,6 +154,7 @@ private:
     void wireCommunityShips();
     sj::Quat podTarget_;
     bool captured_ = false, cockpit_ = false, help_ = true, hud_ = true, paused_ = false;
+    bool markerLabels_ = false;   // ui.marker_labels: keep the AIM / DRIVES captions
     bool radDeploy_ = true, orbiting_ = false, showNet_ = false, showScores_ = false;
     double fovCockpit_ = 80, fovChase_ = 60, chaseDist_ = 26, orbitYaw_ = 0, orbitPitch_ = 0;
     double exhaustKms_ = 50, convergeRange_ = 1500;
