@@ -157,6 +157,8 @@ private:
     bool markerLabels_ = false;   // ui.marker_labels: keep the AIM / DRIVES captions
     bool radDeploy_ = true, orbiting_ = false, showNet_ = false, showScores_ = false;
     double fovCockpit_ = 80, fovChase_ = 60, chaseDist_ = 26, orbitYaw_ = 0, orbitPitch_ = 0;
+    double fovSeen_ = -1, fovPopAt_ = -100;   // the FOV popup: the value last drawn with, and when it last changed (wall clock, s)
+    bool fovSeenCockpit_ = true;
     double exhaustKms_ = 50, convergeRange_ = 1500;
     int coilTrigger_ = 0;
     bool focusLocked_ = false;   // T picked a target: keep it until it dies or T is pressed again

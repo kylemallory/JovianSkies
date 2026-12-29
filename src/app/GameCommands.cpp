@@ -123,9 +123,9 @@ void GameWindow::registerCommands() {
                 [this] { return settings_.gpu; }, [this, changed](const QString& v) { settings_.gpu = v; changed(); }, A | sj::cmd::Restart);
     c.addBool("video.vsync", "Lock the frame rate to the display.", [this] { return settings_.vsync; },
               [this, changed](bool b) { settings_.vsync = b; changed(); }, A | sj::cmd::Restart);
-    c.addNumber("video.fov_chase", "Chase view field of view. Also: + / - or Ctrl+wheel in flight.", Type::Float, 30, 110, 5,
+    c.addNumber("video.fov_chase", "Chase view field of view, vertical. Also: + / - or Ctrl+wheel in flight.", Type::Float, 30, 110, 5,
                 [this] { return fovChase_; }, [this, changed](double x) { fovChase_ = settings_.fovChase = x; changed(); }, A, "°");
-    c.addNumber("video.fov_cockpit", "Cockpit field of view.", Type::Float, 50, 120, 5,
+    c.addNumber("video.fov_cockpit", "Cockpit field of view, vertical. Also: the mouse wheel in the cockpit.", Type::Float, 50, 120, 5,
                 [this] { return fovCockpit_; }, [this, changed](double x) { fovCockpit_ = settings_.fovCockpit = x; changed(); }, A, "°");
     c.addChoice("video.shadows", "Sunlight shadows on ships, including the cockpit struts across the interior.",
                 [] { return QVector<Option>{{"off", "Off"}, {"low", "Low"}, {"medium", "Medium"}, {"high", "High"}}; },

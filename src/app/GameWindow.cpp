@@ -1090,6 +1090,34 @@ void GameWindow::paintGL() {
         menu_.draw(p, uiSize());
         console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
     }
+    {   // A changed field of view pops up over the view and fades over a second: the vertical angle (what the setting
+        // means) and the horizontal one it gives at this window's shape, so players can quote what they actually see
+        const double fov = cockpit_ ? fovCockpit_ : fovChase_, now = clock_.elapsed() / 1000.0;
+        if (fovSeen_ >= 0 && fov != fovSeen_ && cockpit_ == fovSeenCockpit_ && opt_.screenshot.isEmpty()) fovPopAt_ = now;
+        fovSeen_ = fov;
+        fovSeenCockpit_ = cockpit_;
+        const double t = now - fovPopAt_;
+        if (t < 1.0) {
+            const double aspect = double(width()) / std::max(1, height());
+            const double h = 2 * std::atan(std::tan(fov * kDeg / 2) * aspect) / kDeg;
+            const QString text = QString("FOV %1° vertical · %2° horizontal").arg(fov, 0, 'f', 0).arg(h, 0, 'f', 0);
+            QPainter p(this);
+            p.scale(uiScale(), uiScale());
+            const QSizeF ui = uiSize();
+            QFont f("monospace");
+            f.setStyleHint(QFont::Monospace);
+            f.setPixelSize(30);
+            f.setBold(true);
+            p.setFont(f);
+            const double a = 1 - t * t;   // eased: readable for most of the second
+            const QRectF box(ui.width() / 2 - 330, ui.height() * 0.30 - 28, 660, 56);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(6, 13, 18, int(190 * a)));
+            p.drawRoundedRect(box, 6, 6);
+            p.setPen(QColor(95, 216, 255, int(255 * a)));
+            p.drawText(box, Qt::AlignCenter, text);
+        }
+    }
     savePendingShot();
 
     ++frame_;
