@@ -304,9 +304,10 @@ void buildHimalia(Out& out) {
         p.specs.set("mass_kg", 1700); p.specs.set("crew", 1);
         // The body is drawn from outside only; from the seat, its inner wall and the glazed nose
         p.add("Hull", gen::lathe({{0, -1.6f}, {0.75f, -1.6f}, {0.85f, -1.0f}, {0.85f, 0.8f}}, 6, 0, 2 * kPi, true), QMatrix4x4(), Vis::Exterior);
-        const std::vector<std::pair<float, float>> nose{{0.85f, 0.8f}, {0.6f, 1.6f}, {0, 1.9f}};
-        p.add("Glass", gen::lathe(nose, 6, 0, 2 * kPi, true), QMatrix4x4(), Vis::Exterior);
-        p.add("Frame", latheFrame(nose, 6, 0, 0.045f));
+        // A flat hexagonal pane straight ahead and sloped panes around it: no window bar crosses the middle of the view
+        const std::vector<std::pair<float, float>> nose{{0.85f, 0.8f}, {0.62f, 1.55f}};
+        p.add("Glass", gen::lathe({{0.85f, 0.8f}, {0.62f, 1.55f}, {0, 1.55f}}, 6, 0, 2 * kPi, true), QMatrix4x4(), Vis::Exterior);
+        p.add("Frame", latheFrame(nose, 6, 0, 0.04f));
         p.add("Wall", inward(gen::lathe({{0, -1.55f}, {0.7f, -1.55f}, {0.8f, -1.0f}, {0.8f, 0.8f}}, 6, 0, 2 * kPi, true)), QMatrix4x4(), Vis::Interior);
         p.add("Armor", gen::box(0.5f, 0.9f, 2.0f), T(0, -0.6f, -0.2f), Vis::Exterior);   // the pylon, under the floor
         p.socket("mast", "sensor.mast", {0, 0.85f, -0.6f});

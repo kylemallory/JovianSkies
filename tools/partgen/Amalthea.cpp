@@ -59,9 +59,11 @@ void buildAmalthea(Out& out) {
         p.specs.set("mass_kg", 2200); p.specs.set("jacket_water_kg", 1500); p.specs.set("crew", 1);
         // The shell is drawn from outside only; from the seat the inner wall and the glazed nose are what you see
         p.add("Hull", lathe8({{0, 0}, {1.0f, 0}, {1.12f, 0.3f}, {1.15f, 2.5f}, {1.05f, 3.2f}}), QMatrix4x4(), Vis::Exterior);
-        const std::vector<std::pair<float, float>> nose{{1.05f, 3.2f}, {0.7f, 3.9f}, {0.3f, 4.25f}, {0, 4.35f}};
-        p.add("Glass", lathe8(nose), QMatrix4x4(), Vis::Exterior);
-        p.add("Frame", latheFrame(nose, 8, kPi / 8, 0.05f));
+        // A flat octagonal pane straight ahead (clear for 30 deg around the aim) and sloped panes around it; the
+        // window bars run only along the slope's edges and the pane's rim, never across the middle of the view
+        const std::vector<std::pair<float, float>> nose{{1.05f, 3.2f}, {0.75f, 3.85f}};
+        p.add("Glass", lathe8({{1.05f, 3.2f}, {0.75f, 3.85f}, {0, 3.85f}}), QMatrix4x4(), Vis::Exterior);
+        p.add("Frame", latheFrame(nose, 8, kPi / 8, 0.04f));
         p.add("Wall", inward(lathe8({{0, 0.05f}, {0.95f, 0.05f}, {1.07f, 0.32f}, {1.1f, 2.5f}, {1.0f, 3.2f}})), QMatrix4x4(), Vis::Interior);
         p.add("Armor", lathe8({{1.18f, 0.42f}, {1.27f, 0.6f}, {1.27f, 2.3f}, {1.18f, 2.46f}}));
         for (float z : {1.05f, 1.8f}) p.add("Dark", lathe8({{1.272f, z}, {1.272f, z + 0.04f}}));
