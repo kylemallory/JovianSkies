@@ -206,8 +206,8 @@ void buildAdrastea(Out& out) {
         p.add("Wall", inward(gen::sphere(1.16f, 20, 6, 0, 2 * kPi, th0 + thL, kPi - th0 - thL)), QMatrix4x4(), Vis::Interior);
         p.add("Wall", inward(gen::sphere(1.16f, 16, 3, ph0 + phL, 2 * kPi - phL, th0, thL)), QMatrix4x4(), Vis::Interior);
         p.add("Glass", gen::sphere(1.205f, 16, 4, ph0, phL, th0, thL), QMatrix4x4(), Vis::Exterior);
-        for (int k = 0; k <= 4; ++k) {   // window mullions
-            const float ph = ph0 + phL * float(k) / 4;
+        for (int k = 0; k <= 3; ++k) {   // window mullions: three panes, so no bar crosses the middle of the view
+            const float ph = ph0 + phL * float(k) / 3;
             // an arc in the meridian plane at azimuth ph (+X carried to (-cos ph, 0, sin ph)), from the sill to the head
             p.add("Frame", gen::torus(1.19f, 0.025f, 6, 8, thL), rotY((kPi + ph) * 180 / kPi) * rotZ(90 - (th0 + thL) * 180 / kPi));
         }
