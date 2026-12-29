@@ -20,6 +20,9 @@ struct MeshData {
 
 namespace gen {
 MeshData box(float sx, float sy, float sz);
+// A box with every edge cut at 45 degrees, c wide (clamped to 45% of the smallest side): six faces, twelve bevels and eight
+// corner triangles. Flat shaded, so the bevels catch the light
+MeshData chamferBox(float sx, float sy, float sz, float c);
 // Along Z, centred: radius r0 at z = -len/2, r1 at z = +len/2. uv.y runs 0 -> 1 from -Z to +Z.
 MeshData cylinderZ(float r0, float r1, float len, int seg, bool caps);
 // three.js sphere parametrisation: x = -cos(phi) sin(theta), y = cos(theta), z = sin(phi) sin(theta).

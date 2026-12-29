@@ -29,6 +29,23 @@ static int failures = 0;
 
 static bool near(const QVector3D& a, const QVector3D& b, float tol = 1e-4f) { return (a - b).length() < tol; }
 
+static void testChamferBox() {
+    const MeshData m = gen::chamferBox(1.0f, 0.5f, 0.2f, 0.04f);
+    assert(m.count() == (18 * 2 + 8) * 3);   // 6 faces and 12 bevels as quads, 8 corner triangles
+    float maxCorner = 0;
+    for (size_t i = 0; i < m.data.size(); i += 8) {
+        const float x = std::fabs(m.data[i]), y = std::fabs(m.data[i + 1]), z = std::fabs(m.data[i + 2]);
+        assert(x <= 0.5f + 1e-5f && y <= 0.25f + 1e-5f && z <= 0.1f + 1e-5f);   // inside the box
+        maxCorner = std::max(maxCorner, x + y + z);
+        const float nx = m.data[i + 3], ny = m.data[i + 4], nz = m.data[i + 5];
+        assert(nx * m.data[i] + ny * m.data[i + 1] + nz * m.data[i + 2] > 0);   // every normal points outward
+    }
+    assert(maxCorner < 0.85f - 0.04f);   // the corners are cut
+    assert(gen::chamferBox(1, 1, 1, 0).count() == gen::box(1, 1, 1).count());   // no chamfer: a plain box
+    assert(gen::chamferBox(1, 1, 0.01f, 0.5f).count() > 0);                      // a chamfer wider than the box is clamped
+    std::printf("chamfered box OK\n");
+}
+
 static void testObjParse() {
     const QByteArray text =
         "# comment\nmtllib x.mtl\no thing\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nvt 0 0\nvt 1 1\n"
@@ -633,6 +650,7 @@ static void testShipPackages() {
 }
 
 int main() {
+    testChamferBox();
     testObjParse();
     testObjRoundTrip();
     testMtl();

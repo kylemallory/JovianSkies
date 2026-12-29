@@ -1,5 +1,6 @@
 #include "assets/Shapes.h"
 
+#include <algorithm>
 #include <cmath>
 
 void MeshData::vert(const QVector3D& p, const QVector3D& n, float u, float v) {
@@ -34,6 +35,38 @@ MeshData box(float sx, float sy, float sz) {
     quad(0, 1, 2, 3, {0, 0, -1}); quad(4, 5, 6, 7, {0, 0, 1});
     quad(0, 1, 5, 4, {0, -1, 0}); quad(3, 2, 6, 7, {0, 1, 0});
     quad(0, 3, 7, 4, {-1, 0, 0}); quad(1, 2, 6, 5, {1, 0, 0});
+    return m;
+}
+
+MeshData chamferBox(float sx, float sy, float sz, float c) {
+    const float X = sx / 2, Y = sy / 2, Z = sz / 2;
+    c = std::clamp(c, 0.f, 0.45f * std::min({sx, sy, sz}));
+    if (c <= 0) return box(sx, sy, sz);
+    MeshData m;
+    // Each corner (signs i, j, k) becomes three points, one on each of the faces that met there
+    auto A = [&](int i, int j, int k) { return QVector3D(i * X, j * (Y - c), k * (Z - c)); };   // on the x face
+    auto B = [&](int i, int j, int k) { return QVector3D(i * (X - c), j * Y, k * (Z - c)); };   // on the y face
+    auto C = [&](int i, int j, int k) { return QVector3D(i * (X - c), j * (Y - c), k * Z); };   // on the z face
+    // Convex and centred on the origin, so each face's outward normal agrees with its centroid
+    auto poly = [&](std::initializer_list<QVector3D> pts) {
+        std::vector<QVector3D> v(pts);
+        QVector3D ctr;
+        for (const QVector3D& q : v) ctr += q;
+        ctr /= float(v.size());
+        for (size_t n = 1; n + 1 < v.size(); ++n) m.tri(v[0], v[n], v[n + 1], ctr);
+    };
+    for (int s : {-1, 1}) {
+        poly({A(s, -1, -1), A(s, 1, -1), A(s, 1, 1), A(s, -1, 1)});
+        poly({B(-1, s, -1), B(1, s, -1), B(1, s, 1), B(-1, s, 1)});
+        poly({C(-1, -1, s), C(1, -1, s), C(1, 1, s), C(-1, 1, s)});
+    }
+    for (int i : {-1, 1})
+        for (int j : {-1, 1}) {
+            poly({A(i, j, -1), B(i, j, -1), B(i, j, 1), A(i, j, 1)});   // the edges along z
+            poly({A(i, -1, j), C(i, -1, j), C(i, 1, j), A(i, 1, j)});   // along y
+            poly({B(-1, i, j), C(-1, i, j), C(1, i, j), B(1, i, j)});   // along x
+            for (int k : {-1, 1}) poly({A(i, j, k), B(i, j, k), C(i, j, k)});
+        }
     return m;
 }
 
