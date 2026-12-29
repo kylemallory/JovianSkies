@@ -13,6 +13,7 @@ From the cockpit recheck (owner picked items 1, 3 and 5 of the five priorities):
 - **The status strip is the master caution panel and the event log.** A master caution lamp (dark, amber MASTER CAUTION, red MASTER WARNING) and six tiles: heat, hull, propellant, dose, O2 and coilgun, each with its value and bar.
   - In the cockpit, notices go to the strip's log instead of floating over the canopy. The chase view keeps them on screen.
 - **No plates over the gunsight** (owner, after trying framed ones: "klunky and forced"). The numbers beside the reticle and the target's label are bare text with a thin dark outline. Only warnings (the banners, the astern cue) keep a filled plate; they are chamfered.
+- **HUD text is cyan** (owner): our own numbers in the screens' cyan, second lines a dimmer cyan; amber and red keep caution, danger and hostiles. Cyan stands off white stars, dust and the sun better than white did.
 - **Lean by default** (`hud.readouts`, `hud.target_label`: off, lean or full):
   - The readouts always show speed (and what it's against) and the coilgun state. Hull, propellant, heat and the drive appear only when they need attention: hull under 50%, propellant under 25%, heat over 50%, burning or aligning. All of them are always on the strip's tiles and SYSTEMS, in view.
   - The target's label shows name, range and closing. The lead times and the target's hull are in "full"; the pips are the aim cue, and the coilgun's fills as it charges.

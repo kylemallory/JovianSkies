@@ -24,6 +24,9 @@ int ammoLeft(const sj::Ship& s) { int n = 0; for (int a : s.ammo) n += a; return
 
 const QColor kAmber(255, 190, 110), kCyan(143, 227, 255), kGreen(130, 235, 160), kRed(255, 110, 80);
 const QColor kDim(150, 160, 170), kText(222, 228, 232), kWarn(255, 106, 61), kPanel(8, 11, 15, 185);
+// The HUD's own numbers in the screens' cyan (owner: it stands off white stars, dust and the sun better than white);
+// second lines a dimmer cyan. Amber and red keep their meanings (caution, danger and hostiles)
+const QColor kHud(120, 222, 255), kHudSub(118, 182, 206);
 
 // Font sizes for text drawn over the view, in logical px at 1080 lines (scaled with the window). Fine is the floor:
 // nothing on the HUD is smaller (9-12 px was too small to read even at 1080p; user, 27 Dec). Instruments with a design
@@ -252,7 +255,7 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         QPointF sp;
         if (range < kBodyInfo[b].radius * 1.5 || !pr.toScreen(bp, sp)) continue;
         const bool tgt = b == c.navTarget;
-        const QColor col = tgt ? kCyan : QColor(170, 180, 190, 190);
+        const QColor col = tgt ? kCyan : sty::alpha(kHudSub, 200);
         const double s = tgt ? 7 : 5;
         const QRectF mk(sp.x() - s * 0.8, sp.y() - s * 0.8, s * 1.6, s * 1.6);
         // A body's square is drawn with its name, or alone for the navigation target; never on the reticle or a readout.
@@ -731,10 +734,10 @@ void drawMarkers(QPainter& p, const HudContext& c) {
                     const QColor lc = wait ? faded(kAmber, 0.75) : leads[i].inRange ? kAmber : kDim;
                     all.push_back({leadTexts[i], lc, false, leads[i].coil ? 1 : 0, wait ? faded(kAmber, 0.45) : lc});
                 }
-                all.push_back({QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), kText});
-                all.push_back({QString("hull %1%").arg(fmt(100 * health / std::max(1.0, maxHealth), 0)), QColor(196, 206, 214)});
+                all.push_back({QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), kHud});
+                all.push_back({QString("hull %1%").arg(fmt(100 * health / std::max(1.0, maxHealth), 0)), kHudSub});
             } else if (focus && c.targetLabel == 1) {   // lean: closing, small and dim under the name
-                all.push_back({QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 0)), QColor(200, 208, 214, 220)});
+                all.push_back({QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 0)), kHudSub});
             }
             const double lh = 16.5;
             int lines = int(all.size());
@@ -1447,13 +1450,13 @@ Readouts readoutLayout(const HudContext& c) {
     Readouts R;
     const RefFrame ref = shownRef(w, c.ref);   // nothing locked: speed against the body we orbit, not the ship itself (0 m/s)
     const QString vsName = ref == RefFrame::Target ? focusName(w) : refFrameName(ref, c.world);
-    const QColor sub(196, 206, 214);   // second lines: one step below the values, still readable at a glance
-    R.l.push_back({QString("%1 m/s").arg(fmt(norm(w.relativeVelocity(ref)), 1)), kText, kBody, true});
+    const QColor sub = kHudSub;   // second lines: one step below the values, still readable at a glance
+    R.l.push_back({QString("%1 m/s").arg(fmt(norm(w.relativeVelocity(ref)), 1)), kHud, kBody, true});
     R.l.push_back({QString("vs %1").arg(vsName), sub, kFine, false});
-    R.l.push_back({QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, kFine, true, w.self.health / kShipHealth});
+    R.l.push_back({QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : w.self.health < 50 ? kAmber : kHud, kFine, true, w.self.health / kShipHealth});
     R.l.push_back({QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), sub, kFine, false});
     QString drive = "COAST";
-    QColor dc = kDim;   // grey: nothing active
+    QColor dc = kHudSub;   // grey: nothing active
     if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
     else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
     R.r.push_back({drive, dc, kBody, true});
@@ -1465,12 +1468,12 @@ Readouts readoutLayout(const HudContext& c) {
         const QString state = left == 0 ? "EMPTY" : t.coilAligning ? "ALN" : c.coilCooldown > 0 ? "CHG" : "RDY";
         // Charging after every shot is routine, so it dims rather than turning amber (four amber readouts per shot wore the
         // colour out); amber is kept for ALIGN, red for EMPTY
-        R.r.push_back({QString("COIL %1 %2").arg(ammoText(s, "|"), state), left == 0 ? kRed : state == "ALN" ? kAmber : state == "CHG" ? kDim : kText, kFine, true});
+        R.r.push_back({QString("COIL %1 %2").arg(ammoText(s, "|"), state), left == 0 ? kRed : state == "ALN" ? kAmber : state == "CHG" ? kHudSub : kHud, kFine, true});
     }
     // Propellant and heat end fights, so they live here, in view, not on a console below the coaming. The underline is
     // the glance read: amber past 70% heat or under 20% propellant, red past 90% / under 10%
     const double propF = s.spec->propMax > 0 ? s.prop / s.spec->propMax : 0, heatF = s.spec->heatMax > 0 ? s.heat / s.spec->heatMax : 0;
-    R.r.push_back({QString("PROP %1 t").arg(fmt(s.prop / 1000, 2)), propF < 0.1 ? kRed : propF < 0.2 ? kAmber : kText, kFine, true, propF});
+    R.r.push_back({QString("PROP %1 t").arg(fmt(s.prop / 1000, 2)), propF < 0.1 ? kRed : propF < 0.2 ? kAmber : kHud, kFine, true, propF});
     {   // with its trend once it matters: rising or falling (a level alone doesn't say whether to stop firing)
         // measured, not modelled: the heat sink's change over the last half second (radiators and body both reject)
         static double hLast = 0, tLast = -1, rate = 0;
@@ -1479,7 +1482,7 @@ Readouts readoutLayout(const HudContext& c) {
             hLast = s.heat; tLast = w.time;
         }
         const QString trend = heatF > 0.5 && std::fabs(rate) > 2e5 ? (rate > 0 ? QString(" ▲") : QString(" ▼")) : QString();
-        R.r.push_back({QString("HEAT %1%%2").arg(fmt(100 * heatF, 0), trend), heatF >= 0.9 ? kRed : heatF >= 0.7 ? kAmber : kText, kFine, true, heatF, 0.7});
+        R.r.push_back({QString("HEAT %1%%2").arg(fmt(100 * heatF, 0), trend), heatF >= 0.9 ? kRed : heatF >= 0.7 ? kAmber : kHud, kFine, true, heatF, 0.7});
     }
     if (s.radExt < 0.98) R.r.push_back({s.radExt < 0.02 ? "RADS STOWED" : "RADS MOVING", kAmber, kFine, true});
     if (c.readouts == 1) {   // lean: speed and the coilgun always; the rest only when it needs attention (all of it is on the strip)
@@ -1521,7 +1524,7 @@ void drawReadouts(QPainter& p, const HudContext& c, const Readouts& R) {
             if (l.bar >= 0) {   // a gauge under the row: four cells, so it reads as a gauge even when full (a full bar read as a rule)
                 const double x0 = box.left() + 7, wd = box.width() - 14, gap = 2, cw = (wd - 3 * gap) / 4, y0 = y + 3, ht = 4;
                 const double f = std::clamp(l.bar, 0.0, 1.0) * 4;
-                const QColor fill = l.col == kText ? sty::kCy : l.col;   // the screens' gauge colours: cyan, amber, red
+                const QColor fill = l.col == kHud ? sty::kCy : l.col;   // the screens' gauge colours: cyan, amber, red
                 for (int k = 0; k < 4; ++k) {
                     const QRectF cell(x0 + k * (cw + gap), y0, cw, ht);
                     p.fillRect(cell.adjusted(-1, -1, 1, 1), QColor(0, 0, 0, 150));   // a dark rim, for the sky behind
@@ -1754,7 +1757,7 @@ void taskWarp(QPainter& p, const QSizeF& area, const HudContext& c) {
 }
 
 void taskScore(QPainter& p, const QSizeF&, const HudContext& c) {
-    label(p, QPointF(6, 18), QString("KILLS %1   DEATHS %2").arg(c.world->self.kills).arg(c.world->self.deaths), QColor(170, 180, 190), kBody, true);   // amber is for cautions
+    label(p, QPointF(6, 18), QString("KILLS %1   DEATHS %2").arg(c.world->self.kills).arg(c.world->self.deaths), kHudSub, kBody, true);   // amber is for cautions
 }
 
 void taskFooter(QPainter& p, const QSizeF& area, const HudContext& c) {
