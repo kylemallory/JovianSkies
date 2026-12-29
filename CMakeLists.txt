@@ -16,6 +16,7 @@ add_library(sj_core STATIC
   src/core/Allocator.cpp
   src/core/Ephemeris.cpp
   src/core/Ship.cpp
+  src/core/LifeSupport.cpp
   src/core/ShipDesign.cpp
   src/core/ShipSpec.cpp
   src/core/Terrain.cpp

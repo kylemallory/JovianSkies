@@ -4,6 +4,7 @@
 #include "core/Conformance.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
+#include "core/LifeSupport.h"
 #include "core/Navigation.h"
 #include "core/Scenarios.h"
 #include "core/TimeWarp.h"
@@ -97,6 +98,31 @@ static double orbitSpread(bool tides) {
         rMin = std::min(rMin, norm(p)); rMax = std::max(rMax, norm(p));
     }
     return rMax - rMin;
+}
+
+// The pilot's oxygen and radiation dose: the belts' dose rate falls off outward from Io's orbit, and a minute in
+// low Io orbit uses a minute's oxygen and adds a minute's (shielded) dose; a spawn refills and clears both.
+static void testLifeSupport() {
+    const double day = 86400, rj = env::kRJupiter;
+    CHECK_NEAR(jovianDoseRate(5.9 * rj) * day, 36, 0.01);   // Io's orbit, unshielded
+    CHECK_NEAR(jovianDoseRate(9.4 * rj) * day, 5.4, 0.001);  // Europa's
+    CHECK(jovianDoseRate(4 * rj) > jovianDoseRate(5.9 * rj));
+    CHECK(jovianDoseRate(15 * rj) > jovianDoseRate(26 * rj));
+    CHECK(jovianDoseRate(60 * rj) == 0);
+    QuietWorld w;
+    CHECK_NEAR(w.ship.o2, kO2Reserve, 1e-12);
+    CHECK(w.ship.dose == 0);
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < 240 * 60; ++i) w.step(1.0 / 240, c);
+    CHECK_NEAR(w.ship.o2, kO2Reserve - 60 * kO2Use, 1e-9);
+    const double rate = kPodShielding * jovianDoseRate(norm(w.ship.pos - w.bodyPos(kJupiter)));
+    std::printf("  low Io orbit: %.1f mSv/h in the pod; %.3f mSv after a minute\n", rate * 3600e3, w.ship.dose * 1e3);
+    CHECK_NEAR(w.ship.doseRate, rate, rate * 1e-3);
+    CHECK_NEAR(w.ship.dose, 60 * rate, 60 * rate * 0.01);
+    CHECK(rate * 3600 > 5e-3 && rate * 3600 < 30e-3);   // near Io: some mSv an hour behind the pod's shielding
+    w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
+    CHECK_NEAR(w.ship.o2, kO2Reserve, 1e-12);
+    CHECK(w.ship.dose == 0);
 }
 
 static void testOrbitStaysCircular() {
@@ -1417,6 +1443,7 @@ int main(int argc, char** argv) {
     struct Test { const char* name; void (*fn)(); Tier tier; };
     const Test tests[] = {
         {"testQuaternions", testQuaternions, Tier::Fast},
+        {"testLifeSupport", testLifeSupport, Tier::Fast},
         {"testMoons", testMoons, Tier::Fast},
         {"testTerrain", testTerrain, Tier::Fast},
         {"testWaitingIsCheap", testWaitingIsCheap, Tier::Fast},

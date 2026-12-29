@@ -91,6 +91,8 @@ public:
     std::vector<Shot> slugs;   // coilgun slugs fired during the last step
     std::vector<int> ammo;     // rounds per coilgun, in the spec's order (Metis: [0] = left gun, +X)
     double coilCooldown = 0;   // capacitor recharge, s
+    double o2 = 0;             // pilot oxygen left, kg (LifeSupport.h)
+    double dose = 0, doseRate = 0;   // pilot radiation dose received since spawn, Sv; the rate now, Sv/s
     int coilDry = 0;           // trigger pulls with no ammunition (event counter)
 
 private:

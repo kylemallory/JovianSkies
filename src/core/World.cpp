@@ -1,6 +1,7 @@
 #include "core/World.h"
 
 #include "core/Constants.h"
+#include "core/LifeSupport.h"
 #include "core/Ephemeris.h"
 #include "core/ShipDesign.h"
 #include "core/Terrain.h"
@@ -818,6 +819,7 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     if (self.alive) {
         if (coastFast && ship.settled(c)) ship.coast(dt, c, [this](const Vec3& p) { return gravity(p); });
         else ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
+        stepLifeSupport(ship, dt, norm(ship.pos - bodyPos(kJupiter)));
         // New shots leave the muzzle at the end of this step: they join the projectile list after it
         // has been advanced (otherwise they would start one step, ~7 m at orbital speed, ahead of the gun).
         for (const Shot& s : ship.shots) { newShots_.push_back({s, Weapon::Plasma, localId, ship.vel}); ++shotsFired; }

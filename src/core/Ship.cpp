@@ -1,4 +1,5 @@
 #include "core/Ship.h"
+#include "core/LifeSupport.h"
 
 #include "core/Allocator.h"
 #include "core/Constants.h"
@@ -33,6 +34,7 @@ void Ship::teleport(const Vec3& p, const Vec3& v) {
 void Ship::reset(const Vec3& p, const Vec3& v, const Quat& att) {
     pos = p; vel = v; q = att; w = {}; qPod = att; wPod = {};
     prop = spec->propMax; heat = 0; radExt = 1;
+    o2 = kO2Reserve; dose = 0; doseRate = 0;
     ammo.assign(spec->coilguns.muzzles.size(), spec->coilguns.rounds);
     coilCooldown = 0; coilPending_ = false;
     haveLastQT_ = false;
