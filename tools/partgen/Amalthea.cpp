@@ -70,6 +70,8 @@ void buildAmalthea(Out& out) {
         // hidden behind the screens' lower edge (about 27 deg below the eye), so the view ahead and the HUD radar are untouched
         p.add("Dark", gen::box(1.7f, 0.6f, 0.04f), T(0, -0.59f, 3.6f), Vis::Interior);    // behind the screens, just inside the glass
         p.add("Frame", gen::box(1.7f, 0.04f, 0.08f), T(0, -0.29f, 3.58f), Vis::Interior);   // its top rail
+        // Cheek panels on the lower side faces, tops on the same line: Io showed past the panel's ends
+        for (float sx : {-1.f, 1.f}) p.add("Dark", gen::box(0.5f, 0.6f, 0.04f), T(sx * 0.92f, -0.5f, 3.4f) * rotY(sx * 40) * rotZ(sx * 35), Vis::Interior);
         p.add("Armor", lathe8({{1.18f, 0.42f}, {1.27f, 0.6f}, {1.27f, 2.3f}, {1.18f, 2.46f}}));
         for (float z : {1.05f, 1.8f}) p.add("Dark", lathe8({{1.272f, z}, {1.272f, z + 0.04f}}));
         out.write(p);

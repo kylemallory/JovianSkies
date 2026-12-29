@@ -217,13 +217,13 @@ void buildAdrastea(Out& out) {
         }
         p.add("Armor", gen::torus(1.25f, 0.07f, 8, 40, 300 * kPi / 180), rotY(90) * rotZ(210));   // gapped across the window; clear of the inner wall (1.16)
         // Pivot pins through the yoke's bosses (x 1.38), carrying the coilguns outboard of them
-        // The coilguns hang 0.45 m below the pins on drop brackets, so their barrels sit under the side panes' eye line
+        // The coilguns hang 0.57 m below the pins on drop brackets, so their barrels sit under the side panes' eye line
         for (float sx : {-1.f, 1.f}) {
             p.add("Pipe", gen::cylinderZ(0.12f, 0.12f, 0.55f, 12, true), T(sx * 1.42f, 0, 0) * rotY(90));
-            p.add("Armor", gen::box(0.16f, 0.6f, 0.3f), T(sx * 1.62f, -0.24f, 0.05f), Vis::Exterior);
+            p.add("Armor", gen::box(0.16f, 0.72f, 0.3f), T(sx * 1.62f, -0.3f, 0.05f), Vis::Exterior);
         }
-        p.socket("coilgun_L", "weapon.coilgun", {2.05f, -0.45f, 0.4f});
-        p.socket("coilgun_R", "weapon.coilgun", {-2.05f, -0.45f, 0.4f});
+        p.socket("coilgun_L", "weapon.coilgun", {2.05f, -0.57f, 0.4f});
+        p.socket("coilgun_R", "weapon.coilgun", {-2.05f, -0.57f, 0.4f});
         // Repeaters on the crown: the yoke is under the chin, and from the seat they are above the window (48 deg up)
         p.socket("repeater_L", "weapon.repeater", {0.42f, 1.1f, 0.1f});
         p.socket("repeater_R", "weapon.repeater", {-0.42f, 1.1f, 0.1f});
@@ -325,9 +325,10 @@ void buildHimalia(Out& out) {
         p.add("Frame", latheFrame(nose, 6, 0, 0.04f));
         p.add("Dark", inward(gen::lathe({{0, -1.55f}, {0.7f, -1.55f}, {0.8f, -1.0f}, {0.8f, 0.8f}}, 6, 0, 2 * kPi, true)), QMatrix4x4(), Vis::Interior);
         p.add("Dark", gen::box(1.4f, 0.55f, 0.04f), T(0, -0.55f, 0.95f), Vis::Interior);   // knee panel over the lower glazing
-        // The pylon, under the floor. Tall: the ship raises the cab 0.45 m off its socket so the barrel ahead sits
-        // well below the gunsight
+        // The pylon, under the floor. Tall: the ship raises the cab 0.45 m off its socket and sets it 1.3 m to port, so
+        // the barrel runs well clear of the gunsight. A brace leans from its foot back to the spine
         p.add("Armor", gen::box(0.5f, 1.35f, 2.0f), T(0, -0.82f, -0.2f), Vis::Exterior);
+        p.add("Armor", gen::box(0.3f, 1.6f, 1.2f), T(-0.62f, -1.6f, -0.2f) * rotZ(-55), Vis::Exterior);
         p.socket("mast", "sensor.mast", {0, 0.85f, -0.6f});
         out.write(p);
     }

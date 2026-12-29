@@ -959,7 +959,8 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr, double Rx, double 
         const QPointF at = ctr + QPointF(frac(km * 1000) * Rx - 3 - QFontMetricsF(mono(kFine)).horizontalAdvance(QString::number(km, 'g', 2)), -3);
         label(p, at, QString::number(km, 'g', 2), sty::alpha(sty::kSub, 200), kFine);
     }
-    label(p, ctr + QPointF(-Rx + 20, -Ry + 4), QString("RADAR %1 km").arg(kMax / 1000, 0, 'g', 2), sty::kCy, kFine, true);
+    // The title sits at the bottom: at the top it fell inside the box of a target dead ahead
+    label(p, ctr + QPointF(-Rx + 20, Ry - 2), QString("RADAR %1 km").arg(kMax / 1000, 0, 'g', 2), sty::kCy, kFine, true);
     // Astern, shaded (the 120 degrees you can't see without turning your head), and the view's wedge
     bool astern = false;   // a hostile in the arc astern tints it: red means danger, never decoration
     for (const RemoteShip& r : w.remotes) {
