@@ -64,7 +64,9 @@ protected:
             pending_.clear();
             bool speaking = false;
             for (const Active& a : active_) speaking |= a.v == Voice::Clip;
-            if (!speaking && !voiceQueue_.empty()) {
+            waiting_ = !voiceQueue_.empty();
+            // A line waits for the effects to fade down under it (kFadeDown), so the dip is gentle rather than sudden
+            if (!speaking && waiting_ && duckDb_ <= kDuckDb + 0.5f) {
                 Active a{Voice::Clip};
                 a.clip = voiceQueue_.front();
                 voiceQueue_.erase(voiceQueue_.begin());
@@ -103,7 +105,7 @@ protected:
             // One-shots. Voice (callouts, chimes) has its own channel: it skips the effects' limiter, and the effects duck
             // under it. Mixed together, drive and gunfire buried a callout 17 dB down and its ending 35 dB down.
             float sv = 0;
-            bool talking = false;
+            bool talking = false;   // a callout playing (chimes are too short to duck for)
             for (size_t k = 0; k < active_.size();) {
                 Active& a = active_[k];
                 float v = 0;
@@ -212,14 +214,17 @@ protected:
                     break;
                 }
                 const bool voice = a.v == Voice::Clip || a.v == Voice::Chime;
-                talking |= voice;
+                talking |= a.v == Voice::Clip;
                 if (!muted) { if (voice) sv += v * vv; else s += v * fx; }
                 a.t += dt;
                 if (done) { active_[k] = active_.back(); active_.pop_back(); } else ++k;
             }
-            // Duck: effects drop 18 dB while a line plays (30 ms down, 400 ms back up), and hold until it ends
-            duck_ += ((talking ? kDuck : 1.0f) - duck_) * float(dt / (talking ? 0.030 : 0.400));
-            s = (std::tanh(s * 1.2f) * 0.8f * duck_ + sv) * mv;
+            // Fade the effects down while a line waits or plays, up once the queue is empty: even steps in dB, so the ear
+            // hears a steady fade (kFadeDown s down, kFadeUp s back)
+            if (talking || waiting_) duckDb_ = std::max(kDuckDb, duckDb_ + float(kDuckDb / kFadeDown * dt));
+            else duckDb_ = std::min(0.0f, duckDb_ - float(kDuckDb / kFadeUp * dt));
+            const float duck = std::pow(10.0f, duckDb_ / 20);
+            s = (std::tanh(s * 1.2f) * 0.8f * duck + sv) * mv;
             s = std::clamp(s, -1.0f, 1.0f);
             for (int c = 0; c < ch; ++c) {
                 char* out = data + (i * ch + c) * bps;
@@ -241,8 +246,10 @@ private:
     std::vector<int> voiceQueue_;
     unsigned seed_ = 777;
     float sDrive_ = 0, sRcs_ = 0, sServo_ = 0;
-    float duck_ = 1;
-    static constexpr float kDuck = 0.125f;   // effects under a callout: -18 dB
+    float duckDb_ = 0;          // effects' level under callouts, dB
+    bool waiting_ = false;      // a line is queued
+    static constexpr float kDuckDb = -18;                  // effects under a callout
+    static constexpr double kFadeDown = 0.5, kFadeUp = 0.8;   // s
     float dLp1_ = 0, dLp2_ = 0, dMid_ = 0, rLo_ = 0, rHi_ = 0;
     double drivePhase_ = 0, subPhase_ = 0, throbPhase_ = 0, servoPhase_ = 0;
 };
