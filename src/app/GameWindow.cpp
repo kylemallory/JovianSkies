@@ -146,6 +146,9 @@ void GameWindow::start() {
     } else {
         if (opt_.window.isValid()) resize(opt_.window);
         else resize(settingsWritable_ ? settings_.windowW : 1600, settingsWritable_ ? settings_.windowH : 900);
+        // A screenshot run must not take the keyboard or the mouse: someone working in another window would steer the
+        // capture, and lose their keys to it. The window shows, but takes no focus and lets input pass through
+        if (!opt_.screenshot.isEmpty()) setFlags(flags() | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
         show();
     }
 }
@@ -212,6 +215,7 @@ void GameWindow::endFreeLook() {
 }
 
 void GameWindow::setCaptured(bool on) {
+    if (!opt_.screenshot.isEmpty()) on = false;   // never grab the mouse in a screenshot run (see start())
     captured_ = on;
     setCursor(on ? Qt::BlankCursor : Qt::ArrowCursor);
     setMouseGrabEnabled(on);
@@ -1158,6 +1162,19 @@ void GameWindow::paintGL() {
         return;
     }
     update();
+}
+
+// Screenshot runs ignore the keyboard and mouse altogether, in case the window manager delivers some anyway
+bool GameWindow::event(QEvent* e) {
+    if (!opt_.screenshot.isEmpty()) {
+        switch (e->type()) {
+        case QEvent::KeyPress: case QEvent::KeyRelease: case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease:
+        case QEvent::MouseButtonDblClick: case QEvent::MouseMove: case QEvent::Wheel: case QEvent::FocusOut:
+            return true;
+        default: break;
+        }
+    }
+    return QOpenGLWindow::event(e);
 }
 
 void GameWindow::keyPressEvent(QKeyEvent* e) {
