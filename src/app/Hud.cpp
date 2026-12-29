@@ -135,7 +135,7 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         const QString dist = fmtDist(range - kBodyInfo[b].radius);
         p.setFont(mono(kFine, tgt));
         p.setPen(col);
-        p.drawText(QPointF(sp.x() + s + 4, sp.y() + 5), QString("%1  %2").arg(kBodyInfo[b].name, dist));
+        p.drawText(QPointF(sp.x() + s + 4, sp.y() - 9), QString("%1  %2").arg(kBodyInfo[b].name, dist));   // above the marker's line, off a frame member
     }
     const QPointF mid(c.size.width() / 2.0, c.size.height() / 2.0);
     // Off screen: pin to the edge, pointing the way to turn
@@ -406,7 +406,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         p.drawLine(sp + QPointF(-30, 0), sp + QPointF(-18, 0));
         p.drawLine(sp + QPointF(18, 0), sp + QPointF(30, 0));
         p.drawLine(sp + QPointF(0, -30), sp + QPointF(0, -18));
-        label(p, sp + QPointF(-12, 46), t.inhibit ? "BLOCKED" : "AIM", t.inhibit ? kWarn : kAmber, kFine);
+        // Level with the reticle, to its left (DRIVES sits right): nothing in the band below it, where the fire rises
+        label(p, sp + QPointF(-66, 18), t.inhibit ? "BLOCKED" : "AIM", t.inhibit ? kWarn : kAmber, kFine);
     }
     auto diamond = [&](QPointF at, double r, bool filled, const QColor& col, Qt::PenStyle style) {
         QPolygonF d; d << at + QPointF(0, -r) << at + QPointF(r, 0) << at + QPointF(0, r) << at + QPointF(-r, 0);
@@ -789,7 +790,7 @@ void briefRows(QPainter& p, const QSizeF& area, const std::vector<Row>& rs, doub
     for (size_t i = 0; i < rs.size(); ++i) {
         const QRectF rr(16, top + i * lh, area.width() - 32, lh);
         p.setFont(mono(int(px * 0.8)));
-        p.setPen(kDim);
+        p.setPen(QColor(170, 182, 192));   // labels at ~70% luminance: readable, still a step below the values
         p.drawText(rr, Qt::AlignLeft | Qt::AlignVCenter, rs[i].k);
         p.setFont(mono(px, true));
         p.setPen(rs[i].col);
@@ -808,7 +809,11 @@ void taskSystemsBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
     const Ship& s = c.world->ship;
     screenTitle(p, area, "SYSTEMS");
     std::vector<Row> rs = pick(systemsRows(s), {"Coilgun", "Main drives", "Propellant", "Delta-v", "Heat sink", "Radiators"});
-    for (Row& r : rs) if (r.k.startsWith("Coilgun")) r.k = "Coilgun";   // the value says L | R
+    for (Row& r : rs) {
+        if (r.k.startsWith("Coilgun")) r.k = "Coilgun";   // the value says L | R
+        if (r.k.startsWith("Heat") && s.heat > 0.7 * s.spec->heatMax && r.col != kWarn) r.col = kAmber;   // caution before warning
+        if (r.k.startsWith("Radiators") && r.v == "OUT") r.col = kGreen;   // deployed: shedding heat
+    }
     briefRows(p, area, rs, 46, area.height() - 30);
     bar(p, QRectF(16, area.height() - 20, area.width() - 32, 10), s.heat / s.spec->heatMax, s.heat > 0.8 * s.spec->heatMax ? kWarn : kAmber);
 }
@@ -823,8 +828,9 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
         rs.push_back({"Altitude", fmtDist(o.alt * 1000)});
         rs.push_back({"Rel. velocity", fmt(norm(w.relativeVelocity(c.ref)), 1) + " m/s"});
     } else {
-        rs = pick(navRows(w, c.ref), {"Target range", "Target", "Rel. velocity", "Altitude", "Periapsis", "Apoapsis"});
+        rs = pick(navRows(w, c.ref), {"Target", "Target range", "Rel. velocity", "Altitude", "Periapsis", "Apoapsis"});
         for (Row& r : rs) if (r.k.startsWith("Altitude")) r.k = "Altitude";
+        if (rs.size() >= 2 && rs[1].v == "—") { rs[0] = {"Target", "NO TARGET", kDim}; rs.erase(rs.begin() + 1); }   // one line, not two dashes
     }
     briefRows(p, area, rs, 46, area.height() - 8);
 }

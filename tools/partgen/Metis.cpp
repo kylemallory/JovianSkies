@@ -254,7 +254,10 @@ void buildMetis(Out& out) {
                          x.z(), y.z(), z.z(), (a.z() + b.z()) / 2, 0, 0, 0, 1);
             p.add("Pipe", gen::box(0.026f, 0.09f, (b - a).length() + 0.02f), m * T(0, 0.01f, 0));
         }
-        for (const QVector3D& v : P.verts) p.add("Foil", gen::sphere(0.03f, 8, 6), T(v * (R + 0.02f)));
+        for (const QVector3D& v : P.verts) {
+            p.add("Foil", gen::sphere(0.03f, 8, 6), T(v * (R + 0.03f)));
+            p.add("Pipe", gen::cylinderZ(0.046f, 0.046f, 0.012f, 6, true), orientZ(v * (R - 0.03f), v));   // gusset plate, inside
+        }
         {   // A dim cyan line round the forward pane, on the inner edge of its frame: the gunsight window reads at a glance
             size_t fwd = 0;
             for (size_t f = 0; f < P.faces.size(); ++f) if (P.centers[f].z() > P.centers[fwd].z()) fwd = f;
@@ -281,8 +284,9 @@ void buildMetis(Out& out) {
             }
             if (opaque) {   // the water jacket: the inner skin sits 8 cm in, with the panel's edge showing its depth
                 MeshData deep, rim;
-                for (size_t k = 0; k < idx.size(); ++k) {
-                    const QVector3D a = P.verts[size_t(idx[k])], b = P.verts[size_t(idx[(k + 1) % idx.size()])];
+                for (auto [ei, ej] : P.edges) {   // by the edge list: the face's corner order can't be relied on
+                    if (std::find(idx.begin(), idx.end(), ei) == idx.end() || std::find(idx.begin(), idx.end(), ej) == idx.end()) continue;
+                    const QVector3D a = P.verts[size_t(ei)], b = P.verts[size_t(ej)];
                     const QVector3D ia = mid + (a - mid) * 0.9f, ib = mid + (b - mid) * 0.9f;   // inset from the frame
                     deep.tri(mid * (R - 0.09f), ia * (R - 0.09f), ib * (R - 0.09f), -c);
                     const QVector3D n = QVector3D::crossProduct(ib - ia, c).normalized();
@@ -294,7 +298,16 @@ void buildMetis(Out& out) {
                 p.add("Wall", deep, QMatrix4x4(), Vis::Interior);
                 p.add("Pipe", rim, QMatrix4x4(), Vis::Interior);
             }
-            else p.add("Glass", face, QMatrix4x4(), Vis::Exterior);   // from the seat you look out through the cage
+            else {
+                p.add("Glass", face, QMatrix4x4(), Vis::Exterior);   // from the seat you look out through the cage
+                // The pane's retainer: a light flange inside each frame member, one per edge of this face
+                for (auto [ei, ej] : P.edges) {
+                    if (std::find(idx.begin(), idx.end(), ei) == idx.end() || std::find(idx.begin(), idx.end(), ej) == idx.end()) continue;
+                    const QVector3D a = P.verts[size_t(ei)] * (R - 0.028f), b = P.verts[size_t(ej)] * (R - 0.028f);
+                    const QVector3D in = (mid * (R - 0.028f) - (a + b) / 2).normalized() * 0.022f;
+                    p.add("Ring", gen::box(0.015f, 0.006f, (b - a).length() * 0.84f), orientZ((a + b) / 2 + in, b - a), Vis::Interior);
+                }
+            }
         }
         p.add("Dark", gen::cylinderZ(0.42f, 0.42f, 0.1f, 24, true), T(0, 0, -R - 0.02f));
         // Egress hatch on the panel behind the seat's left shoulder: a ring and a handle, seen from inside
@@ -304,8 +317,9 @@ void buildMetis(Out& out) {
             p.add("Pipe", gen::torus(0.26f, 0.022f, 6, 24), hm, Vis::Interior);
             p.add("Accent", gen::box(0.16f, 0.025f, 0.03f), hm * T(0, -0.18f, -0.03f), Vis::Interior);
         }
-        p.socket("repeater_L", "weapon.repeater", {0.5f, -1.02f, 0});
-        p.socket("repeater_R", "weapon.repeater", {-0.5f, -1.02f, 0});
+        // Forward of the chin and toed in 1.5 deg, so from the seat the barrels reach up toward the gunsight
+        p.socket("repeater_L", "weapon.repeater", {0.5f, -0.98f, 0.3f}, {0, -1.5f, 0});
+        p.socket("repeater_R", "weapon.repeater", {-0.5f, -0.98f, 0.3f}, {0, 1.5f, 0});
         p.socket("interior", "cockpit.interior", {0, 0, 0});
         out.write(p);
     }
@@ -322,6 +336,8 @@ void buildMetis(Out& out) {
         for (float z : {0.65f, 0.9f, 1.15f}) p.add("Tungsten", gen::torus(0.095f, 0.016f, 6, 14), T(0, 0, z));   // field coils
         p.add("Cyan", gen::sphere(0.04f, 10, 8), T(0, 0, 1.47f));
         p.add("Foil", gen::torus(0.085f, 0.014f, 6, 16), T(0, 0, 1.42f));   // muzzle ring: frames the target from the seat
+        p.add("Accent", gen::torus(0.088f, 0.008f, 6, 16), T(0, 0, 1.3f));   // lit collar: the barrels read from the seat
+        p.add("HullLight", gen::cylinderZ(0.1f, 0.1f, 0.08f, 12, true), T(0, 0, 0.55f));   // cooling collar
         p.socket("muzzle", "muzzle", {0, 0, 1.55f});
         out.write(p);
     }
@@ -342,16 +358,29 @@ void buildMetis(Out& out) {
         // which is looked down at)
         auto screen = [&](int display, float az, float e, float rr, float w, float h, bool flat = false) {
             const QVector3D dir(std::sin(az * d) * std::cos(e * d), std::sin(e * d), std::cos(az * d) * std::cos(e * d));
-            const QVector3D fz = flat ? QVector3D(0, 0, 1) : dir;
+            // flat screens still turn ~45% of the way toward the eye (about 15 deg in, 10 deg up): square enough to read
+            // as rectangles, turned enough to look like hardware in the pod
+            const QVector3D fz = flat ? (QVector3D(0, 0, 1) * 0.55f + dir * 0.45f).normalized() : dir;
             const QVector3D sx = (QVector3D(1, 0, 0) - QVector3D::dotProduct(QVector3D(1, 0, 0), fz) * fz).normalized();
             const QVector3D sy = QVector3D::crossProduct(fz, sx);
             QMatrix4x4 m(sx.x(), sy.x(), fz.x(), dir.x() * rr, sx.y(), sy.y(), fz.y(), dir.y() * rr, sx.z(), sy.z(), fz.z(), dir.z() * rr, 0, 0, 0, 1);
-            QMatrix4x4 bez = m; bez.translate(0, 0, 0.025f);
-            p.add("Frame", gen::box(w + 0.04f, h + 0.045f, 0.04f), bez);
+            QMatrix4x4 bez = m; bez.translate(0, 0, 0.04f);
+            p.add("Frame", gen::box(w + 0.04f, h + 0.045f, 0.07f), bez);   // housing, 7 cm deep
+            for (int sd = -1; sd <= 1; sd += 2) {   // a light lip round the face, so the housing catches the light
+                QMatrix4x4 a = m; a.translate(sd * (w / 2 + 0.014f), 0, 0.004f);
+                p.add("HullLight", gen::box(0.01f, h + 0.038f, 0.012f), a);
+                QMatrix4x4 b = m; b.translate(0, sd * (h / 2 + 0.017f), 0.004f);
+                p.add("HullLight", gen::box(w + 0.038f, 0.01f, 0.012f), b);
+            }
+            if (flat) {   // the arm, from the housing's lower outer corner down and out to the shell
+                const QVector3D corner = m.map(QVector3D((az > 0 ? 1 : -1) * w * 0.4f, -h * 0.4f, 0.07f));
+                const QVector3D foot = (corner + QVector3D(0, -0.35f, 0)).normalized() * 1.08f;
+                p.add("Tungsten", gen::box(0.035f, 0.035f, (foot - corner).length()), orientZ((corner + foot) / 2, foot - corner));
+            }
             QMatrix4x4 sm = m; sm.rotate(180, 0, 1, 0); sm.rotate(90, 1, 0, 0);
             p.add(QString("Display%1").arg(display), gen::quadXZ(w, h), sm);
             const float arm = 1.08f - rr - 0.045f;
-            if (arm > 0.02f) p.add("Tungsten", gen::box(0.04f, 0.04f, arm), orientZ(dir * (rr + 0.045f + arm / 2), dir));   // out to the shell
+            if (!flat && arm > 0.02f) p.add("Tungsten", gen::box(0.04f, 0.04f, arm), orientZ(dir * (rr + 0.045f + arm / 2), dir));   // out to the shell
         };
         // Systems left and navigation right: fully in the default view, low and out of the line of fire
         screen(0, 33.f, -22.f, 0.82f, 0.31f, 0.194f, true);
@@ -369,7 +398,30 @@ void buildMetis(Out& out) {
             QMatrix4x4 lip = m; lip.translate(0, 0.24f, -0.03f);
             p.add("Lens", gen::box(0.175f, 0.006f, 0.006f), lip);   // a thin lit rim
         }
-        screen(1, 0.f, -57.f, 0.8f, 0.42f, 0.2625f);
+        screen(1, 0.f, -57.f, 0.8f, 0.4f, 0.25f);
+        for (float az : {-24.f, 24.f}) for (int r = 0; r < 2; ++r) for (int k = 0; k < 4; ++k) {   // switch rows either side
+            const float a = az + (k - 1.5f) * 3.2f, e = -54.f - r * 6.f;
+            const QVector3D dir(std::sin(a * d) * std::cos(e * d), std::sin(e * d), std::cos(a * d) * std::cos(e * d));
+            p.add("HullLight", gen::box(0.028f, 0.018f, 0.02f), orientZ(dir * 0.865f, dir));
+            p.add(k == 0 && r == 0 ? "Accent" : "Lens", gen::box(0.01f, 0.006f, 0.004f), orientZ(dir * 0.852f, dir) * T(0, 0.004f, 0));
+        }
+        // Emergency oxygen bottle clamped to the shell beside the right armrest
+        p.add("HullLight", gen::cylinderZ(0.05f, 0.05f, 0.34f, 14, true), T(-0.52f, -0.62f, 0.0f) * rotX(-75));
+        p.add("Accent", gen::cylinderZ(0.052f, 0.052f, 0.025f, 14, true), T(-0.52f, -0.62f, 0.0f) * rotX(-75));
+        p.add("Tungsten", gen::cylinderZ(0.018f, 0.018f, 0.06f, 8, true), T(-0.52f, -0.45f, 0.045f) * rotX(-75));   // valve
+        // Grab handles on the frame beside the screens
+        for (float sx : {-1.f, 1.f}) {
+            const QVector3D at = QVector3D(sx * std::sin(52 * d), std::sin(4 * d), std::cos(52 * d)).normalized() * 1.06f;
+            const QVector3D along(0, 1, 0);
+            p.add("Foil", gen::box(0.02f, 0.16f, 0.02f), T(at));
+            for (int e = -1; e <= 1; e += 2) p.add("Tungsten", gen::box(0.015f, 0.015f, 0.06f), orientZ(at + along * (e * 0.07f) + at.normalized() * 0.03f, at));
+        }
+        // Water-jacket fill and vent lines across the shielded rear panels, with valve boxes
+        for (float y : {0.12f, -0.28f}) {
+            const float z = -std::sqrt(std::max(0.f, 1.02f * 1.02f - y * y - 0.1f));
+            p.add("Pipe", gen::cylinderZ(0.014f, 0.014f, 0.9f, 8, true), T(0, y, z) * rotY(90));
+            p.add("Tungsten", gen::box(0.05f, 0.05f, 0.04f), T(0.3f, y, z + 0.02f));
+        }
         screen(3, 0.f, -72.f, 0.8f, 0.42f, 0.079f);
         // Seat: pan, back and armrests with side-sticks; the arms are braced under load
         // The pilot: torso and thighs in a dark flight suit, a five-point harness in tan
@@ -381,13 +433,16 @@ void buildMetis(Out& out) {
         p.add("Copper", gen::box(0.36f, 0.05f, 0.012f), T(0, -0.66f, 0.04f));   // lap belt
         p.add("Foil", gen::cylinderZ(0.045f, 0.045f, 0.02f, 16, true), T(0, -0.62f, 0.05f));   // buckle
         p.add("Hull", gen::box(0.46f, 0.08f, 0.46f), T(0, -0.82f, 0.12f));
-        p.add("Hull", gen::box(0.4f, 0.48f, 0.09f), T(0, -0.55f, -0.24f) * rotX(-8));   // its top stays below the shoulders' sightline
-        p.add("Hull", gen::box(0.17f, 0.2f, 0.06f), T(0, -0.02f, -0.19f));   // headrest, narrow so it hides little of the view astern
+        p.add("Armor", gen::box(0.4f, 0.48f, 0.09f), T(0, -0.55f, -0.24f) * rotX(-8));   // its top stays below the shoulders' sightline
+        p.add("Armor", gen::box(0.17f, 0.2f, 0.06f), T(0, -0.02f, -0.19f));   // headrest, narrow so it hides little of the view astern
         for (float sx : {-1.f, 1.f}) {
             p.add("Hull", gen::box(0.12f, 0.08f, 0.46f), T(sx * 0.34f, -0.5f, 0.12f));
             p.add("HullLight", gen::box(0.1f, 0.012f, 0.44f), T(sx * 0.34f, -0.455f, 0.12f));   // armrest pad
-            p.add("Tungsten", gen::cylinderZ(0.018f, 0.018f, 0.13f, 10, true), T(sx * 0.34f, -0.4f, 0.3f) * rotX(-90));
-            p.add("Dark", gen::cylinderZ(0.028f, 0.024f, 0.1f, 12, true), T(sx * 0.34f, -0.3f, 0.3f) * rotX(-90));   // grip
+            // Side-stick at the armrest's end: boot, shaft, a lighter grip and a lit trigger
+            p.add("Dark", gen::box(0.07f, 0.04f, 0.07f), T(sx * 0.3f, -0.435f, 0.33f));
+            p.add("Tungsten", gen::cylinderZ(0.012f, 0.012f, 0.06f, 10, true), T(sx * 0.3f, -0.4f, 0.335f) * rotX(-80));
+            p.add("HullLight", gen::cylinderZ(0.018f, 0.016f, 0.12f, 12, true), T(sx * 0.3f, -0.32f, 0.345f) * rotX(-80));
+            p.add("Accent", gen::box(0.012f, 0.02f, 0.01f), T(sx * 0.3f, -0.3f, 0.365f));
         }
         out.write(p);
     }
@@ -416,7 +471,7 @@ void buildMetis(Out& out) {
     screen("cockpit.left", 0, 512, 320, "systems.brief");
     screen("cockpit.center", 1, 512, 320, "ship.aim");
     screen("cockpit.right", 2, 512, 320, "navigation.brief");
-    screen("cockpit.top", 3, 1024, 192, "status");
+    screen("cockpit.top", 3, 640, 120, "status");   // fewer pixels across the same strip: larger type
     for (int side = 0; side < 2; ++side) {
         const QString X = side == 0 ? "L" : "R";
         J& arm = s.node("arm_" + X, "body", pid("crescent_arm"));

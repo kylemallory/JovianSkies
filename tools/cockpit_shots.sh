@@ -2,7 +2,7 @@
 # Cockpit review shots for one hull, at 1024x768, from the pilot's seat:
 #   default.png  the centred view with the HUD, at the default field of view (the contact-sheet shot)
 #   clean.png    the same without the HUD
-#   pan-*.png    head turned left/right/up/down/over the shoulder (no HUD), so a reviewer sees the whole cockpit
+#   pan-*.png    head turned left/right 60, up 35, down 55, over the shoulder 110 (no HUD), so a reviewer sees the whole cockpit
 #   pan.png      all of them on one sheet
 # Usage: tools/cockpit_shots.sh <hull> <out-dir>
 set -e
@@ -21,7 +21,7 @@ shot clean --no-hud
 shot pan-left --no-hud --head-yaw 60
 shot pan-right --no-hud --head-yaw -60
 shot pan-up --no-hud --head-pitch -35
-shot pan-down --no-hud --head-pitch 35
+shot pan-down --no-hud --head-pitch 55
 shot pan-left-back --no-hud --head-yaw 110
 shot pan-right-back --no-hud --head-yaw -110
 rm -rf "$tmp"
