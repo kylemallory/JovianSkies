@@ -1,0 +1,65 @@
+# Hand controls and fixings. Each stands on the XY plane and faces +Z; x is right and y is up as you look at it.
+# They are small on screen, so they're regular surfaces with few sides, and their shading does the rounding.
+
+material ControlBlack color="#25282c" metal=0.15 rough=0.55
+material ControlMetal color="#7b8087" metal=0.85 rough=0.38
+material ControlDark  color="#565b62" metal=0.5 rough=0.5
+material ControlRed   color="#9a2a2c" metal=0.1  rough=0.4
+material StatusLight  color="#101a14" metal=0 rough=0.4 emissive="#b6ffd0" glow=1.2
+
+# A domed push button in a raised bezel
+component push-button {
+  param r=4mm height=3.4mm cap=ControlRed sides=8
+  turn ControlBlack name=bezel sides=(sides) open=1 {
+    point (r + 1.6mm) 0; point (r + 1.1mm) (height * 0.55); point (r) (height * 0.55)
+  }
+  turn (cap) name=button sides=(sides) open=1 {
+    point (r) (height * 0.3); point (r * 0.95) (height * 0.75); point (r * 0.55) (height * 0.97); point 0 (height)
+  }
+}
+
+# A stepped, conical trim hat on a round base
+component trim-hat {
+  param r=7mm height=9mm sides=8
+  turn ControlBlack name=hat sides=(sides) open=1 crease=35 {
+    point (r) 0
+    point (r * 0.80) (height * 0.28)
+    point (r * 0.58) (height * 0.34)
+    point (r * 0.42) (height * 0.88)
+    point 0 (height)
+  }
+}
+
+# A round cap with ribs across it, for a thumb or finger to push
+component ribbed-switch {
+  param r=5mm height=4.5mm ribs=2 sides=8
+  turn ControlBlack name=switch sides=(sides) open=1 {
+    point (r + 1.4mm) 0; point (r + 1.2mm) (height * 0.35); point (r) (height * 0.35)
+    point (r * 0.92) (height); point 0 (height)
+  }
+  repeat (ribs) as=i {      # ribs=0 for none
+    let y=((i - (ribs - 1) / 2) * r * 0.5)
+    block ControlMetal name=rib size=(1.5 * sqrt(r * r * 0.8 - y * y), r * 0.2, 0.9mm) at=(0, y, height + 0.1mm)
+  }
+}
+
+# A four-way pad: a cross on a round base
+component four-way {
+  param r=6mm height=3.2mm sides=8
+  turn ControlBlack name=pad-base sides=(sides) open=1 { point (r) 0; point (r * 0.92) (height * 0.5); point 0 (height * 0.5) }
+  block ControlDark name=pad size=(r * 1.7, r * 0.55, height) at=(0, 0, height * 0.5)
+  mirror y { block ControlDark name=pad size=(r * 0.55, r * 0.575, height) at=(0, r * 0.5625, height * 0.5) }
+}
+
+component status-light {
+  param w=5mm h=2.4mm
+  block StatusLight size=(w, h, 1.4mm)
+}
+
+# A socket-head bolt
+component bolt {
+  param r=3mm height=2.6mm metal=ControlMetal sides=6
+  turn (metal) name=bolt sides=(sides) open=1 {
+    point (r) 0; point (r * 0.9) (height); point (r * 0.5) (height); point 0 (height * 0.4)
+  }
+}

@@ -1,0 +1,163 @@
+# The pilot's side-stick: a bolted base, a rubber boot, and a sculpted grip with its controls.
+# `fine=0` makes the lean build, about a third of the triangles, for hulls where it's far from the eye.
+# Origin: the middle of the base's underside. +Y up, +Z forward (away from the pilot), +X left.
+import "../lib/controls.forge"
+
+material StickGrip   color="#33363b" metal=0.2 rough=0.5
+material StickRubber color="#1b1d20" metal=0   rough=0.75
+material StickEdge   color="#83888f" metal=0.85 rough=0.36
+material StickBase   color="#3a3e44" metal=0.6 rough=0.46
+
+part "cockpit/side-stick" {
+  name "Side-stick"
+  category cockpit
+  attach "cockpit.control"
+  description "Hand controller: grip with trigger, trim hat, four-way pad and thumb switches, on a rubber-booted two-axis gimbal."
+  spec mass_kg=0
+  param fine=1 palm=19.5mm lean=0      # palm: how far the grip swells into the hand. lean: the grip tipped forward, degrees
+  slider "fine" min=0 max=1 step=1
+  slider "palm" min=16mm max=24mm
+  slider "lean" min=-10 max=18
+  triangles if(fine, 1700, 650)
+
+  # ---- Base: a bolted flange with four lugs and a bright worn edge ----
+  group dir=(0, 1, 0) {
+    turn StickBase name=flange sides=if(fine, 18, 12) open=1 { point 45mm 0; point 45mm 5mm }
+    if (fine) {
+      turn StickEdge name=flange-edge sides=18 open=1 { point 45mm 5mm; point 43mm 7mm; point 40mm 7mm }
+      turn StickBase name=flange-top sides=18 open=1 { point 40mm 7mm; point 36mm 5.5mm }
+    }
+    if (fine == 0) { turn StickEdge name=flange-edge sides=12 open=1 { point 45mm 5mm; point 37mm 7mm } }
+    repeat 4 as=i {
+      group rot=(0, 0, 45 + i * 90) {
+        block StickBase name=lug size=(15mm, 15mm, 7.5mm) at=(47mm, 0, 3.75mm) chamfer=if(fine, 1.6mm, 0)
+        if (fine) { use bolt at=(48mm, 0, 7.4mm) r=3.8mm }
+      }
+    }
+  }
+
+  # ---- Boot: a rubber bellows. Its folds follow the stick, so it bends when the stick is posed ----
+  loft StickRubber name=boot sides=if(fine, 12, 8) steps=1 open=both crease=45 {
+    key at=(0, 5mm, 0) size=38mm
+    let folds=if(fine, 4, 3)
+    repeat (folds) as=i {
+      let t=((i + 0.55) / folds) u=((i + 1) / folds)
+      key at=((0, 5mm, 0) * (1 - t) + @collar * t) size=(lerp(38mm, 19mm, t) + 1.5mm)
+      if (i < folds - 1) { key at=((0, 5mm, 0) * (1 - u) + @collar * u) size=(lerp(38mm, 19mm, u) - 5mm) }
+    }
+    key at=@collar size=16mm
+  }
+
+  joint pitch at=(0, 20mm, 0) axis=(1, 0, 0) min=-18 max=18 rest=(lean) {
+    joint roll axis=(0, 0, 1) min=-18 max=18 {
+      anchor collar at=(0, 27mm, 0)
+      use stick fine=(fine) palm=(palm)
+    }
+  }
+}
+
+# Everything that moves. Origin: the gimbal's centre.
+component stick {
+  param fine=1 palm=19.5mm
+  let few=if(fine, 8, 5)
+  # The collar under the hand: a faceted locking ring, and the neck above it
+  group dir=(0, 1, 0) {
+    turn StickBase name=ring sides=if(fine, 16, 8) flat=1 open=1 { if (fine) { point 16.5mm 24mm }; point 18.5mm 25.5mm; point 18.5mm 33mm }
+    turn StickEdge name=ring-edge sides=if(fine, 16, 8) open=1 { point 18.5mm 33mm; point 14mm if(fine, 34.5mm, 41mm) }
+    if (fine) { turn StickBase name=neck sides=8 open=1 { point 14mm 34mm; point 14mm 41mm } }
+  }
+
+  # ---- The grip, one skin from the hand rest to the head ----
+  body StickGrip name=grip detail=1mm tolerance=if(fine, 0.3mm, 0.45mm) {
+    # hand rest: a plate, longer on the palm side
+    extrude depth=7mm at=(0, 43mm, -3mm) rot=(-90, 0, 0) round=2.5mm smooth=1 {
+      point 0 -27mm; point 17mm -20mm; point 24mm -2mm; point 21mm 17mm; point 9mm 31mm
+      point -9mm 31mm; point -21mm 17mm; point -24mm -2mm; point -17mm -20mm
+    }
+    # handle: a spline through the palm. size is (side, front, back): the back swells into the palm
+    sweep power=2.4 cap=2mm blend=6mm {
+      key at=(0,  42mm,  0mm) size=(16mm, 18mm, 17mm)
+      key at=(0,  60mm,  1mm) size=(14mm, 16mm, 16.5mm)
+      key at=(0,  84mm,  4mm) size=(15.5mm, 16.5mm, palm)
+      key at=(0, 108mm,  9mm) size=(13.5mm, 15.5mm, 17mm)
+      key at=(0, 130mm, 16mm) size=(14mm, 16mm, 15.5mm)
+      key at=(0, 150mm, 22mm) size=(15mm, 14mm, 15mm)
+    }
+    # head: from the control face, forward over the trigger finger
+    sweep up=(0, 1, 0) power=2.7 cap0=1.5mm cap1=8mm blend=9mm {
+      key at=(0, 172mm,  2mm) size=(21mm, 23mm, 25mm)
+      key at=(0, 161mm, 18mm) size=(20mm, 20mm, 20mm)
+      key at=(0, 155mm, 36mm) size=(16.5mm, 16mm, 15mm)
+      key at=(0, 150mm, 52mm) size=(11mm, 11mm, 10mm)
+    }
+    # boss for the finger switch, on the left
+    capsule r=8mm from=(8mm, 107mm, 15mm) to=(13mm, 110mm, 23mm) blend=7mm
+
+    # the control face: a shield-shaped well with a bright lip
+    paint StickEdge { use on-face { use face-outline grow=1.8mm deep=5mm } }
+    cut { use on-face { use face-outline deep=3.6mm } }
+    paint StickRubber { use on-face { use face-outline grow=0.1mm deep=3.8mm } }
+
+    # rubber: a strip down the spine under the palm, and a pad each side for the fingers
+    paint StickRubber {
+      sweep power=6 {
+        key at=(0, 54mm, -17mm) size=(5.5mm, 7mm)
+        key at=(0, 84mm, -16mm) size=(6.5mm, 7mm)
+        key at=(0, 108mm, -9mm) size=(6mm, 7mm)
+        key at=(0, 140mm, 0mm) size=(5mm, 7mm)
+      }
+    }
+    paint StickRubber {
+      mirror x {
+        extrude depth=16mm at=(16mm, 0, 0) rot=(0, 90, 0) {      # drawn from the side: x is back, y is up
+          point -12mm 56mm; point 2mm 56mm; point 0mm 84mm; point -15mm 90mm
+        }
+      }
+    }
+  }
+
+  # ---- Controls ----
+  use on-face {
+    group at=(0, 0, -3.6mm) {
+      use trim-hat      at=(8mm, 9mm, 0) r=7.5mm height=10mm sides=(few)
+      use status-light  at=(-9mm, 16mm, 0.5mm)
+      use push-button   at=(-10mm, 7.5mm, 0) r=3.6mm height=5.5mm sides=(few)
+      use ribbed-switch at=(-6mm, -6mm, 0) r=4.6mm sides=(few) ribs=if(fine, 2, 0)
+      if (fine) { use four-way at=(7.5mm, -8.5mm, 0) r=6mm height=4mm }
+      if (fine == 0) { block ControlDark name=pad size=(9mm, 4mm, 4mm) at=(7.5mm, -8.5mm, 1mm) }
+    }
+  }
+  group at=(15.6mm, 111.5mm, 27.6mm) dir=(0.5, 0.29, 0.8) {
+    if (fine) { use ribbed-switch r=5.4mm height=5.5mm }
+    if (fine == 0) { block ControlBlack name=switch size=(8mm, 8mm, 9mm) }
+  }
+  if (fine) { mirror x { use bolt at=(16.2mm, 137mm, 20mm) dir=(1, 0, 0) r=2mm height=1.4mm } }
+
+  # the trigger: a curved blade under the head
+  joint trigger at=(0, 146mm, 37mm) axis=(1, 0, 0) min=0 max=14 {
+    loft ControlRed name=trigger sides=if(fine, 6, 4) steps=1 power=3 open=start {
+      key at=(0,   2mm, 0mm) size=(5mm, 4mm)
+      key at=(0,  -9mm, -1mm) size=(5mm, 3mm)
+      key at=(0, -18mm, 1mm) size=(4.6mm, 2.6mm)
+      key at=(0, -26mm, 6mm) size=(4mm, 2.2mm)
+    }
+  }
+}
+
+# The control face's own frame: x right, y up the face, z out toward the pilot. Holds whatever is given in { }.
+component on-face {
+  group at=(0, 172mm, 2mm) rot=(-35, 180, 0) { children }
+}
+
+# The control face's outline: broad at the top, narrowing into the handle. Shapes only, so it can cut or paint.
+component face-outline {
+  param grow=0 deep=4mm
+  extrude depth=(deep * 2) {
+    point (-17mm - grow) (19mm + grow) round=8mm
+    point (17mm + grow) (19mm + grow) round=8mm
+    point (18mm + grow) 0 round=20mm
+    point (9mm + grow) (-23mm - grow) round=5mm
+    point (-9mm - grow) (-23mm - grow) round=5mm
+    point (-18mm - grow) 0 round=20mm
+  }
+}

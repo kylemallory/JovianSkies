@@ -1,0 +1,50 @@
+# Housings for cockpit displays. The glass is in the XY plane facing -Z (the pilot), centred on the origin, so a display
+# mounts where its glass should be. As the pilot sees it, +X is left.
+
+material BezelBlack color="#24272b" metal=0.35 rough=0.55
+material BezelEdge  color="#5b6067" metal=0.8  rough=0.42
+
+component display-housing {
+  param display=0 w=300mm h=200mm
+  param bezel=15mm depth=62mm corner=9mm      # bezel: its width round the glass
+  param hood=22mm                             # how far the glare hood reaches toward the pilot; 0 for none
+  param keys=0 mount=1                        # soft keys along the bottom bezel; the clamp behind
+
+  let W=(w + 2 * bezel) H=(h + 2 * bezel)
+
+  screen (display) size=(w, h) corner=(corner * 0.55) at=(0, 0, -0.5mm)
+
+  # The shell, from the mount forward to the bezel's face. Boxy, so a loft: regular rings keep long edges dead straight
+  loft BezelBlack name=shell up=(0, 1, 0) corner=(corner) sides=16 steps=1 crease=40 open=end {
+    key at=(0, 0, depth)         size=(W / 2 - 0.46 * depth, H / 2 - 0.46 * depth)
+    key at=(0, 0, depth - 5mm)   size=(W / 2 - 0.40 * depth, H / 2 - 0.40 * depth)
+    key at=(0, 0, depth * 0.30)  size=(W / 2, H / 2)
+    key at=(0, 0, -2.5mm)        size=(W / 2, H / 2)
+    key at=(0, 0, -5mm)          size=(W / 2 - 2.5mm, H / 2 - 2.5mm) corner=(corner - 2.5mm)
+    key at=(0, 0, -5.3mm)        size=(w / 2 + 2.6mm, h / 2 + 2.6mm) corner=(corner * 0.55)
+  }
+  # the sloping edge of the well the glass sits in
+  loft BezelEdge name=well up=(0, 1, 0) corner=(corner * 0.55) sides=16 steps=1 open=both inside=1 {
+    key at=(0, 0, -5.3mm) size=(w / 2 + 2.6mm, h / 2 + 2.6mm)
+    key at=(0, 0, 0)      size=(w / 2 - 0.3mm, h / 2 - 0.3mm) corner=(corner * 0.4)
+  }
+  if (hood > 0) {      # the glare hood: an open tray over the top edge, thinner toward its lip
+    loft BezelBlack name="hood" up=(0, 1, 0) corner=1.5mm sides=8 steps=1 {
+      key at=(0, H / 2 + 1.5mm, depth * 0.30)   size=(W / 2 - 1mm, 1.5mm)
+      key at=(0, H / 2 + 2.5mm, 0)              size=(W / 2, 2.8mm)
+      key at=(0, H / 2 + 1.5mm, -5mm - hood)    size=(W / 2 - 4mm, 1.5mm)
+    }
+  }
+
+  repeat (keys) as=i {
+    block BezelEdge name=key size=(w / keys * 0.5, 5.5mm, 3mm) at=((i - (keys - 1) / 2) * w / keys, -h / 2 - bezel / 2, -5.8mm)
+  }
+  if (mount) {
+    block BezelBlack name=mount-plate size=(60mm, 40mm, 8mm) at=(0, 0, depth + 2mm) chamfer=3mm
+    turn BezelEdge name=mount-collar sides=12 open=1 { point 15mm (depth + 5mm); point 15mm (depth + 11mm); point 12mm (depth + 13mm); point 0 (depth + 13mm) }
+    # cooling fins either side of the mount
+    mirror x { repeat 4 as=i { block BezelBlack name=fin size=(2.5mm, h * 0.5, 7mm) at=(52mm + i * 13mm, 0, depth + 2.5mm) } }
+    anchor back at=(0, 0, depth + 13mm)
+  }
+  socket arm type="cockpit.display-arm" at=(0, 0, depth + 13mm)
+}

@@ -4,6 +4,14 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: Part forge: sculpted parts from a declarative language
+
+- **A general part builder,** beside `sj_partgen`, not a replacement for it yet. Parts are written as `.forge` definitions that import and nest components (`partforge.md`).
+- **Blended distance fields and spline sweeps for sculpted forms; directly drawn lofts, turns and blocks for the rest.** Meshing a field wobbles long straight edges on a small budget; a loft keeps them exact.
+- **Density is a dial, not a rewrite** (owner): one figure scales the whole part, with sliders in the preview. Counts within 10–15% of a target are fine.
+- **Joints and IK are inputs only** (owner). The mesh is static and the part format gains no fields.
+- **Nothing is exported unseen:** the preview shows the four-panel sheet, and exporting the PNG or the part is a separate approval. The command line can also export directly.
+
 ### 2026-12-29: The gunsight's lower field, a master caution strip, one look for HUD and screens
 
 From the cockpit recheck (owner picked items 1, 3 and 5 of the five priorities):

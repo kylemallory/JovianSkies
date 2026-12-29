@@ -96,6 +96,29 @@ if(SJ_BUILD_APP)
   )
   target_include_directories(sj_partgen PRIVATE tools/partgen)
   target_link_libraries(sj_partgen PRIVATE sj_assets sj_core)
+
+  # Part forge: ship and cockpit parts from .forge definitions (docs/partforge.md; dev tool).
+  add_library(sj_forge STATIC
+    tools/partforge/Lang.cpp
+    tools/partforge/Field.cpp
+    tools/partforge/Mesher.cpp
+    tools/partforge/Skin.cpp
+    tools/partforge/Build.cpp
+    tools/partforge/Export.cpp
+    tools/partforge/Preview.cpp
+  )
+  target_include_directories(sj_forge PUBLIC tools/partforge)
+  target_link_libraries(sj_forge PUBLIC sj_assets)
+  add_executable(sj_partforge tools/partforge/main.cpp tools/partforge/Window.cpp)
+  target_link_libraries(sj_partforge PRIVATE sj_forge)
+  add_executable(sj_forge_tests tests/test_forge.cpp)
+  target_link_libraries(sj_forge_tests PRIVATE sj_forge)
+  target_compile_definitions(sj_forge_tests PRIVATE SJ_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME forge COMMAND sj_forge_tests units)
+  add_test(NAME forge_parts COMMAND sj_forge_tests parts)
+  set_tests_properties(forge PROPERTIES LABELS "fast;commit")
+  set_tests_properties(forge_parts PROPERTIES LABELS commit)
+
   qt_add_executable(jovian-skies
     src/app/main.cpp
     src/app/Audio.cpp
@@ -160,7 +183,7 @@ if(SJ_BUILD_APP)
     qt_add_resources(jovian-skies "sfx" PREFIX "/" FILES ${SJ_SFX_FILES})
   endif()
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    foreach(t jovian-skies sj_assets sj_asset_tests sj_partgen sj_cmd sj_cmd_tests sj_bus sj_bus_tests)
+    foreach(t jovian-skies sj_assets sj_asset_tests sj_partgen sj_forge sj_partforge sj_forge_tests sj_cmd sj_cmd_tests sj_bus sj_bus_tests)
       target_compile_options(${t} PRIVATE -Wall -Wextra)
     endforeach()
   endif()

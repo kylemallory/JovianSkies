@@ -1,0 +1,27 @@
+# The Metis's four cockpit displays, from one housing. Glass sizes match the screens in assets/ships/metis.ship.json.
+import "../lib/housings.forge"
+
+part "cockpit/display-left" {
+  name "Left display"; category cockpit; attach "cockpit.display"
+  description "Side display in a hooded housing with soft keys (Display0)."
+  spec mass_kg=0
+  use display-housing display=0 w=387.5mm h=242.5mm keys=6
+}
+part "cockpit/display-right" {
+  name "Right display"; category cockpit; attach "cockpit.display"
+  description "Side display in a hooded housing with soft keys (Display2)."
+  spec mass_kg=0
+  use display-housing display=2 w=387.5mm h=242.5mm keys=6
+}
+part "cockpit/display-center" {
+  name "Centre display"; category cockpit; attach "cockpit.display"
+  description "Console display for the ship diagram (Display1)."
+  spec mass_kg=0
+  use display-housing display=1 w=290mm h=230mm hood=12mm keys=4
+}
+part "cockpit/display-top" {
+  name "Overhead status strip"; category cockpit; attach "cockpit.display"
+  description "Shallow status strip above the forward view (Display3)."
+  spec mass_kg=0
+  use display-housing display=3 w=560mm h=105mm depth=40mm hood=0 bezel=12mm
+}

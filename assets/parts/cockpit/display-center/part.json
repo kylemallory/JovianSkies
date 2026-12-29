@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/display-center",
+  "name": "Centre display",
+  "category": "cockpit",
+  "attach": "cockpit.display",
+  "description": "Console display for the ship diagram (Display1).",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "arm", "type": "cockpit.display-arm", "pos": [0, 0, 0.075]}
+  ]
+}

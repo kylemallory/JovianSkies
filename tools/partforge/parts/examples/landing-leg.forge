@@ -1,0 +1,54 @@
+# An example that isn't a cockpit part: a jointed landing leg, its foot placed by inverse kinematics.
+# `reach` and `drop` say where the foot goes; the hip and knee follow, and the result is baked into a static mesh.
+import "../lib/controls.forge"
+
+part "examples/landing-leg" {
+  name "Landing leg"
+  category structure
+  attach "structure.leg"
+  description "Two-link landing leg with a forged knee and a level foot pad."
+  spec mass_kg=180
+  param reach=1.05m drop=1.35m
+  slider "reach" min=0.4m max=1.5m
+  slider "drop" min=0.6m max=1.7m
+  triangles 1500
+
+  # the hip: a cast bracket, its boss blended into the plate, with a slot for the thigh
+  body Hull name=bracket detail=8mm tolerance=2mm {
+    box size=(0.36m, 0.09m, 0.40m) at=(0, 0.17m, 0) round=20mm
+    cylinder r=0.10m length=0.30m dir=(1, 0, 0) blend=60mm
+    cut blend=8mm { box size=(0.17m, 0.26m, 0.6m) at=(0, -0.02m, 0) }
+    paint Gold { cylinder r=0.055m length=0.4m dir=(1, 0, 0) }
+  }
+  mirror x { mirror z { use bolt at=(0.14m, 0.125m, 0.16m) dir=(0, -1, 0) r=16mm height=12mm } }
+
+  joint hip axis=(1, 0, 0) min=-150 max=60 rest=-60 {
+    use link as=thigh length=0.95m r=0.085m
+    joint knee at=(0, 0, 0.95m) axis=(1, 0, 0) min=5 max=160 rest=80 {
+      use link as=shin length=0.95m r=0.062m
+      anchor ankle at=(0, 0, 0.95m)
+    }
+  }
+  ik tip=@ankle target=(0, -drop, reach) joints=2
+
+  # the pad stays level wherever the leg puts it
+  group at=@ankle dir=(0, 1, 0) {
+    turn Hull name=pad sides=16 { point 0.20m -0.085m; point 0.24m -0.06m; point 0.22m -0.04m; point 0.09m 0; point 0.07m 0.03m; point 0 0.05m }
+  }
+}
+
+# A forged link from the origin along +Z: an eye at each end, a waisted web between, lightened by a groove
+component link {
+  param length=1m r=0.08m
+  body Hull name=link detail=7mm tolerance=1.8mm {
+    cylinder r=(r) length=(r * 1.8) dir=(1, 0, 0) round=6mm
+    cylinder r=(r * 0.85) length=(r * 1.8) dir=(1, 0, 0) at=(0, 0, length) round=6mm
+    sweep up=(0, 1, 0) power=3 blend=(r * 0.5) {
+      key at=(0, 0, 0) size=(r * 0.62, r * 0.85)
+      key at=(0, 0, length * 0.5) size=(r * 0.5, r * 0.6)
+      key at=(0, 0, length) size=(r * 0.55, r * 0.7)
+    }
+    cut blend=6mm { mirror x { capsule r=(r * 0.28) from=(r * 0.62, 0, length * 0.22) to=(r * 0.62, 0, length * 0.78) } }
+    paint Gold { cylinder r=(r * 0.5) length=(r * 3) dir=(1, 0, 0) }
+  }
+}

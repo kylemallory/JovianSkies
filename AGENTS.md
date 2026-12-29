@@ -66,6 +66,7 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes, on 
 - **Sound effects:** `tools/make_sfx.sh [out-dir]` generates them with ElevenLabs (same key), heard through the hull as space is silent. The first trial was rejected (2026-12-28). Weapon shots use the user's own samples in `assets/sfx/weapons/` (`snd.plasma`, `snd.coilgun`); everything else is synthesised.
 - **New or changed asset files** are picked up by cmake's glob on the next build. The game embeds `assets/`, so rebuild after editing them, or run with `--assets assets`.
 - **Built-in ships:** `sj_partgen --out assets` writes them from code (`tools/partgen`). It keeps existing files unless given `--force`; never use `--force` on parts someone has edited by hand.
+- **Sculpted parts:** `sj_partforge preview <file.forge>` builds a part from a definition, with sliders for triangle density (`tools/partforge`, `docs/partforge.md`).
 - **Releases:**
   - `.github/workflows/release.yml` builds, tests and packages all three platforms on every push to `develop` (and `ci/**` branches). Each job also launches the packaged game and uploads a 60-frame screenshot (`screenshot-<os>` artifacts), so every platform is seen to run.
   - Pushing a tag `v*` publishes a GitHub Release with the Windows installer and zip, the macOS .dmg and the AppImage, using `packaging/release-notes.md`. All come from one commit, so they share a build id and can play together.
@@ -83,7 +84,7 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes, on 
 | `src/assets/` | Shape library, OBJ/MTL, part and ship files, assembly, skins (Qt Core/Gui, no OpenGL) |
 | `src/app/` | Qt client: renderer, HUD, input, `GameWindow`, LAN networking (`Net`), audio |
 | `assets/` | `palette.json`, `parts/`, `ships/`, `voice/`. Embedded as Qt resources. |
-| `tools/` | `partgen/` (ship generator), `make_voice.sh`, `make_appimage.sh` |
+| `tools/` | `partgen/` (ship generator), `partforge/` (part builder), `make_voice.sh`, `make_appimage.sh` |
 | `tests/` | `test_core.cpp`, `test_assets.cpp` (plain asserts, no framework) |
 | `docs/` | Design notes, journal, ship-parts reference, mockups |
 
