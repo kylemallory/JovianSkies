@@ -510,7 +510,8 @@ void buildMetis(Out& out) {
             QMatrix4x4 lip = m; lip.translate(0, 0.24f, -0.03f);
             p.add("Ring", gen::box(0.175f, 0.006f, 0.006f), lip);   // a thin metal rim (cyan is the gunsight pane's)
         }
-        screen(1, 0.f, -56.f, 0.76f, 0.29f, 0.23f);
+        // Raised so its top edge shows at the bottom of the default view (80 deg: 40 deg down): the pilot knows it's there
+        screen(1, 0.f, -46.f, 0.76f, 0.29f, 0.23f);
         for (float az : {-22.f, 22.f}) for (int r = 0; r < 2; ++r) for (int k = 0; k < 3; ++k) {   // switch caps either side
             const float a = az + (k - 1.f) * 6.f, e = -50.f - r * 8.f;
             const QVector3D dir(std::sin(a * d) * std::cos(e * d), std::sin(e * d), std::cos(a * d) * std::cos(e * d));
@@ -616,7 +617,9 @@ void buildMetis(Out& out) {
                 p.add("Pipe", gen::box(0.014f, 0.014f, 0.05f), orientZ(at * (R - 0.155f), at));
             }
         }
-        screen(3, 0.f, -44.f, 0.76f, 0.38f, 0.072f);   // the status strip on the shelf above the diagram
+        // The status console overhead, just inside the default view (25-35 deg up), above the gunsight pane: notices are
+        // read without looking down. Its arm runs out to the shell along the line of sight, hidden behind it
+        screen(3, 0.f, 30.f, 0.82f, 0.56f, 0.105f);
         // Seat: pan, back and armrests with side-sticks; the arms are braced under load
         // The pilot: torso and thighs in a dark flight suit, a five-point harness in dark webbing
         // Torso, grey flight suit: kept low and slim, so looking down you see the harness and lap past it, not a wall
@@ -714,10 +717,10 @@ void buildMetis(Out& out) {
         sc.set("id", id); sc.set("display", display); sc.set("size", J::arr({w, h})); sc.set("task", task);
         s.screens.push(sc);
     };
-    screen("cockpit.left", 0, 512, 320, "systems.brief");
+    screen("cockpit.left", 0, 512, 320, "systems");
     screen("cockpit.center", 1, 400, 346, "ship.aim");
-    screen("cockpit.right", 2, 512, 320, "navigation.brief");
-    screen("cockpit.top", 3, 640, 120, "status.brief");
+    screen("cockpit.right", 2, 512, 320, "navigation");
+    screen("cockpit.top", 3, 1024, 192, "status");
     for (int side = 0; side < 2; ++side) {
         const QString X = side == 0 ? "L" : "R";
         J& arm = s.node("arm_" + X, "body", pid("crescent_arm"));
