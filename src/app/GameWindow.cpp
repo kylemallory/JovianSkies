@@ -311,7 +311,9 @@ CameraState GameWindow::camera() const {
         const Quat tilt = Quat::fromAxisAngle({1, 0, 0}, headTilt_.x) * Quat::fromAxisAngle({0, 1, 0}, headTilt_.y) *
                           Quat::fromAxisAngle({0, 0, 1}, headTilt_.z);
         cam.q = (s.qPod * head * tilt).normalized();
-        cam.pos = pod + s.qPod.rotate(head.rotate(s.spec->eye) + headOff_);
+        // The head turns about the eye, not the pod's origin: in a fixed cockpit the eye sits metres from it (Thebe 2.5 m),
+        // and swinging it round the origin put the camera outside the hull. (A gimballed pod's eye is its origin.)
+        cam.pos = pod + s.qPod.rotate(s.spec->eye + headOff_);
         if (s.tel.burning && world_.self.alive) {   // a little structure-borne shake under thrust
             const double a = 0.0025 * s.tel.throttle;
             auto* r = QRandomGenerator::global();
