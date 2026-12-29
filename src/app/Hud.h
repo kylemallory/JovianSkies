@@ -80,6 +80,7 @@ struct DisplayTask {
     QSizeF design;        // layout size (logical px), scaled to fit; empty: a full-screen layer drawn in viewport coordinates
     bool panel = false;   // on the HUD, drawn over a translucent backdrop
     void (*draw)(QPainter& p, const QSizeF& area, const HudContext& c) = nullptr;
+    bool bleed = false;   // on a cockpit screen, drawn to its edges (it draws its own frame): no bezel line or margin
 };
 const std::vector<DisplayTask>& displayTasks();
 const DisplayTask* displayTask(const QString& id);

@@ -457,11 +457,13 @@ QImage Surfaces::drawScreen(const ScreenSurface& s, const HudContext& c) const {
     p.setRenderHint(QPainter::TextAntialiasing);
     const QRectF r(0, 0, s.def.width, s.def.height);
     if (identify) { drawTestPattern(p, r, s.def.id, s.task + (s.power != Power::On ? QString(" (%1)").arg(powerName(s.power)) : QString()), true); return img; }
-    if (!s.def.transparent) {
+    const DisplayTask* t = s.task.isEmpty() ? nullptr : displayTask(s.task);
+    const bool bleed = t && t->bleed && s.power == Power::On;   // it draws its own frame, right to the glass's edge
+    if (!s.def.transparent && !bleed) {
         p.setPen(QPen(QColor(52, 66, 75), 3));
         p.drawRect(r.adjusted(4, 4, -4, -4));
     }
     if (s.power == Power::Off) { drawOffline(p, r, true); return img; }
-    if (const DisplayTask* t = s.task.isEmpty() ? nullptr : displayTask(s.task)) drawTaskIn(p, *t, r.adjusted(6, 6, -6, -6), c, "c", 10, false);
+    if (t) drawTaskIn(p, *t, bleed ? r : r.adjusted(6, 6, -6, -6), c, "c", 10, false);
     return img;
 }

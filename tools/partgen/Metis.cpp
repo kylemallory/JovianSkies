@@ -477,8 +477,9 @@ void buildMetis(Out& out) {
         // Systems left and navigation right: fully in the default view, low and out of the line of fire
         // Side screens: inboard and up from where they were (15-33 deg out, 14-26 deg down), so both are whole in the
         // narrowest view players use (60 deg: about +-37 deg across, +-30 deg up and down)
-        screen(0, 24.f, -18.5f, 0.8f, 0.25f, 0.156f, true);
-        screen(2, -24.f, -18.5f, 0.8f, 0.25f, 0.156f, true);
+        // 24% larger (owner, 2026-12-29: too small in flight), grown outward and down so the inboard and top edges stay put
+        screen(0, 26.1f, -19.8f, 0.8f, 0.31f, 0.194f, true);
+        screen(2, -26.1f, -19.8f, 0.8f, 0.31f, 0.194f, true);
         {   // A breaker strip on the left sill, beside the coaming's end
             const float az = 25.f, e = -39.5f;
             const QVector3D dir(std::sin(az * d) * std::cos(e * d), std::sin(e * d), std::cos(az * d) * std::cos(e * d));
@@ -510,8 +511,8 @@ void buildMetis(Out& out) {
             QMatrix4x4 lip = m; lip.translate(0, 0.24f, -0.03f);
             p.add("Ring", gen::box(0.175f, 0.006f, 0.006f), lip);   // a thin metal rim (cyan is the gunsight pane's)
         }
-        // Raised so its top edge shows at the bottom of the default view (80 deg: 40 deg down): the pilot knows it's there
-        screen(1, 0.f, -46.f, 0.76f, 0.29f, 0.23f);
+        // Raised to just under the gun tips (top edge about 29 deg down), whole in the default view
+        screen(1, 0.f, -37.5f, 0.76f, 0.29f, 0.23f);
         for (float az : {-22.f, 22.f}) for (int r = 0; r < 2; ++r) for (int k = 0; k < 3; ++k) {   // switch caps either side
             const float a = az + (k - 1.f) * 6.f, e = -50.f - r * 8.f;
             const QVector3D dir(std::sin(a * d) * std::cos(e * d), std::sin(e * d), std::cos(a * d) * std::cos(e * d));
@@ -619,7 +620,7 @@ void buildMetis(Out& out) {
         }
         // The status console overhead, just inside the default view (25-35 deg up), above the gunsight pane: notices are
         // read without looking down. Its arm runs out to the shell along the line of sight, hidden behind it
-        screen(3, 0.f, 30.f, 0.82f, 0.56f, 0.105f);
+        screen(3, 0.f, 34.f, 0.82f, 0.56f, 0.105f);   // near the top of the 80 deg view
         // Seat: pan, back and armrests with side-sticks; the arms are braced under load
         // The pilot: torso and thighs in a dark flight suit, a five-point harness in dark webbing
         // Torso, grey flight suit: kept low and slim, so looking down you see the harness and lap past it, not a wall
@@ -717,9 +718,9 @@ void buildMetis(Out& out) {
         sc.set("id", id); sc.set("display", display); sc.set("size", J::arr({w, h})); sc.set("task", task);
         s.screens.push(sc);
     };
-    screen("cockpit.left", 0, 512, 320, "systems");
-    screen("cockpit.center", 1, 400, 346, "ship.aim");
-    screen("cockpit.right", 2, 512, 320, "navigation");
+    screen("cockpit.left", 0, 640, 400, "systems");     // the 512x320 layout drawn at 1.25x: crisper on the larger glass
+    screen("cockpit.center", 1, 400, 318, "ship");       // the glass's shape (0.29 x 0.23 m)
+    screen("cockpit.right", 2, 640, 400, "navigation");
     screen("cockpit.top", 3, 1024, 192, "status");
     for (int side = 0; side < 2; ++side) {
         const QString X = side == 0 ? "L" : "R";
