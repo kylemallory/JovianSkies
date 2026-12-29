@@ -4,6 +4,13 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: Critical gauges blink and the alarm repeats
+
+- A critical cockpit is never static or silent (owner). Every critical gauge, its label, the panel's edge and its MASTER CAUTION tag blink, about 0.4 s on, 0.2 s off, in step on all screens.
+- While heat, hull, dose, oxygen or propellant is at its gauge's critical line, the critical alarm sounds every 2 s, starting 1 s after it goes critical so it doesn't sound over the voice line's chime.
+- The voice line is still said once; it isn't repeated while the value holds.
+- `alarm.silence` (not bound by default) quiets the alarms sounding now. Each sounds again if its value gets 2% worse (dose 0.1 Sv), and a new critical sounds as usual. The blinking continues.
+
 ### 2026-12-29: Stylized cockpit screens; radiation and oxygen tracked
 
 The owner reviewed the second Metis review's result: the trimmed "brief" screens dropped information players relied on, and the minimalist look was flat. Screens were mocked up first (claude.ai artifact "Metis cockpit screen gauges"), then built.

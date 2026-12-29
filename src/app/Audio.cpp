@@ -448,6 +448,7 @@ void Audio::hit() { if (d_->synth) d_->synth->trigger(Voice::Hit); }
 void Audio::explosion() { if (d_->synth) d_->synth->trigger(Voice::Explosion); }
 void Audio::spawn() { if (d_->synth) d_->synth->trigger(Voice::Spawn); }
 void Audio::warning() { if (d_->synth) d_->synth->trigger(Voice::Warning); }
+void Audio::alarm() { if (d_->synth) d_->synth->trigger(Voice::Critical); }
 void Audio::coilgun() { if (d_->synth && !d_->fire(d_->coil, 0.55f)) d_->synth->trigger(Voice::Coil); }
 void Audio::setWeaponSounds(int plasma, int coilgun) { d_->plasma = plasma; d_->coil = coilgun; }
 void Audio::impact(bool slug) { if (d_->synth) d_->synth->trigger(slug ? Voice::ImpactSlug : Voice::ImpactPlasma); }
@@ -477,6 +478,7 @@ void Audio::hit() {}
 void Audio::explosion() {}
 void Audio::spawn() {}
 void Audio::warning() {}
+void Audio::alarm() {}
 void Audio::coilgun() {}
 void Audio::setWeaponSounds(int, int) {}
 void Audio::impact(bool) {}

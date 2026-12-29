@@ -1,4 +1,6 @@
 #pragma once
+
+#include <array>
 // Main window: input, camera modes, fixed-step simulation loop, networking, rendering, HUD,
 // sound and cockpit alerts.
 
@@ -182,6 +184,14 @@ private:
     double lastHealth_ = sj::kShipHealth, hullDamageCooldown_ = 0, incomingCooldown_ = 0;
     bool heatWarned_ = false, heatCritWarned_ = false, propLowWarned_ = false, propCritWarned_ = false;
     bool hullCritWarned_ = false, altitudeWarned_ = false, dryLogged_ = false, atmoWarned_ = false;
+    // The critical alarm: heat, hull, dose, oxygen and propellant, at the SYSTEMS gauges' critical lines. Each quantity's
+    // "worse" is a number that rises as it gets worse; a silenced quantity sounds again once it is 2% (dose: 0.1 Sv) worse
+    static constexpr int kAlarms = 5;
+    void criticalState(std::array<bool, kAlarms>& crit, std::array<double, kAlarms>& worse) const;
+    QString silenceAlarms();
+    std::array<bool, kAlarms> alarmSilenced_{};
+    std::array<double, kAlarms> alarmSilencedAt_{};
+    double alarmTimer_ = 1.0;
     int acquiredId_ = -999, seenLevelUps_ = 0, seenWaveUps_ = 0, seenFriendlyHits_ = 0;
     std::map<int, double> hitBy_;   // attacker id -> game time of its last hit on us
     double friendlyCooldown_ = 0;

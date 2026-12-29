@@ -1804,11 +1804,15 @@ const QColor kCy(95, 216, 255), kAm(255, 176, 32), kRd(255, 59, 47), kWh(223, 24
 const QColor kHostile(255, 150, 130), kHostileEdge(122, 51, 48);
 
 QColor alpha(QColor c, int a) { c.setAlpha(a); return c; }
-QColor tone(int lv) { return lv >= 2 ? kRd : lv == 1 ? kAm : kCy; }
-QColor valueTone(int lv) { return lv >= 2 ? QColor(255, 106, 90) : lv == 1 ? QColor(255, 200, 90) : kWh; }
-QColor labelTone(int lv) { return lv >= 2 ? QColor(255, 106, 90) : lv == 1 ? QColor(255, 200, 90) : kLbl; }
+// Critical blinks: every critical gauge, label and edge drops to a dull red for part of each 0.6 s (in step on every screen,
+// from the wall clock). Set by each stylized task from its context before drawing
+double gBlinkClock = 0;
+bool blinkOff() { return std::fmod(gBlinkClock, 0.6) > 0.38; }
+QColor tone(int lv) { return lv >= 2 ? (blinkOff() ? QColor(96, 30, 26) : kRd) : lv == 1 ? kAm : kCy; }
+QColor valueTone(int lv) { return lv >= 2 ? (blinkOff() ? QColor(128, 52, 46) : QColor(255, 106, 90)) : lv == 1 ? QColor(255, 200, 90) : kWh; }
+QColor labelTone(int lv) { return lv >= 2 ? (blinkOff() ? QColor(128, 52, 46) : QColor(255, 106, 90)) : lv == 1 ? QColor(255, 200, 90) : kLbl; }
 QColor dimTone(int lv) { return lv >= 2 ? QColor(48, 22, 20) : lv == 1 ? QColor(46, 36, 16) : kCellDim; }
-QColor edgeTone(int lv) { return lv >= 2 ? QColor(120, 46, 42) : lv == 1 ? QColor(120, 96, 44) : kEdge; }
+QColor edgeTone(int lv) { return lv >= 2 ? (blinkOff() ? QColor(64, 26, 24) : QColor(150, 52, 46)) : lv == 1 ? QColor(120, 96, 44) : kEdge; }
 int hiLevel(double v, double caution, double critical) { return v >= critical ? 2 : v >= caution ? 1 : 0; }
 int loLevel(double v, double caution, double critical) { return v <= critical ? 2 : v <= caution ? 1 : 0; }
 QColor mix(const QColor& a, const QColor& b, double t) {
@@ -2001,6 +2005,7 @@ QString doseText(double sv) { return sv < 0.01 ? fmt(sv * 1000, 2) + " mSv" : sv
 
 // SYSTEMS: heat, hull, radiation and oxygen dials; the coilguns, g-load, and propellant with its delta-v; five chips
 void taskSystems(QPainter& p, const QSizeF& a, const HudContext& c) {
+    sty::gBlinkClock = c.wallClock;
     using namespace sty;
     const World& w = *c.world;
     const Ship& s = w.ship;
@@ -2145,6 +2150,7 @@ double drawSeenHull(QPainter& p, const QRectF& box, const RemoteShip& t, const S
 // NAVIGATION in a fight: the target drawn as we see it (identity and attitude at a glance), its name, class, range,
 // closing speed and hull; under it the other hostiles by range with bearing scopes. Weapon timing stays at the aim
 void navFight(QPainter& p, const QSizeF& a, const HudContext& c) {
+    sty::gBlinkClock = c.wallClock;
     using namespace sty;
     const World& w = *c.world;
     const Ship& s = w.ship;
@@ -2258,6 +2264,7 @@ void navFight(QPainter& p, const QSizeF& a, const HudContext& c) {
 // The centre console: our ship and its pod against the aim, in the screens' look. The edge takes the hull's level;
 // with the damage milestone each part will light by its own state
 void taskShip(QPainter& p, const QSizeF& a, const HudContext& c) {
+    sty::gBlinkClock = c.wallClock;
     using namespace sty;
     const World& w = *c.world;
     const Ship& s = w.ship;
@@ -2375,6 +2382,7 @@ void taskNavigation(QPainter& p, const QSizeF& a, const HudContext& c) {
 
 // The overhead strip: what the ship is doing, the last four notices (older ones fading), and four bars
 void taskStatus(QPainter& p, const QSizeF& a, const HudContext& c) {
+    sty::gBlinkClock = c.wallClock;
     using namespace sty;
     const World& w = *c.world;
     const Ship& s = w.ship;

@@ -3,6 +3,7 @@
 #include "assets/ShipPackage.h"
 #include "assets/ShipSpecBuild.h"
 #include "core/Constants.h"
+#include "core/LifeSupport.h"
 #include "core/Ephemeris.h"
 #include "core/TimeWarp.h"
 
@@ -603,6 +604,22 @@ void GameWindow::updateAlerts(double dt) {
     } else if (prop < 0.15 && !propLowWarned_) {
         propLowWarned_ = true; say(VoiceLine::PropellantLow, false, "Propellant low");
         qInfo("propellant low: %.0f kg left (%.0f s since spawn)", s.prop, world_.time - me.spawnedAt);
+    }
+    {   // The critical alarm repeats while a gauge is critical (the voice line is said once); alarm.silence quiets it until
+        // that quantity gets worse again or a new one goes critical
+        std::array<bool, kAlarms> crit;
+        std::array<double, kAlarms> worse;
+        criticalState(crit, worse);
+        bool sound = false;
+        for (int i = 0; i < kAlarms; ++i) {
+            const double step = i == 2 ? 0.1 : 0.02;
+            if (!crit[i]) alarmSilenced_[i] = false;
+            else if (alarmSilenced_[i] && worse[i] > alarmSilencedAt_[i] + step) alarmSilenced_[i] = false;
+            if (crit[i] && !alarmSilenced_[i]) sound = true;
+        }
+        alarmTimer_ -= dt;
+        if (!sound) alarmTimer_ = 1.0;   // the first burst a second after it goes critical: clear of the voice line's own chime
+        else if (alarmTimer_ <= 0) { audio_.alarm(); alarmTimer_ = 2.0; }
     }
     if (s.tel.dry && !dryLogged_) { dryLogged_ = true; qInfo("NO PROPELLANT: tank dry %.0f s after spawn", world_.time - me.spawnedAt); }
     // Altitude: periapsis under 30 km while descending
@@ -1212,6 +1229,25 @@ void GameWindow::mouseMoveEvent(QMouseEvent* e) {
     } else if (captured_) {
         rotateAim(-d.x() * kMouseSens * scale, d.y() * kMouseSens * scale, 0);
     }
+}
+
+void GameWindow::criticalState(std::array<bool, kAlarms>& crit, std::array<double, kAlarms>& worse) const {
+    const Ship& s = world_.ship;
+    const double heat = s.heat / s.spec->heatMax, hull = world_.self.health / kShipHealth, o2 = s.o2 / kO2Reserve;
+    const bool alive = world_.self.alive;
+    crit = {alive && heat >= 0.9, alive && hull <= 0.3, alive && s.dose >= kDoseCritical, alive && o2 <= kO2Critical, alive && s.prop < 800};
+    worse = {heat, -hull, s.dose, -o2, -s.prop / std::max(1.0, s.spec->propMax)};
+}
+
+QString GameWindow::silenceAlarms() {
+    std::array<bool, kAlarms> crit;
+    std::array<double, kAlarms> worse;
+    criticalState(crit, worse);
+    static const char* names[kAlarms] = {"heat", "hull", "radiation", "oxygen", "propellant"};
+    QStringList quiet;
+    for (int i = 0; i < kAlarms; ++i)
+        if (crit[i]) { alarmSilenced_[i] = true; alarmSilencedAt_[i] = worse[i]; quiet << names[i]; }
+    return quiet.isEmpty() ? QString("no alarms sounding") : "alarms silenced: " + quiet.join(", ") + " (they sound again if it gets worse)";
 }
 
 void GameWindow::wheelEvent(QWheelEvent* e) {

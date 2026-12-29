@@ -35,6 +35,7 @@ public:
     void explosion();
     void spawn();
     void warning();
+    void alarm();     // one burst of the critical alarm (repeated by the caller while a gauge is critical)
     void coilgun();
     // Which sample each weapon plays: 0 = the synthesised sound, 1..kWeaponSamples = assets/sfx/weapons/s<n>.wav.
     static constexpr int kWeaponSamples = 6;

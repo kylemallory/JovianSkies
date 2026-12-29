@@ -158,6 +158,9 @@ void GameWindow::registerCommands() {
     };
     c.addChoice("snd.plasma", "The plasma repeater's sound: a recorded sample (assets/sfx/weapons) or the synthesised one.", weaponSounds,
                 [this] { return settings_.plasmaSound; }, [this, changed](const QString& v) { settings_.plasmaSound = v; changed(); }, A);
+    c.addCommand("alarm.silence", "", "Silence the critical alarms sounding now. Each sounds again if its value gets worse, and a new one sounds "
+                 "as usual. The gauges keep blinking. Not bound by default (bind <key> alarm.silence).",
+                 [this](const QStringList&) { const QString r = silenceAlarms(); toast(r, 2.5); return r; });
     c.addCommand("snd.say", "<line>", "Play a voice callout with its chime (info, warning or critical), e.g. snd.say hull_critical. No argument lists them.",
                  [this](const QStringList& a) {
                      const QStringList names = Audio::lineNames();
