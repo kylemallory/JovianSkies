@@ -1056,6 +1056,10 @@ void GameWindow::paintGL() {
     screenTimer_ -= dt;
     if (cockpit_ && screenTimer_ <= 0) {   // refresh the cockpit displays at 10 Hz
         screenTimer_ = 0.1;
+        // Testing: SJ_SCREEN_DUMP=<dir> also writes each screen's image to <dir>/<screen id>.png (the last refresh wins)
+        static const QString dumpDir = qEnvironmentVariable("SJ_SCREEN_DUMP");
+        if (!dumpDir.isEmpty())
+            for (const ScreenSurface& sc : surfaces_.screens()) surfaces_.drawScreen(sc, hc).save(dumpDir + "/" + sc.def.id + ".png");
         for (const ScreenSurface& sc : surfaces_.screens()) {
             // Only a screen that's on runs its task; off shows its fixed card (uploaded once); hidden is dark glass
             const bool same = sc.shown && sc.shownPower == sc.power && !surfaces_.identify;

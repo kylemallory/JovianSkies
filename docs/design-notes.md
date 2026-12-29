@@ -4,6 +4,20 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: Stylized cockpit screens; radiation and oxygen tracked
+
+The owner reviewed the second Metis review's result: the trimmed "brief" screens dropped information players relied on, and the minimalist look was flat. Screens were mocked up first (claude.ai artifact "Metis cockpit screen gauges"), then built.
+
+- **Full information, gauge-led.** The SYSTEMS, NAVIGATION and status screens show everything they used to, as dials, segmented bars and chips with big numbers, not shortened lists. The text lists stay as `systems.list`, `navigation.list` and `status.list`.
+- **One look:** dark ground, faint grid, chamfered edge with lit corners, glow (the same line again in wider, fainter pens; the screens have no blur).
+- **Levels, not gradients:** each gauge is normal (cyan), caution (amber) or critical (red), and the whole gauge takes its level's colour; the panel's edge and title take the worst level on it, with a CAUTION or MASTER CAUTION tag. Thresholds: heat 70/90%, hull 50/30%, dose 0.25/1 Sv, oxygen 25/10%, propellant 25% / 800 kg.
+- **Numbers large, units small** beside them (a unit at full size ran into the dial).
+- **G-load per axis, centred:** eyeballs in/out (Gx), head-to-seat (Gz), lateral (Gy), each zero placed where that axis's limits put it (people take far more +G than −G). Amber while the governor holds the drives back on that axis.
+- **Propellant and delta-v on one bar:** the fill is propellant; its scale is marked in delta-v, so the marks spread toward the full end (dv = ve ln(m / (m − p))).
+- **Coilguns leave SYSTEMS** (a chip for now): weapons get their own armament display, generic over weapon types.
+- **The status strip returns overhead** (25–35° up, inside the default view); the ship diagram rises so its top edge shows at the bottom of the default view.
+- **Radiation and oxygen** (`core/LifeSupport`): the dose rate from Jupiter's belts, log-interpolated from published estimates (36 Sv/day unshielded at Io's orbit, 5.4 at Europa's), behind 99% pod shielding: about 15 mSv/h in low Io orbit, so radiation is a long-sortie and travel concern, not a fight one. Oxygen: 0.84 kg/day, three days carried. Both reset at spawn. **Neither harms the pilot yet** (crew effects are parked).
+
 ### 2026-12-29: HUD rules from the second Metis review
 
 - **Colour roles:** amber is the aim cue (pips, lead slot) and caution (heat 70–89%, low propellant, aligning). Red is a hostile or danger (heat from 90%, empty, the astern plate). Routine states are dim near-white (the coilgun charging after every shot); four amber readouts per routine shot wore the colour out. Green is only for allies. Every readout of one quantity uses the same rule.
@@ -581,6 +595,12 @@ Ships are built from **parts** (components) declared in data files. At startup e
 - **Remote projectiles are drawn on the same delay as remote ships.** Ships are interpolated 120 ms in the past, so their bolts are drawn 120 ms in the past too and leave the ship you see. Hit testing still uses true positions.
 
 ## Parked ideas
+
+**Cockpit displays to come** (owner, 2026-12-29)
+
+- **The ship diagram as a damage and systems display.** The centre screen's wireframe should show every essential part (drives, tanks, radiators, gimbal, weapons, pod) and light each by its state, so it earns its place in a fight. With the damage milestone.
+- **An armament display,** generic over weapon types (coilguns, repeaters, torpedoes, other ammunition): each mount, its rounds and its state. Needs a screen of its own.
+- **Crew effects of radiation and oxygen:** what a dose or a low tank does to the pilot (blurring, blackout, death), and leaks with hull damage.
 
 **Interplanetary travel with planetary packs** (user, 2026-12-28; its own milestone and design note. Touches factions and the chart plotter.)
 

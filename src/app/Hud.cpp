@@ -1,6 +1,7 @@
 #include "app/Hud.h"
 
 #include "core/Constants.h"
+#include "core/LifeSupport.h"
 
 #include <QFontMetrics>
 #include <QPainter>
@@ -1079,7 +1080,7 @@ void screenTitle(QPainter& p, const QSizeF& area, const QString& title) {
     p.fillRect(QRectF(14, 38, area.width() - 28, 2), QColor(52, 66, 75));
 }
 
-void taskSystems(QPainter& p, const QSizeF& area, const HudContext& c) {
+void taskSystemsList(QPainter& p, const QSizeF& area, const HudContext& c) {
     const Ship& s = c.world->ship;
     screenTitle(p, area, "SYSTEMS");
     const std::vector<Row> rs = systemsRows(s);
@@ -1095,7 +1096,7 @@ void taskShipAim(QPainter& p, const QSizeF& area, const HudContext& c) {
     drawBodyDiagram(p, c.world->ship, QRectF(6, 44, area.width() - 12, area.height() - 54));
 }
 
-void taskNavigation(QPainter& p, const QSizeF& area, const HudContext& c) {
+void taskNavigationList(QPainter& p, const QSizeF& area, const HudContext& c) {
     const World& w = *c.world;
     screenTitle(p, area, QString("NAVIGATION"));
     if (!c.nav.empty()) {   // navigating: the trip, then where we are
@@ -1734,7 +1735,7 @@ void taskBurnPreview(QPainter& p, const QSizeF& area, const HudContext& c) {
     }
 }
 
-void taskStatus(QPainter& p, const QSizeF& area, const HudContext& c) {
+void taskStatusList(QPainter& p, const QSizeF& area, const HudContext& c) {
     const int lines = 6;
     const double lh = area.height() / lines, w = area.width() - 28;
     const int px = int(lh * 0.62);
@@ -1757,6 +1758,589 @@ void taskStatus(QPainter& p, const QSizeF& area, const HudContext& c) {
     }
 }
 
+// ---- Stylized cockpit screens ------------------------------------------------------------------------------------------
+// One look for every screen, from the owner-approved mockups (2026-12-29, design notes): a dark ground with a faint grid,
+// a chamfered edge with lit corners, segmented dials and bars, big numbers. Every gauge has a level: normal (cyan),
+// caution (amber) or critical (red), and the whole gauge takes its level's colour; the panel's edge and title take the
+// worst level on it. The screens have no blur, so glow is the same line again in wider, fainter pens beneath it.
+namespace sty {
+const QColor kBg(6, 13, 18), kGrid(80, 170, 210, 18), kEdge(43, 90, 110), kEdgeHi(79, 142, 166), kCellDim(18, 38, 47);
+const QColor kCy(95, 216, 255), kAm(255, 176, 32), kRd(255, 59, 47), kWh(223, 246, 255), kLbl(185, 220, 234), kSub(127, 179, 198);
+const QColor kHostile(255, 150, 130), kHostileEdge(122, 51, 48);
+
+QColor alpha(QColor c, int a) { c.setAlpha(a); return c; }
+QColor tone(int lv) { return lv >= 2 ? kRd : lv == 1 ? kAm : kCy; }
+QColor valueTone(int lv) { return lv >= 2 ? QColor(255, 106, 90) : lv == 1 ? QColor(255, 200, 90) : kWh; }
+QColor labelTone(int lv) { return lv >= 2 ? QColor(255, 106, 90) : lv == 1 ? QColor(255, 200, 90) : kLbl; }
+QColor dimTone(int lv) { return lv >= 2 ? QColor(48, 22, 20) : lv == 1 ? QColor(46, 36, 16) : kCellDim; }
+QColor edgeTone(int lv) { return lv >= 2 ? QColor(120, 46, 42) : lv == 1 ? QColor(120, 96, 44) : kEdge; }
+int hiLevel(double v, double caution, double critical) { return v >= critical ? 2 : v >= caution ? 1 : 0; }
+int loLevel(double v, double caution, double critical) { return v <= critical ? 2 : v <= caution ? 1 : 0; }
+QColor mix(const QColor& a, const QColor& b, double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t), int(a.blue() + (b.blue() - a.blue()) * t));
+}
+
+void glowPath(QPainter& p, const QPainterPath& path, const QColor& c, double w, Qt::PenCapStyle cap = Qt::FlatCap) {
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(alpha(c, 40), w + 6, Qt::SolidLine, cap, Qt::MiterJoin)); p.drawPath(path);
+    p.setPen(QPen(alpha(c, 85), w + 2.5, Qt::SolidLine, cap, Qt::MiterJoin)); p.drawPath(path);
+    p.setPen(QPen(c, w, Qt::SolidLine, cap, Qt::MiterJoin)); p.drawPath(path);
+}
+void glowLine(QPainter& p, QPointF a, QPointF b, const QColor& c, double w) { QPainterPath l; l.moveTo(a); l.lineTo(b); glowPath(p, l, c, w); }
+void glowText(QPainter& p, const QRectF& r, int flags, const QString& s, const QFont& f, const QColor& c) {
+    p.setFont(f);
+    p.setPen(alpha(c, 55));
+    for (QPointF o : {QPointF(-1.2, 0), QPointF(1.2, 0), QPointF(0, -1.2), QPointF(0, 1.2)}) p.drawText(r.translated(o), flags, s);
+    p.setPen(c);
+    p.drawText(r, flags, s);
+}
+// The largest bold mono size up to px at which s fits in width w (never below 60%)
+QFont fitFont(const QString& s, int px, double w, bool bold = true) {
+    int f = px;
+    while (f > px * 0.6 && QFontMetricsF(mono(f, bold)).horizontalAdvance(s) > w) --f;
+    return mono(f, bold);
+}
+QPolygonF chamfer(const QRectF& r, double k) {
+    return QPolygonF({QPointF(r.left() + k, r.top()), QPointF(r.right() - k, r.top()), QPointF(r.right(), r.top() + k), QPointF(r.right(), r.bottom() - k),
+                      QPointF(r.right() - k, r.bottom()), QPointF(r.left() + k, r.bottom()), QPointF(r.left(), r.bottom() - k), QPointF(r.left(), r.top() + k)});
+}
+QPolygonF chamfer2(const QRectF& r, double k) {   // top right and bottom left cut, the other two square
+    return QPolygonF({r.topLeft(), QPointF(r.right() - k, r.top()), QPointF(r.right(), r.top() + k), r.bottomRight(),
+                      QPointF(r.left() + k, r.bottom()), QPointF(r.left(), r.bottom() - k)});
+}
+
+// The panel: ground, grid, chamfered edge and lit corner brackets in the panel's level colour
+void panelBase(QPainter& p, const QSizeF& a, int lv) {
+    p.fillRect(QRectF(QPointF(0, 0), a), kBg);
+    p.setPen(QPen(kGrid, 1));
+    for (double x = 16; x < a.width(); x += 16) p.drawLine(QPointF(x, 0), QPointF(x, a.height()));
+    for (double y = 16; y < a.height(); y += 16) p.drawLine(QPointF(0, y), QPointF(a.width(), y));
+    const QRectF r(3, 3, a.width() - 6, a.height() - 6);
+    p.setPen(QPen(edgeTone(lv), 1.5));
+    p.setBrush(Qt::NoBrush);
+    p.drawPolygon(chamfer(r, 11));
+    const double k = 11, L = 26, D = 16;
+    QPainterPath b;
+    b.moveTo(r.left(), r.top() + k + D); b.lineTo(r.left(), r.top() + k); b.lineTo(r.left() + k, r.top()); b.lineTo(r.left() + k + L, r.top());
+    b.moveTo(r.right() - k - L, r.top()); b.lineTo(r.right() - k, r.top()); b.lineTo(r.right(), r.top() + k); b.lineTo(r.right(), r.top() + k + D);
+    b.moveTo(r.right(), r.bottom() - k - D); b.lineTo(r.right(), r.bottom() - k); b.lineTo(r.right() - k, r.bottom()); b.lineTo(r.right() - k - L, r.bottom());
+    b.moveTo(r.left() + k + L, r.bottom()); b.lineTo(r.left() + k, r.bottom()); b.lineTo(r.left(), r.bottom() - k); b.lineTo(r.left(), r.bottom() - k - D);
+    glowPath(p, b, tone(lv), 2.2);
+}
+
+// The title over its rule, a line of small print, and on the right the caution tag (or a note when all is well)
+void panelHeader(QPainter& p, const QSizeF& a, const QString& title, const QString& micro, int lv, const QString& note = {}) {
+    const QFont tf = mono(22, true);
+    const double tw = QFontMetricsF(tf).horizontalAdvance(title);
+    glowText(p, QRectF(14, 5, tw + 12, 30), Qt::AlignLeft | Qt::AlignVCenter, title, tf, lv ? valueTone(lv) : kWh);
+    p.setPen(QPen(edgeTone(lv), 1.5));
+    p.drawPolyline(QPolygonF({QPointF(12, 40), QPointF(18 + tw, 40), QPointF(26 + tw, 33), QPointF(a.width() - 12, 33)}));
+    p.fillRect(QRectF(12, 38, tw + 6, 3), alpha(tone(lv), 210));
+    p.setFont(mono(9));
+    p.setPen(kEdgeHi);
+    p.drawText(QPointF(38 + tw, 27), micro);
+    if (lv) {
+        const QString tag = lv >= 2 ? "MASTER CAUTION" : "CAUTION";
+        const QFont f = mono(12, true);
+        const double w = QFontMetricsF(f).horizontalAdvance(tag) + 18;
+        const QRectF tr(a.width() - 16 - w, 7, w, 20);
+        p.setPen(QPen(tone(lv), 1.5));
+        p.setBrush(alpha(tone(lv), 36));
+        p.drawRect(tr);
+        p.setBrush(Qt::NoBrush);
+        glowText(p, tr, Qt::AlignCenter, tag, f, valueTone(lv));
+    } else if (!note.isEmpty()) {
+        p.setFont(mono(12));
+        p.setPen(kCy);
+        p.drawText(QRectF(a.width() - 236, 7, 220, 22), Qt::AlignRight | Qt::AlignVCenter, note);
+    }
+}
+
+// A dial: 270 degrees in 30 segments from lower left, clockwise, lit to frac; ticks every 5% inside it, caution and
+// critical marks across it, the value large in the middle, a note under it and the name in brackets below.
+struct Mark { double at; QColor c; };
+void dial(QPainter& p, QPointF c, double frac, int lv, const QString& value, const QString& unit, const QString& sub, const QString& name,
+          std::initializer_list<Mark> marks) {
+    const double r = 38, a0 = 135, sw = 270;
+    const int N = 30;
+    auto pt = [&](double a, double rr) { return c + QPointF(rr * std::cos(a * kDeg), rr * std::sin(a * kDeg)); };
+    p.setPen(QPen(QColor(29, 61, 74), 1, Qt::DotLine));
+    p.drawEllipse(c, 49.0, 49.0);
+    for (int k = 0; k <= 20; ++k) {
+        const double a = a0 + sw * k / 20.0;
+        p.setPen(QPen(k % 5 ? kEdge : kEdgeHi, k % 5 ? 1.0 : 1.5));
+        p.drawLine(pt(a, k % 5 ? 30 : 27), pt(a, 32.5));
+    }
+    QPainterPath lit, dim;
+    const QRectF box(c.x() - r, c.y() - r, 2 * r, 2 * r);
+    for (int i = 0; i < N; ++i) {
+        const double s = a0 + sw * i / N + 1.2, e = a0 + sw * (i + 1) / N - 1.2;
+        QPainterPath& path = (i + 0.5) / N <= frac ? lit : dim;
+        path.arcMoveTo(box, -s);   // Qt measures angles anticlockwise; ours run clockwise on screen
+        path.arcTo(box, -s, -(e - s));
+    }
+    p.setPen(QPen(dimTone(lv), 9, Qt::SolidLine, Qt::FlatCap));
+    p.drawPath(dim);
+    glowPath(p, lit, tone(lv), 9);
+    for (const Mark& m : marks) glowLine(p, pt(a0 + sw * m.at, 31), pt(a0 + sw * m.at, 47), m.c, 3);
+    {   // the number large, its unit small after it, the pair centred (a long unit at full size ran into the arc)
+        const QFont vf = fitFont(value, 24, 62), uf = mono(11, true);
+        const double vw = QFontMetricsF(vf).horizontalAdvance(value), uw = unit.isEmpty() ? 0 : QFontMetricsF(uf).horizontalAdvance(unit) + 2;
+        const double x = c.x() - (vw + uw) / 2;
+        glowText(p, QRectF(x, c.y() - 16, vw + 4, 30), Qt::AlignLeft | Qt::AlignVCenter, value, vf, valueTone(lv));
+        if (!unit.isEmpty()) { p.setFont(uf); p.setPen(valueTone(lv)); p.drawText(QPointF(x + vw + 2, c.y() + 6), unit); }
+    }
+    p.setFont(mono(10));   // in the gap at the bottom of the arc, below its ends
+    p.setPen(kSub);
+    p.drawText(QRectF(c.x() - 48, c.y() + 28, 96, 13), Qt::AlignCenter, sub);
+    p.setPen(QPen(kEdgeHi, 1.5));
+    for (double sx : {-1.0, 1.0}) {
+        const double x0 = c.x() + sx * 25, x1 = c.x() + sx * 30;
+        p.drawPolyline(QPolygonF({QPointF(x0, c.y() + 42), QPointF(x1, c.y() + 42), QPointF(x1, c.y() + 58), QPointF(x0, c.y() + 58)}));
+    }
+    p.setFont(mono(14, true));
+    p.setPen(labelTone(lv));
+    p.drawText(QRectF(c.x() - 30, c.y() + 42, 60, 17), Qt::AlignCenter, name);
+}
+
+// A segmented bar in a thin box: n cells, lit to frac in col, the rest dim
+void segBar(QPainter& p, const QRectF& r, double frac, int n, const QColor& col, const QColor& dimC, const QColor& edge, bool glow = false) {
+    if (glow) { p.setPen(QPen(alpha(col, 60), 5)); p.setBrush(Qt::NoBrush); p.drawRect(r); }
+    p.setPen(QPen(edge, 1.5));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(r);
+    const QRectF in = r.adjusted(2.5, 2.5, -2.5, -2.5);
+    const double gap = 2, cw = (in.width() - gap * (n - 1)) / n;
+    p.setPen(Qt::NoPen);
+    for (int i = 0; i < n; ++i) {
+        p.setBrush((i + 0.5) / n <= frac ? col : dimC);
+        p.drawRect(QRectF(in.left() + i * (cw + gap), in.top(), cw, in.height()));
+    }
+    p.setBrush(Qt::NoBrush);
+}
+void barMark(QPainter& p, const QRectF& r, double at, const QColor& c) {
+    const double x = r.left() + r.width() * std::clamp(at, 0.0, 1.0);
+    glowLine(p, QPointF(x, r.top() - 5), QPointF(x, r.bottom() + 5), c, 2);
+}
+// A centred bar for a signed load: zero sits where the limits put it (neg of neg+pos from the left), cells light from
+// zero toward the value, and the ends are the limits
+void centreBar(QPainter& p, const QRectF& r, double v, double neg, double pos, int lv) {
+    p.setPen(QPen(edgeTone(lv), 1.5));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(r);
+    const QRectF in = r.adjusted(2.5, 2.5, -2.5, -2.5);
+    const int n = 20;
+    const double gap = 1.5, cw = (in.width() - gap * (n - 1)) / n, span = neg + pos;
+    const double z = neg / span, f = std::clamp((v + neg) / span, 0.0, 1.0);
+    p.setPen(Qt::NoPen);
+    for (int i = 0; i < n; ++i) {
+        const double m = (i + 0.5) / n;
+        p.setBrush((m >= std::min(z, f) && m <= std::max(z, f)) ? tone(lv) : dimTone(lv));
+        p.drawRect(QRectF(in.left() + i * (cw + gap), in.top(), cw, in.height()));
+    }
+    p.setBrush(Qt::NoBrush);
+    const double x = r.left() + r.width() * z;
+    p.setPen(QPen(kWh, 2));
+    p.drawLine(QPointF(x, r.top() - 4), QPointF(x, r.bottom() + 4));
+}
+void rowName(QPainter& p, const QRectF& r, const QString& s, int px = 14) {
+    p.setFont(mono(px, true));
+    p.setPen(kLbl);
+    p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter, s);
+}
+void chip(QPainter& p, const QRectF& r, const QString& k, const QString& v, int lv) {
+    p.setPen(QPen(lv ? edgeTone(lv) : kEdge, 1.5));
+    p.setBrush(QColor(10, 22, 29));
+    p.drawPolygon(chamfer2(r, 9));
+    p.setBrush(Qt::NoBrush);
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    p.drawText(QRectF(r.left() + 8, r.top() + 4, r.width() - 14, 13), Qt::AlignLeft | Qt::AlignVCenter, k);
+    p.setFont(fitFont(v, 13, r.width() - 14));
+    p.setPen(valueTone(lv));
+    p.drawText(QRectF(r.left() + 8, r.top() + 17, r.width() - 14, 18), Qt::AlignLeft | Qt::AlignVCenter, v);
+}
+QString doseText(double sv) { return sv < 0.01 ? fmt(sv * 1000, 2) + " mSv" : sv < 1 ? fmt(sv * 1000, 0) + " mSv" : fmt(sv, 2) + " Sv"; }
+} // namespace sty
+
+// SYSTEMS: heat, hull, radiation and oxygen dials; the coilguns, g-load, and propellant with its delta-v; five chips
+void taskSystems(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const Telemetry& t = s.tel;
+    const double heat = s.heat / s.spec->heatMax, hull = w.self.health / kShipHealth, o2 = s.o2 / kO2Reserve;
+    const double prop = s.spec->propMax > 0 ? s.prop / s.spec->propMax : 0;
+    const int lHeat = hiLevel(heat, 0.7, 0.9), lHull = loLevel(hull, 0.5, 0.3), lRad = hiLevel(s.dose, kDoseCaution, kDoseCritical),
+              lO2 = loLevel(o2, kO2Caution, kO2Critical), lProp = s.prop < 800 ? 2 : prop < 0.25 ? 1 : 0;
+    const bool limiting = t.burning && t.throttle < 0.999;   // the g-governor is holding the drives back
+    const int lG = limiting ? 1 : 0;
+    const bool empty = !s.ammo.empty() && ammoLeft(s) == 0;
+    const int lCoil = empty ? 2 : t.coilAligning ? 1 : 0;
+    const int lv = std::max({lHeat, lHull, lRad, lO2, lProp, lG, lCoil});
+    panelBase(p, a, lv);
+    panelHeader(p, a, "SYSTEMS", "SYS.MON // " + QString::fromStdString(s.spec->name).toUpper(), lv);
+
+    // Heat's trend from a measured rate over half a second (the screen redraws at 10 Hz)
+    static double h0 = -1, t0 = 0, hRate = 0;
+    if (h0 < 0 || w.time < t0 || w.time - t0 >= 0.5) { if (h0 >= 0 && w.time > t0) hRate = (heat - h0) / (w.time - t0); h0 = heat; t0 = w.time; }
+    const double bt = battleTimer(s);
+    const QString heatSub = bt < 600 ? "cut " + fmtTime(bt) : hRate > 0.002 ? QString("rising") : hRate < -0.002 ? QString("falling") : QString("steady");
+    const double x0 = 69, dx = 124.7, cy = 98;
+    dial(p, {x0, cy}, heat, lHeat, fmt(100 * heat, 0), "%", heatSub, "HEAT", {{0.7, kAm}, {0.9, kRd}});
+    dial(p, {x0 + dx, cy}, hull, lHull, fmt(100 * hull, 0), "%", "integrity", "HULL", {{0.5, kAm}, {0.3, kRd}});
+    const double radScale = 1.2 * kDoseCritical;   // Sv at the dial's end
+    const bool sv = s.dose >= 1;   // dose in mSv to 999, then Sv
+    dial(p, {x0 + 2 * dx, cy}, s.dose / radScale, lRad, sv ? fmt(s.dose, 2) : fmt(s.dose * 1000, s.dose < 0.01 ? 2 : s.dose < 0.1 ? 1 : 0), sv ? "Sv" : "mSv",
+         fmt(s.doseRate * 3600e3, 1) + " mSv/h", "RAD",
+         {{kDoseCaution / radScale, kAm}, {kDoseCritical / radScale, kRd}});
+    dial(p, {x0 + 3 * dx, cy}, o2, lO2, fmt(100 * o2, 0), "%", fmt(s.o2 / kO2Use / 3600, 0) + " h left", "O2", {{kO2Caution, kAm}, {kO2Critical, kRd}});
+
+    p.fillRect(QRectF(14, 160, a.width() - 28, 1), QColor(29, 61, 74));
+    // G-load on the pilot, pod frame, one centred bar per axis: eyeballs in/out (Gx), head-to-seat (Gz), side to side
+    // (Gy). People take far more +G than -G, so each zero sits where that axis's limits put it. Amber while the
+    // governor is holding the drives back on that axis
+    rowName(p, QRectF(14, 164, 50, 32), "G");
+    const Vec3 gl = s.qPod.conj().rotate(t.accel / env::kG0);   // +Z eyeballs-in, +Y head-to-seat, X lateral
+    const GLimits& L = s.spec->g;
+    struct Ax { const char* n; double v, neg, pos; bool lim; };
+    const std::string gov = limiting ? t.govAxis : std::string();
+    const Ax ax[] = {{"Gx", gl.z, L.xNeg, L.xPos, gov.find("Gx") != std::string::npos}, {"Gz", gl.y, L.zNeg, L.zPos, gov.find("Gz") != std::string::npos},
+                     {"Gy", -gl.x, L.y, L.y, gov == "Gy"}};
+    const double aw = (a.width() - 28 - 60) / 3;
+    for (int i = 0; i < 3; ++i) {
+        const double ax0 = 74 + i * aw;
+        const int lvA = ax[i].lim ? 1 : std::fabs(ax[i].v) > (ax[i].v >= 0 ? ax[i].pos : ax[i].neg) ? 2 : 0;
+        p.setFont(mono(11, true));
+        p.setPen(kSub);
+        p.drawText(QRectF(ax0, 164, 24, 32), Qt::AlignLeft | Qt::AlignVCenter, ax[i].n);
+        centreBar(p, QRectF(ax0 + 24, 173, aw - 76, 14), ax[i].v, ax[i].neg, ax[i].pos, lvA);
+        p.setFont(mono(14, true));
+        p.setPen(valueTone(lvA));
+        p.drawText(QRectF(ax0 + aw - 50, 164, 44, 32), Qt::AlignRight | Qt::AlignVCenter, (ax[i].v < -0.05 ? "−" : "") + fmt(std::fabs(ax[i].v), 1));
+    }
+    // Propellant and delta-v on one bar: the fill is propellant; the scale under it is delta-v. dv = ve ln(m / (m - p)),
+    // so its marks spread out toward the full end: the last tonnes buy the least. The exhaust velocity sets the scale
+    rowName(p, QRectF(14, 204, 50, 18), "PROP");
+    p.setFont(mono(11));
+    p.setPen(kSub);
+    p.drawText(QRectF(14, 222, 50, 14), Qt::AlignLeft | Qt::AlignVCenter, "Δv");
+    const QRectF pr(74, 205, a.width() - 28 - 60 - 150, 16);
+    segBar(p, pr, prop, 30, tone(lProp), dimTone(lProp), edgeTone(lProp));
+    barMark(p, pr, 800 / std::max(1.0, s.spec->propMax), kAm);   // the LOW PROPELLANT line
+    const double dry = s.mp.mass - s.prop, ve = s.exhaustVel;
+    if (dry > 0 && ve > 0 && s.spec->propMax > 0) {
+        const double dvMax = ve * std::log((dry + s.spec->propMax) / dry);
+        const double step = dvMax > 30e3 ? 10e3 : dvMax > 12e3 ? 5e3 : dvMax > 5e3 ? 2e3 : 1e3;
+        p.setFont(mono(10));
+        for (double k = step; k < dvMax - step * 0.3; k += step) {
+            const double x = pr.left() + pr.width() * dry * (std::exp(k / ve) - 1) / s.spec->propMax;
+            p.setPen(QPen(kEdgeHi, 1.5));
+            p.drawLine(QPointF(x, pr.bottom() + 1), QPointF(x, pr.bottom() + 6));
+            p.setPen(kSub);
+            p.drawText(QRectF(x - 16, pr.bottom() + 6, 32, 12), Qt::AlignCenter, fmt(k / 1000, 0));
+        }
+    }
+    p.setFont(mono(17, true));
+    p.setPen(valueTone(lProp));
+    p.drawText(QRectF(pr.right() + 6, 202, 144, 20), Qt::AlignRight | Qt::AlignVCenter, fmt(s.prop / 1000, 2) + " t");
+    p.setFont(mono(13, true));
+    p.drawText(QRectF(pr.right() + 6, 221, 144, 16), Qt::AlignRight | Qt::AlignVCenter, "Δv " + fmt(s.deltaV() / 1000, 1) + " km/s");
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    p.drawText(QRectF(pr.right() + 6, 237, 144, 12), Qt::AlignRight | Qt::AlignVCenter, "ve " + fmt(ve / 1000, 0) + " km/s [PgUp/Dn]");
+    // Chips: the coilguns (until the armament display), the drives, radiators, gimbal lock and RCS jets
+    const QString coil = s.ammo.empty() ? QString("none") : ammoText(s, "|") + " " + (empty ? "EMPTY" : t.coilAligning ? "ALN" : s.coilCooldown > 0 ? "CHG" : "RDY");
+    QString drive = "COAST";
+    if (t.burning) drive = "BURN " + fmt(t.throttle * 100, 0) + "%";
+    else if (t.hasCmd) drive = "ALIGN " + fmt(t.alignErrDeg, 0) + "°";
+    const QString rads = s.radExt > 0.98 ? "DEPLOYED" : s.radExt < 0.02 ? "STOWED" : "MOVING";
+    struct Ch { QString k, v; int lv; };
+    std::vector<Ch> chips{{"COIL", coil, lCoil}, {"DRIVE", drive, 0}, {"RADIATORS", rads, s.radExt < 0.02 ? 1 : 0}};
+    if (s.spec->control != ControlStyle::Fixed)
+        chips.push_back({s.spec->control == ControlStyle::Turret ? "TURRET [Z]" : "GIMBAL [Z]", t.gimbalLocked ? "LOCKED" : "FREE", t.gimbalLocked ? 1 : 0});
+    chips.push_back({"RCS JETS", QString::number(jetsFiring(s)), 0});
+    const double cw = (a.width() - 28 - 6.0 * (chips.size() - 1)) / chips.size();
+    for (size_t i = 0; i < chips.size(); ++i) chip(p, QRectF(14 + i * (cw + 6), 258, cw, 46), chips[i].k, chips[i].v, chips[i].lv);
+}
+
+// NAVIGATION in a fight: the target (name, range, its hull), a closing-speed dial, the coilgun's time to hit, other hostiles
+void navFight(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const RemoteShip* tgt = w.remote(w.focusId);
+    const Vec3 d = w.focusPos() - s.pos;
+    const double range = norm(d), closure = -dot(w.focusVel() - s.vel, d) / std::max(1.0, range);   // m/s, + closing
+    panelBase(p, a, 0);
+    panelHeader(p, a, "NAVIGATION", "TAC // INTERCEPT", 0, "vs " + refFrameName(shownRef(w, c.ref), &w));
+    // Target panel
+    const QPolygonF tp({QPointF(14, 50), QPointF(250, 50), QPointF(260, 60), QPointF(260, 160), QPointF(24, 160), QPointF(14, 150)});
+    p.setPen(QPen(kHostileEdge, 1.5));
+    p.setBrush(QColor(255, 70, 50, 15));
+    p.drawPolygon(tp);
+    p.setBrush(Qt::NoBrush);
+    QPainterPath tb;
+    tb.moveTo(14, 62); tb.lineTo(14, 50); tb.lineTo(26, 50); tb.moveTo(248, 160); tb.lineTo(260, 160); tb.lineTo(260, 148);
+    glowPath(p, tb, QColor(255, 90, 72), 2.5);
+    p.setFont(mono(10));
+    p.setPen(QColor(201, 138, 130));
+    p.drawText(QRectF(26, 54, 220, 14), Qt::AlignLeft | Qt::AlignVCenter, "TARGET // LOCKED");
+    const QString name = focusName(w);
+    glowText(p, QRectF(26, 68, 228, 26), Qt::AlignLeft | Qt::AlignVCenter, name, fitFont(name, 20, 228), QColor(255, 106, 90));
+    glowText(p, QRectF(26, 94, 228, 40), Qt::AlignLeft | Qt::AlignVCenter, fmtDist(range), mono(34, true), kWh);
+    const double th = tgt ? tgt->st.health / kShipHealth : 0;
+    const int lT = loLevel(th, 0.5, 0.3);   // the target's state, in the same colours as our own
+    p.setFont(mono(10));
+    p.setPen(QColor(201, 138, 130));
+    p.drawText(QRectF(26, 136, 34, 14), Qt::AlignLeft | Qt::AlignVCenter, "HULL");
+    segBar(p, QRectF(60, 138, 148, 11), th, 20, lT == 2 ? kRd : lT == 1 ? kAm : kHostile, QColor(42, 26, 26), kHostileEdge);
+    p.setFont(mono(12, true));
+    p.setPen(lT ? valueTone(lT) : kHostile);
+    p.drawText(QRectF(210, 134, 44, 18), Qt::AlignRight | Qt::AlignVCenter, fmt(100 * th, 0) + "%");
+    // Closing-speed dial: a half circle, opening to the left, closing to the right, lit from the top to the value
+    const QPointF dc(358, 152);
+    const double r = 84, scale = 200;   // m/s at either end
+    const QRectF box(dc.x() - r, dc.y() - r, 2 * r, 2 * r);
+    QPainterPath track;
+    track.arcMoveTo(box, 180); track.arcTo(box, 180, -180);
+    p.setPen(QPen(kCellDim, 10, Qt::SolidLine, Qt::FlatCap));
+    p.drawPath(track);
+    const double u = std::clamp(closure / scale, -1.0, 1.0);
+    const int N = 24;
+    for (int i = 0; i < N; ++i) {
+        const double u0 = -1 + 2.0 * i / N, u1 = -1 + 2.0 * (i + 1) / N, um = (u0 + u1) / 2;
+        if (!((u > 0 && um > 0 && um <= u) || (u < 0 && um < 0 && um >= u))) continue;
+        const QColor col = um < 0 ? kCy : um < 0.4 ? mix(kCy, kAm, um / 0.4) : mix(kAm, kRd, (um - 0.4) / 0.5);   // closing fast is the danger
+        QPainterPath sg;
+        const double s0 = 270 + u0 * 90 + 1.2, s1 = 270 + u1 * 90 - 1.2;
+        sg.arcMoveTo(box, -s0); sg.arcTo(box, -s0, -(s1 - s0));
+        glowPath(p, sg, col, 10);
+    }
+    auto at = [&](double uu, double rr) { const double ang = (270 + uu * 90) * kDeg; return dc + QPointF(rr * std::cos(ang), rr * std::sin(ang)); };
+    for (int k = -4; k <= 4; ++k) { p.setPen(QPen(k ? kEdgeHi : kWh, k ? 1.2 : 2.5)); p.drawLine(at(k / 4.0, r - 16), at(k / 4.0, r - 9)); }
+    glowLine(p, at(u, r - 34), at(u, r - 4), kWh, 3);   // a pointer at the arc, clear of the number in the middle
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    p.drawText(QPointF(276, 168), "OPEN");
+    p.drawText(QPointF(410, 168), "CLOSE");
+    const QColor cc = u <= 0 ? kWh : u < 0.4 ? mix(kWh, kAm, u / 0.4) : mix(kAm, QColor(255, 106, 90), (u - 0.4) / 0.5);
+    glowText(p, QRectF(dc.x() - 70, 110, 140, 26), Qt::AlignCenter, (closure >= 0 ? "+" : "−") + fmt(std::fabs(closure), 1), mono(22, true), cc);
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    p.drawText(QRectF(dc.x() - 70, 134, 140, 12), Qt::AlignCenter, closure >= 0 ? "m/s CLOSING" : "m/s OPENING");
+    p.fillRect(QRectF(14, 176, a.width() - 28, 1), QColor(29, 61, 74));
+    // The slug's time of flight along the line of sight, against its life (past that the target is out of reach)
+    rowName(p, QRectF(14, 182, 90, 20), "COIL HIT", 13);
+    const double slug = s.spec->coilguns.slugSpeed, life = s.spec->coilguns.slugLife, gain = slug + closure;
+    const double tof = slug > 0 && gain > 1 ? range / gain : 1e9;
+    const bool reach = slug > 0 && (life <= 0 || tof <= life);
+    const QRectF hr(108, 184, a.width() - 28 - 94 - 76, 16);
+    segBar(p, hr, life > 0 ? tof / life : 0, 24, reach ? kCy : kEdge, kCellDim, kEdge);
+    const QString tofText = slug <= 0 ? QString("—") : reach ? fmt(tof, 2) + " s" : QString("no reach");
+    const QColor tofCol = !reach ? QColor(150, 170, 180) : s.tel.coilAligning ? valueTone(1) : s.coilCooldown > 0 ? QColor(159, 188, 203) : kWh;
+    p.setFont(fitFont(tofText, 17, 72));
+    p.setPen(tofCol);
+    p.drawText(QRectF(hr.right() + 4, 182, 72, 20), Qt::AlignRight | Qt::AlignVCenter, tofText);
+    p.setFont(mono(9));
+    p.setPen(kEdgeHi);
+    p.drawText(QRectF(hr.left(), 202, hr.width(), 12), Qt::AlignLeft | Qt::AlignVCenter, "0 s");
+    p.drawText(QRectF(hr.left(), 202, hr.width(), 12), Qt::AlignRight | Qt::AlignVCenter, "SLUG RANGE " + fmt(life, 1) + " s");
+    // Other hostiles by range, with a bearing scope (pod frame: up is ahead) and the HUD's words
+    std::vector<std::pair<double, const RemoteShip*>> others;
+    for (const RemoteShip& o : w.remotes)
+        if (o.st.alive && o.faction != w.localFaction && o.id != w.focusId) others.push_back({norm(o.pos - s.pos), &o});
+    std::sort(others.begin(), others.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+    for (size_t i = 0; i < std::max<size_t>(1, std::min<size_t>(2, others.size())); ++i) {
+        const QRectF rr(14, 222 + i * 44.0, a.width() - 28, 40);
+        p.setPen(QPen(i < others.size() ? kHostileEdge : kEdge, 1.5));
+        p.setBrush(QColor(16, 22, 26));
+        p.drawPolygon(chamfer2(rr, 10));
+        p.setBrush(Qt::NoBrush);
+        if (i >= others.size()) {
+            p.setFont(mono(13));
+            p.setPen(QColor(110, 140, 152));
+            p.drawText(rr.adjusted(14, 0, -14, 0), Qt::AlignLeft | Qt::AlignVCenter, i == 0 ? "No other hostiles" : "");
+            continue;
+        }
+        const Vec3 uu = s.qPod.conj().rotate(normalized(others[i].second->pos - s.pos));   // pod frame: +X left, +Y up, +Z ahead
+        const double el = std::asin(std::clamp(uu.y, -1.0, 1.0)) / kDeg;
+        const double hx = -uu.x, hy = -uu.y, hn = std::hypot(hx, hy);
+        const QString side = hn > 1e-3 && hx / hn < -0.3 ? "left" : hn > 1e-3 && hx / hn > 0.3 ? "right" : "";
+        const QString where = uu.z < -0.5 ? (side.isEmpty() ? "Behind" : "Behind " + side)
+                            : uu.z > 0.5 ? "Ahead" : side.isEmpty() ? (el > 0 ? "Above" : "Below") : side == "left" ? "Left" : "Right";
+        const QPointF sc(rr.left() + 26, rr.center().y());
+        p.setPen(QPen(kEdgeHi, 1.2, Qt::DashLine));
+        p.drawEllipse(sc, 12.0, 12.0);
+        p.setPen(Qt::NoPen);
+        p.setBrush(kSub);
+        p.drawPolygon(QPolygonF({sc + QPointF(0, -10), sc + QPointF(-3, -5), sc + QPointF(3, -5)}));
+        const double brg = std::atan2(-uu.x, uu.z);   // 0 ahead, + right
+        p.setBrush(QColor(255, 138, 118));
+        p.drawEllipse(sc + QPointF(7.5 * std::sin(brg), -7.5 * std::cos(brg)), 3.5, 3.5);
+        p.setBrush(Qt::NoBrush);
+        p.setFont(mono(16, true));
+        p.setPen(kHostile);
+        p.drawText(QRectF(rr.left() + 48, rr.top(), 200, rr.height()), Qt::AlignLeft | Qt::AlignVCenter, where);
+        p.setFont(mono(13, true));
+        p.drawText(QRectF(rr.right() - 180, rr.top(), 80, rr.height()), Qt::AlignRight | Qt::AlignVCenter, el > 10 ? "HIGH" : el < -10 ? "LOW" : "LEVEL");
+        p.setFont(mono(16, true));
+        p.setPen(kWh);
+        const double dd = others[i].first;
+        p.drawText(QRectF(rr.right() - 96, rr.top(), 84, rr.height()), Qt::AlignRight | Qt::AlignVCenter, dd < 10000 ? fmt(dd / 1000, 1) + " km" : fmtDist(dd));
+    }
+}
+
+// NAVIGATION cruising: the orbit drawn about its body (heights stretched so they show), and the numbers beside it
+void navCruise(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    const World& w = *c.world;
+    const World::OrbitInfo oi = w.orbitAbout(w.ship.pos, w.ship.vel);
+    const double R = kBodyInfo[oi.body].radius;
+    const bool low = oi.periAlt < 0;
+    panelBase(p, a, low ? 1 : 0);
+    panelHeader(p, a, "NAVIGATION", "NAV // " + QString(kBodyInfo[oi.body].name).toUpper(), low ? 1 : 0, "vs " + refFrameName(shownRef(w, c.ref), &w));
+    // Where we are on the orbit (true anomaly) from the radius, and which half from whether we're climbing
+    static double lastAlt = 0;
+    const bool climbing = oi.altitude >= lastAlt;
+    lastAlt = oi.altitude;
+    const double e = std::clamp(oi.ecc, 0.0, 0.999), rp = R + oi.periAlt, pSemi = rp * (1 + e);
+    const double rNow = R + oi.altitude;
+    double nu = 0;
+    if (e > 1e-4) { nu = std::acos(std::clamp((pSemi / rNow - 1) / e, -1.0, 1.0)); if (!climbing) nu = -nu; }
+    const double apoAlt = oi.escaping ? std::max(2 * oi.altitude, oi.periAlt + 1) : oi.apoAlt;
+    const double Rpx = 60, roomPx = 52;
+    const double k = roomPx / std::max(1.0, apoAlt);   // px per metre of height
+    const double stretch = k * R / Rpx;                 // heights drawn this many times their true scale
+    auto radPx = [&](double nuv) { const double rr = pSemi / (1 + e * std::cos(nuv)); return Rpx + (rr - R) * k; };
+    const double periPx = Rpx + std::max(0.0, oi.periAlt) * k, apoPx = Rpx + apoAlt * k;
+    const QPointF body(122 - (apoPx - periPx) / 2, 182);
+    auto P = [&](double nuv, double rr) { return body + QPointF(-rr * std::cos(nuv), -rr * std::sin(nuv)); };   // peri left, apo right
+    QPainterPath orbit;
+    bool started = false;
+    for (int i = 0; i <= 180; ++i) {
+        const double nuv = -kPi + 2 * kPi * i / 180;
+        if (1 + e * std::cos(nuv) <= 0.05) { started = false; continue; }
+        const double rr = radPx(nuv);
+        if (rr > 118 || rr < 0) { started = false; continue; }
+        if (!started) { orbit.moveTo(P(nuv, rr)); started = true; } else orbit.lineTo(P(nuv, rr));
+    }
+    p.setPen(QPen(low ? kAm : kCy, 2, Qt::DashLine));
+    p.drawPath(orbit);
+    p.setPen(QPen(QColor(138, 122, 82), 1.5));
+    p.setBrush(QColor(42, 36, 24));
+    p.drawEllipse(body, Rpx, Rpx);
+    p.setBrush(Qt::NoBrush);
+    p.setFont(mono(14, true));
+    p.setPen(QColor(200, 185, 142));
+    p.drawText(QRectF(body.x() - 50, body.y() - 10, 100, 20), Qt::AlignCenter, QString(kBodyInfo[oi.body].name).toUpper());
+    p.setFont(mono(12, true));
+    p.setPen(kWh);
+    const QPointF pe = P(0, radPx(0));
+    p.setBrush(kWh);
+    p.drawEllipse(pe, 4.0, 4.0);
+    p.drawText(pe + QPointF(6, 20), "Pe");
+    if (!oi.escaping) { const QPointF ap = P(kPi, radPx(kPi)); p.drawEllipse(ap, 4.0, 4.0); p.drawText(ap + QPointF(-24, 20), "Ap"); }
+    p.setBrush(Qt::NoBrush);
+    const QPointF me = P(nu, radPx(nu));
+    const QPointF ahead = P(nu + 0.05, radPx(nu + 0.05));
+    const QPointF dir = (ahead - me) / std::max(1e-6, std::hypot((ahead - me).x(), (ahead - me).y()));
+    glowLine(p, me, me + dir * 26, kAm, 2.5);
+    p.setPen(QPen(kAm, 3));
+    p.setBrush(kBg);
+    p.drawEllipse(me, 7.0, 7.0);
+    p.setBrush(Qt::NoBrush);
+    p.setFont(mono(11));
+    p.setPen(kSub);
+    p.drawText(QRectF(14, 296, 220, 14), Qt::AlignCenter, stretch > 1.5 ? "height ×" + fmt(stretch, 0) : QString("to scale"));
+    // The numbers: the trip first when navigating, else the orbit and the target
+    std::vector<Row> rs;
+    if (!c.nav.empty()) {
+        for (const auto& [kk, v] : c.nav) if (rs.size() < 4) rs.push_back({kk, v, c.navUnaffordable && (kk.startsWith("Target") || kk == "Trip delta-v") ? kWarn : kk.startsWith("Target") ? kCy : kWh});
+        rs.push_back({"Altitude", fmtDist(oi.altitude), kWh});
+        rs.push_back(velocityRow(w, c.ref));
+    } else {
+        const Row vr = velocityRow(w, c.ref);
+        rs.push_back({vr.k.startsWith("Speed") ? QString("Speed") : vr.k, vr.v, kWh});
+        const double g = w.heightAboveGround(w.ship.pos);
+        rs.push_back(g < 100e3 ? Row{"Above ground", fmtDist(g), g < 1000 ? valueTone(2) : kWh} : Row{"Altitude", fmtDist(oi.altitude), kWh});
+        rs.push_back({"Periapsis", fmtDist(oi.periAlt), low ? valueTone(2) : kWh});
+        rs.push_back({"Apoapsis", oi.escaping ? QString("escape") : fmtDist(oi.apoAlt), kWh});
+        rs.push_back({"Orbital speed", fmt(oi.speed / 1000, 3) + " km/s", kWh});
+        if (w.navBody >= 0) rs.push_back({QString("To ") + kBodyInfo[w.navBody].name, fmtDist(norm(w.bodyPos(w.navBody) - w.ship.pos) - kBodyInfo[w.navBody].radius), kCy});
+        else rs.push_back({"Kills / deaths", QString("%1 / %2").arg(w.self.kills).arg(w.self.deaths), kWh});
+    }
+    for (size_t i = 0; i < rs.size() && i < 6; ++i) {
+        const QRectF rr(252, 50 + i * 34.0, a.width() - 266, 32);
+        p.setFont(mono(12));
+        p.setPen(kSub);
+        p.drawText(rr, Qt::AlignLeft | Qt::AlignVCenter, rs[i].k.toUpper());
+        const double kw = QFontMetricsF(mono(12)).horizontalAdvance(rs[i].k.toUpper()) + 8;
+        p.setFont(fitFont(rs[i].v, 17, rr.width() - kw));
+        p.setPen(rs[i].col == kText ? kWh : rs[i].col);
+        p.drawText(rr, Qt::AlignRight | Qt::AlignVCenter, rs[i].v);
+        p.fillRect(QRectF(rr.left(), rr.bottom(), rr.width(), 1), QColor(18, 38, 47));
+    }
+    // Altitude between the ground and apoapsis, periapsis marked
+    const QRectF ab(288, 262, a.width() - 266 - 36 - 30, 12);
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    p.drawText(QRectF(252, 256, 34, 24), Qt::AlignLeft | Qt::AlignVCenter, "GND");
+    p.drawText(QRectF(ab.right() + 6, 256, 30, 24), Qt::AlignLeft | Qt::AlignVCenter, oi.escaping ? "→" : "Ap");
+    segBar(p, ab, oi.altitude / std::max(1.0, apoAlt), 24, low ? kAm : kWh, kCellDim, kEdge);
+    if (oi.periAlt > 0) barMark(p, ab, oi.periAlt / std::max(1.0, apoAlt), kCy);
+}
+
+void taskNavigation(QPainter& p, const QSizeF& a, const HudContext& c) {
+    if (c.world->focusAlive()) navFight(p, a, c);
+    else navCruise(p, a, c);
+}
+
+// The overhead strip: what the ship is doing, the last four notices (older ones fading), and four bars
+void taskStatus(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const double heat = s.heat / s.spec->heatMax, hull = w.self.health / kShipHealth, prop = s.spec->propMax > 0 ? s.prop / s.spec->propMax : 0;
+    const int lHeat = hiLevel(heat, 0.7, 0.9), lHull = loLevel(hull, 0.5, 0.3), lProp = s.prop < 800 ? 2 : prop < 0.25 ? 1 : 0,
+              lRad = hiLevel(s.dose, kDoseCaution, kDoseCritical);
+    const int lv = std::max({lHeat, lHull, lProp, lRad, w.self.alive ? 0 : 2});
+    panelBase(p, a, lv);
+    QString now = c.statusNow.isEmpty() ? statusText(c) : c.statusNow;
+    if (now.isEmpty()) {   // nothing to report: the drives and our speed
+        now = (s.tel.burning ? "BURN" : s.tel.hasCmd ? "ALIGN" : "COAST") + QString(" · ") + velocityRow(w, c.ref).v + " vs " + refFrameName(shownRef(w, c.ref), &w);
+    }
+    glowText(p, QRectF(18, 8, 630, 40), Qt::AlignLeft | Qt::AlignVCenter, now, fitFont(now, 28, 630), w.self.alive ? kCy : valueTone(2));
+    p.setPen(QPen(edgeTone(lv), 1.5));
+    p.drawPolyline(QPolygonF({QPointF(14, 54), QPointF(560, 54), QPointF(568, 47), QPointF(640, 47)}));
+    p.drawLine(QPointF(660, 14), QPointF(660, a.height() - 14));
+    const int n = std::min<int>(4, c.statusLog.size());
+    for (int i = 0; i < n; ++i) {   // i = age: 0 is the newest, at the bottom
+        const double y = 60 + (3 - i) * 31.0;
+        const double op = 1.0 - 0.15 * i;
+        const QColor mark = i == 0 ? kCy : kEdgeHi;
+        p.fillRect(QRectF(24, y + 6, 4, 18), alpha(mark, int(255 * op)));
+        p.setFont(fitFont(c.statusLog[i], 20, 610));
+        p.setPen(alpha(kWh, int(255 * op)));
+        p.drawText(QRectF(38, y, 610, 30), Qt::AlignLeft | Qt::AlignVCenter, c.statusLog[i]);
+    }
+    struct B { const char* k; double f; int lv; QString v; double mark; };
+    const B bars[] = {{"HEAT", heat, lHeat, fmt(100 * heat, 0) + "%", 0.7}, {"HULL", hull, lHull, fmt(100 * hull, 0) + "%", 0.3},
+                      {"PROP", prop, lProp, fmt(s.prop / 1000, 1) + " t", 800 / std::max(1.0, s.spec->propMax)},
+                      {"RAD", s.dose / (1.2 * kDoseCritical), lRad, doseText(s.dose), kDoseCaution / (1.2 * kDoseCritical)}};
+    for (int i = 0; i < 4; ++i) {
+        const double y = 18 + i * 40.0;
+        rowName(p, QRectF(676, y, 50, 32), bars[i].k);
+        const QRectF br(730, y + 8, a.width() - 730 - 18 - 92, 16);
+        segBar(p, br, bars[i].f, 20, tone(bars[i].lv), dimTone(bars[i].lv), edgeTone(bars[i].lv));
+        barMark(p, br, bars[i].mark, i == 1 ? kRd : kAm);
+        p.setFont(fitFont(bars[i].v, 17, 88));
+        p.setPen(valueTone(bars[i].lv));
+        p.drawText(QRectF(br.right() + 4, y, 88, 32), Qt::AlignRight | Qt::AlignVCenter, bars[i].v);
+    }
+}
+
 } // namespace
 
 const std::vector<DisplayTask>& displayTasks() {
@@ -1769,13 +2353,16 @@ const std::vector<DisplayTask>& displayTasks() {
         {"score", "Your kills and deaths.", {300, 26}, false, taskScore},
         {"footer", "View, field of view, sound and frame rate.", {760, 40}, false, taskFooter},
         {"warp", "Time warp, while it's above 1x: the rate and what it's doing.", {320, 72}, false, taskWarp},
-        {"systems", "Weapons, drives, propellant and heat.", {512, 320}, true, taskSystems},
-        {"navigation", "The trip, your orbit and reference frame.", {512, 320}, true, taskNavigation},
+        {"systems", "Systems: heat, hull, radiation and oxygen dials; coilguns, g-load, propellant and delta-v; drive state.", {512, 320}, true, taskSystems},
+        {"systems.list", "Weapons, drives, propellant and heat as a text list.", {512, 320}, true, taskSystemsList},
+        {"navigation", "Navigation: in a fight the target, closing speed, time to hit and other hostiles; else the orbit drawn and its numbers.", {512, 320}, true, taskNavigation},
+        {"navigation.list", "The trip, your orbit and reference frame as a text list.", {512, 320}, true, taskNavigationList},
         {"systems.brief", "Systems for a cockpit screen: weapons, drives, propellant and heat in big type.", {512, 320}, true, taskSystemsBrief},
         {"navigation.brief", "Navigation for a cockpit screen: target, range, closing speed and orbit in big type.", {512, 320}, true, taskNavigationBrief},
         {"ship.aim", "Your ship vs. your aim: the body and pod from above.", {512, 320}, true, taskShipAim},
         {"status.brief", "Ammunition, propellant, heat and radiators in four large cells (cockpit strip).", {640, 120}, true, taskStatusBrief},
-        {"status", "Status console: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatus},
+        {"status", "Status console: what the ship is doing, recent notices, and heat, hull, propellant and radiation bars.", {1024, 192}, true, taskStatus},
+        {"status.list", "Status console as text: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatusList},
         {"burn.preview", "The next burn: your path now and after it, and what it changes.", {512, 320}, false, taskBurnPreview},
     };
     return tasks;
