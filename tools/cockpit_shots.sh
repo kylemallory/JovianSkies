@@ -14,7 +14,7 @@ tmp=$(mktemp -d)
 shot() {   # name, extra args...
     name=$1; shift
     XDG_CONFIG_HOME=$tmp/cfg XDG_DATA_HOME=$tmp/data timeout 120 "$bin" --offline --no-drones --cockpit \
-        --cmd "ship.hull $hull" --window 1024x768 --frames 12 --screenshot "$out/$name.png" "$@" >/dev/null 2>&1
+        --cmd "ship.hull $hull; time.warp 1" --window 1024x768 --frames 12 --screenshot "$out/$name.png" "$@" >/dev/null 2>&1
 }
 shot default
 shot clean --no-hud

@@ -161,9 +161,9 @@
     {"id": "interior", "parent": "cab", "part": "cockpit/gimbal/interior", "pos": [ 0, 0.1, 0.3 ], "visible": "interior", "scale": 0.8}
   ],
   "screens": [
-    {"id": "cockpit.left", "display": 0, "size": [ 512, 320 ], "task": "systems"},
+    {"id": "cockpit.left", "display": 0, "size": [ 512, 320 ], "task": "systems.brief"},
     {"id": "cockpit.center", "display": 1, "size": [ 512, 320 ], "task": "ship.aim"},
-    {"id": "cockpit.right", "display": 2, "size": [ 512, 320 ], "task": "navigation"},
+    {"id": "cockpit.right", "display": 2, "size": [ 512, 320 ], "task": "navigation.brief"},
     {"id": "cockpit.top", "display": 3, "size": [ 1024, 192 ], "task": "status"}
   ]
 }

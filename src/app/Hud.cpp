@@ -130,6 +130,8 @@ void drawBodyMarkers(QPainter& p, const HudContext& c) {
         p.setBrush(Qt::NoBrush);
         const double s = tgt ? 7 : 5;
         p.drawPolygon(QPolygonF{{sp.x(), sp.y() - s}, {sp.x() + s, sp.y()}, {sp.x(), sp.y() + s}, {sp.x() - s, sp.y()}});
+        // No name over the gunsight: within 90 px of the centre only the marker is drawn
+        if (!tgt && std::hypot(sp.x() - c.size.width() / 2.0, sp.y() - c.size.height() / 2.0) < 90) continue;
         const QString dist = fmtDist(range - kBodyInfo[b].radius);
         p.setFont(mono(kFine, tgt));
         p.setPen(col);
@@ -415,7 +417,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
     };
     if (pr.toScreen(dirPoint(s.bodyForward()), sp)) {
         diamond(sp, 9, t.burning, kCyan, Qt::SolidLine);
-        label(p, sp + QPointF(-128, -10), t.burning ? "DRIVES (burning)" : "DRIVES", kCyan, kFine);
+        // Beside the marker, level with it: above are the cockpit readouts, below is the band the fire rises through
+        label(p, sp + QPointF(30, 18), t.burning ? "DRIVES (burning)" : "DRIVES", kCyan, kFine);
     } else {
         edgeArrow(p, c.size, sp, kCyan, "DRIVES");
     }
@@ -777,6 +780,55 @@ void taskNavigation(QPainter& p, const QSizeF& area, const HudContext& c) {
     }
 }
 
+// Brief screens for the cockpit: the six rows that matter in a fight, in type big enough to read at a glance from the
+// seat (the screens are ~0.8 m away and well off-axis), each value a short tab after its label
+void briefRows(QPainter& p, const QSizeF& area, const std::vector<Row>& rs, double top, double bottom) {
+    const double lh = std::min(44.0, (bottom - top) / std::max<size_t>(1, rs.size()));
+    const int px = int(lh * 0.62);
+    const double tab = area.width() * 0.47;
+    for (size_t i = 0; i < rs.size(); ++i) {
+        const QRectF rr(16, top + i * lh, area.width() - 32, lh);
+        p.setFont(mono(int(px * 0.8)));
+        p.setPen(kDim);
+        p.drawText(rr, Qt::AlignLeft | Qt::AlignVCenter, rs[i].k);
+        p.setFont(mono(px, true));
+        p.setPen(rs[i].col);
+        p.drawText(QRectF(tab, rr.top(), area.width() - tab - 16, lh), Qt::AlignLeft | Qt::AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(rs[i].v, Qt::ElideRight, int(area.width() - tab - 16)));
+    }
+}
+
+std::vector<Row> pick(const std::vector<Row>& all, std::initializer_list<const char*> keys) {
+    std::vector<Row> out;
+    for (const char* k : keys) for (const Row& r : all) if (r.k.startsWith(k)) { out.push_back(r); break; }
+    return out;
+}
+
+void taskSystemsBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
+    const Ship& s = c.world->ship;
+    screenTitle(p, area, "SYSTEMS");
+    std::vector<Row> rs = pick(systemsRows(s), {"Coilgun", "Main drives", "Propellant", "Delta-v", "Heat sink", "Radiators"});
+    for (Row& r : rs) if (r.k.startsWith("Coilgun")) r.k = "Coilgun";   // the value says L | R
+    briefRows(p, area, rs, 46, area.height() - 30);
+    bar(p, QRectF(16, area.height() - 20, area.width() - 32, 10), s.heat / s.spec->heatMax, s.heat > 0.8 * s.spec->heatMax ? kWarn : kAmber);
+}
+
+void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
+    const World& w = *c.world;
+    screenTitle(p, area, "NAVIGATION");
+    std::vector<Row> rs;
+    if (!c.nav.empty()) {   // navigating: the trip first
+        for (const auto& [k, v] : c.nav) if (rs.size() < 4) rs.push_back({k, v, k.startsWith("Target") ? kCyan : kText});
+        const Orbit o = orbitOf(w);
+        rs.push_back({"Altitude", fmtDist(o.alt * 1000)});
+        rs.push_back({"Rel. velocity", fmt(norm(w.relativeVelocity(c.ref)), 1) + " m/s"});
+    } else {
+        rs = pick(navRows(w, c.ref), {"Target range", "Target", "Rel. velocity", "Altitude", "Periapsis", "Apoapsis"});
+        for (Row& r : rs) if (r.k.startsWith("Altitude")) r.k = "Altitude";
+    }
+    briefRows(p, area, rs, 46, area.height() - 8);
+}
+
 } // namespace
 
 // The gate: one, always - the next action. WHERE is its place on the HUD (the direction to aim). WHEN is its size:
@@ -875,20 +927,24 @@ void taskWorld(QPainter& p, const QSizeF&, const HudContext& c) {
     p.setPen(QPen(QColor(235, 90, 255), 1.4));   // eye-line: the centre of your view
     p.setBrush(Qt::NoBrush);
     p.drawEllipse(QPointF(W / 2.0, H / 2.0), 2.0, 2.0);
-    const QPointF ctr(W / 2.0, H / 2.0);
+    // In the cockpit the readouts sit just above the eye line, over glass rather than the frame members that run out
+    // from the centre pane's corners
+    const QPointF ctr = QPointF(W / 2.0, H / 2.0) + (c.cockpit ? QPointF(0, -46) : QPointF());
     const double vmag = norm(w.relativeVelocity(c.ref));
-    label(p, ctr + QPointF(-260, -4), QString("%1 m/s").arg(fmt(vmag, 1)), kGreen, kBody, true);
-    label(p, ctr + QPointF(-260, 16), QString("vs %1").arg(refFrameName(c.ref, c.world)), kGreen, kFine);
+    const double lx = c.cockpit ? -175 : -260;
+    label(p, ctr + QPointF(lx, -4), QString("%1 m/s").arg(fmt(vmag, 1)), kGreen, kBody, true);
+    label(p, ctr + QPointF(lx, 16), QString("vs %1").arg(refFrameName(c.ref, c.world)), kGreen, kFine);
     const Telemetry& t = s.tel;
     QString drive = "COAST";
     QColor dc = kDim;
     if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
     else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
-    label(p, ctr + QPointF(150, -4), drive, dc, kBody, true);
-    label(p, ctr + QPointF(150, 16), QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), kDim, kFine);
-    label(p, ctr + QPointF(-260, 36), QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, kFine, true);
+    const double rx = c.cockpit ? 75 : 150;   // the right-hand block: in the cockpit, inside the centre pane
+    label(p, ctr + QPointF(rx, -4), drive, dc, kBody, true);
+    label(p, ctr + QPointF(rx, 16), QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), kDim, kFine);
+    label(p, ctr + QPointF(lx, 36), QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, kFine, true);
     if (!s.ammo.empty())
-        label(p, ctr + QPointF(150, 36), QString("COIL %1%2").arg(ammoText(s, "|")).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
+        label(p, ctr + QPointF(rx, 36), QString("COIL %1%2").arg(ammoText(s, "|")).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
               t.coilAligning ? kAmber : kDim, 12, true);
 }
 
@@ -923,7 +979,8 @@ void taskAlerts(QPainter& p, const QSizeF&, const HudContext& c) {
     drawThreats(p, c);
     drawStatusLine(p, c);
     const QStringList warn = warnings(c);
-    const double toastTop = hudStackTop(c) + (c.gates.empty() ? 0 : 48);   // below the gate banner, never under it
+    // Below the gate banner, never under it; in the cockpit, above the gunsight (below it is the band the fire rises through)
+    const double toastTop = c.cockpit ? H / 2.0 - 150 : hudStackTop(c) + (c.gates.empty() ? 0 : 48);
     const double y0 = toastTop + c.toasts.size() * 24 + 4;
     for (int i = 0; i < warn.size(); ++i) {
         p.setFont(mono(kBody, true));
@@ -1203,6 +1260,8 @@ const std::vector<DisplayTask>& displayTasks() {
         {"warp", "Time warp, while it's above 1x: the rate and what it's doing.", {320, 72}, false, taskWarp},
         {"systems", "Weapons, drives, propellant and heat.", {512, 320}, true, taskSystems},
         {"navigation", "The trip, your orbit and reference frame.", {512, 320}, true, taskNavigation},
+        {"systems.brief", "Systems for a cockpit screen: weapons, drives, propellant and heat in big type.", {512, 320}, true, taskSystemsBrief},
+        {"navigation.brief", "Navigation for a cockpit screen: target, range, closing speed and orbit in big type.", {512, 320}, true, taskNavigationBrief},
         {"ship.aim", "Your ship vs. your aim: the body and pod from above.", {512, 320}, true, taskShipAim},
         {"status", "Status console: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatus},
         {"burn.preview", "The next burn: your path now and after it, and what it changes.", {512, 320}, false, taskBurnPreview},
