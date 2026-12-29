@@ -789,8 +789,8 @@ void briefRows(QPainter& p, const QSizeF& area, const std::vector<Row>& rs, doub
     const double tab = area.width() * 0.47;
     for (size_t i = 0; i < rs.size(); ++i) {
         const QRectF rr(16, top + i * lh, area.width() - 32, lh);
-        p.setFont(mono(int(px * 0.8)));
-        p.setPen(QColor(170, 182, 192));   // labels at ~70% luminance: readable, still a step below the values
+        p.setFont(mono(int(px * 0.86)));
+        p.setPen(QColor(182, 192, 202));   // labels at ~70% luminance: readable, still a step below the values
         p.drawText(rr, Qt::AlignLeft | Qt::AlignVCenter, rs[i].k);
         p.setFont(mono(px, true));
         p.setPen(rs[i].col);
@@ -818,6 +818,28 @@ void taskSystemsBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
     bar(p, QRectF(16, area.height() - 20, area.width() - 32, 10), s.heat / s.spec->heatMax, s.heat > 0.8 * s.spec->heatMax ? kWarn : kAmber);
 }
 
+// The console strip: four cells, each a small label over a large value, readable from the seat at a glance
+void taskStatusBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
+    const Ship& s = c.world->ship;
+    std::vector<Row> rs = pick(systemsRows(s), {"Coilgun", "Propellant", "Heat sink", "Radiators"});
+    const char* names[] = {"AMMO", "PROP", "HEAT", "RADS"};
+    const double cw = area.width() / std::max<size_t>(1, rs.size());
+    for (size_t i = 0; i < rs.size(); ++i) {
+        Row r = rs[i];
+        if (i == 0) r.v = r.v.section(' ', 0, 2).remove(' ').replace('|', '/');   // "24/24"
+        if (r.k.startsWith("Heat") && s.heat > 0.7 * s.spec->heatMax && r.col != kWarn) r.col = kAmber;
+        if (r.k.startsWith("Radiators")) { if (r.v == "OUT") { r.v = "OUT"; r.col = kGreen; } }
+        const QRectF cell(i * cw, 0, cw, area.height());
+        p.setFont(mono(int(area.height() * 0.2)));
+        p.setPen(QColor(182, 192, 202));
+        p.drawText(cell.adjusted(0, 4, 0, -area.height() * 0.6), Qt::AlignCenter, names[i]);
+        p.setFont(mono(int(area.height() * 0.36), true));
+        p.setPen(r.col);
+        p.drawText(cell.adjusted(4, area.height() * 0.35, -4, -4), Qt::AlignCenter, r.v);
+        if (i) { p.setPen(QPen(kDim, 1.5)); p.drawLine(QPointF(cell.left(), 12), QPointF(cell.left(), area.height() - 12)); }
+    }
+}
+
 void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
     const World& w = *c.world;
     screenTitle(p, area, "NAVIGATION");
@@ -830,6 +852,16 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
     } else {
         rs = pick(navRows(w, c.ref), {"Target", "Target range", "Rel. velocity", "Altitude", "Periapsis", "Apoapsis"});
         for (Row& r : rs) if (r.k.startsWith("Altitude")) r.k = "Altitude";
+        if (w.focusAlive() && rs.size() >= 3) {   // a fight: closure and the slug's time of flight instead of the orbit
+            const Ship& s = w.ship;
+            const Vec3 d = w.focusPos() - s.pos;
+            const double range = norm(d), closure = -dot(w.focusVel() - s.vel, d) / std::max(1.0, range);   // m/s, + closing
+            const double slug = s.spec->coilguns.slugSpeed;
+            rs.resize(3);
+            rs.push_back({"Closure", fmt(closure, 0) + " m/s", closure > 0 ? kAmber : kText});
+            rs.push_back({"Slug time", slug > 0 ? fmt(range / (slug + std::max(0.0, closure)), 2) + " s" : QString("—")});
+            if (closure > 1) rs.push_back({"Intercept", fmt(range / closure, 0) + " s"});
+        }
         if (rs.size() >= 2 && rs[1].v == "—") { rs[0] = {"Target", "NO TARGET", kDim}; rs.erase(rs.begin() + 1); }   // one line, not two dashes
     }
     briefRows(p, area, rs, 46, area.height() - 8);
@@ -1269,6 +1301,7 @@ const std::vector<DisplayTask>& displayTasks() {
         {"systems.brief", "Systems for a cockpit screen: weapons, drives, propellant and heat in big type.", {512, 320}, true, taskSystemsBrief},
         {"navigation.brief", "Navigation for a cockpit screen: target, range, closing speed and orbit in big type.", {512, 320}, true, taskNavigationBrief},
         {"ship.aim", "Your ship vs. your aim: the body and pod from above.", {512, 320}, true, taskShipAim},
+        {"status.brief", "Ammunition, propellant, heat and radiators in four large cells (cockpit strip).", {640, 120}, true, taskStatusBrief},
         {"status", "Status console: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatus},
         {"burn.preview", "The next burn: your path now and after it, and what it changes.", {512, 320}, false, taskBurnPreview},
     };
