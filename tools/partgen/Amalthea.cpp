@@ -64,7 +64,12 @@ void buildAmalthea(Out& out) {
         const std::vector<std::pair<float, float>> nose{{1.05f, 3.2f}, {0.75f, 3.85f}};
         p.add("Glass", lathe8({{1.05f, 3.2f}, {0.75f, 3.85f}, {0, 3.85f}}), QMatrix4x4(), Vis::Exterior);
         p.add("Frame", latheFrame(nose, 8, kPi / 8, 0.04f));
-        p.add("Wall", inward(lathe8({{0, 0.05f}, {0.95f, 0.05f}, {1.07f, 0.32f}, {1.1f, 2.5f}, {1.0f, 3.2f}})), QMatrix4x4(), Vis::Interior);
+        // Dark paint inside: the sun comes in through the glazed nose and lit a pale wall near white
+        p.add("Dark", inward(lathe8({{0, 0.05f}, {0.95f, 0.05f}, {1.07f, 0.32f}, {1.1f, 2.5f}, {1.0f, 3.2f}})), QMatrix4x4(), Vis::Interior);
+        // A knee panel closing the lower glazing under the screens: Io's day side glared up through it. Its top edge is
+        // hidden behind the screens' lower edge (about 27 deg below the eye), so the view ahead and the HUD radar are untouched
+        p.add("Dark", gen::box(1.7f, 0.6f, 0.04f), T(0, -0.59f, 3.6f), Vis::Interior);    // behind the screens, just inside the glass
+        p.add("Frame", gen::box(1.7f, 0.04f, 0.08f), T(0, -0.29f, 3.58f), Vis::Interior);   // its top rail
         p.add("Armor", lathe8({{1.18f, 0.42f}, {1.27f, 0.6f}, {1.27f, 2.3f}, {1.18f, 2.46f}}));
         for (float z : {1.05f, 1.8f}) p.add("Dark", lathe8({{1.272f, z}, {1.272f, z + 0.04f}}));
         out.write(p);

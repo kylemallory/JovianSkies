@@ -99,7 +99,7 @@
   ],
   "nodes": [
     {"id": "spine", "part": "himalia/spinal-coilgun", "note": "Ship frame: +Z toward the muzzle."},
-    {"id": "cab", "parent": "spine", "part": "himalia/cab", "socket": "cab"},
+    {"id": "cab", "parent": "spine", "part": "himalia/cab", "pos": [ 0.9, 1.75, 3.0 ]},
     {"id": "mast", "parent": "cab", "part": "sensors/mast", "socket": "mast"},
     {"id": "coil", "parent": "spine", "part": "shields/deflector-coil", "pos": [ 0, 0.75, 3 ], "scale": 0.8},
     {"id": "drive_1", "parent": "spine", "part": "thruster/fusion", "pos": [ 0, 1.75, -8.6 ], "rot": [ 0, 0, 90 ]},
