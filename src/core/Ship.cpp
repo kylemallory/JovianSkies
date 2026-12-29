@@ -92,7 +92,10 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     coilCooldown = std::max(0.0, coilCooldown - dt);
     if (c.coilTrigger != coilSeen_) {
         coilSeen_ = c.coilTrigger;
-        if (std::all_of(ammo.begin(), ammo.end(), [](int a) { return a == 0; })) ++coilDry;
+        // A hull with no coilgun has no magazines: the trigger does nothing (all_of over none is true, which counted every
+        // pull as "coilgun empty")
+        if (ammo.empty()) {}
+        else if (std::all_of(ammo.begin(), ammo.end(), [](int a) { return a == 0; })) ++coilDry;
         else if (!coilPending_) { coilPending_ = true; coilPendingT_ = 0; }
     }
 

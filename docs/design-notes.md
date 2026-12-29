@@ -12,6 +12,15 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 - **Joints and IK are inputs only** (owner). The mesh is static and the part format gains no fields.
 - **Nothing is exported unseen:** the preview shows the four-panel sheet, and exporting the PNG or the part is a separate approval. The command line can also export directly.
 
+### 2026-12-29: The head turns about the eye; a hull with no guns says so
+
+- **The head turns about the eye,** not the cockpit part's origin. A gimballed pod's eye is its origin, so the Metis didn't
+  show it. In a fixed nose cockpit the eye sits metres forward of it, and turning the head swung the camera outside the hull.
+- **A hull with no weapons shows NO GUNS** (dim cyan on the HUD: a lasting state, not a caution) and GUNS NONE on its screens, and its trigger does
+  nothing. Before, the coilgun trigger reported "coilgun empty" on a ship with no coilgun. Lasers aren't simulated yet, so
+  the Carme is unarmed until they are or it is refitted.
+- **Screenshot runs never take the keyboard or mouse,** so a capture can't be steered by someone typing in another window.
+
 ### 2026-12-29: The gunsight's lower field, a master caution strip, one look for HUD and screens
 
 From the cockpit recheck (owner picked items 1, 3 and 5 of the five priorities):
@@ -781,7 +790,6 @@ Propellant cannot be scooped in the Jovian system: Io has no water (sulphur and 
 - **Salvage (secondary).** A destroyed ship leaves drifting propellant canisters (part of its remaining water, plus coilgun rounds) on its debris trajectory. Matching velocity with a canister and touching it transfers the contents. Rewards kills and keeps fights going without breaking the physics; canisters age out after a few minutes.
 - **Also considered:** melting surface ice on the icy moons (a slow, exposed risk/reward option; Io would offer only SO2 frost as low-grade reaction mass). Plume skimming was rejected: even real plumes are far too thin without a near-magical scoop.
 - **Eject** (hold Backspace) is the current escape hatch when a tank runs dry: scuttle and respawn.
-
 
 ### Four moon factions (to explore later; superseded in part by "Factions are data, with diplomacy", 2026-12-28)
 

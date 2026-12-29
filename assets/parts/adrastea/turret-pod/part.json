@@ -11,8 +11,8 @@
     {"mesh": "mesh.interior.obj", "visible": "interior"}
   ],
   "sockets": [
-    {"id": "coilgun_L", "type": "weapon.coilgun", "pos": [2.05, -0.45, 0.4]},
-    {"id": "coilgun_R", "type": "weapon.coilgun", "pos": [-2.05, -0.45, 0.4]},
+    {"id": "coilgun_L", "type": "weapon.coilgun", "pos": [2.05, -0.57, 0.4]},
+    {"id": "coilgun_R", "type": "weapon.coilgun", "pos": [-2.05, -0.57, 0.4]},
     {"id": "repeater_L", "type": "weapon.repeater", "pos": [0.42, 1.1, 0.1]},
     {"id": "repeater_R", "type": "weapon.repeater", "pos": [-0.42, 1.1, 0.1]}
   ]

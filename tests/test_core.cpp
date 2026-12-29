@@ -548,6 +548,19 @@ static void testCoilgunRecoilAndAmmo() {
     CHECK(w.ship.heat > metis::kCoilHeat * 0.9);
 }
 
+// A hull with no coilgun (no magazines): the trigger neither fires nor reports the gun empty
+static void testCoilTriggerWithoutCoilgun() {
+    QuietWorld w;
+    w.ship.ammo.clear();
+    Controls c = holdAttitude(w.ship);
+    for (int k = 1; k <= 3; ++k) {
+        c.coilTrigger = k;
+        for (int i = 0; i < 240; ++i) w.step(1.0 / 240, c);
+    }
+    CHECK(w.ship.coilDry == 0);
+    CHECK(w.slugsFired == 0);
+}
+
 static void testDualReportReconciliation() {
     QuietWorld w;   // host
     RemoteShip r;
@@ -1473,6 +1486,7 @@ int main(int argc, char** argv) {
         {"testZoneCheapestForGroup", testZoneCheapestForGroup, Tier::Fast},
         {"testFactions", testFactions, Tier::Fast},
         {"testCoilgunRecoilAndAmmo", testCoilgunRecoilAndAmmo, Tier::Fast},
+        {"testCoilTriggerWithoutCoilgun", testCoilTriggerWithoutCoilgun, Tier::Fast},
         {"testDualReportReconciliation", testDualReportReconciliation, Tier::Fast},
         {"testPlayerKillAndRespawn", testPlayerKillAndRespawn, Tier::Fast},
         {"testRemoteShotsHitVictimExactly", testRemoteShotsHitVictimExactly, Tier::Fast},
