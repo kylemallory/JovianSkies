@@ -138,7 +138,8 @@ int main(int argc, char** argv) {
     QCommandLineOption chase("chase", "Start in the chase view.");
     QCommandLineOption hold("hold", "Keys held from the start, e.g. W (testing).", "keys");
     QCommandLineOption noHelp("no-help", "Do not show the help overlay at start (the default now; F1 shows it).");
-    QCommandLineOption headYaw("head-yaw", "Initial free-look head turn in degrees (testing).", "deg", "0");
+    QCommandLineOption headYaw("head-yaw", "Initial free-look head turn in degrees, positive left (testing).", "deg", "0");
+    QCommandLineOption headPitch("head-pitch", "Initial free-look head tilt in degrees, positive down (testing).", "deg", "0");
     QCommandLineOption orbitYaw("orbit-yaw", "Initial chase-camera orbit in degrees (testing).", "deg", "0");
     QCommandLineOption tgt("target-range", "First target distance in metres (testing).", "m", "3000");
     QCommandLineOption name("pilot", "Pilot name shown to other players (--name is taken by Qt on X11).", "name");
@@ -169,7 +170,7 @@ int main(int argc, char** argv) {
     QCommandLineOption scenarioOpt("scenario", "Fly autopilot test scenarios on screen, then exit with 0 if all passed: "
                                    "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
-    parser.addOptions({shot, frames, cockpit, chase, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
+    parser.addOptions({shot, frames, cockpit, chase, hold, noHelp, headYaw, headPitch, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
                        assets, localAssets, check, profileSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
@@ -240,6 +241,7 @@ int main(int argc, char** argv) {
     opt.hold = parser.value(hold);
     opt.help = false;   // hidden at start; F1 toggles it (--no-help kept for old scripts)
     opt.headYawDeg = parser.value(headYaw).toDouble();
+    opt.headPitchDeg = parser.value(headPitch).toDouble();
     opt.orbitYawDeg = parser.value(orbitYaw).toDouble();
     opt.targetRange = parser.value(tgt).toDouble();
     opt.name = parser.value(name);

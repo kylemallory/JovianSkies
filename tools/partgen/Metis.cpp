@@ -295,6 +295,7 @@ void buildMetis(Out& out) {
         p.attach = "cockpit.interior";
         p.description = "Seen only from the seat: three displays (systems left, ship diagram on the centre console, navigation right) "
                         "kept out of the band the repeater fire rises through, a status console strip above the forward view, and the armrests.";
+        p.specs.set("mass_kg", 0);   // its mass is in the pod's
         for (int i = 0; i < 3; ++i) {
             const float azs[3] = {40.f, 0.f, -40.f}, es[3] = {-22.f, -50.f, -22.f};
             const float az = azs[i], e = es[i], rr = 0.82f, d = float(sj::kDeg);

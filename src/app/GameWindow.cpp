@@ -87,7 +87,8 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2),
     QRandomGenerator rng(11);
     for (int i = 0; i < kDustCount; ++i)
         dust_.push_back({rng.generateDouble() * kDustBox, rng.generateDouble() * kDustBox, rng.generateDouble() * kDustBox});
-    headYaw_ = opt.headYawDeg * kDeg;
+    headYaw_ = startHeadYaw_ = opt.headYawDeg * kDeg;
+    headPitch_ = startHeadPitch_ = opt.headPitchDeg * kDeg;
     orbitYaw_ = opt.orbitYawDeg * kDeg;
     world_.targetStartRange = opt.targetRange;
     world_.dronesEnabled = opt.drones;
@@ -574,7 +575,8 @@ void GameWindow::updateAlerts(double dt) {
     if (world_.spawns != seenSpawns_) {   // fresh ship: re-aim, re-arm one-shot warnings
         seenSpawns_ = world_.spawns;
         podTarget_ = s.qPod;
-        headYaw_ = headPitch_ = 0;
+        headYaw_ = startHeadYaw_;   // 0 unless a screenshot run turned the head (--head-yaw, --head-pitch)
+        headPitch_ = startHeadPitch_;
         headReturning_ = false;
         heatWarned_ = heatCritWarned_ = propLowWarned_ = propCritWarned_ = hullCritWarned_ = altitudeWarned_ = dryLogged_ = false;
         lastHealth_ = me.health;

@@ -30,7 +30,8 @@ struct Options {
     int view = 0;   // 0: the saved setting (cockpit by default), 1: --cockpit, 2: --chase
     QString hold;            // keys held from the start, e.g. "W" (testing)
     bool help = false;
-    double headYawDeg = 0;   // initial head turn (testing the Alt free-look)
+    double headYawDeg = 0;   // initial head turn (testing the Alt free-look; kept across spawns)
+    double headPitchDeg = 0;   // initial head tilt, positive down
     double orbitYawDeg = 0;  // initial chase-camera orbit (testing)
     double targetRange = 3000;  // first target distance, m (testing)
     QString name;            // pilot name
@@ -163,6 +164,7 @@ private:
     double trauma_ = 0;          // damage shake, 0..1 (decays)
     // Head free-look (Alt) and head motion under acceleration
     double headYaw_ = 0, headPitch_ = 0;
+    double startHeadYaw_ = 0, startHeadPitch_ = 0;   // from the command line; a spawn returns the head here
     bool headReturning_ = false;
     sj::Quat headReturn_;
     sj::Vec3 headOff_, headOffVel_, headTilt_, headTiltVel_, prevPodRate_;
