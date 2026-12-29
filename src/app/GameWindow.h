@@ -40,6 +40,7 @@ struct Options {
     bool drones = true;
     bool passiveDrones = false;  // testing: drones do not fight
     QString assets;          // load ship assets from this directory instead of the embedded copy
+    QStringList overlays;    // local asset folders laid over them (Library::load)
     bool hangar = false;     // hangar viewer instead of the game
     QString ship;            // hangar: ship id to show first
     int skin = 0;            // hangar: skin index to show first
@@ -140,6 +141,8 @@ private:
     Menu menu_;
     sj::asset::Library lib_;
     Surfaces surfaces_;   // where each display task is drawn: HUD layouts and the ship's cockpit screens
+    const sj::ShipSpec* screensFor_ = nullptr;   // the hull whose cockpit screens surfaces_ holds
+    const sj::asset::ShipDef* flownDef() const;   // the flown hull's ship file (null if it has none)
     sj::World world_;
     Renderer renderer_;
     Audio audio_;

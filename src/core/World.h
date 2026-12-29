@@ -101,6 +101,8 @@ struct RemoteShip {
     PlayerStatus st;
     int faction = 0;
     bool drone = false;
+    const ShipSpec* spec = &defaultShipSpec();   // its hull, as agreed over the network (Net.cpp: id + fingerprint)
+    std::string hullWarned;                      // a hull we lack that we've already told the player about
 };
 
 // AI pilot state for one drone (host only).
@@ -191,11 +193,15 @@ public:
     void eject();
     // Place the local ship near the action and restore it.
     void spawnLocal();
+    unsigned lives = 0;   // spawnLocal calls: sent with our state, so the host knows a respawn moved us (Conformance)
     // Host: place the next wave's zone and launch its drones.
     void startWave();
     // Visual-only: an explosion with debris (also used for replicated deaths).
     void explode(const Vec3& pos, const Vec3& vel);
 
+    static double shotLife(Weapon kind, const ShipSpec& shooter);
+    static double hitDamage(Weapon kind, const ShipSpec& shooter);
+    const ShipSpec& specOf(int id) const;   // the hull of any pilot or drone (the default if unknown)
     RemoteShip* remote(int id);
     const RemoteShip* remote(int id) const;
     int factionOf(int id) const;
@@ -215,6 +221,7 @@ public:
     double targetStartRange = 3000;            // first drone's distance ahead
     std::string localName = "Pilot";
     Ship ship;
+    const ShipSpec* hull = nullptr;   // the hull to fly from the next spawn (nullptr: keep the current one)
     PlayerStatus self;
     std::vector<RemoteShip> remotes;           // other pilots and (mirrored) drones
     int focusId = kNoTarget;                   // what "TARGET" means for HUD and velocity frame
@@ -266,7 +273,7 @@ private:
     unsigned rng_ = 12345;
     double rand01();
     Vec3 randDir();
-    bool hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Quat& q, double inflate, Vec3& hit) const;
+    bool hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Quat& q, const ShipSpec& sp, double inflate, Vec3& hit) const;
     void applyHit(const HitReport& h);
     void report(const HitReport& h);           // route a locally detected report
     void addEvent(EventType t, const HitReport& h);

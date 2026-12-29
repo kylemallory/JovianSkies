@@ -50,6 +50,8 @@ class Surfaces {
 public:
     // Defaults: the built-in HUD layouts and this ship's screens (null: none). Drops the player's overrides.
     void reset(const sj::asset::ShipDef* ship);
+    // Only the cockpit screens, from another ship (the flown hull changed); the HUD layouts and the player's overrides stay.
+    void setScreens(const sj::asset::ShipDef* ship);
     // The player's overrides, as commands that replay them (appended to config.cfg).
     QString overrideText() const;
     void setRecording(bool on) { recording_ = on; }

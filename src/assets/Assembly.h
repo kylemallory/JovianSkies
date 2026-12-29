@@ -24,6 +24,7 @@
 
 #include <QJsonObject>
 #include <QMatrix4x4>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -102,6 +103,7 @@ struct ShipDef {
     QString id, name, cls, description, file;
     bool flyable = false;
     QJsonObject specs;
+    QJsonObject flight;           // how the whole ship flies (docs/ship-parts.md, "Flight"); read by buildShipSpec
     std::vector<ChannelDef> channels;
     std::vector<SkinDef> skins;
     std::vector<NodeDef> nodes;
@@ -137,7 +139,10 @@ struct ShipModel {
 class Library {
 public:
     // root: a directory on disk, or a Qt resource path such as ":/assets". Returns false on errors.
-    bool load(const QString& root);
+    // overlays: more asset folders (parts/ and ships/, no palette needed) laid over root in order: a part or ship whose id
+    // is already loaded replaces it (local ships, community packages). Within one folder an id must still be unique.
+    bool load(const QString& root, const QStringList& overlays = {});
+    const QStringList& overlays() const { return overlays_; }
     const QStringList& errors() const { return errors_; }
     const QStringList& warnings() const { return warnings_; }
     QString root() const { return root_; }
@@ -158,6 +163,8 @@ private:
     void assemble(const ShipDef& def);
 
     QString root_;
+    QStringList overlays_;
+    QSet<QString> folderShips_;   // ship ids loaded from the folder being read (duplicates within it are errors)
     QStringList errors_, warnings_;
     std::vector<Material> materials_;
     std::map<QString, std::unique_ptr<PartDef>> parts_;

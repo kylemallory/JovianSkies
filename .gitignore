@@ -5,3 +5,6 @@ dist/
 *.user
 .cache/
 logs/
+
+# Local-only ship definitions (never committed), e.g. the Rocinante validation ship; load with --assets
+local-assets/

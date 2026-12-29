@@ -17,9 +17,12 @@ add_library(sj_core STATIC
   src/core/Ephemeris.cpp
   src/core/Ship.cpp
   src/core/ShipDesign.cpp
+  src/core/ShipSpec.cpp
   src/core/Terrain.cpp
   src/core/Navigation.cpp
   src/core/Scenarios.cpp
+  src/core/Qualify.cpp
+  src/core/Conformance.cpp
   src/core/World.cpp
 )
 target_include_directories(sj_core PUBLIC src)
@@ -50,9 +53,10 @@ if(SJ_BUILD_APP)
     src/assets/Assembly.cpp
     src/assets/Obj.cpp
     src/assets/Shapes.cpp
+    src/assets/ShipSpecBuild.cpp
   )
   target_include_directories(sj_assets PUBLIC src)
-  target_link_libraries(sj_assets PUBLIC Qt6::Core Qt6::Gui)
+  target_link_libraries(sj_assets PUBLIC sj_core Qt6::Core Qt6::Gui)
 
   # Command system: variables, commands, actions, binds (Qt Core only; shared by the console and, later, the local socket)
   add_library(sj_cmd STATIC src/cmd/Commands.cpp)
@@ -144,6 +148,11 @@ if(SJ_BUILD_APP)
   file(GLOB SJ_VOICE_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/voice/*.wav)
   if(SJ_VOICE_FILES)
     qt_add_resources(jovian-skies "voice" PREFIX "/" FILES ${SJ_VOICE_FILES})
+  endif()
+  # Weapon sound samples (assets/sfx/weapons/README.md)
+  file(GLOB SJ_SFX_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/sfx/weapons/*.wav)
+  if(SJ_SFX_FILES)
+    qt_add_resources(jovian-skies "sfx" PREFIX "/" FILES ${SJ_SFX_FILES})
   endif()
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     foreach(t jovian-skies sj_assets sj_asset_tests sj_partgen sj_cmd sj_cmd_tests sj_bus sj_bus_tests)

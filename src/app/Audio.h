@@ -35,6 +35,9 @@ public:
     void spawn();
     void warning();
     void coilgun();
+    // Which sample each weapon plays: 0 = the synthesised sound, 1..kWeaponSamples = assets/sfx/weapons/s<n>.wav.
+    static constexpr int kWeaponSamples = 6;
+    void setWeaponSounds(int plasma, int coilgun);
     void impact(bool slug);   // our hull is hit: plasma discharge crackle, or a coilgun slug's clang
     // Cockpit voice: queued so lines never overlap; urgent lines jump the queue.
     // Falls back to a chime when the clip is not built in.

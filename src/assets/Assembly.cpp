@@ -250,29 +250,35 @@ std::vector<const ShipModel*> Library::ships() const {
     return v;
 }
 
-bool Library::load(const QString& root) {
+bool Library::load(const QString& root, const QStringList& overlays) {
     root_ = root;
+    overlays_ = overlays;
     errors_.clear(); warnings_.clear(); materials_.clear(); parts_.clear(); shipDefs_.clear(); ships_.clear();
     if (!loadPalette()) return false;
     const QString partsDir = root + "/parts";
-    // A part is a folder holding part.json and its meshes (id: the folder's path under parts/, e.g.
-    // "weapons/coil-gun"). The older flat layout, <family>/<name>.part.json, still loads (id "<family>/<name>").
-    QDirIterator pit(partsDir, {"part.json", "*.part.json"}, QDir::Files, QDirIterator::Subdirectories);
-    QStringList partFiles;
-    while (pit.hasNext()) partFiles.push_back(pit.next());
-    partFiles.sort();
-    for (const QString& f : partFiles) {
-        // (absolute paths: relativeFilePath gives up on two relative ones, e.g. --assets assets)
-        QString id = f.startsWith(':') ? QDir(partsDir).relativeFilePath(f) : QDir(QFileInfo(partsDir).absoluteFilePath()).relativeFilePath(QFileInfo(f).absoluteFilePath());
-        if (QFileInfo(f).fileName() == "part.json") id = QFileInfo(id).path();
-        else id.chop(int(strlen(".part.json")));
-        loadPart(f, id);
+    for (const QString& folder : QStringList{root} + overlays) {
+        if (folder != root && !QFileInfo(folder).isDir()) { errors_.push_back(folder + ": no such folder"); continue; }
+        const QString pd = folder + "/parts";
+        // A part is a folder holding part.json and its meshes (id: the folder's path under parts/, e.g.
+        // "weapons/coil-gun"). The older flat layout, <family>/<name>.part.json, still loads (id "<family>/<name>").
+        QDirIterator pit(pd, {"part.json", "*.part.json"}, QDir::Files, QDirIterator::Subdirectories);
+        QStringList partFiles;
+        while (pit.hasNext()) partFiles.push_back(pit.next());
+        partFiles.sort();
+        for (const QString& f : partFiles) {
+            // (absolute paths: relativeFilePath gives up on two relative ones, e.g. --assets assets)
+            QString id = f.startsWith(':') ? QDir(pd).relativeFilePath(f) : QDir(QFileInfo(pd).absoluteFilePath()).relativeFilePath(QFileInfo(f).absoluteFilePath());
+            if (QFileInfo(f).fileName() == "part.json") id = QFileInfo(id).path();
+            else id.chop(int(strlen(".part.json")));
+            loadPart(f, id);   // an overlay's part replaces the base's
+        }
+        QDirIterator sit(folder + "/ships", {"*.ship.json"}, QDir::Files);
+        QStringList shipFiles;
+        while (sit.hasNext()) shipFiles.push_back(sit.next());
+        shipFiles.sort();
+        folderShips_.clear();
+        for (const QString& f : shipFiles) loadShip(f);
     }
-    QDirIterator sit(root + "/ships", {"*.ship.json"}, QDir::Files);
-    QStringList shipFiles;
-    while (sit.hasNext()) shipFiles.push_back(sit.next());
-    shipFiles.sort();
-    for (const QString& f : shipFiles) loadShip(f);
     for (const auto& [id, def] : shipDefs_) assemble(*def);
     for (auto& [id, model] : ships_) buildSkins(*model);
     for (auto& [id, model] : ships_)   // skins may add materials: every remap covers the final list
@@ -413,6 +419,7 @@ void Library::loadShip(const QString& file) {
     s->description = o.value("description").toString();
     s->flyable = o.value("flyable").toBool(false);
     s->specs = o.value("specs").toObject();
+    s->flight = o.value("flight").toObject();
     for (const QJsonValue& v : o.value("channels").toArray()) {
         const QJsonObject ch = v.toObject();
         ChannelDef d;
@@ -519,8 +526,9 @@ void Library::loadShip(const QString& file) {
         s->nodes.push_back(d);
     }
     if (s->nodes.empty()) c.err("no nodes");
-    if (shipDefs_.count(s->id)) c.err("ship id \"" + s->id + "\" used twice");
-    if (c.ok) shipDefs_[s->id] = std::move(s);
+    if (folderShips_.contains(s->id)) c.err("ship id \"" + s->id + "\" used twice");
+    folderShips_.insert(s->id);
+    if (c.ok) shipDefs_[s->id] = std::move(s);   // a later folder's ship replaces an earlier one's
 }
 
 void Library::buildSkins(ShipModel& model) {

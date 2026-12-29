@@ -20,7 +20,8 @@ namespace sj::scenario {
 
 struct Result {
     bool pass = false;
-    std::string summary;   // one line: what happened, with the numbers behind the verdict
+    std::string summary;              // one line: what happened, with the numbers behind the verdict
+    std::vector<std::string> lines;   // optional detail (a report card), logged after the summary
 };
 
 class Scenario {
@@ -32,6 +33,9 @@ public:
     // Place the ship (the world is fresh, with drones off) and engage the autopilot. False, with why, if it can't start.
     virtual bool setup(World& w, nav::Autopilot& ap, std::string& why) = 0;
     virtual void observe(const World&, const nav::Autopilot&) {}   // after every step
+    // A scenario that flies the ship itself (the qualification course) fills the controls and returns true; otherwise
+    // the autopilot flies.
+    virtual bool pilot(const World&, Controls&) { return false; }
     virtual bool finished(const World& w, const nav::Autopilot& ap) const { return !w.self.alive || !ap.active(); }
     virtual Result judge(const World& w, const nav::Autopilot& ap) const = 0;
 
@@ -39,7 +43,8 @@ public:
 };
 
 std::vector<std::string> ids();
-std::unique_ptr<Scenario> make(const std::string& id);   // null if there's no such scenario
+// Null if there's no such scenario. "qualify:<hull>" flies the qualification course in that hull ("qualify": the current one).
+std::unique_ptr<Scenario> make(const std::string& id);
 
 // The fresh world a scenario starts from: no drones.
 void freshWorld(World& w);

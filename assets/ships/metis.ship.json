@@ -9,7 +9,25 @@
     "mass_dry_kg": 12000,
     "propellant_kg": 8000,
     "span_m": 10.6,
-    "note": "Flight model, mass and hit volume come from core/ShipDesign.h for now."
+    "note": "The game flies the Metis from core/ShipDesign.h until its data-built spec (flight block + part specs) is switched on."
+  },
+  "flight": {
+    "control": "gimbal",
+    "gimbal_root": "gimbal_outer",
+    "cockpit": "pod",
+    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3},
+    "heat_capacity_J": 4000000000.0,
+    "waste_idle_W": 2000000.0,
+    "waste_drive_W": 15000000.0,
+    "body_reject_W": 400000.0,
+    "tvc_lever": 0.23,
+    "roll_lever": 0.17,
+    "pod_rate_deg_s": 300,
+    "pod_accel_deg_s2": 1500,
+    "body_rate_max_deg_s": 200,
+    "align_tolerance_deg": 5,
+    "coilgun_align_deg": 0.7,
+    "coilgun_timeout_s": 4
   },
   "channels": [
     {

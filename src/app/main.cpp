@@ -7,6 +7,7 @@
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QSurfaceFormat>
 #include <QDateTime>
@@ -144,6 +145,8 @@ int main(int argc, char** argv) {
     QCommandLineOption noDrones("no-drones", "Host without AI drones.");
     QCommandLineOption passive("passive-drones", "Drones fly straight and never shoot (testing).");
     QCommandLineOption assets("assets", "Load ship assets (palette, parts, ships) from this directory instead of the built-in copy.", "dir");
+    QCommandLineOption localAssets("local-assets", "Lay another asset folder (parts/, ships/) over the ships, replacing any part or ship with the same id. "
+                                   "Repeatable. <app data>/local-assets is always added when it exists.", "dir");
     QCommandLineOption check("check-assets", "Validate the ship assets (see --assets), print a report, and exit.");
     QCommandLineOption hangar("hangar", "Open the hangar viewer: every ship on a turntable, with joints and skins.");
     QCommandLineOption ship("ship", "Hangar: ship id to show first (e.g. metis, thebe).", "id");
@@ -161,13 +164,21 @@ int main(int argc, char** argv) {
                                    "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
     parser.addOptions({shot, frames, cockpit, hold, noHelp, headYaw, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
-                       assets, check, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
+                       assets, localAssets, check, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
+    // Local ship folders (roadmap item 1, phase 5d): the user's own folder, then any given on the command line
+    QStringList overlays;
+    {
+        const QString own = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/local-assets";
+        if (QFileInfo(own).isDir()) overlays << own;
+        overlays << parser.values(localAssets);
+    }
     if (parser.isSet(check)) {
         sj::asset::Library lib;
         const QString root = parser.isSet(assets) ? parser.value(assets) : QStringLiteral(":/assets");
-        const bool ok = lib.load(root);
+        const bool ok = lib.load(root, overlays);
+        for (const QString& o : overlays) std::printf("overlay: %s\n", qPrintable(o));
         for (const QString& e : lib.errors()) std::fprintf(stderr, "error: %s\n", qPrintable(e));
         for (const QString& w : lib.warnings()) std::fprintf(stderr, "warning: %s\n", qPrintable(w));
         std::printf("%s: %d parts, %zu ships, %zu materials\n", qPrintable(root), lib.partCount(), lib.ships().size(), lib.materials().size());
@@ -195,6 +206,7 @@ int main(int argc, char** argv) {
     opt.drones = !parser.isSet(noDrones);
     opt.passiveDrones = parser.isSet(passive);
     opt.assets = parser.value(assets);
+    opt.overlays = overlays;
     opt.hangar = parser.isSet(hangar);
     opt.ship = parser.value(ship);
     opt.skin = parser.value(skin).toInt();

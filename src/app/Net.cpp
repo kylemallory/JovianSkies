@@ -21,7 +21,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3037;   // "SJ07": join carries the terrain seed and epoch
+constexpr quint32 kMagic = 0x534A3039;   // "SJ09": host notices and removal (conformance, phase 5); SJ08 put hulls on the wire
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are drawn kInterpDelay behind the shared (host-synchronised) game clock, using the
@@ -34,7 +34,8 @@ const QString kBuild = QStringLiteral(SJ_BUILD_ID);
 constexpr double kAutoJoinWindow = 4.0, kRemoteExpiry = 1.5;
 constexpr int kPlayersPerChunk = 8;
 
-enum Msg : quint8 { Announce = 1, JoinReq = 2, JoinAck = 3, JoinDeny = 4, ShipState = 5, Snapshot = 6, Report = 7, Leave = 8, Shots = 9 };
+enum Msg : quint8 { Announce = 1, JoinReq = 2, JoinAck = 3, JoinDeny = 4, ShipState = 5, Snapshot = 6, Report = 7, Leave = 8, Shots = 9, HullRefused = 10,
+                   HostNotice = 11, Removed = 12 };
 constexpr int kShotsPerPacket = 16;
 
 void writeAbs(QDataStream& s, const Vec3& v) { s << qint64(std::llround(v.x * 1000)) << qint64(std::llround(v.y * 1000)) << qint64(std::llround(v.z * 1000)); }
@@ -43,6 +44,23 @@ void writeVec(QDataStream& s, const Vec3& v) { s << float(v.x) << float(v.y) << 
 Vec3 readVec(QDataStream& s) { float x, y, z; s >> x >> y >> z; return {x, y, z}; }
 void writeQuat(QDataStream& s, const Quat& q) { s << float(q.w) << float(q.x) << float(q.y) << float(q.z); }
 Quat readQuat(QDataStream& s) { float w, x, y, z; s >> w >> x >> y >> z; return Quat{w, x, y, z}.normalized(); }
+// A hull on the wire: its id and spec fingerprint. Players and the host must agree on both (design note "Every player
+// and the host agree on ship specs"); an unknown or different hull is refused.
+void writeHull(QDataStream& s, const ShipSpec& sp) { s << QString::fromStdString(sp.id) << quint64(sp.fingerprint); }
+struct HullId { QString id; quint64 fp = 0; };
+HullId readHull(QDataStream& s) { HullId h; s >> h.id >> h.fp; return h; }
+// Our copy of that hull, or null with the reason, worded for the player who reads it: the host checking a guest's ship
+// (atHost), or a player checking a ship the host accepted.
+const ShipSpec* agreedHull(const HullId& h, QString& why, bool atHost) {
+    const ShipSpec* sp = findShipSpec(h.id.toStdString());
+    if (!sp) { why = QString(atHost ? "the host doesn't have the ship \"%1\"" : "you don't have the ship \"%1\"").arg(h.id); return nullptr; }
+    if (sp->fingerprint != h.fp) {
+        why = QString(atHost ? "the ship \"%1\" differs from the host's copy (modified ship files?)" : "the ship \"%1\" differs from your copy (modified ship files?)").arg(h.id);
+        return nullptr;
+    }
+    return sp;
+}
+
 void writeTime(QDataStream& s, double t) { s << qint64(std::llround(t * 1e6)); }
 double readTime(QDataStream& s) { qint64 us; s >> us; return us / 1e6; }
 void writeVis(QDataStream& s, const ShipVisual& v) {
@@ -157,6 +175,82 @@ void NetSession::leave() {
     becomeHost("Left the game; hosting your own", -1);
 }
 
+// --- Host: conformance, removal and bans (roadmap item 1, phase 5) ----------------------------------
+
+void NetSession::dropGuest(int id) {
+    interp_.erase(id);
+    seenReports_.erase(id);
+    for (size_t i = 0; i < w_.remotes.size(); ++i) if (w_.remotes[i].id == id) { w_.remotes.erase(w_.remotes.begin() + long(i)); break; }
+    guests_.erase(id);
+}
+
+void NetSession::broadcastNotice(const QString& text, int voice) {
+    notices_.push_back({text, voice});
+    QByteArray d = header(HostNotice);
+    QDataStream o(&d, QIODevice::Append); prepare(o);
+    o << ++noticeSeq_ << text << qint32(voice);
+    for (const auto& [id, g] : guests_) for (int k = 0; k < 2; ++k) send(d, g.addr, g.port);   // twice: UDP may drop one
+}
+
+// One strike per message, however many checks it fails: a single glitch shows up in several checks at once.
+void NetSession::flag(int id, const std::vector<sj::Violation>& bad, double now) {
+    auto it = guests_.find(id);
+    if (it == guests_.end()) return;
+    Guest& g = it->second;
+    QStringList what;
+    for (const sj::Violation& v : bad) {
+        what << QString::fromStdString(v.detail);
+        w_.integrityLog.push_back("CONFORMANCE: " + g.name.toStdString() + ": " + v.detail);
+    }
+    qWarning("net: conformance: %s: %s", qPrintable(g.name), qPrintable(what.join("; ")));
+    g.strikes.push_back(now);
+    while (!g.strikes.empty() && g.strikes.front() < now - kStrikeWindow) g.strikes.pop_front();
+    broadcastNotice(QString("%1 failed a ship check: %2").arg(g.name, what.join("; ")));
+    if (policy_ != Policy::Notify && int(g.strikes.size()) >= kStrikes)
+        removePilot(QString::number(id), QString("failed ship checks %1 times in a minute (last: %2)").arg(kStrikes).arg(sj::checkName(bad.back().check)),
+                    policy_ == Policy::Ban);
+}
+
+QString NetSession::removePilot(const QString& who, const QString& reason, bool ban) {
+    if (role_ != Role::Host) return "only the host can remove pilots";
+    int id = 0;
+    bool num = false;
+    const int n = who.toInt(&num);
+    for (const auto& [gid, g] : guests_)
+        if ((num && gid == n) || g.name.compare(who, Qt::CaseInsensitive) == 0) id = gid;
+    if (!id) return QString("no pilot \"%1\" (net.pilots lists them)").arg(who);
+    const Guest g = guests_[id];
+    QByteArray d = header(Removed);
+    QDataStream o(&d, QIODevice::Append); prepare(o);
+    o << (ban ? "banned: " + reason : reason);
+    for (int k = 0; k < 3; ++k) send(d, g.addr, g.port);
+    if (ban) bans_.push_back({g.name, g.addr});
+    dropGuest(id);
+    broadcastNotice(QString("%1 was %2: %3").arg(g.name, ban ? "banned" : "removed", reason), int(VoiceLine::PilotLeft));
+    qWarning("net: %s %s (%s): %s", ban ? "banned" : "removed", qPrintable(g.name), qPrintable(g.addr.toString()), qPrintable(reason));
+    return QString();
+}
+
+QString NetSession::unban(const QString& who) {
+    const auto before = bans_.size();
+    bans_.erase(std::remove_if(bans_.begin(), bans_.end(), [&](const Ban& b) {
+        return b.name.compare(who, Qt::CaseInsensitive) == 0 || b.addr.toString() == who; }), bans_.end());
+    return bans_.size() < before ? QString() : QString("no ban for \"%1\" (net.bans lists them)").arg(who);
+}
+
+QStringList NetSession::bans() const {
+    QStringList l;
+    for (const Ban& b : bans_) l << QString("%1  %2").arg(b.name, b.addr.toString());
+    return l;
+}
+
+QStringList NetSession::pilots() const {
+    QStringList l;
+    for (const auto& [id, g] : guests_)
+        l << QString("%1. %2  %3  %4 strikes in the last minute").arg(id).arg(g.name, g.addr.toString()).arg(g.strikes.size());
+    return l;
+}
+
 void NetSession::becomeHost(const QString& why, int voice) {
     role_ = Role::Host;
     w_.authority = true;
@@ -216,13 +310,14 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         found_[inst] = f;
         // First to host stays host: early on, join a host that started before us.
         const bool earlier = f.started < started_ || (f.started == started_ && inst < instance_);
-        if (autoJoin_ && f.build == kBuild && role_ == Role::Host && guests_.empty() && startT_ >= 0 && now - startT_ < kAutoJoinWindow && earlier)
+        if (autoJoin_ && !removedFrom_.count(inst) && f.build == kBuild && role_ == Role::Host && guests_.empty() && startT_ >= 0 && now - startT_ < kAutoJoinWindow && earlier)
             join(f.addr, f.port);
         break;
     }
     case JoinReq: {
         QString name, build;
         s >> name >> build;
+        const HullId hull = readHull(s);
         auto deny = [&](const QString& why) {
             QByteArray r = header(JoinDeny);
             QDataStream o(&r, QIODevice::Append); prepare(o);
@@ -230,9 +325,23 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             send(r, from, fromPort);
         };
         if (role_ != Role::Host) { deny("that game is not hosting"); return; }
+        for (const Ban& b : bans_)
+            if (b.addr == from || b.name.compare(name.left(24), Qt::CaseInsensitive) == 0) {
+                deny("you are banned from this game");
+                qInfo("net: refused %s (%s): banned", qPrintable(name), qPrintable(from.toString()));
+                return;
+            }
         if (build != kBuild) {
             deny(QString("different game versions (host %1, you %2): both players need the same build").arg(kBuild, build));
             notices_.push_back({QString("Refused %1: they run build %2, you run %3").arg(name, build, kBuild), -1});
+            return;
+        }
+        QString why;
+        const ShipSpec* hullSpec = agreedHull(hull, why, true);
+        if (!hullSpec) {
+            deny("ship refused: " + why);
+            notices_.push_back({QString("Refused %1: %2").arg(name, why), -1});
+            qWarning("net: refused %s: %s", qPrintable(name), qPrintable(why));
             return;
         }
         int id = 0;
@@ -240,13 +349,16 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         if (!id) {
             if (int(guests_.size()) + 1 >= kMaxPlayers) { deny(QString("the game is full (%1 pilots)").arg(kMaxPlayers)); return; }
             id = nextGuestId_++;
-            Guest g{id, name.left(24), from, fromPort, inst, now};
+            Guest g;
+            g.id = id; g.name = name.left(24); g.addr = from; g.port = fromPort; g.instance = inst; g.lastHeard = now;
+            g.cf = std::make_shared<sj::Conformance>([this](const Vec3& p, double t) { return w_.gravityAt(p, t); });
             guests_[id] = g;
             RemoteShip r;
             r.id = id;
             r.name = g.name.toStdString();
             r.st.alive = false;           // appears when its first state arrives
             r.st.respawnIn = 1e9;
+            r.spec = hullSpec;
             w_.remotes.push_back(r);
             notices_.push_back({QString("%1 joined").arg(g.name), int(VoiceLine::PilotJoined)});
         }
@@ -291,6 +403,19 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         notices_.push_back({QString("Connected to %1").arg(hostName), int(VoiceLine::Connected)});
         break;
     }
+    case HullRefused: {
+        if (role_ != Role::Guest || from != hostAddr_) return;
+        QString id, why;
+        s >> id >> why;
+        if (s.status() != QDataStream::Ok) return;
+        // Fly the default hull instead, which every build shares
+        const ShipSpec& def = defaultShipSpec();
+        w_.hull = &def;
+        if (w_.ship.spec != &def) { w_.ship.setSpec(def); w_.ship.reset(w_.ship.pos, w_.ship.vel, w_.ship.q); }
+        notices_.push_back({QString("Ship refused: %1. Flying the %2.").arg(why, QString::fromStdString(def.name)), -1});
+        qWarning("net: host refused ship %s: %s", qPrintable(id), qPrintable(why));
+        break;
+    }
     case JoinDeny: {
         QString why;
         s >> why;
@@ -299,7 +424,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
     }
     case ShipState: {
         if (role_ != Role::Host) return;
-        qint32 id; quint32 seq; Sample smp; bool alive; quint8 faction;
+        qint32 id; quint32 seq; Sample smp; bool alive; quint8 faction; quint32 life;
         s >> id >> seq;
         smp.t = readTime(s);   // the guest's (host-synchronised) game time when it sent this
         smp.pos = readAbs(s);
@@ -307,7 +432,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         smp.q = readQuat(s);
         smp.qPod = readQuat(s);
         const ShipVisual vis = readVis(s);
-        s >> alive >> faction;
+        s >> alive >> faction >> life;
+        const HullId hull = readHull(s);
         quint8 nShots;
         s >> nShots;
         std::vector<ShotEvent> shots;
@@ -315,6 +441,24 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         auto it = guests_.find(id);
         if (s.status() != QDataStream::Ok || it == guests_.end() || it->second.instance != inst) return;
         it->second.lastHeard = now;
+        QString why;
+        const ShipSpec* hullSpec = agreedHull(hull, why, true);
+        if (!hullSpec) {   // a hull we don't share: it doesn't enter the game, and the pilot is told (at most once a second)
+            if (now - it->second.lastRefused > 1.0) {
+                it->second.lastRefused = now;
+                QByteArray r = header(HullRefused);
+                QDataStream o(&r, QIODevice::Append); prepare(o);
+                o << hull.id << why;
+                send(r, from, fromPort);
+                w_.integrityLog.push_back("REFUSED SHIP: " + it->second.name.toStdString() + ": " + why.toStdString());
+            }
+            return;
+        }
+        std::vector<sj::Violation> bad = it->second.cf->state(*hullSpec, smp.t, smp.pos, smp.vel, smp.q, smp.qPod, alive, life);
+        for (const ShotEvent& e : shots)
+            if (e.owner == id) for (const sj::Violation& v : it->second.cf->shot(*hullSpec, e)) bad.push_back(v);
+        if (!bad.empty()) flag(id, bad, now);
+        if (!guests_.count(id)) return;   // removed for it
         for (const ShotEvent& e : shots) {
             if (e.owner != id) continue;   // a client may only fire its own shots
             const size_t before = w_.bolts.size();
@@ -323,6 +467,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         }
         RemoteShip* r = w_.remote(id);
         if (!r) return;
+        if (r->spec != hullSpec) qInfo("net: %s flies the %s", r->name.c_str(), hullSpec->name.c_str());
+        r->spec = hullSpec;
         r->vis = vis;
         r->faction = std::min<int>(faction, kFactionCount - 1);
         if (r->st.respawnIn > 1e8) {   // first state: in the game
@@ -379,6 +525,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             smp.qPod = readQuat(s);
             const ShipVisual vis = readVis(s);
             s >> health >> kills >> deaths;
+            const HullId hull = readHull(s);
             if (s.status() != QDataStream::Ok) return;
             const bool alive = flags & 1;
             if (id == w_.localId) {
@@ -405,6 +552,15 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
                 r = &w_.remotes.back();
             }
             if (flags & 2) r->name = name.toStdString();
+            {   // the host accepted this hull; if our copy differs we draw and hit-test the default, and say so once
+                QString why;
+                const ShipSpec* sp = agreedHull(hull, why, false);
+                if (!sp && r->hullWarned != hull.id.toStdString()) {
+                    r->hullWarned = hull.id.toStdString();
+                    notices_.push_back({QString("%1's ship: %2").arg(QString::fromStdString(r->name), why), -1});
+                }
+                r->spec = sp ? sp : &defaultShipSpec();
+            }
             r->vis = vis;
             r->faction = faction;
             r->drone = flags & 4;
@@ -461,15 +617,34 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         }
         break;
     }
+    case HostNotice: {   // host -> guests: something everyone should see (conformance flags, removals)
+        if (role_ != Role::Guest || from != hostAddr_) return;
+        quint32 seq; QString text; qint32 voice;
+        s >> seq >> text >> voice;
+        if (s.status() != QDataStream::Ok) return;
+        for (quint32 v : seenNotices_) if (v == seq) return;   // sent twice
+        seenNotices_.push_back(seq);
+        while (seenNotices_.size() > 64) seenNotices_.pop_front();
+        notices_.push_back({text, voice});
+        qInfo("net: host notice: %s", qPrintable(text));
+        break;
+    }
+    case Removed: {   // host -> guest: you have been disconnected
+        if (role_ == Role::Host || from != hostAddr_) return;
+        QString why;
+        s >> why;
+        if (s.status() != QDataStream::Ok) return;
+        removedFrom_.insert(inst);
+        qWarning("net: removed from the game by the host: %s", qPrintable(why));
+        becomeHost("Removed from the game: " + why, int(VoiceLine::ConnectionLost));
+        break;
+    }
     case Leave: {
         if (role_ == Role::Host) {
             for (auto it = guests_.begin(); it != guests_.end(); ++it)
                 if (it->second.instance == inst) {
                     notices_.push_back({QString("%1 left").arg(it->second.name), int(VoiceLine::PilotLeft)});
-                    const int id = it->first;
-                    interp_.erase(id);
-                    for (size_t i = 0; i < w_.remotes.size(); ++i) if (w_.remotes[i].id == id) { w_.remotes.erase(w_.remotes.begin() + long(i)); break; }
-                    guests_.erase(it);
+                    dropGuest(it->first);
                     break;
                 }
         } else if (from == hostAddr_) {
@@ -484,15 +659,15 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
 void NetSession::sendSnapshot() {
     ++snapSeq_;
     const bool names = snapSeq_ % 30 == 1;   // names once a second
-    struct Entry { qint32 id; QString name; Vec3 pos, vel; Quat q, qPod; ShipVisual vis; double health; bool alive; int kills, deaths; int faction; bool drone; };
+    struct Entry { qint32 id; QString name; Vec3 pos, vel; Quat q, qPod; ShipVisual vis; double health; bool alive; int kills, deaths; int faction; bool drone; const ShipSpec* spec; };
     std::vector<Entry> all;
     const Ship& me = w_.ship;
     all.push_back({qint32(w_.localId), name_, me.bodyOrigin(), me.vel, me.q, me.qPod, w_.localVisual(convergeRange_),
-                   w_.self.health, w_.self.alive, w_.self.kills, w_.self.deaths, w_.localFaction, false});
+                   w_.self.health, w_.self.alive, w_.self.kills, w_.self.deaths, w_.localFaction, false, me.spec});
     for (const RemoteShip& r : w_.remotes)
         if (r.st.respawnIn < 1e8 || r.st.alive)
             all.push_back({qint32(r.id), QString::fromStdString(r.name), r.pos, r.vel, r.q, r.qPod, r.vis,
-                           r.st.health, r.st.alive, r.st.kills, r.st.deaths, r.faction, r.drone});
+                           r.st.health, r.st.alive, r.st.kills, r.st.deaths, r.faction, r.drone, r.spec});
     const Vec3 origin = me.bodyOrigin();
     const int chunks = int((all.size() + kPlayersPerChunk - 1) / kPlayersPerChunk);
     for (int c = 0; c < chunks; ++c) {
@@ -514,6 +689,7 @@ void NetSession::sendSnapshot() {
             writeQuat(s, en.qPod);
             writeVis(s, en.vis);
             s << float(en.health) << quint16(en.kills) << quint16(en.deaths);
+            writeHull(s, *en.spec);
         }
         if (c == 0) {
             s << qint16(w_.wave) << quint16(w_.dronesDestroyed) << w_.zoneActive;
@@ -558,7 +734,8 @@ void NetSession::sendShipState() {
     writeQuat(s, me.q);
     writeQuat(s, me.qPod);
     writeVis(s, w_.localVisual(convergeRange_));
-    s << w_.self.alive << quint8(w_.localFaction);
+    s << w_.self.alive << quint8(w_.localFaction) << quint32(w_.lives);
+    writeHull(s, *me.spec);
     const size_t n = std::min<size_t>(myShots_.size(), 24);
     s << quint8(n);
     for (size_t i = 0; i < n; ++i) { writeShot(s, myShots_[i].e); --myShots_[i].sendsLeft; }
@@ -655,9 +832,8 @@ void NetSession::update(double now, double convergeRange) {
             if (now - it->second.lastHeard > kTimeout) {
                 notices_.push_back({QString("%1 lost connection").arg(it->second.name), int(VoiceLine::PilotLeft)});
                 const int id = it->first;
-                interp_.erase(id);
-                for (size_t i = 0; i < w_.remotes.size(); ++i) if (w_.remotes[i].id == id) { w_.remotes.erase(w_.remotes.begin() + long(i)); break; }
-                it = guests_.erase(it);
+                ++it;
+                dropGuest(id);
             } else {
                 ++it;
             }
@@ -671,6 +847,7 @@ void NetSession::update(double now, double convergeRange) {
             QByteArray d = header(JoinReq);
             QDataStream s(&d, QIODevice::Append); prepare(s);
             s << name_ << kBuild;
+            writeHull(s, w_.hull ? *w_.hull : *w_.ship.spec);
             send(d, hostAddr_, hostPort_);
         }
         break;

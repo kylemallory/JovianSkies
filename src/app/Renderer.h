@@ -132,7 +132,6 @@ private:
     GLuint screenOff_ = 0;   // a dark pixel for displays nothing has drawn on (powered off)
     const sj::asset::Library* lib_ = nullptr;
     const sj::asset::ShipModel* metis_ = nullptr;
-    int chPitch_ = -1, chYaw_ = -1, chRoll_ = -1, chRad_ = -1;
     std::map<const sj::asset::ShipModel*, GpuShip> ships_;
     std::map<QString, GLuint> textures_;
     std::vector<QMatrix4x4> poses_;

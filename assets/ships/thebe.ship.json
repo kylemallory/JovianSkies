@@ -3,9 +3,14 @@
   "id": "thebe",
   "name": "SJ-3 Thebe",
   "class": "Interceptor",
-  "flyable": false,
+  "flyable": true,
   "description": "A needle built around one oversized drive. Fast to accelerate and hard to hit head-on, but lightly armoured and short on propellant. Chin repeaters, one ventral coilgun, fins that fold away for combat.",
   "specs": {"length_m": 15, "mass_dry_kg": 8500, "propellant_kg": 3700},
+  "flight": {
+    "control": "fixed",
+    "cockpit": "fuselage",
+    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3}
+  },
   "channels": [
     {
       "name": "radiator.extension",

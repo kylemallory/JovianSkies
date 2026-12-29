@@ -5,6 +5,6 @@
   "category": "drive",
   "attach": "nozzle.magnetic",
   "description": "Copper field coils that shape the exhaust plasma, held by six struts.",
-  "specs": {"mass_kg": 650},
+  "specs": {"mass_kg": 650, "nozzle": true},
   "geometry": [{"mesh": "mesh.obj"}]
 }

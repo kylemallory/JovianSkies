@@ -1,6 +1,7 @@
 // Core physics and flight-computer tests. Plain asserts; returns non-zero on failure.
 
 #include "core/Allocator.h"
+#include "core/Conformance.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
 #include "core/Navigation.h"
@@ -62,6 +63,26 @@ static void testAllocatorPureTorque() {
     CHECK(norm(f) < 5e3);   // a couple: almost no net force
 }
 
+// Thrust vectoring burns nothing, so it takes a torque it can supply before the nozzles do. Both used to carry the same
+// small penalty, so the RCS kept a share of a burning drive's offset torque: Thebe's 5 s burn cost 138 kg against 108.
+static void testAllocatorPrefersVectoring() {
+    const MassProps mp = metis::massProps(metis::kPropMax, 1.0);
+    std::vector<ActuatorColumn> cols;
+    for (const Thruster& t : metis::rcsThrusters()) cols.push_back({t.force, cross(t.pos - mp.com, t.force), 0, t.fmax});
+    const size_t nRcs = cols.size();
+    const double tvc = 3.6e5;   // N m: a drive's vectoring range (1.56 MN x 0.23 m)
+    cols.push_back({{}, {1, 0, 0}, -tvc, tvc});
+    cols.push_back({{}, {0, 1, 0}, -tvc, tvc});
+    const Vec3 tReq{2.2e5, 0, 0};   // 1.56 MN through a thrust line 0.14 m off the centre of mass
+    std::vector<double> u;
+    for (int step = 0; step < 240; ++step) u = allocate(cols, {}, tReq, 1.0 / 2e5, 3.0 / 1e6, 30, u);   // one second, warm-started as in flight
+    double rcs = 0;
+    for (size_t i = 0; i < nRcs; ++i) rcs += u[i];
+    CHECK_NEAR(u[nRcs], tReq.x, 2e3);
+    CHECK(rcs < 200);   // N, all nozzles together: next to nothing
+    std::printf("  vectoring %.0f N m, RCS %.0f N total\n", u[nRcs], rcs);
+}
+
 static double orbitSpread(bool tides) {
     QuietWorld w;
     w.tides = tides;
@@ -120,6 +141,140 @@ static void testPodSnapIsCompensated() {
     CHECK(angleBetween(w.ship.qPod, c.podTarget) < 0.5 * kDeg);
     // No thrust command: the body should hold its thrust axis (it may roll about it).
     CHECK(dot(w.ship.q.rotate({0, 0, 1}), q0.rotate({0, 0, 1})) > std::cos(2 * kDeg));
+}
+
+// Control styles (ShipSpec::control) on the Metis's figures. Fixed: the cockpit is the hull, so aiming turns the hull.
+// Turret: an aim inside the turret's limits moves only the turret; outside them the hull turns.
+static ShipSpec styled(ControlStyle s) {
+    ShipSpec sp = metis::spec();
+    sp.id = s == ControlStyle::Fixed ? "test-fixed" : "test-turret";
+    sp.control = s;
+    sp.turretYawMin = -150 * kDeg; sp.turretYawMax = 150 * kDeg; sp.turretPitchMin = -20 * kDeg; sp.turretPitchMax = 25 * kDeg;
+    return sp;
+}
+
+// The fingerprint is stable for the same figures and changes with any figure the engine flies by
+static void testSpecFingerprint() {
+    const ShipSpec& m = metis::spec();
+    CHECK(m.fingerprint != 0 && m.fingerprint == specFingerprint(m));
+    ShipSpec a = m;
+    CHECK(specFingerprint(a) == m.fingerprint);
+    a.jetPower *= 1.0000001;
+    CHECK(specFingerprint(a) != m.fingerprint);
+    ShipSpec b = m;
+    b.rcs[7].fmax += 1;
+    CHECK(specFingerprint(b) != m.fingerprint);
+    ShipSpec c = m;
+    c.hullKey.push_back(0.5);
+    CHECK(specFingerprint(c) != m.fingerprint);
+}
+
+// Slug damage follows the shooter's slug energy; the Metis's gun is the reference
+static void testHitDamageByHull() {
+    const ShipSpec& m = metis::spec();
+    CHECK(std::fabs(World::hitDamage(Weapon::Slug, m) - kSlugDamage) < 1e-9);
+    ShipSpec big = m;
+    big.coilguns.slugMass = 10; big.coilguns.slugSpeed = 14000;
+    CHECK(World::hitDamage(Weapon::Slug, big) > 10 * kSlugDamage);
+    CHECK(World::hitDamage(Weapon::Plasma, big) == kBoltDamage);
+    big.coilguns.slugLife = 4;
+    CHECK(World::shotLife(Weapon::Slug, big) == 4);
+}
+
+static void testFixedStyleTurnsHull() {
+    static const ShipSpec sp = styled(ControlStyle::Fixed);
+    QuietWorld w;
+    w.ship.setSpec(sp);
+    Controls c;
+    c.podTarget = w.ship.q * Quat::fromAxisAngle({0, 1, 0}, 40 * kDeg);
+    for (int i = 0; i < 240 * 6; ++i) w.step(1.0 / 240, c);
+    CHECK(angleBetween(w.ship.qPod, w.ship.q) < 1e-6);                                    // cockpit rigid with the hull
+    CHECK(dot(w.ship.q.rotate({0, 0, 1}), c.podTarget.rotate({0, 0, 1})) > std::cos(2 * kDeg));   // hull nose on the aim
+}
+
+// A fixed hull swinging onto the pilot's aim stops on it: the rate loop gets the braking profile's deceleration as a
+// feed-forward. It used to trail the falling rate target and arrive still turning (Thebe and Amalthea overshot a
+// 39-degree swing by 2.6 degrees, failing the qualification course's aim leg).
+static void testFixedStyleStopsOnAim() {
+    static const ShipSpec sp = styled(ControlStyle::Fixed);
+    QuietWorld w;
+    w.ship.setSpec(sp);
+    Controls c;
+    c.podTarget = w.ship.q * Quat::fromAxisAngle(normalized(Vec3{1, 1, 0}), 40 * kDeg);   // yaw and pitch together
+    bool reached = false;
+    double past = 0;
+    for (int i = 0; i < 240 * 5; ++i) {
+        w.step(1.0 / 240, c);
+        const double err = std::acos(std::clamp(dot(w.ship.q.rotate({0, 0, 1}), c.podTarget.rotate({0, 0, 1})), -1.0, 1.0));
+        if (err < 1 * kDeg) reached = true;
+        else if (reached) past = std::max(past, err);
+    }
+    CHECK(reached);
+    CHECK(past < 0.5 * kDeg);   // once within a degree, it stays within it
+    std::printf("  worst after arriving %.2f deg\n", past / kDeg);
+}
+
+static void testTurretStyle() {
+    static const ShipSpec sp = styled(ControlStyle::Turret);
+    {   // inside the limits: the turret looks, the hull holds
+        QuietWorld w;
+        w.ship.setSpec(sp);
+        const Quat q0 = w.ship.q;
+        Controls c;
+        c.podTarget = w.ship.q * Quat::fromAxisAngle({0, 1, 0}, 90 * kDeg);
+        for (int i = 0; i < 240 * 3; ++i) w.step(1.0 / 240, c);
+        CHECK(dot(w.ship.qPod.rotate({0, 0, 1}), c.podTarget.rotate({0, 0, 1})) > std::cos(1 * kDeg));
+        CHECK(dot(w.ship.q.rotate({0, 0, 1}), q0.rotate({0, 0, 1})) > std::cos(2 * kDeg));
+    }
+    {   // pitched beyond the turret's 25 degrees: the hull turns toward the aim
+        QuietWorld w;
+        w.ship.setSpec(sp);
+        const Quat q0 = w.ship.q;
+        Controls c;
+        c.podTarget = w.ship.q * Quat::fromAxisAngle({1, 0, 0}, -60 * kDeg);   // 60 degrees up
+        for (int i = 0; i < 240 * 6; ++i) w.step(1.0 / 240, c);
+        CHECK(dot(w.ship.q.rotate({0, 0, 1}), q0.rotate({0, 0, 1})) < std::cos(20 * kDeg));
+        CHECK(dot(w.ship.qPod.rotate({0, 0, 1}), c.podTarget.rotate({0, 0, 1})) > std::cos(3 * kDeg));
+    }
+    {   // an aim sweeping across inside the limits (8 deg/s): the turret tracks it and the hull stays put. The aim-rate
+        // feed-forward used to read the hold (a target made from the hull's own attitude) as an aim rate: that cancels the
+        // damping, so a hull left turning by an earlier manoeuvre (here 2 deg/s) kept turning while the turret chased.
+        QuietWorld w;
+        w.ship.setSpec(sp);
+        const Quat q0 = w.ship.q;
+        w.ship.w = {0.3 * kDeg, 2 * kDeg, 0};
+        double worstAim = 0, worstHull = 0;
+        for (int i = 0; i < 240 * 6; ++i) {
+            Controls c;
+            c.podTarget = q0 * Quat::fromAxisAngle({0, 1, 0}, (-24 + 8.0 * i / 240) * kDeg);
+            w.step(1.0 / 240, c);
+            if (i > 240) worstAim = std::max(worstAim, std::acos(std::clamp(dot(w.ship.qPod.rotate({0, 0, 1}), c.podTarget.rotate({0, 0, 1})), -1.0, 1.0)));
+            worstHull = std::max(worstHull, std::acos(std::clamp(dot(w.ship.q.rotate({0, 0, 1}), q0.rotate({0, 0, 1})), -1.0, 1.0)));
+        }
+        CHECK(worstAim < 1 * kDeg);
+        CHECK(worstHull < 2 * kDeg);   // the leftover turn damps out
+    }
+}
+
+// RCS translation goes where it's asked: a slide along the hull's +Y (the body held still) pushes along +Y, not off to the side.
+// The request is more than the nozzles can give, and the solver's nearest answer to it used to carry a sideways part
+// (the Metis: 0.95 m/s^2 off-axis on a 19 m/s^2 slide; the Adrastea's 22.5-degree blocks: 4.6 on 11).
+static void testRcsSlideOnAxis() {
+    QuietWorld w;
+    const Vec3 dir = w.ship.q.rotate({0, 1, 0});
+    const Vec3 v0 = w.ship.vel;
+    Controls c = holdAttitude(w.ship);
+    c.useWorldThrust = true;
+    c.thrustWorld = dir;
+    c.maxAccel = 30;
+    c.rcsAssist = true;
+    c.bodyRateMax = 1e-4;   // the hull holds, so only the RCS can push sideways (as the qualification course does)
+    for (int i = 0; i < 240; ++i) w.step(1.0 / 240, c);
+    const Vec3 dv = w.ship.vel - v0;
+    const double along = dot(dv, dir), off = norm(dv - dir * along);
+    CHECK(along > 5);
+    CHECK(off < 0.3);
+    std::printf("  slide %.2f m/s along, %.2f off-axis in 1 s\n", along, off);
 }
 
 static void testInhibit() {
@@ -266,6 +421,18 @@ static void testZoneCheapestForGroup() {
 }
 
 // Respawns land clear of the zone and of hostiles.
+// A chosen hull takes over at the next spawn, with its own full tanks and magazines
+static void testHullChangesAtSpawn() {
+    static ShipSpec other = [] { ShipSpec s = metis::spec(); s.id = "test-other"; s.propMax = 5000; s.coilguns.muzzles.resize(1); return s; }();
+    QuietWorld w;
+    w.hull = &other;
+    CHECK(w.ship.spec->id == "metis");   // no change until the next spawn
+    w.eject();
+    run(w, kShipRespawnDelay + 0.2, holdAttitude(w.ship));
+    CHECK(w.self.alive && w.ship.spec == &other);
+    CHECK(w.ship.prop == 5000 && w.ship.ammo.size() == 1);
+}
+
 static void testRespawnClearOfThreats() {
     QuietWorld w;
     w.zoneActive = true;
@@ -904,6 +1071,136 @@ static void testPoseHistoryClockJump() {
     CHECK(w.poseHistorySize() <= 241);
 }
 
+// The qualification course: a gimballed pod faces along the hull through the drive and the stop (the hull swings 180 degrees
+// to burn retrograde). It used to hold the course's start direction, so the pilot looked backwards through the stop.
+static void testQualifyPodFollowsHull() {
+    const auto sc = scenario::make("qualify");   // the world's hull: the code-built Metis here
+    World w;
+    scenario::freshWorld(w);
+    nav::Autopilot ap;
+    std::string why;
+    CHECK(sc->setup(w, ap, why));
+    const double t0 = w.time;
+    double worst = 0, swung = 0;
+    const Vec3 fwd0 = w.ship.bodyForward();
+    while (w.time - t0 < 12) {   // settle 1 s, drive 5 s, the stop (flip and burn); the yaw leg after it leads with the pod
+        Controls c;
+        c.podTarget = w.ship.qPod;
+        sc->pilot(w, c);
+        w.step(1.0 / 240, c);
+        sc->observe(w, ap);
+        const Vec3 podFwd = w.ship.qPod.rotate({0, 0, 1});
+        if (w.time - t0 > 1.5) worst = std::max(worst, std::acos(std::clamp(dot(podFwd, w.ship.bodyForward()), -1.0, 1.0)));
+        swung = std::max(swung, std::acos(std::clamp(dot(fwd0, w.ship.bodyForward()), -1.0, 1.0)));
+    }
+    CHECK(swung > 150 * kDeg);    // the stop's flip happened in this window
+    CHECK(worst < 15 * kDeg);     // the pod faced along it (slew lag only)
+    std::printf("  pod-to-hull worst %.1f deg through the drive and stop (hull swung %.0f deg)\n", worst / kDeg, swung / kDeg);
+}
+
+// Conformance (phase 5a): an honest pilot is never flagged. Fly the whole qualification course (drive, flip and stop,
+// turns, RCS, aim tracking, weapons, a station arrival) in each control style and feed the host's checker the state
+// stream at the network's rate (30 a second) and every shot.
+static void testConformanceHonest() {
+    for (ControlStyle style : {ControlStyle::Gimbal, ControlStyle::Fixed, ControlStyle::Turret}) {
+        static ShipSpec specs[3];
+        specs[int(style)] = style == ControlStyle::Gimbal ? metis::spec() : styled(style);
+        const ShipSpec& sp = specs[int(style)];
+        const auto sc = scenario::make("qualify");
+        World w;
+        scenario::freshWorld(w);
+        w.ship.setSpec(sp);
+        nav::Autopilot ap;
+        std::string why;
+        CHECK(sc->setup(w, ap, why));
+        Conformance cf([&w](const Vec3& p, double t) { return w.gravityAt(p, t); });
+        std::vector<Violation> all;
+        int steps = 0, shots = 0;
+        const double t0 = w.time;
+        while (!sc->finished(w, ap) && w.time - t0 < sc->maxSeconds()) {
+            Controls c;
+            c.podTarget = w.ship.qPod;
+            sc->pilot(w, c);
+            w.step(1.0 / 240, c);
+            sc->observe(w, ap);
+            for (const ShotEvent& e : w.outShots)
+                if (e.owner == w.localId) { ++shots; for (const Violation& v : cf.shot(*w.ship.spec, e)) all.push_back(v); }
+            w.outShots.clear();
+            if (++steps % 8 == 0)
+                for (const Violation& v : cf.state(*w.ship.spec, w.time, w.ship.bodyOrigin(), w.ship.vel, w.ship.q, w.ship.qPod, w.self.alive)) all.push_back(v);
+        }
+        for (const Violation& v : all) std::printf("  %s: flagged %s: %s\n", sp.id.c_str(), checkName(v.check), v.detail.c_str());
+        CHECK(all.empty());
+        CHECK(shots > 10);   // the weapons leg fired
+        std::printf("  %s: %.0f s, %d shots, %zu flags\n", sp.id.c_str(), w.time - t0, shots, all.size());
+    }
+}
+
+// Conformance: each kind of cheat is caught, and a respawn starts a new life (ammunition, delta-v)
+static void testConformanceCheats() {
+    const ShipSpec& sp = metis::spec();
+    auto fresh = [&] { return Conformance([](const Vec3&, double) { return Vec3{}; }); };
+    auto flags = [](const std::vector<Violation>& v, Check c) { for (const Violation& x : v) if (x.check == c) return true; return false; };
+    const Quat q{};
+    const double dt = 1.0 / 30, aMax = Conformance::maxAccel(sp);
+    std::printf("  metis envelope: %.0f m/s^2, %.0f km/s\n", aMax, Conformance::maxDeltaV(sp) / 1000);
+    {   // honest full burn at the envelope: no flag; twice the envelope: flagged
+        Conformance cf = fresh();
+        Vec3 p{}, v{};
+        bool any = false;
+        for (int i = 0; i < 60; ++i) { v += Vec3{0, 0, aMax} * dt; p += v * dt; any |= !cf.state(sp, i * dt, p, v, q, q, true).empty(); }
+        CHECK(!any);
+        bool fast = false;
+        for (int i = 60; i < 120; ++i) { v += Vec3{0, 0, 2.5 * aMax} * dt; p += v * dt; fast |= flags(cf.state(sp, i * dt, p, v, q, q, true), Check::Accel); }
+        CHECK(fast);
+    }
+    {   // teleport with an honest velocity
+        Conformance cf = fresh();
+        cf.state(sp, 0, {}, {}, q, q, true);
+        CHECK(flags(cf.state(sp, dt, {0, 500, 0}, {}, q, q, true), Check::Jump));
+    }
+    {   // spinning the hull far past its rate
+        Conformance cf = fresh();
+        cf.state(sp, 0, {}, {}, q, q, true);
+        const Quat r = Quat::fromAxisAngle({0, 1, 0}, 30 * kDeg);   // 900 deg/s
+        CHECK(flags(cf.state(sp, dt, {}, {}, r, r, true), Check::Turn));
+    }
+    {   // a respawn may jump anywhere
+        Conformance cf = fresh();
+        cf.state(sp, 0, {}, {}, q, q, true);
+        cf.state(sp, dt, {}, {}, q, q, false);
+        CHECK(cf.state(sp, 2 * dt, {9e5, 0, 0}, {0, 1700, 0}, q, q, true).empty());
+    }
+    {   // so may a spawn that never passed through death (joining a game), told by the life number
+        Conformance cf = fresh();
+        cf.state(sp, 0, {}, {}, q, q, true, 1);
+        CHECK(cf.state(sp, dt, {9e5, 0, 0}, {0, 1700, 0}, Quat::fromAxisAngle({0, 1, 0}, 2.0), q, true, 2).empty());
+        CHECK(!cf.state(sp, 2 * dt, {0, 0, 0}, {0, 1700, 0}, q, q, true, 2).empty());   // but not twice in one life
+    }
+    {   // shots: wrong speed, far from the ship, too fast, too many slugs
+        Conformance cf = fresh();
+        cf.state(sp, 0, {}, {}, q, q, true);
+        const double vb = sp.repeaters.boltSpeed;
+        CHECK(flags(cf.shot(sp, {1, 1, Weapon::Plasma, 0.01, {}, {0, 0, 2 * vb}, {}}), Check::ShotSpeed));
+        CHECK(flags(cf.shot(sp, {1, 2, Weapon::Plasma, 0.01, {0, 3000, 0}, {0, 0, vb}, {}}), Check::ShotOrigin));
+        bool rate = false;
+        for (unsigned i = 0; i < 200; ++i) rate |= flags(cf.shot(sp, {1, 10 + i, Weapon::Plasma, 0.02 + i * 0.002, {}, {0, 0, vb}, {}}), Check::FireRate);
+        CHECK(rate);
+        Conformance honest = fresh();
+        honest.state(sp, 0, {}, {}, q, q, true);
+        bool any = false;   // the repeaters' own rate, for 10 s
+        for (unsigned i = 0; i < unsigned(10 * sp.repeaters.rate); ++i) any |= !honest.shot(sp, {1, i, Weapon::Plasma, i / sp.repeaters.rate, {}, {0, 0, vb}, {}}).empty();
+        CHECK(!any);
+        CHECK(honest.shot(sp, {1, 5, Weapon::Plasma, 20.0, {}, {0, 0, 3 * vb}, {}}).empty());   // a repeat (same seq) is ignored
+        Conformance ammo = fresh();
+        const int rounds = sp.coilguns.rounds * int(sp.coilguns.muzzles.size());
+        bool out = false;
+        for (int i = 0; i <= rounds; ++i)
+            out |= flags(ammo.shot(sp, {1, unsigned(i), Weapon::Slug, i * (sp.coilguns.cooldown + 0.1), {}, {0, 0, sp.coilguns.slugSpeed}, {}}), Check::Ammo);
+        CHECK(out);
+    }
+}
+
 // Every gate has a name: a burn under way keeps the name of the stage that lit it (it used to read just "burn")
 static void testBurnNames() {
     const auto sc = scenario::make("europa-arrival");   // the capture burn lights within seconds
@@ -1020,6 +1317,24 @@ static void testBurnCutoffCountdown() {
     CHECK(worstTail < 1.0);
 }
 
+// The generic mass model (ShipSpec) reproduces the Metis's own exactly, bit for bit, across load states: the Metis
+// flies through ShipSpec with no change in behaviour
+static void testShipSpecMatchesMetis() {
+    const ShipSpec& sp = metis::spec();
+    for (double prop : {0.0, 300.0, 600.0, 4321.5, metis::kPropMax})
+        for (double radExt : {0.0, 0.37, 1.0})
+            for (auto [l, r] : {std::pair{24, 24}, {0, 24}, {7, 0}}) {
+                const MassProps a = metis::massProps(prop, radExt, l, r), b = massProps(sp, prop, radExt, {l, r});
+                CHECK(a.mass == b.mass && a.podInertia == b.podInertia && a.jacket == b.jacket);
+                for (int i = 0; i < 3; ++i) {
+                    CHECK(a.com[i] == b.com[i]);
+                    for (int j = 0; j < 3; ++j) CHECK(a.inertia.m[i][j] == b.inertia.m[i][j] && a.invInertia.m[i][j] == b.invInertia.m[i][j]);
+                }
+            }
+    CHECK(sp.rcs.size() == metis::rcsThrusters().size() && sp.drives.size() == 2 && sp.coilguns.muzzles.size() == 2);
+    CHECK(sp.inHull(Vec3{metis::kNacelleX, 0, 0}, 1.0) && !sp.inHull(Vec3{0, 5, 0}, 1.0));
+}
+
 // ---------------- Flight tier: the autopilot trips (core/Scenarios). With a display, run them in the game instead:
 // jovian-skies --scenario all. These are the same trips at a fixed 240 Hz, for machines without one.
 static void runScenario(const char* id) {
@@ -1057,6 +1372,7 @@ int main(int argc, char** argv) {
         {"testEphemeris", testEphemeris, Tier::Fast},
         {"testMassModel", testMassModel, Tier::Fast},
         {"testAllocatorPureTorque", testAllocatorPureTorque, Tier::Fast},
+        {"testAllocatorPrefersVectoring", testAllocatorPrefersVectoring, Tier::Fast},
         {"testOrbitStaysCircular", testOrbitStaysCircular, Tier::Fast},
         {"testBodyAlignsAndBurns", testBodyAlignsAndBurns, Tier::Fast},
         {"testRatesAreNulled", testRatesAreNulled, Tier::Fast},
@@ -1068,6 +1384,7 @@ int main(int argc, char** argv) {
         {"testDroneLoitersThenEngages", testDroneLoitersThenEngages, Tier::Fast},
         {"testDroneAvoidsIo", testDroneAvoidsIo, Tier::Fast},
         {"testRespawnClearOfThreats", testRespawnClearOfThreats, Tier::Fast},
+        {"testHullChangesAtSpawn", testHullChangesAtSpawn, Tier::Fast},
         {"testZoneAheadOfMotion", testZoneAheadOfMotion, Tier::Fast},
         {"testRespawnBesideAlly", testRespawnBesideAlly, Tier::Fast},
         {"testZoneCheapestForGroup", testZoneCheapestForGroup, Tier::Fast},
@@ -1084,7 +1401,17 @@ int main(int argc, char** argv) {
         {"testScenarioSetups", testScenarioSetups, Tier::Fast},
         {"testPoseHistoryClockJump", testPoseHistoryClockJump, Tier::Fast},
         {"testBurnNames", testBurnNames, Tier::Fast},
+        {"testQualifyPodFollowsHull", testQualifyPodFollowsHull, Tier::Commit},
+        {"testRcsSlideOnAxis", testRcsSlideOnAxis, Tier::Fast},
+        {"testFixedStyleStopsOnAim", testFixedStyleStopsOnAim, Tier::Fast},
+        {"testConformanceCheats", testConformanceCheats, Tier::Fast},
+        {"testConformanceHonest", testConformanceHonest, Tier::Commit},
         {"testTimeWarpEasing", testTimeWarpEasing, Tier::Fast},
+        {"testShipSpecMatchesMetis", testShipSpecMatchesMetis, Tier::Fast},
+        {"testSpecFingerprint", testSpecFingerprint, Tier::Fast},
+        {"testHitDamageByHull", testHitDamageByHull, Tier::Fast},
+        {"testFixedStyleTurnsHull", testFixedStyleTurnsHull, Tier::Fast},
+        {"testTurretStyle", testTurretStyle, Tier::Fast},
         {"testBurnCutoffCountdown", testBurnCutoffCountdown, Tier::Fast},
         {"testAutopilotReusedAfterClockJump", testAutopilotReusedAfterClockJump, Tier::Commit},
         {"testBurnPreview", testBurnPreview, Tier::Fast},

@@ -3,7 +3,7 @@
   "id": "amalthea",
   "name": "SJ-1 Amalthea",
   "class": "Hard-science fighter (concept)",
-  "flyable": false,
+  "flyable": true,
   "description": "The baseline: a 16 m spine with the crew pod in the nose, the reactor and a single gimballed magnetic nozzle at the tail, a ventral coilgun and a dorsal laser. Main thrust and rotation both load the pilot eyeballs-in.",
   "specs": {
     "length_m": 16,
@@ -11,6 +11,11 @@
     "mass_wet_kg": 20000,
     "propellant_kg": 8000,
     "jet_power_W": 3.9e+10
+  },
+  "flight": {
+    "control": "fixed",
+    "cockpit": "pod",
+    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3}
   },
   "channels": [
     {

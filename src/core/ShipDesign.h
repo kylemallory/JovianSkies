@@ -4,26 +4,12 @@
 // Body frame: origin at the pod (gimbal) centre, +Z thrust, +Y dorsal, +X left.
 
 #include "core/Math.h"
+#include "core/ShipSpec.h"
 
 #include <array>
 #include <vector>
 
 namespace sj {
-
-struct Thruster {
-    Vec3 pos;      // nozzle position, body frame (m)
-    Vec3 force;    // unit force direction on the ship (opposite the exhaust)
-    double fmax;   // N
-};
-
-struct MassProps {
-    double mass = 0;        // total, kg
-    Vec3 com;               // body frame, m
-    Mat3 inertia;           // thrust body only (pod is decoupled by the gimbal), about CoM
-    Mat3 invInertia;
-    double podInertia = 0;  // pod + inner gimbal, scalar (sphere), kg m^2
-    double jacket = 0;      // water in the pod jacket, kg
-};
 
 namespace metis {
 
@@ -68,7 +54,6 @@ inline constexpr std::array<Vec3, 2> kCoilMuzzle{{{4.85, -0.15, 3.9}, {-4.85, -0
 inline constexpr double kPodRate = 300 * kDeg, kPodAccel = 1500 * kDeg;
 inline constexpr double kBodyRateMax = 200 * kDeg;
 inline constexpr double kAlignTolerance = 5 * kDeg;
-struct GLimits { double xPos = 9, xNeg = 4, zPos = 5, zNeg = 2.5, y = 3; };
 inline constexpr GLimits kG{};
 
 inline constexpr std::array<Vec3, 2> kDrivePos{{{kNacelleX, 0, -2.6}, {-kNacelleX, 0, -2.6}}};
@@ -83,6 +68,7 @@ const std::vector<Thruster>& rcsThrusters();
 double tankZ();                           // tanks are centred on the CoM of everything else
 MassProps massProps(double prop, double radExt, int ammoL = kCoilAmmo, int ammoR = kCoilAmmo);
 bool pointInHull(const Vec3& pBody, double radExt);
+const ShipSpec& spec();                   // the Metis as a ShipSpec, built from the constants above
 
 } // namespace metis
 } // namespace sj

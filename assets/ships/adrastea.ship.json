@@ -3,9 +3,14 @@
   "id": "adrastea",
   "name": "SJ-4 Adrastea",
   "class": "Ring-hull gunship",
-  "flyable": false,
+  "flyable": true,
   "description": "Four Metis drives around an armoured ring, with a turreted crew pod at the centre carrying twin coilguns. Slow to turn the hull, quick to turn the guns: it holds a line while lighter fighters work around it.",
   "specs": {"diameter_m": 10, "mass_dry_kg": 21000, "propellant_kg": 7400},
+  "flight": {
+    "control": "turret",
+    "cockpit": "turret",
+    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3}
+  },
   "channels": [
     {"name": "turret.yaw", "min": -150, "max": 150, "default": 0, "note": "Turret about Y, deg"},
     {

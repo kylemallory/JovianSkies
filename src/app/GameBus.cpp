@@ -74,10 +74,10 @@ void GameWindow::startBus() {
     bus_->addTopic({"ship.systems", "Hull, propellant, heat, radiators, weapons and drive settings.", 2, 10, [this] {
         const Ship& s = world_.ship;
         return QJsonObject{
-            {"hull", world_.self.health}, {"propellant_kg", round3(s.prop)}, {"propellant_max_kg", metis::kPropMax},
-            {"dry", s.tel.dry}, {"heat", round3(s.heat / metis::kHeatMax)}, {"heat_j", s.heat}, {"waste_w", s.tel.waste}, {"reject_w", s.tel.reject},
+            {"hull", world_.self.health}, {"propellant_kg", round3(s.prop)}, {"propellant_max_kg", s.spec->propMax},
+            {"dry", s.tel.dry}, {"heat", round3(s.heat / s.spec->heatMax)}, {"heat_j", s.heat}, {"waste_w", s.tel.waste}, {"reject_w", s.tel.reject},
             {"radiators", round3(s.radExt)}, {"radiators_deployed", radDeploy_}, {"exhaust_kms", exhaustKms_},
-            {"coilgun_rounds", QJsonArray{s.ammo[0], s.ammo[1]}}, {"repeaters_firing", s.tel.firing},
+            {"coilgun_rounds", [&s] { QJsonArray a; for (int n : s.ammo) a << n; return a; }()}, {"ship", QString::fromStdString(s.spec->id)}, {"repeaters_firing", s.tel.firing},
             {"faction", cmd_.var("player.faction")->get()}, {"kills", world_.self.kills}, {"deaths", world_.self.deaths},
         };
     }});
@@ -93,7 +93,7 @@ void GameWindow::startBus() {
             const Vec3 local = s.qPod.conj().rotate(d);   // pod frame: +Z aim, +Y up, +X left
             const double az = std::atan2(-local.x, local.z) / kDeg, el = std::atan2(local.y, std::hypot(local.x, local.z)) / kDeg;
             list.append(QJsonObject{
-                {"id", r.id}, {"name", QString::fromStdString(r.name)}, {"faction", r.faction == kDroneFaction ? QString("drones") : QString(factionName(r.faction)).toLower()},
+                {"id", r.id}, {"name", QString::fromStdString(r.name)}, {"ship", QString::fromStdString(r.spec->id)}, {"faction", r.faction == kDroneFaction ? QString("drones") : QString(factionName(r.faction)).toLower()},
                 {"drone", r.drone}, {"hostile", world_.hostile(r.id)}, {"hull", r.st.health}, {"range_m", round3(range)},
                 {"closing_ms", round3(-dot(r.vel - s.vel, d / std::max(range, 1e-9)))}, {"bearing_deg", round3(az)}, {"elevation_deg", round3(el)},
                 {"rel_pos_m", arr3(d)}, {"rel_vel_ms", arr3(r.vel - s.vel)}, {"focused", r.id == world_.focusId},

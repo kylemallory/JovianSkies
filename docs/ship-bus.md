@@ -81,12 +81,12 @@ Units: metres, seconds, m/s.
 
 ### `ship.systems` (sampled, 2 Hz, max 10)
 
-`hull` (0–100), `propellant_kg`, `propellant_max_kg`, `dry`, `heat` (0–1 of the heat sink), `heat_j`, `waste_w`, `reject_w`, `radiators` (0–1 extended), `radiators_deployed`, `exhaust_kms`, `coilgun_rounds` `[left, right]`, `repeaters_firing`, `faction`, `kills`, `deaths`.
+`hull` (0–100), `propellant_kg`, `propellant_max_kg`, `dry`, `heat` (0–1 of the heat sink), `heat_j`, `waste_w`, `reject_w`, `radiators` (0–1 extended), `radiators_deployed`, `exhaust_kms`, `coilgun_rounds` (one per coilgun: `[left, right]` on the Metis), `ship` (the hull id), `repeaters_firing`, `faction`, `kills`, `deaths`.
 
 ### `radar.contacts` (sampled, 5 Hz, max 30)
 
 `range_m` (30000), and `contacts`: every live ship within range.
-- **Identity:** `id`, `name`, `faction` (`io`, `europa`, `ganymede`, `callisto` or `drones`), `drone`, `hostile`, `hull`, `focused` (your current target).
+- **Identity:** `id`, `name`, `ship` (hull id), `faction` (`io`, `europa`, `ganymede`, `callisto` or `drones`), `drone`, `hostile`, `hull`, `focused` (your current target).
 - **Geometry:** `range_m`, `closing_ms` (positive means approaching), `bearing_deg` (positive is right of your aim) and `elevation_deg` (positive is above it), and `rel_pos_m` and `rel_vel_ms` in the world frame.
 
 ### `nav` (sampled, 1 Hz, max 10)

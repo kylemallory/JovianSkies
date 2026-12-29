@@ -30,6 +30,12 @@ jovian-skies --assets assets --hangar --ship <id>      # view it
 jovian-skies --assets assets --check-assets            # validate everything and exit
 ```
 
+**Local folders** add ships and parts without touching `assets/`. A local folder has the same layout (`parts/`, `ships/`; no palette) and is laid over the built-in library: a part or ship with an id that's already loaded replaces it, and new ships can use the built-in parts. Skin textures are found beside the ship file, so copy `ships/skins/` too if a ship uses them.
+
+- `<app data>/local-assets/` is always added when it exists (Linux: `~/.local/share/JovianSkies/local-assets/`).
+- `--local-assets <dir>` adds more (repeatable), e.g. the repository's git-ignored `local-assets/`.
+- A changed copy of a built-in ship has a different fingerprint, so a host without the same copy refuses it.
+
 ## Axes and units
 
 - Units are metres.
@@ -83,7 +89,24 @@ Swap keys are a material's full name or its short name (`ScorchedPaint`). Textur
 }
 ```
 
-- `specs` is free-form and declared only. Nothing reads it yet except the hangar's mass total (`mass_kg`).
+- `specs` holds the part's figures. The standard keys below are read to build the ship's flight model (`buildShipSpec`, `src/assets/ShipSpecBuild.cpp`). Other keys are declared only.
+
+**Part specs read by the flight model:**
+
+| key | on | meaning |
+|---|---|---|
+| `mass_kg` | every part with geometry | structure mass. Placed at the centre of the part's bounding box, with a solid box's moments. Use `0` for visual-only parts. |
+| `capacity_kg` | tanks | water it holds. All tanks drain evenly; the ship's propellant is their total plus the cockpit jacket. |
+| `jacket_water_kg` | the cockpit | water around the pod (radiation shielding), filled first and drained last |
+| `jet_power_W` | fusion drives or a reactor | adds to the ship's jet power (thrust = 2 × power ÷ exhaust velocity) |
+| `nozzle: true` | magnetic nozzles | a drive exit: thrust pushes along the part's +Z from its origin |
+| `nozzles`, `thrust_N_each`, `exhaust_velocity_m_s` | RCS blocks | up to five nozzles 0.2 m out (up, down, outboard +X, fore, aft); mirroring the node flips outboard |
+| `rate_hz`, `bolt_speed_km_s`, `life_s`, `waste_W` | plasma repeaters | fired from the `muzzle` socket |
+| `slug_kg`, `muzzle_velocity_km_s`, `rounds`, `recharge_s`, `heat_J`, `life_s` | coilguns | fired from the `muzzle` socket; slugs left add mass |
+| `rejection_W` | radiators | heat rejected when fully deployed (scaled by `radiator.extension`) |
+| `port: "dock"` or `"fuel"` | docking collars, refuelling points | a port at the `face` socket (or the origin), facing the part's +Z |
+
+The hull for hits and contact is each part's exterior bounding box. Parts on joints driven by `radiator.extension` move with it, for the mass model.
 - `attach` is the socket type this part fits. Mounting a part on a socket of a different type is a warning, not an error. A real compatibility matrix comes with the workshop.
 
 **Geometry pieces.** Each piece is either `"mesh": "<file>.obj"` or `"shape": "<type>"`. Optional fields:
@@ -135,6 +158,24 @@ Swap keys are a material's full name or its short name (`ScorchedPaint`). Textur
 - Without a socket, the transform is relative to the parent node.
 - A node without `part` is just a frame, for example an extra gimbal axis.
 - `visible` on a node applies to its part and everything below it.
+
+**Flight.** How the whole ship flies, for what isn't a part's figure (all optional except `cockpit`; defaults are the Metis's):
+
+```json
+"flight": {
+  "control": "gimbal",            // gimbal (aim the pod; the body swings the drives), fixed (aim the hull) or turret
+  "gimbal_root": "gimbal_outer",  // gimbal only: everything under this node rides the gimbal (mass, not body inertia)
+  "cockpit": "pod",               // the cockpit node: carries the jacket, sets the pod size
+  "eye": [0, 0, 0],               // pilot's eye, cockpit frame
+  "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3},
+  "heat_capacity_J": 4e9, "waste_idle_W": 2e6, "waste_drive_W": 15e6, "body_reject_W": 4e5,
+  "tvc_lever": 0.23, "roll_lever": 0.17,                 // N m of thrust-vector torque per N of thrust
+  "pod_rate_deg_s": 300, "pod_accel_deg_s2": 1500, "body_rate_max_deg_s": 200, "align_tolerance_deg": 5,
+  "coilgun_align_deg": 0.7, "coilgun_timeout_s": 4
+}
+```
+
+`sj_asset_tests` prints every ship's resulting mass, propellant, drives, RCS, guns and ports, and what each one lacks.
 
 **Screens.** Each entry is a surface a display task can be drawn on (see "Displays are tasks drawn on surfaces" in the design notes):
 

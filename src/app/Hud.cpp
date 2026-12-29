@@ -8,10 +8,18 @@
 #include <QVector4D>
 
 #include <cmath>
+#include <map>
 
 using namespace sj;
 
 namespace {
+// Coilgun rounds left per gun ("12 | 24"), for any number of guns
+QString ammoText(const sj::Ship& s, const char* sep) {
+    QStringList l;
+    for (int a : s.ammo) l << QString::number(a);
+    return l.join(sep);
+}
+int ammoLeft(const sj::Ship& s) { int n = 0; for (int a : s.ammo) n += a; return n; }
 
 const QColor kAmber(255, 190, 110), kCyan(143, 227, 255), kGreen(130, 235, 160), kRed(255, 110, 80);
 const QColor kDim(150, 160, 170), kText(222, 228, 232), kWarn(255, 106, 61), kPanel(8, 11, 15, 185);
@@ -205,7 +213,7 @@ Orbit orbitOf(const World& w) {   // about the dominant body (the moon whose sph
 }
 
 double battleTimer(const Ship& s) {
-    return s.tel.waste > metis::kBodyReject ? (metis::kHeatMax - s.heat) / (s.tel.waste - metis::kBodyReject) : INFINITY;
+    return s.tel.waste > s.spec->bodyReject ? (s.spec->heatMax - s.heat) / (s.tel.waste - s.spec->bodyReject) : INFINITY;
 }
 
 int jetsFiring(const Ship& s) { int n = 0; for (double lv : s.tel.rcsLevel) n += lv > 0.03; return n; }
@@ -219,9 +227,9 @@ std::vector<Row> systemsRows(const Ship& s) {
     else if (t.hasCmd) { drive = QString("aligning %1°").arg(fmt(t.alignErrDeg, 0)); dcol = kCyan; }
     const int jets = jetsFiring(s);
     const QString coil = t.coilAligning ? QString("aligning") : s.coilCooldown > 0 ? QString("charging") : QString("ready");
-    return {
-        {"Coilgun L | R", QString("%1 | %2  %3").arg(s.ammo[0]).arg(s.ammo[1]).arg(coil), s.ammo[0] + s.ammo[1] == 0 ? kWarn : t.coilAligning ? kAmber : kText},
-        {"Gimbal [Z]", t.gimbalLocked ? QString("LOCKED forward") : QString("free"), t.gimbalLocked ? kAmber : kText},
+    std::vector<Row> rows{
+        {s.ammo.size() == 2 ? "Coilgun L | R" : "Coilgun", s.ammo.empty() ? QString("none") : QString("%1  %2").arg(ammoText(s, " | ")).arg(coil),
+         !s.ammo.empty() && ammoLeft(s) == 0 ? kWarn : t.coilAligning ? kAmber : kText},
         {"Main drives", drive, dcol},
         {"G-limiter", gov},
         {"RCS jets firing", QString::number(jets), jets ? kAmber : kText},
@@ -229,10 +237,15 @@ std::vector<Row> systemsRows(const Ship& s) {
         {"Max accel", fmt(s.maxAccel() / env::kG0, 1) + " g"},
         {"Propellant", fmt(s.prop / 1000, 2) + " t", s.prop < 800 ? kWarn : kText},
         {"Delta-v left", fmt(s.deltaV() / 1000, 1) + " km/s"},
-        {"Heat sink", fmt(100 * s.heat / metis::kHeatMax, 0) + " %", s.heat > 0.8 * metis::kHeatMax ? kWarn : kText},
+        {"Heat sink", fmt(100 * s.heat / s.spec->heatMax, 0) + " %", s.heat > 0.8 * s.spec->heatMax ? kWarn : kText},
         {"Radiators [G]", s.radExt > 0.98 ? "OUT" : s.radExt < 0.02 ? "STOWED" : "moving", s.radExt < 0.02 ? kAmber : kText},
         {"Battle timer (stowed)", fmtTime(battleTimer(s))},
     };
+    // The lock (Z) holds a gimballed pod or a turret forward; a fixed hull has nothing to lock.
+    if (s.spec->control != ControlStyle::Fixed)
+        rows.insert(rows.begin() + 1, Row{s.spec->control == ControlStyle::Turret ? "Turret [Z]" : "Gimbal [Z]",
+                                          t.gimbalLocked ? QString("LOCKED forward") : QString("free"), t.gimbalLocked ? kAmber : kText});
+    return rows;
 }
 
 QString focusName(const World& w) {
@@ -262,11 +275,33 @@ std::vector<Row> navRows(const World& w, RefFrame ref) {
     };
 }
 
+// Points on a hull's surface, from its inHull test, for the schematic of any ship (once per hull: about 80^3 lookups).
+static const std::vector<Vec3>& hullPoints(const ShipSpec& spec) {
+    static std::map<const ShipSpec*, std::vector<Vec3>> cache;
+    auto [it, fresh] = cache.try_emplace(&spec);
+    if (!fresh || !spec.inHull || spec.boundRadius <= 0) return it->second;
+    constexpr int n = 40;
+    const double h = spec.boundRadius / n;
+    auto in = [&](int i, int j, int l) { return spec.inHull({i * h, j * h, l * h}, 0.0); };
+    std::vector<Vec3> pts;
+    for (int i = -n; i <= n; ++i)
+        for (int j = -n; j <= n; ++j)
+            for (int l = -n; l <= n; ++l)
+                if (in(i, j, l) && (!in(i + 1, j, l) || !in(i - 1, j, l) || !in(i, j + 1, l) || !in(i, j - 1, l) || !in(i, j, l + 1) || !in(i, j, l - 1)))
+                    pts.push_back({i * h, j * h, l * h});
+    const size_t keep = 2500, stride = std::max<size_t>(1, pts.size() / keep);
+    for (size_t i = 0; i < pts.size(); i += stride) it->second.push_back(pts[i]);
+    return it->second;
+}
+
 void drawBodyDiagram(QPainter& p, const Ship& s, const QRectF& area) {
     using namespace metis;
+    const bool metisHull = s.spec->id == "metis";
     const Quat toPod = s.qPod.conj() * s.q;   // body -> pod frame
     const QPointF ctr = area.center();
-    const double k = std::min(area.width(), area.height()) / 21.0;
+    // Scale: the Metis's drawing is laid out for 21 m across; other hulls fit their bounding sphere.
+    const double span = metisHull ? 21.0 : 2.3 * std::max(1.0, s.spec->boundRadius);
+    const double k = std::min(area.width(), area.height()) / span, mark = span / 21.0 * 5.0;   // mark: THRUST and AIM line length, m
     auto P = [&](const Vec3& b) {
         const Vec3 v = toPod.rotate(b);
         return QPointF(ctr.x() - v.x * k, ctr.y() - (0.87 * v.z + 0.5 * v.y) * k);
@@ -274,54 +309,62 @@ void drawBodyDiagram(QPainter& p, const Ship& s, const QRectF& area) {
     p.save();
     p.setClipRect(area);
     p.setRenderHint(QPainter::Antialiasing);
-    auto arm = [&](double th0, double th1) {
-        QPolygonF poly;
-        for (double th = th0; th <= th1 + 1e-6; th += 5) {
-            const double a = th * kDeg, ro = crescentOuter(th);
-            poly << P({ro * std::cos(a), 0, ro * std::sin(a)});
-        }
-        for (double th = th1; th >= th0 - 1e-6; th -= 5) poly << P({kRin * std::cos(th * kDeg), 0, kRin * std::sin(th * kDeg)});
-        p.drawPolygon(poly);
-    };
-    p.setPen(QPen(QColor(160, 170, 180), 1.3));
-    p.setBrush(QColor(90, 100, 110, 60));
-    arm(kArcStartDeg, -90 - kArcGapDeg);
-    arm(-90 + kArcGapDeg, kArcEndDeg);
-    p.setBrush(Qt::NoBrush);
-    QPolygonF ring;
-    for (int i = 0; i <= 48; ++i) { const double a = i * 2 * kPi / 48; ring << P({kSightRingR * std::cos(a), kSightRingR * std::sin(a), kSightRingZ}); }
-    p.drawPolyline(ring);
-    for (double sx : {-1.0, 1.0}) {
-        p.setPen(QPen(QColor(160, 170, 180), 3));
-        p.drawLine(P({sx * kNacelleX, 0, 2.9}), P({sx * kNacelleX, 0, -2.4}));
-        if (s.radExt > 0.05) {
-            const double x0 = sx * kRadEmitterX, x1 = sx * (kRadEmitterX + kRadLength * s.radExt);
-            p.setPen(QPen(QColor(255, 120, 50, 200), 1));
-            p.drawPolyline(QPolygonF() << P({x0, kRadEmitterY, -1.7}) << P({x1, kRadEmitterY, -1.7}) << P({x1, kRadEmitterY, 1.7})
-                                       << P({x0, kRadEmitterY, 1.7}) << P({x0, kRadEmitterY, -1.7}));
+    if (!metisHull) {
+        QPolygonF dots;
+        for (const Vec3& v : hullPoints(*s.spec)) dots << P(v);
+        p.setPen(QPen(QColor(160, 170, 180, 110), 1.6));
+        p.drawPoints(dots);
+    } else {
+        auto arm = [&](double th0, double th1) {
+            QPolygonF poly;
+            for (double th = th0; th <= th1 + 1e-6; th += 5) {
+                const double a = th * kDeg, ro = crescentOuter(th);
+                poly << P({ro * std::cos(a), 0, ro * std::sin(a)});
+            }
+            for (double th = th1; th >= th0 - 1e-6; th -= 5) poly << P({kRin * std::cos(th * kDeg), 0, kRin * std::sin(th * kDeg)});
+            p.drawPolygon(poly);
+        };
+        p.setPen(QPen(QColor(160, 170, 180), 1.3));
+        p.setBrush(QColor(90, 100, 110, 60));
+        arm(kArcStartDeg, -90 - kArcGapDeg);
+        arm(-90 + kArcGapDeg, kArcEndDeg);
+        p.setBrush(Qt::NoBrush);
+        QPolygonF ring;
+        for (int i = 0; i <= 48; ++i) { const double a = i * 2 * kPi / 48; ring << P({kSightRingR * std::cos(a), kSightRingR * std::sin(a), kSightRingZ}); }
+        p.drawPolyline(ring);
+        for (double sx : {-1.0, 1.0}) {
+            p.setPen(QPen(QColor(160, 170, 180), 3));
+            p.drawLine(P({sx * kNacelleX, 0, 2.9}), P({sx * kNacelleX, 0, -2.4}));
+            if (s.radExt > 0.05) {
+                const double x0 = sx * kRadEmitterX, x1 = sx * (kRadEmitterX + kRadLength * s.radExt);
+                p.setPen(QPen(QColor(255, 120, 50, 200), 1));
+                p.drawPolyline(QPolygonF() << P({x0, kRadEmitterY, -1.7}) << P({x1, kRadEmitterY, -1.7}) << P({x1, kRadEmitterY, 1.7})
+                                           << P({x0, kRadEmitterY, 1.7}) << P({x0, kRadEmitterY, -1.7}));
+            }
         }
     }
     if (s.tel.burning)
-        for (const Vec3& d : kDrivePos) { p.setPen(QPen(kAmber, 3)); p.drawLine(P(d), P(d + Vec3{0, 0, -2.5 - 3 * s.tel.throttle})); }
-    const auto& th = rcsThrusters();
-    for (size_t i = 0; i < th.size(); ++i) {
+        for (const Vec3& d : s.spec->drives) { p.setPen(QPen(kAmber, 3)); p.drawLine(P(d), P(d + Vec3{0, 0, -(2.5 + 3 * s.tel.throttle) * mark / 5})); }
+    const auto& th = s.spec->rcs;
+    for (size_t i = 0; i < th.size() && i < s.tel.rcsLevel.size(); ++i) {
         const double lv = s.tel.rcsLevel[i];
         if (lv > 0.03) {
             p.setPen(QPen(kAmber, 2));
-            p.drawLine(P(th[i].pos), P(th[i].pos - th[i].force * (0.6 + 1.8 * lv)));
+            p.drawLine(P(th[i].pos), P(th[i].pos - th[i].force * (0.6 + 1.8 * lv) * mark / 5));
             p.setBrush(kAmber);
             p.drawEllipse(P(th[i].pos), 2.5 + 2 * lv, 2.5 + 2 * lv);
             p.setBrush(Qt::NoBrush);
         }
     }
     p.setPen(QPen(kCyan, 2));
-    const QPointF tz = P({0, 0, 5.5});
+    const QPointF tz = P({0, 0, 1.1 * mark});
     p.drawLine(P({0, 0, 0}), tz);
     label(p, tz + QPointF(4, 4), "THRUST", kCyan, 10);
     p.setPen(QPen(kAmber, 2));
-    p.drawEllipse(ctr, kPodR * k, kPodR * k * 0.9);
-    p.drawLine(ctr, ctr + QPointF(0, -5.0 * 0.87 * k));
-    label(p, ctr + QPointF(5, -5.0 * 0.87 * k + 2), "AIM", kAmber, 10);
+    const double podR = metisHull ? kPodR : s.spec->podRadius;
+    if (podR > 0 && s.spec->control != ControlStyle::Fixed) p.drawEllipse(ctr, podR * k, podR * k * 0.9);
+    p.drawLine(ctr, ctr + QPointF(0, -mark * 0.87 * k));
+    label(p, ctr + QPointF(5, -mark * 0.87 * k + 2), "AIM", kAmber, 10);
     p.restore();
 }
 
@@ -455,8 +498,10 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             label(p, lp + QPointF(-4, -10), tag, col, kFine, true);
             label(p, lp + QPointF(9, 17), QString("%1 s").arg(fmt(t, 2)), col, kFine);
         };
-        lead(metis::kBoltSpeed, metis::kBoltLife, kCyan, "P");
-        lead(metis::kSlugSpeed, metis::kSlugLife, kAmber, "C");
+        const sj::RepeaterSpec& rep = s.spec->repeaters;
+        const sj::CoilgunSpec& coil = s.spec->coilguns;
+        if (!rep.muzzles.empty()) lead(rep.boltSpeed, rep.boltLife, kCyan, "P");
+        if (!coil.muzzles.empty()) lead(coil.slugSpeed, coil.slugLife, kAmber, "C");
     }
     for (const RemoteShip& r : w.remotes) {
         if (!r.st.alive) continue;
@@ -705,7 +750,7 @@ void taskSystems(QPainter& p, const QSizeF& area, const HudContext& c) {
     const std::vector<Row> rs = systemsRows(s);
     const double lh = std::min(22.0, (area.height() - 48 - 40) / std::max<size_t>(1, rs.size()));   // leave room for the heat bar
     rows(p, QRectF(14, 48, area.width() - 28, rs.size() * lh), rs, lh >= 20 ? 17 : 15, lh);
-    bar(p, QRectF(14, area.height() - 24, area.width() - 28, 10), s.heat / metis::kHeatMax, s.heat > 0.8 * metis::kHeatMax ? kWarn : kAmber);
+    bar(p, QRectF(14, area.height() - 24, area.width() - 28, 10), s.heat / s.spec->heatMax, s.heat > 0.8 * s.spec->heatMax ? kWarn : kAmber);
     label(p, QPointF(14, area.height() - 30), "HEAT SINK", kDim, 13);
 }
 
@@ -842,8 +887,9 @@ void taskWorld(QPainter& p, const QSizeF&, const HudContext& c) {
     label(p, ctr + QPointF(150, -4), drive, dc, kBody, true);
     label(p, ctr + QPointF(150, 16), QString("Δv %1 km/s").arg(fmt(s.deltaV() / 1000, 1)), kDim, kFine);
     label(p, ctr + QPointF(-260, 36), QString("HULL %1%").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText, kFine, true);
-    label(p, ctr + QPointF(150, 36), QString("COIL %1|%2%3").arg(s.ammo[0]).arg(s.ammo[1]).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
-          t.coilAligning ? kAmber : kDim, 12, true);
+    if (!s.ammo.empty())
+        label(p, ctr + QPointF(150, 36), QString("COIL %1%2").arg(ammoText(s, "|")).arg(t.coilAligning ? "  ALIGNING" : c.coilCooldown > 0 ? "  CHARGING" : ""),
+              t.coilAligning ? kAmber : kDim, 12, true);
 }
 
 void taskGates(QPainter& p, const QSizeF&, const HudContext& c) { drawGates(p, c); }
@@ -853,13 +899,13 @@ QStringList warnings(const HudContext& c) {
     const Ship& s = w.ship;
     const Telemetry& t = s.tel;
     QStringList warn;
-    const double propPct = 100 * s.prop / metis::kPropMax;
+    const double propPct = 100 * s.prop / s.spec->propMax;
     if (!w.self.alive) return warn;
     if (t.dry) warn << "PROPELLANT EXHAUSTED — hold Backspace to eject";
     else if (propPct < 5) warn << QString("PROPELLANT CRITICAL (%1%)").arg(fmt(propPct, 1));
     else if (propPct < 15) warn << QString("LOW PROPELLANT (%1%)").arg(fmt(propPct, 0));
     if (w.self.health < 30) warn << QString("HULL CRITICAL (%1%)").arg(fmt(w.self.health, 0));
-    if (s.heat > 0.75 * metis::kHeatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / metis::kHeatMax, 0));
+    if (s.heat > 0.75 * s.spec->heatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / s.spec->heatMax, 0));
     if (s.radExt < 0.02) warn << QString("RADIATORS STOWED — battle timer %1").arg(fmtTime(battleTimer(s)));
     if (orbitOf(w).periLow) warn << "PERIAPSIS BELOW SURFACE";
     if (w.atmosphere.inside && w.atmosphere.heatW > 1e5) {

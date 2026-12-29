@@ -3,9 +3,14 @@
   "id": "carme",
   "name": "SJ-6 Carme",
   "class": "Armed tanker and escort",
-  "flyable": false,
+  "flyable": true,
   "description": "Six spherical tanks on a truss, a refuelling boom, two Metis drives on outriggers and a pair of laser turrets. It carries 18 t of water to the line: the answer to fighters running dry.",
   "specs": {"length_m": 21, "mass_dry_kg": 17000, "propellant_kg": 6000, "cargo_water_kg": 18000},
+  "flight": {
+    "control": "fixed",
+    "cockpit": "pod",
+    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3}
+  },
   "channels": [
     {
       "name": "boom.deploy",

@@ -11,9 +11,12 @@ Jovian Skies is a physics-first, multiplayer 3D space fighter. The battle is in 
 - Repository: https://github.com/kylemallory/JovianSkies. Day-to-day work goes on `develop`.
 
 **Read first:**
+- `docs/roadmap.md`: the order of work. Start here.
+- `docs/handoff-item1-ships.md`: the state of the work in progress (roadmap item 1) and its next steps.
 - `docs/design-notes.md`: every design decision, newest first, plus parked ideas.
 - `docs/journal/`: what happened each session.
 - `docs/ship-parts.md`: the ship part and assembly formats, and the Blender workflow.
+- `docs/handoff-autopilot-tuning.md`: the autopilot's state, how to test it, and the open tuning issues (parked 2026-12-28).
 - `docs/displays.md`: how instruments are drawn (display tasks on HUD and cockpit-screen surfaces), and how to add one.
 
 ## Principles (decided; don't drift from them)
@@ -36,11 +39,13 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build -L fast         # after every build: seconds
 ctest --test-dir build                 # before committing: fast + commit tiers
-ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes), ON SCREEN when there's a display
+ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes, on screen): ONLY when the user asks
 ./build/jovian-skies --scenario europa-arrival   # one scenario on screen (scenario.list shows them; "all" for every one)
+./build/jovian-skies --scenario qualify:thebe     # the qualification course (about 80 s) in one hull; comma-separate several
 ./build/jovian-skies                   # the game (LAN multiplayer by default; --offline to disable)
 ./build/jovian-skies --hangar          # ship viewer
 ./build/jovian-skies --check-assets    # validate assets/ (add --assets assets to read from disk)
+./build/jovian-skies --local-assets local-assets   # lay a local ship folder over the built-in ships (docs/ship-parts.md)
 ```
 
 - **Screenshots for checking visuals:**
@@ -51,7 +56,12 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes), ON
   - Screenshot runs never read or write the settings file (`~/.config/JovianSkies/JovianSkies.ini`).
   - For framing hero shots, add `--no-hud --window 1920x1080 --aim sun|jupiter|antisun --orbit-yaw/--orbit-pitch`, and `--epoch-hours` to change the lighting.
 - **Sky and planet textures** come from `tools/make_sky_textures.sh <download-dir>` (public-domain NASA/USGS sources; credits in `assets/textures/CREDITS.md`).
-- **New voice clips:** run `tools/make_voice.sh` (needs espeak-ng), then re-run cmake so the clips get embedded.
+- **New voice clips:** run `tools/make_voice.sh`, then re-run cmake so the clips get embedded.
+  - With an ElevenLabs API key in `ELEVENLABS_API_KEY` or `~/.config/JovianSkies/elevenlabs.key` (never in the repo) it uses ElevenLabs: voice `SJ_ELEVENLABS_VOICE` (default Lily, a pre-made voice), model `SJ_ELEVENLABS_MODEL` (default `eleven_v4`).
+  - Each line has a soft delivery cue (an `eleven_v4` audio tag) and a tempo. `tools/make_voice.sh <id>...` remakes single lines; `SJ_VOICE_OUT=<dir>` writes elsewhere to audition.
+  - Without a key it falls back to espeak-ng.
+  - `tools/voice_tidy.py` (run by the generator) applies the tempo (pitch unchanged), trims silences and levels every clip to −3 dBFS peak.
+- **Sound effects:** `tools/make_sfx.sh [out-dir]` generates them with ElevenLabs (same key), heard through the hull as space is silent. The first trial was rejected (2026-12-28). Weapon shots use the user's own samples in `assets/sfx/weapons/` (`snd.plasma`, `snd.coilgun`); everything else is synthesised.
 - **New or changed asset files** are picked up by cmake's glob on the next build. The game embeds `assets/`, so rebuild after editing them, or run with `--assets assets`.
 - **Built-in ships:** `sj_partgen --out assets` writes them from code (`tools/partgen`). It keeps existing files unless given `--force`; never use `--force` on parts someone has edited by hand.
 - **Releases:**
@@ -87,11 +97,11 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes), ON
 - Every behaviour change in `src/core` or `src/assets` gets a test in `tests/`. Keep all tests passing.
   - Core tests have a tier in `tests/test_core.cpp`'s `main`: **fast** (keep the whole tier to seconds), **commit** (slower checks) or **flight** (autopilot trips).
   - `sj_core_tests <name>...` runs single tests; it prints each test's time.
-  - Run the flight tier when changing `src/core/Navigation*` or anything the autopilot flies through.
+  - **The flight tier runs only when the user explicitly asks for it.** It isn't part of routine verification, even after changing `src/core/Navigation*`. If a change seems to need it, ask first.
   - **Flight tests are scenarios** (`src/core/Scenarios.cpp`): a start, an end and a verdict. With a display they fly in the game, on screen, so people can watch; never run them hidden when someone could be watching. Headless (`SJ_HEADLESS=1`, or no display) is for servers.
 - **Multiplayer:**
   - Games refuse to join a different build (git describe).
-  - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ06`).
+  - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ09`).
 - **Logging:** log lines are timestamped. Gameplay events worth analysing after a playtest go to the log (waves, kills, ejects and their reasons, propellant, hit-confirmation integrity).
 - **Copy:** user-facing text (HUD, toasts, voice, docs) is plain and short.
 - **Git:**

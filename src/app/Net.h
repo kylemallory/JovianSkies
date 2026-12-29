@@ -13,6 +13,7 @@
 // Transport is UDP for now; the message layer is independent of it so a TCP (or relayed)
 // transport can be added for play across routers and VPNs.
 
+#include "core/Conformance.h"
 #include "core/World.h"
 
 #include <QHostAddress>
@@ -22,6 +23,8 @@
 
 #include <deque>
 #include <map>
+#include <memory>
+#include <set>
 #include <vector>
 
 class NetSession : public QObject {
@@ -57,6 +60,19 @@ public:
     std::vector<Found> found() const;
     std::vector<Notice> takeNotices() { std::vector<Notice> n; n.swap(notices_); return n; }
 
+    // Host: conformance (roadmap item 1, phase 5). Every guest's flight is checked against their hull; a violation is shown
+    // to everyone, and kStrikes of them within kStrikeWindow seconds lead to the policy's response.
+    enum class Policy { Notify, Remove, Ban };
+    static constexpr int kStrikes = 3;
+    static constexpr double kStrikeWindow = 60.0;
+    void setPolicy(Policy p) { policy_ = p; }
+    // Host: disconnect a pilot (by name or id), optionally banning their name and address for this session.
+    // Returns an error message, or empty.
+    QString removePilot(const QString& who, const QString& reason, bool ban);
+    QString unban(const QString& who);   // a name or address from bans()
+    QStringList bans() const;
+    QStringList pilots() const;          // host: "id name address", one per guest
+
 private slots:
     void onGameReadyRead();
     void onDiscoveryReadyRead();
@@ -71,7 +87,11 @@ private:
         quint16 port = 0;
         quint64 instance = 0;
         double lastHeard = 0;
+        double lastRefused = -1e9;   // when we last told them their ship was refused
+        std::shared_ptr<sj::Conformance> cf;   // their flight, checked against their hull
+        std::deque<double> strikes;            // when they failed a check (host clock)
     };
+    struct Ban { QString name; QHostAddress addr; };
     struct OutReport { sj::HitReport h; quint32 seq; int sendsLeft; };
     struct OutShot { sj::ShotEvent e; int sendsLeft; };
 
@@ -82,6 +102,9 @@ private:
     void sendSnapshot();
     void sendShipState();
     void sendShots();
+    void flag(int guestId, const std::vector<sj::Violation>& bad, double now);
+    void broadcastNotice(const QString& text, int voice = -1);
+    void dropGuest(int guestId);
     void applyInterpolation(double now);
     static bool sample(const Interp& in, double t, Sample& out);
     QByteArray header(quint8 type) const;
@@ -102,6 +125,9 @@ private:
     int nextGuestId_ = 1;
     std::map<int, std::deque<quint32>> seenReports_;
     quint32 snapSeq_ = 0;
+    Policy policy_ = Policy::Notify;
+    std::vector<Ban> bans_;
+    quint32 noticeSeq_ = 0;
 
     // Guest side
     QHostAddress hostAddr_;
@@ -115,6 +141,8 @@ private:
     std::vector<OutReport> outReports_;
     std::vector<OutShot> myShots_;   // guest: our shots, each sent in two state packets
     std::vector<OutShot> relay_;     // host: everyone's shots, each relayed twice
+    std::set<quint64> removedFrom_;  // guest: hosts that removed us (never auto-joined again this session)
+    std::deque<quint32> seenNotices_;
 
     // Both
     std::map<int, Interp> interp_;   // remote ships (including drones, for guests)

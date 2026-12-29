@@ -417,14 +417,7 @@ void Renderer::init(const asset::Library* lib) {
     if (lib_)
         for (const asset::ShipModel* m : lib_->ships()) uploadShip(*m);
     metis_ = lib_ ? lib_->ship("metis") : nullptr;
-    if (metis_) {
-        chPitch_ = metis_->channelIndex("gimbal.pitch");
-        chYaw_ = metis_->channelIndex("gimbal.yaw");
-        chRoll_ = metis_->channelIndex("gimbal.roll");
-        chRad_ = metis_->channelIndex("radiator.extension");
-    } else {
-        qCritical("renderer: ship model \"metis\" is missing; ships will not be drawn");
-    }
+    if (!metis_) qCritical("renderer: ship model \"metis\" is missing; ships without their own model will not be drawn");
     buildPlanets();
 
     {   // FX meshes
@@ -883,39 +876,65 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     const QMatrix4x4 vp = shipProjection(in.cam.fovDeg, in.cam.aspect) * viewRot;
     viewProj_ = vp;
 
-    // Every Metis in view: ours, other players', and the practice drone.
-    struct MetisInst {
+    // Every ship in view: ours, other players', and the practice drone, each drawn as its own hull (its ShipModel, with
+    // effects at its spec's drives and RCS nozzles).
+    struct ShipInst {
+        const asset::ShipModel* model = nullptr;
+        const ShipSpec* spec = nullptr;
         QMatrix4x4 bodyM;
-        Vec3 gimbal;
+        Quat rel;   // cockpit (or turret) attitude relative to the hull
         float radExt = 1, throttle = 0, exhaustVel = 50e3f, radLoad = 0.45f;
         bool burning = false, cockpit = false;
-        std::array<float, 20> rcs{};
+        std::vector<float> rcs;
     };
-    std::vector<MetisInst> ships;
+    auto modelFor = [this](const ShipSpec* sp) {
+        const asset::ShipModel* m = lib_ && sp ? lib_->ship(QString::fromStdString(sp->id)) : nullptr;
+        return m ? m : metis_;
+    };
+    // The hull's moving parts from the ship state: the gimbal (Euler angles), or the turret (yaw, and pitch positive nose-down)
+    auto channelsFor = [](const ShipInst& m) {
+        std::vector<double> ch = m.model->defaults();
+        auto set = [&](const char* name, double v) { const int i = m.model->channelIndex(name); if (i >= 0) ch[size_t(i)] = v; };
+        if (m.spec && m.spec->control == ControlStyle::Turret) {
+            const Vec3 d = m.rel.rotate({0, 0, 1});
+            set("turret.yaw", std::atan2(d.x, d.z) / kDeg);
+            set("turret.pitch", -std::atan2(d.y, std::hypot(d.x, d.z)) / kDeg);
+        } else {
+            const Vec3 g = eulerXYZ(m.rel);
+            set("gimbal.pitch", g.x / kDeg); set("gimbal.yaw", g.y / kDeg); set("gimbal.roll", g.z / kDeg);
+        }
+        set("radiator.extension", m.radExt);
+        return ch;
+    };
+    std::vector<ShipInst> ships;
     if (w.self.alive && !in.hangar) {
-        MetisInst m;
+        ShipInst m;
+        m.spec = s.spec;
+        m.model = modelFor(s.spec);
         m.bodyM = pose(s.bodyOrigin() - cam, s.q);
-        m.gimbal = eulerXYZ(s.q.conj() * s.qPod);
+        m.rel = s.q.conj() * s.qPod;
         m.radExt = float(s.radExt);
         m.burning = s.tel.burning;
         m.throttle = float(s.tel.throttle);
         m.exhaustVel = float(s.exhaustVel);
-        for (size_t i = 0; i < m.rcs.size() && i < s.tel.rcsLevel.size(); ++i) m.rcs[i] = float(s.tel.rcsLevel[i]);
+        for (double lv : s.tel.rcsLevel) m.rcs.push_back(float(lv));
         m.cockpit = in.cockpit;
         m.radLoad = float(std::min(1.0, (s.heat > 0 ? s.tel.reject : s.tel.waste) / std::max(1.0, s.tel.reject)));
-        ships.push_back(m);
+        if (m.model) ships.push_back(m);
     }
     for (const RemoteShip& r : w.remotes) {
         if (!r.st.alive || in.hangar) continue;
-        MetisInst m;
+        ShipInst m;
+        m.spec = r.spec;
+        m.model = modelFor(r.spec);
         m.bodyM = pose(r.pos - cam, r.q);
-        m.gimbal = eulerXYZ(r.q.conj() * r.qPod);
+        m.rel = r.q.conj() * r.qPod;
         m.radExt = r.vis.radExt;
         m.burning = r.vis.burning;
         m.throttle = r.vis.throttle;
         m.exhaustVel = r.vis.exhaustVel;
-        for (size_t i = 0; i < m.rcs.size(); ++i) m.rcs[i] = r.vis.rcs[i] / 255.0f;
-        ships.push_back(m);
+        for (auto lv : r.vis.rcs) m.rcs.push_back(lv / 255.0f);
+        if (m.model) ships.push_back(m);
     }
 
 
@@ -948,12 +967,9 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         glPolygonOffset(1.5f, 3.0f);
         depthProg_.bind();
         depthProg_.setUniformValue("uViewProj", lightVP_);
-        std::vector<double> ch = metis_->defaults();
-        auto setCh = [&ch](int i, double v) { if (i >= 0) ch[size_t(i)] = v; };
-        for (const MetisInst& m : ships) {
+        for (const ShipInst& m : ships) {
             if ((m.bodyM.column(3).toVector3D() - focusRel).length() > shadowHalf * 2) continue;
-            setCh(chPitch_, m.gimbal.x / kDeg); setCh(chYaw_, m.gimbal.y / kDeg); setCh(chRoll_, m.gimbal.z / kDeg); setCh(chRad_, m.radExt);
-            drawShip(*metis_, m.bodyM, ch, 0, m.cockpit, nullptr, true);
+            drawShip(*m.model, m.bodyM, channelsFor(m), 0, m.cockpit, nullptr, true);
         }
         for (const ShipDraw& sd : in.showcase)
             if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr, true);
@@ -1131,17 +1147,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         meshProg_.setUniformValue("uPointCol", lc);
     }
     std::vector<DisplayDraw> displays;
-    if (metis_) {
-        std::vector<double> ch = metis_->defaults();
-        auto setCh = [&ch](int i, double v) { if (i >= 0) ch[size_t(i)] = v; };
-        for (const MetisInst& m : ships) {
-            setCh(chPitch_, m.gimbal.x / kDeg);
-            setCh(chYaw_, m.gimbal.y / kDeg);
-            setCh(chRoll_, m.gimbal.z / kDeg);
-            setCh(chRad_, m.radExt);
-            drawShip(*metis_, m.bodyM, ch, 0, m.cockpit, m.cockpit ? &displays : nullptr);
-        }
-    }
+    for (const ShipInst& m : ships) drawShip(*m.model, m.bodyM, channelsFor(m), 0, m.cockpit, m.cockpit ? &displays : nullptr);
     for (const ShipDraw& sd : in.showcase)
         if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr);
 
@@ -1220,8 +1226,11 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     fxProg_.setUniformValue("uViewProj", vp);
     fxProg_.setUniformValue("uTime", float(std::fmod(w.time, 1000.0)));
     std::vector<PointVertex> flares;
-    const auto& th = metis::rcsThrusters();
-    for (const MetisInst& m : ships) {
+    for (const ShipInst& m : ships) {
+        static const std::vector<Thruster> noRcs;
+        const auto& th = m.spec ? m.spec->rcs : noRcs;
+        static const std::vector<Vec3> noDrives;
+        const auto& drives = m.spec ? m.spec->drives : noDrives;
         if (m.burning && m.throttle > 0.001f) {
             // Narrow jets. Colour follows exhaust velocity (warm, dense, high-thrust at 50 km/s;
             // thin and blue-violet at 300 km/s); brightness and core whiteness follow throttle.
@@ -1232,7 +1241,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             const float len = 9 + 16 * vf + 6 * plumeI, wid = 1 - 0.45f * vf;
             const float k[3] = {1.0f, 0.55f, 0.28f};
             const QVector3D core = col * (0.45f - 0.2f * plumeI) + QVector3D(1, 1, 1) * (0.55f + 0.2f * plumeI);
-            for (const Vec3& dp : metis::kDrivePos) {
+            for (const Vec3& dp : drives) {
                 QMatrix4x4 pm = m.bodyM * T(dp + Vec3{0, 0, -0.2});
                 pm.scale(wid, wid, len);
                 for (int i = 0; i < 3; ++i)
@@ -1251,7 +1260,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             pm.scale(1, 1, 0.4f + 1.6f * lv);
             drawFx(puff_, pm, 3, QVector3D(0.8f, 0.9f, 1.0f), 0.35f + 0.65f * lv);
         }
-        if (m.radExt > 0.97f)
+        if (m.radExt > 0.97f && m.model == metis_)   // the droplet sheet is drawn for the Metis's emitters only, for now
             for (int i = 0; i < 2; ++i) {
                 const float sx = i == 0 ? 1.f : -1.f;
                 drawFx(sheet_[i], m.bodyM * T(sx * float(metis::kRadEmitterX), float(metis::kRadEmitterY), 0), 2, {},

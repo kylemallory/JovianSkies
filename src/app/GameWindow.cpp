@@ -1,5 +1,6 @@
 #include "app/GameWindow.h"
 
+#include "assets/ShipSpecBuild.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
 #include "core/TimeWarp.h"
@@ -40,16 +41,31 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
     cmd_.addListener([this](const QString& t) { console_.print(t); });
     {   // Ship assets: embedded, or from disk with --assets (for iterating on parts in Blender)
         const QString root = opt.assets.isEmpty() ? QStringLiteral(":/assets") : opt.assets;
-        lib_.load(root);
+        lib_.load(root, opt.overlays);
+        for (const QString& o : opt.overlays) qInfo("assets: local folder %s", qPrintable(o));
         for (const QString& e : lib_.errors()) qCritical("assets: %s", qPrintable(e));
         for (const QString& w : lib_.warnings()) qWarning("assets: %s", qPrintable(w));
         qInfo("assets: %d parts, %zu ships, %d materials from %s", lib_.partCount(), lib_.ships().size(),
               int(lib_.materials().size()), qPrintable(root));
+        // Flight models from the ship files (core/ShipSpec): every hull that builds is registered; the Metis is the default
+        for (const sj::asset::ShipModel* m : lib_.ships()) {
+            sj::ShipSpec spec;
+            QStringList problems;
+            const bool ok = sj::asset::buildShipSpec(lib_, *m, spec, problems);
+            for (const QString& p : problems) {
+                if (ok) qInfo("ship spec: %s", qPrintable(p));
+                else qWarning("ship spec: %s", qPrintable(p));
+            }
+            if (ok) sj::registerShipSpec(std::move(spec));
+        }
+        world_.ship.setSpec(sj::defaultShipSpec());   // the world was made before the specs were known
+        world_.ship.reset(world_.ship.pos, world_.ship.vel, world_.ship.q);
+        qInfo("ship: %s, %.0f kg full, flight model from %s", world_.ship.spec->name.c_str(), world_.ship.mp.mass,
+              sj::findShipSpec(world_.ship.spec->id) ? "its ship file" : "code (ShipDesign.h)");
     }
-    {   // Displays: the built-in HUD layouts and the flown ship's screens (the player's config replays over them)
-        const sj::asset::ShipModel* flown = lib_.ship("metis");
-        surfaces_.reset(flown ? flown->def : nullptr);
-    }
+    // Displays: the built-in HUD layouts and the flown ship's screens (the player's config replays over them)
+    surfaces_.reset(flownDef());
+    screensFor_ = world_.ship.spec;
     registerCommands();
     setupBus();
     if (opt.hangar) {
@@ -286,7 +302,7 @@ CameraState GameWindow::camera() const {
         const Quat tilt = Quat::fromAxisAngle({1, 0, 0}, headTilt_.x) * Quat::fromAxisAngle({0, 1, 0}, headTilt_.y) *
                           Quat::fromAxisAngle({0, 0, 1}, headTilt_.z);
         cam.q = (s.qPod * head * tilt).normalized();
-        cam.pos = pod + s.qPod.rotate(head.rotate(metis::kEye) + headOff_);
+        cam.pos = pod + s.qPod.rotate(head.rotate(s.spec->eye) + headOff_);
         if (s.tel.burning && world_.self.alive) {   // a little structure-borne shake under thrust
             const double a = 0.0025 * s.tel.throttle;
             auto* r = QRandomGenerator::global();
@@ -441,7 +457,12 @@ void GameWindow::updateAudio(double) {
     double rcs = 0;
     for (double lv : s.tel.rcsLevel) rcs += lv;
     audio_.setRcs(alive && rcs > 0.04 ? float(std::clamp(rcs / 4.0, 0.12, 1.0)) : 0.0f);
-    audio_.setServo(alive ? float(std::min(1.0, norm(s.wPod) / metis::kPodRate)) : 0.0f);
+    audio_.setServo(alive ? float(std::min(1.0, norm(s.wPod) / s.spec->podRate)) : 0.0f);
+    if (world_.ship.spec != screensFor_) {   // a new hull (ship.hull, or a respawn in one): its own cockpit screens
+        surfaces_.setScreens(flownDef());
+        screensFor_ = world_.ship.spec;
+        screenTimer_ = 0;
+    }
     const int newShots = world_.shotsFired - seenShots_;
     for (int i = 0; i < std::min(newShots, 3); ++i) audio_.shot();
     if (world_.slugsFired > seenSlugs_) {
@@ -561,13 +582,13 @@ void GameWindow::updateAlerts(double dt) {
     }
     lastHealth_ = me.health;
     // Heat
-    const double heat = s.heat / metis::kHeatMax;
+    const double heat = s.heat / s.spec->heatMax;
     if (heat > 0.92 && !heatCritWarned_) { heatCritWarned_ = true; say(VoiceLine::HeatCritical, true, "HEAT CRITICAL"); }
     else if (heat > 0.75 && !heatWarned_) { heatWarned_ = true; say(VoiceLine::HeatWarning, false, "Heat warning"); }
     if (heat < 0.85) heatCritWarned_ = false;
     if (heat < 0.65) heatWarned_ = false;
     // Propellant
-    const double prop = s.prop / metis::kPropMax;
+    const double prop = s.prop / s.spec->propMax;
     if (prop < 0.05 && !propCritWarned_) {
         propCritWarned_ = true; say(VoiceLine::PropellantCritical, true, "PROPELLANT CRITICAL");
         qInfo("propellant critical: %.0f kg left (%.0f s since spawn)", s.prop, world_.time - me.spawnedAt);
@@ -828,7 +849,8 @@ void GameWindow::paintGL() {
         const QElapsedTimer budget = [] { QElapsedTimer t; t.start(); return t; }();
         while (accum_ >= kStep && n < 30000) {
             Controls cs = c;
-            if (autopilot_.active()) autopilot_.control(world_, cs);
+            if (scenario_ && scenario_->pilot(world_, cs)) {}   // the qualification course flies the ship itself
+            else if (autopilot_.active()) autopilot_.control(world_, cs);
             else if (!pilotThrust && navTarget_ >= 0) {
                 // Flying by hand: in the gate's last minute, with your aim in it, the flight computer swings the
                 // body onto it (no thrust) so the drives light the moment you press W
@@ -1282,11 +1304,20 @@ void GameWindow::exitHangar() {
     qInfo("hangar: closed");
 }
 
+const sj::asset::ShipDef* GameWindow::flownDef() const {
+    const sj::asset::ShipModel* m = lib_.ship(QString::fromStdString(world_.ship.spec->id));
+    return m ? m->def : nullptr;
+}
+
 void GameWindow::applySettings() {
     fovChase_ = settings_.fovChase;
     fovCockpit_ = settings_.fovCockpit;
     audio_.setMuted(settings_.muted);
     audio_.setVolumes(float(settings_.master), float(settings_.effects), float(settings_.voice));
+    const auto sampleOf = [](const QString& v) { return v.size() == 2 && v[0] == 's' ? std::clamp(v[1].digitValue(), 0, Audio::kWeaponSamples) : 0; };
+    audio_.setWeaponSounds(sampleOf(settings_.plasmaSound), sampleOf(settings_.coilSound));
+    if (net_) net_->setPolicy(settings_.conformance == "ban" ? NetSession::Policy::Ban
+                              : settings_.conformance == "remove" ? NetSession::Policy::Remove : NetSession::Policy::Notify);
     if (!isVisible()) return;   // start() applies the display mode
     if (settings_.fullscreen) {
         if (visibility() != QWindow::FullScreen) showFullScreen();
@@ -1341,6 +1372,7 @@ void GameWindow::checkScenario() {
     ++scenarioRan_;
     if (!r.pass) ++scenarioFailed_;
     qInfo("scenario %s: %s — %s", qPrintable(id), r.pass ? "PASS" : "FAIL", r.summary.c_str());
+    for (const std::string& l : r.lines) qInfo("scenario %s:   %s", qPrintable(id), l.c_str());
     notice(QString("Scenario %1: %2 — %3").arg(id, r.pass ? "PASS" : "FAIL", QString::fromStdString(r.summary)));
     toast(QString("Scenario %1: %2").arg(id, r.pass ? "PASS" : "FAIL"), 10);
     scenario_.reset();

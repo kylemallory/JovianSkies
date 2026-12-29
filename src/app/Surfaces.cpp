@@ -183,6 +183,11 @@ void drawOffline(QPainter& p, const QRectF& r, bool screen) {
 void Surfaces::reset(const sj::asset::ShipDef* ship) {
     cockpit_ = defaultLayout(true);
     chase_ = defaultLayout(false);
+    setScreens(ship);
+    overrides_.clear();
+}
+
+void Surfaces::setScreens(const sj::asset::ShipDef* ship) {
     screens_.clear();
     if (ship)
         for (const sj::asset::ScreenDef& d : ship->screens) {
@@ -190,7 +195,6 @@ void Surfaces::reset(const sj::asset::ShipDef* ship) {
             parsePower(d.power, sc.power);
             screens_.push_back(sc);
         }
-    overrides_.clear();
 }
 
 QString Surfaces::overrideText() const {

@@ -4,6 +4,127 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: Ship agreement, phase 5: conformance, removal and bans, in-band community ships** (user: in-band through the game server; approval defaults to asking the host)
+
+- **5d. Local ship folders:** extra asset folders laid over the built-in library (parts and ships added or replacing by id). Needed to test 5c, and for the local Rocinante (phase 6).
+- **5a. Conformance:** the host checks each guest's state stream (about 30 a second) against their hull, with margins for jitter:
+  - acceleration (after gravity) against what the drives and RCS allow;
+  - hull turn rate, and pod or turret slew rate and limits;
+  - total Δv per life against a full tank's (rocket equation);
+  - fire rate and ammunition.
+  - Heat isn't observable by the host, so it isn't checked.
+- **5b. Responses:** each violation is logged and shown to everyone (pilot and check). Strikes within a window lead to the host's setting: notify, remove (disconnect) or ban. Host commands `net.remove`, `net.ban`, `net.unban`, `net.bans`. A ban covers the name and address for the host's session.
+- **5c. Community ships, in-band:**
+  - A guest whose hull the host lacks uploads a package (ship file plus the parts, meshes and textures it uses) over a TCP side channel; UDP can't carry megabytes reliably.
+  - The host builds the spec and checks budgets: size, triangles, mass, drive power, acceleration, weapon damage.
+  - Approval is a setting: ask the host (default) or automatic within budgets.
+  - Approved packages go to every client, cached by fingerprint. Hulls are told apart by fingerprint, not just id, so a modified Thebe can fly beside the original.
+  - **Trust root: the host.** Clients accept packages only from the host they're connected to, so no public-key signing is needed.
+  - Protocol SJ08 → SJ09.
+- **Out of scope:** a web front-end and a dedicated server (parked together, user), public-key signing, an editor, bans that outlast the session, heat checks. Texture and planet packs can reuse the package format later.
+
+**2026-12-28: Weapons come from the shooter's hull; slug damage scales with energy**
+
+- **Projectile lifetime** comes from the shooter's own weapon figures (`World::shotLife(kind, spec)`). Every player knows every hull's spec, so shots on the wire need no extra fields.
+- **Slug damage** = 34 × slug energy ÷ the Metis's (2 kg at 8 km/s, 64 MJ). It's a weapons liberty, open to tuning.
+  - Amalthea's keel gun (4 kg at 10 km/s) does 106 per hit. Himalia's spinal gun (10 kg at 14 km/s) does 520.
+  - Either is a one-hit kill on a 100-point hull. That's intended for heavy guns, but watch it in playtests.
+- **Plasma bolts** are the same part on every hull, at 4 per hit.
+
+**2026-12-28: A qualification course for any ship** (user)
+
+- **Why:** to qualify a ship design with one short flight that tests everything it can do, including designs nobody here wrote. It replaces reusing the long autopilot trips for this.
+- **Rules:**
+  - Each flight is at most 2 minutes, ideally about 1.
+  - One generic course runs on any ShipSpec. Every distance, speed and target is derived from the spec (its acceleration, turn rates, weapons, limits), so it needs no per-ship tuning.
+  - Per-ship courses are allowed on top of it.
+- **The course** is a scenario: on screen with a display, headless on a server. It flies these legs in order, each with metrics and a verdict:
+  1. **Main drive:** full-thrust burn. Acceleration against thrust ÷ mass, and propellant used against the rocket equation.
+  2. **Turns:** 90° yaw, 90° pitch, 180° roll. Time to settle, overshoot, final error.
+  3. **RCS translation:** a few m/s on each axis, without the main drive. Cross-axis error.
+  4. **Aim tracking:** follow a moving target the way the control style allows (pod, hull or turret). Tracking error.
+  5. **Weapons:** fire each weapon at a target drone. Hits, rate of fire, coilgun alignment time.
+  6. **Thermal:** heat during the burn, then radiators deployed. Heat stays under the limit.
+  7. **Gates:** fly through a few gates placed for this ship's acceleration. Time and miss distance.
+  8. **Stop:** null velocity and rotation. Time to a full stop, and residual rate.
+- **Output:** a report card per ship, printed and written to the log: each leg's numbers, pass or fail, and the total time and propellant.
+- **Name:** "qualification course": `--scenario qualify:<hull>` (or `qualify` for the hull already flying). Part of roadmap item 1, phase 4.
+- **As built** (`src/core/Qualify.cpp`):
+  - The legs: settle, main drive (5 s), stop, yaw 90°, pitch 90°, roll 180°, RCS lateral and vertical (3 s each, hull held still), stop, aim tracking (a target crossing at 8°/s at 2 km), weapons, and a station arrival.
+  - The station point lies off the nose and to the side, as far as half the ship's thrust (up to 2 g) covers in about 10 s.
+  - Motion is measured against a free-falling reference point, so orbital gravity isn't counted.
+  - Scenarios gained `pilot()`, so a scenario can fly the ship itself instead of the autopilot.
+- **Not yet in the course:** hits on a target (it checks rate of fire and coilgun alignment only), and radiator dissipation.
+
+**2026-12-28: Every player and the host agree on ship specs** (user)
+
+- **Why:** the ShipSpec is what the engine flies, so every client and the host must share one understanding of each hull. Today the build-id check guarantees it only because ships are embedded in the build. Ships loaded from disk (`--assets`) or a community hull break that.
+- **Baseline (roadmap item 1, phase 3):**
+  - Each player's hull goes on the wire as its id plus a **fingerprint**: a hash of the canonical ShipSpec.
+  - The host accepts only hulls whose fingerprint matches its own copy. An unknown or modified hull is refused, and the player is told why.
+- **Conformance (roadmap item 1, phase 5):**
+  - The host checks each pilot's reported flight against their hull's envelope: acceleration against thrust ÷ mass, propellant use against Δv, fire rate, ammunition, heat.
+  - A violation raises a notification to everyone. Repeated violations can eject the player (disconnect them from the server), then ban them.
+  - Terms (user): **ejecting a player** means the server disconnecting them. **A pilot ejecting** means jettisoning from their own ship to respawn (the existing `eject` action). In code the server action is "remove", so it can't be confused with the pilot's `eject`.
+  - This extends the existing hit-confirmation integrity tracking. Clients fly their own ships, so the host judges what it observes.
+- **Community ships (roadmap item 1, phase 5): in-band through the game server (decided 2026-12-28; see the phase 5 note above). The web front-end is parked with a future dedicated server (user).**
+  - **In-band:** a client uploads a ship package (ship file, parts, meshes, textures). The host validates it, signs it and sends it to every client, who caches it by fingerprint.
+  - **Out-of-band:** a small web front-end on the server takes submissions and approvals. Approved ships are distributed before players join. The same site could show leaderboards and faction status.
+  - **Needed either way:**
+    - the canonical fingerprint;
+    - a package format, the same one planned for texture and planetary packs;
+    - validation rules: format, budgets for mass, thrust, power and triangles, and per-class limits;
+    - a trust root: the host or server signs approved packages.
+- **Open questions:**
+  - **Signing** needs public-key signatures, and Qt has hashing but no signing. Options: a small, vetted Ed25519 implementation (an exception to minimal dependencies, to discuss), or the host as the trust root with packages fetched only from it.
+  - **A dedicated server:** today every game is a peer host on the LAN. Validation and a web front-end suit a headless server (`src/core` was kept Qt-free for that).
+  - **Shared limits:** whether a server enforces class limits on community ships (a "fighter" can't carry 200 GW).
+
+**2026-12-28: Every ship flies from its definition: ShipSpec** (roadmap item 1; user: "ship definitions, not purely constrained by code")
+
+- **The problem:** the physics, flight computer, weapons, heat, hit volume and HUD all read compiled-in Metis constants (`core/ShipDesign.h`, `namespace metis`). Ship files describe only looks. The other five hulls declare a few specs that nothing reads.
+- **`sj::ShipSpec`** (in `src/core`, Qt-free): everything a ship needs to fly and fight. `Ship` holds a pointer to its spec, and nothing in the simulation names a hull.
+  - **Mass model:** a list of mass elements (mass, position, self-inertia). Some are decoupled (on the Metis, the pod rides a gimbal). Some scale with propellant, ammunition or radiator extension. Mass, centre of mass and inertia are computed from that list, so a bigger ship is just a bigger list.
+  - **Tanks:** capacity and position; propellant drains them evenly.
+  - **Drives:** position, direction, power (W, liberty), exhaust range, TVC levers.
+  - **RCS:** nozzles (position, direction, thrust, exhaust velocity).
+  - **Pilot limits:** g-limits per axis.
+  - **Thermal:** heat capacity, idle and drive waste, radiators and body rejection.
+  - **Weapons:** mounts by type (repeater, coilgun), on the pod or the body, with rate, speed, ammunition and heat.
+  - **Control style:** `gimbal` (Metis: aim the pod, the body swings the drives onto the thrust), `fixed` (the cockpit is part of the hull: aim the hull) or `turret` (aim a turret within its limits, and the hull follows when the aim leaves them). Pod or turret rates and the eye point.
+  - **Hit volume:** primitives (boxes, cylinders, spheres) in the body frame, used for hits, the own-hull fire inhibit and, later, contact.
+  - **Ports:** docking collars and refuelling points (position, direction, type), so item 2 needs no format change.
+- **Where the numbers come from:**
+  - Standard fields in each part's `specs`: `mass_kg` plus typed blocks for drives, RCS, tanks, weapons and ports. Positions come from the assembled node transforms.
+  - A ship-level `flight` block for what belongs to the whole ship: control style, g-limits, thermal figures and overrides.
+  - The assets layer turns an assembled ship into a ShipSpec; the core never reads JSON.
+- **Phases:**
+  1. Introduce ShipSpec and run the Metis through it, with the spec built in code from today's constants. No behaviour change: a test compares mass and inertia, and the flight tier's propellant figures guard the rest.
+  2. Derive ShipSpec from ship files (standard part specs, the `flight` block). The Metis moves to data; a test checks it matches the code-built spec, then the code spec goes.
+  3. The `fixed` and `turret` control styles; clean up each hull (masses, drives, RCS, eye point, hit volume); choose a ship (a console variable and the bus); each player's hull on the wire (protocol bump); the HUD reads maxima from the spec.
+  4. Tests per hull (mass model, basic flight, the autopilot on each), and flight scenarios.
+  5. **Ship agreement in multiplayer** (user: part of this task, not a later milestone). See "Every player and the host agree on ship specs": fingerprints and refusal of unknown hulls, conformance checks (notify, eject, ban), and community ship submission, validation, signing and distribution.
+  6. **Final validation ships:** an original Expanse-style corvette (committed), and a Rocinante definition kept local and never committed (user).
+- **Out of scope:** new hulls, component damage, debris, customisation (workshop), drones in other hulls, and flying Carme's boom (item 2).
+
+**2026-12-28: Refuelling: hose first, then physical docking; manual docking later** (user)
+
+- **Phase a:** rendezvous within ~50 m, holding still, then a boom or hose connects and water flows at a set rate.
+- **Phase b:** physical docking (collisions between ships, contact, a latch), a common docking-collar part retrofitted to every hull, and an auto-dock to test it. It lands soon because docking will be wanted for other purposes.
+- **Deferred:** the piloting interface for docking by hand.
+- The ship definitions from roadmap item 1 must describe docking ports and refuelling points from the start.
+
+**2026-12-28: Factions are data, with diplomacy** (user; built in roadmap milestone 4, `docs/roadmap.md`)
+
+- **Any number of factions,** defined as data, not tied to moons in code. The game ships with four, one per Galilean moon (Io, Europa, Ganymede, Callisto). Players can define their own.
+- **Diplomacy:** every faction has a rating towards every other faction, which sets how hostile interactions are between their players, drones and structures. It replaces today's fixed "same faction is friendly, everyone else is hostile".
+- **Structures** (stations, bases) belong to any faction, or are **independent**.
+- Today's code has a fixed `kFactionCount = 4` plus a drone faction (`src/core/World.h`). Milestone 4 replaces it. Until then, nothing new should assume four.
+
+**2026-12-28: The order of work** (user)
+
+- Recorded in `docs/roadmap.md`: ships, then refuelling, player settings/UI, factions, pilot effects, the chart plotter, autopilot tuning and the ship workshop. Unprioritised items are listed after them.
+
 **2026-12-28: Windows, macOS and Linux builds from GitHub Actions** (user)
 
 - One workflow builds, tests and packages all three on GitHub-hosted runners (free for a public repo). A `v*` tag publishes a Release. All three come from one commit, so they share a build id and can play together on a LAN.
@@ -396,6 +517,27 @@ Ships are built from **parts** (components) declared in data files. At startup e
 
 ## Parked ideas
 
+**Interplanetary travel with planetary packs** (user, 2026-12-28; its own milestone and design note. Touches factions and the chart plotter.)
+
+- **A solar-system layer.** The root application computes the planets' positions for any date and time, and shows markers for all of them.
+  - The JPL approximate elements already used for Jupiter (`core/Ephemeris`, Standish table 1, valid 1800–2050) cover all eight planets.
+- **Planetary packs.** Each planetary system is a loadable pack: bodies (GM, radius, orbits or ephemeris), textures, terrain seeds, and stations with their factions. The Jovian system becomes the first pack.
+  - Packs would share the mechanism of texture packs (manifest, checksums, user data directory).
+- **Seamless hand-off.** Leaving a system's sphere of influence switches to Sun-centred flight (patched conics). The arriving pack is loaded during the cruise, so entering its sphere of influence has no visible break in sky, lighting or motion.
+- **Prerequisite:** bodies as data. Today the Jovian bodies are fixed in code (`kBodyInfo`, `kIo`, ..., an Io-centred world frame). That's the same move as "Factions are data". Factions, refuelling and the chart plotter shouldn't add new assumptions of a single, fixed system.
+- **What the application must handle (user, 2026-12-28):**
+  - **Larger ships** with more thrust and propellant, defined in ship files rather than code, to shorten transfers. The ship format and flight code must take their specs (mass, thrust, propellant, drive class) without assuming Metis-sized numbers.
+  - **Choosing a system first.** Initially the player picks which planetary system to play in. Travelling between systems is allowed for anyone who wants to take the time.
+  - **Flexible mechanisms:** texture loading, orbital mechanics, bodies and ephemeris must work for any system, not just Jupiter's.
+- **Coordinates, two levels:**
+  - **System-wide, Sun-centred** coordinates out to the heliosphere.
+  - **Local, planet-centred** coordinates in each planetary system, like today's frame for Jupiter.
+  - Plain double in SI metres is enough for both. At 120 AU (1.8 × 10¹³ m) a double resolves ~4 mm, so no double-double is needed. Physics and rendering stay local, and the Sun-centred frame places systems relative to each other and carries cruise flight.
+- **Open questions:**
+  - Time scale. A Hohmann transfer from Earth to Jupiter takes ~2.7 years, so solo play needs warp of 10⁵–10⁷×. Shared multiplayer has the same clock problem as moon-to-moon travel, only larger.
+  - Δv. A fast transfer needs more than the Metis's 22.6 km/s. That's answered by larger ships defined in data (above), not by code.
+  - Precision. Coordinates of planet-to-planet size call for a floating origin, re-based to the current system's centre in double precision.
+
 **Autopilot coast roll: put the body on a consistent side of the view** (user, 2026-12-28)
 
 - Turns onto a burn bank onto the pitch axis (cheapest for the Metis). This roll is a separate one, between burns, for the view alone.
@@ -512,7 +654,7 @@ Propellant cannot be scooped in the Jovian system: Io has no water (sulphur and 
 - **Eject** (hold Backspace) is the current escape hatch when a tank runs dry: scuttle and respawn.
 
 
-### Four moon factions (to explore later)
+### Four moon factions (to explore later; superseded in part by "Factions are data, with diplomacy", 2026-12-28)
 
 - Four factions, one tied to each Galilean moon: Io, Europa, Ganymede, Callisto.
 - Each faction has an orbiting platform or station around its moon. Players spawn at or near their faction's station and must then navigate into the battle (instead of spawning directly at the battle's edge).

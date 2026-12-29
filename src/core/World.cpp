@@ -194,6 +194,7 @@ void World::startWave() {
 }
 
 void World::spawnLocal() {
+    ++lives;
     shipBurn_ = 0;
     atmosphere = {};
     // Respawn outside the fight: at least kSpawnClear from the drone zone and every hostile, as close
@@ -247,6 +248,7 @@ void World::spawnLocal() {
     Vec3 up = normalized(pos);
     if (std::fabs(dot(up, look)) > 0.99) up = {1, 0, 0};
     const Vec3 X = normalized(cross(up, look));
+    if (hull && hull != ship.spec) ship.setSpec(*hull);
     ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
     self.health = kShipHealth;
     self.alive = true;
@@ -378,7 +380,7 @@ Atmosphere World::applyAtmosphere(Ship& s, double& burn, double dt) const {
     a.dragG = norm(acc) / env::kG0;
     a.heatW = kHeatFraction * q * a.speed * kHeatArea;
     const double heat = s.heat + a.heatW * dt;
-    if (heat > metis::kHeatMax) { burn += heat - metis::kHeatMax; s.heat = metis::kHeatMax; }
+    if (heat > s.spec->heatMax) { burn += heat - s.spec->heatMax; s.heat = s.spec->heatMax; }
     else s.heat = heat;
     a.burn = burn / kBurnThrough;
     return a;
@@ -437,12 +439,34 @@ void World::integratePoint(Vec3& p, Vec3& v, double dt) const {
 }
 
 // Plasmoids expand as they fly: a near miss within this radius of the hull still counts.
-double World::plasmaBloom(double age) { return std::min(2.5, 0.3 + 0.5 * metis::kBoltSpeed * age / 1000.0); }
+double World::plasmaBloom(double age) { return std::min(2.5, 0.3 + 0.5 * defaultShipSpec().repeaters.boltSpeed * age / 1000.0); }
 
-// Segment against a Metis hull (pod and gimbal rings count as solid), sampled every 0.2 m inside
+// How long a projectile lives: its weapon's figure, from the shooter's hull (every player knows every hull's spec).
+double World::shotLife(Weapon kind, const ShipSpec& sp) {
+    return kind == Weapon::Slug ? sp.coilguns.slugLife : sp.repeaters.boltLife;
+}
+
+// Damage per hit. Slugs scale with their kinetic energy against the Metis's 2 kg at 8 km/s (kSlugDamage); a weapons
+// liberty, tunable (design notes). Plasma bolts are the same part on every hull.
+double World::hitDamage(Weapon kind, const ShipSpec& sp) {
+    if (kind == Weapon::Plasma) return kBoltDamage;
+    if (kind != Weapon::Slug) return 1e9;
+    const CoilgunSpec& g = sp.coilguns;
+    const double ke = 0.5 * g.slugMass * g.slugSpeed * g.slugSpeed, ref = 0.5 * 2.0 * 8000.0 * 8000.0;
+    return ke > 0 ? kSlugDamage * ke / ref : kSlugDamage;
+}
+
+const ShipSpec& World::specOf(int id) const {
+    if (id == localId) return *ship.spec;
+    if (const RemoteShip* r = remote(id)) return *r->spec;
+    for (const Drone& d : drones) if (d.id == id) return *d.ship.spec;
+    return defaultShipSpec();
+}
+
+// Segment against a ship's hull (its core sphere, the pod, counts as solid), sampled every 0.2 m inside
 // its bounding sphere. `inflate` grows the hull by that radius (plasma bloom).
-bool World::hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Quat& q, double inflate, Vec3& hit) const {
-    const double kBound = 10.5 + inflate;
+bool World::hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Quat& q, const ShipSpec& sp, double inflate, Vec3& hit) const {
+    const double kBound = sp.boundRadius + inflate;
     const Vec3 seg = p1 - p0;
     const double len2 = std::max(norm2(seg), 1e-9);
     const double tc = std::clamp(dot(centre - p0, seg) / len2, 0.0, 1.0);
@@ -455,10 +479,10 @@ bool World::hitsShip(const Vec3& p0, const Vec3& p1, const Vec3& centre, const Q
     for (double t = t0; t <= t1; t += 0.2 / len) {
         const Vec3 p = p0 + seg * t;
         const Vec3 local = qi.rotate(p - centre);
-        bool in = norm(local) < metis::kRingOuter + 0.1 + inflate || metis::pointInHull(local, 1.0);
+        bool in = norm(local) < sp.coreRadius + inflate || sp.inHull(local, 1.0);
         if (!in && inflate > 0) {
             const Vec3 offs[6] = {{inflate, 0, 0}, {-inflate, 0, 0}, {0, inflate, 0}, {0, -inflate, 0}, {0, 0, inflate}, {0, 0, -inflate}};
-            for (const Vec3& o : offs) if (metis::pointInHull(local + o, 1.0)) { in = true; break; }
+            for (const Vec3& o : offs) if (sp.inHull(local + o, 1.0)) { in = true; break; }
         }
         if (in) { hit = p; return true; }
     }
@@ -479,7 +503,7 @@ void World::addRemoteShot(const ShotEvent& e) {
     for (unsigned s : seen) if (s == e.seq) return;   // duplicate (shots are sent twice)
     seen.push_back(e.seq);
     if (seen.size() > 128) seen.erase(seen.begin(), seen.begin() + 64);
-    const double life0 = e.kind == Weapon::Slug ? metis::kSlugLife : metis::kBoltLife;
+    const double life0 = shotLife(e.kind, specOf(e.owner));
     const double age = std::max(0.0, time - e.time);
     if (age >= life0) return;
     Bolt b{e.origin + e.vel * age, e.vel, life0 - age, e.owner, e.kind, false, false, e.origin, e.originVel, age, e.seq};
@@ -555,7 +579,7 @@ void World::expireClaims() {
 void World::applyHit(const HitReport& h) {
     // Friendly fire does no damage (ejecting and crashing still count).
     if (h.kind != Weapon::Impact && h.shooter != h.victim && factionOf(h.shooter) == factionOf(h.victim)) return;
-    const double dmg = h.kind == Weapon::Plasma ? kBoltDamage : h.kind == Weapon::Slug ? kSlugDamage : 1e9;
+    const double dmg = hitDamage(h.kind, specOf(h.shooter));
     if (h.victim == localId) {
         if (!self.alive) return;
         addEvent(EventType::Hit, h);
@@ -658,9 +682,10 @@ Controls World::droneControls(Drone& d, const RemoteShip& me, double dt) {
         uDes = dhat * vr;
         // Aim: lead for the plasma bolt, plus a slowly wandering aim error.
         const Vec3 rv = tVel - s.vel;
-        double t = dist / metis::kBoltSpeed;
+        const double vb = s.spec->repeaters.boltSpeed;
+        double t = dist / vb;
         {
-            const double a = dot(rv, rv) - metis::kBoltSpeed * metis::kBoltSpeed, b = 2 * dot(p, rv), cc = dot(p, p);
+            const double a = dot(rv, rv) - vb * vb, b = 2 * dot(p, rv), cc = dot(p, p);
             const double disc = b * b - 4 * a * cc;
             if (disc >= 0 && std::fabs(a) > 1e-9) {
                 const double r1 = (-b - std::sqrt(disc)) / (2 * a), r2 = (-b + std::sqrt(disc)) / (2 * a);
@@ -682,7 +707,7 @@ Controls World::droneControls(Drone& d, const RemoteShip& me, double dt) {
         // Fire range: 7 km normally; out to 15 km at someone sniping us.
         const bool sniped = ai.target == ai.aggroId && time < ai.aggroUntil;
         const double fireRange = sniped ? 15000.0 : 7000.0;
-        const bool solution = dist < fireRange && angErr * dist < 25.0 + 30.0 / L && s.heat < 0.8 * metis::kHeatMax && ai.retreat <= 0;
+        const bool solution = dist < fireRange && angErr * dist < 25.0 + 30.0 / L && s.heat < 0.8 * s.spec->heatMax && ai.retreat <= 0;
         if (ai.pause > 0) ai.pause -= dt;
         else if (solution) {
             c.fire = true;
@@ -855,18 +880,18 @@ void World::step(double dt, const Controls& c, const Vec3&) {
             HitReport h{b.owner, 0, b.kind, {}, {}, false, b.seq};
             bool any = false;
             Vec3 vv;
-            if (b.owner != localId && self.alive && localFaction != shooterFaction && hitsShip(p0, b.pos, myPos, ship.q, inflate, hit)) {
+            if (b.owner != localId && self.alive && localFaction != shooterFaction && hitsShip(p0, b.pos, myPos, ship.q, *ship.spec, inflate, hit)) {
                 h.victim = localId; vv = ship.vel; any = true;
             } else {
                 for (const RemoteShip& r : remotes)
-                    if (r.st.alive && r.id != b.owner && r.faction != shooterFaction && hitsShip(p0, b.pos, r.pos, r.q, inflate, hit)) {
+                    if (r.st.alive && r.id != b.owner && r.faction != shooterFaction && hitsShip(p0, b.pos, r.pos, r.q, *r.spec, inflate, hit)) {
                         h.victim = r.id; vv = r.vel; any = true; break;
                     }
             }
             if (!any && b.owner == localId) {
                 // Our shot reaching an ally: absorbed by its shield, no damage (and a "check fire" call).
                 for (const RemoteShip& r : remotes)
-                    if (r.st.alive && r.faction == localFaction && hitsShip(p0, b.pos, r.pos, r.q, inflate, hit)) {
+                    if (r.st.alive && r.faction == localFaction && hitsShip(p0, b.pos, r.pos, r.q, *r.spec, inflate, hit)) {
                         impacts.push_back({hit, r.vel, normalized(b.vel - r.vel), 0.0, b.kind});
                         ++friendlyHits;
                         b.life = 0;
@@ -884,10 +909,10 @@ void World::step(double dt, const Controls& c, const Vec3&) {
         } else if (b.owner != localId && self.alive && shooterFaction != localFaction) {
             // Damage we take from someone else's projectile (reported independently).
             // Test where we are and where the shooter was seeing us (it hit what it saw).
-            bool hitMe = hitsShip(p0, b.pos, myPos, ship.q, inflate, hit);
+            bool hitMe = hitsShip(p0, b.pos, myPos, ship.q, *ship.spec, inflate, hit);
             if (!hitMe && haveLag) {
                 const Vec3 shift = myPos - lagPos;   // carry the past pose along to the present
-                hitMe = hitsShip(p0, b.pos, lagPos, lagQ, inflate, hit);
+                hitMe = hitsShip(p0, b.pos, lagPos, lagQ, *ship.spec, inflate, hit);
                 if (hitMe) hit += shift;
             }
             if (hitMe) {
@@ -908,7 +933,7 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     // --- New shots (fired at the end of this step, at time + dt): ours and our drones' ---------------
     for (const PendingShot& n : newShots_) {
         const unsigned seq = nextShotSeq++;
-        bolts.push_back({n.s.pos, n.s.vel, n.kind == Weapon::Slug ? metis::kSlugLife : metis::kBoltLife, n.owner, n.kind, true, false,
+        bolts.push_back({n.s.pos, n.s.vel, shotLife(n.kind, specOf(n.owner)), n.owner, n.kind, true, false,
                          n.s.pos, n.originVel, 0.0, seq});
         outShots.push_back({n.owner, seq, n.kind, time + dt, n.s.pos, n.s.vel, n.originVel});
         if (outShots.size() > 512) outShots.erase(outShots.begin(), outShots.begin() + 256);

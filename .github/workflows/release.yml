@@ -25,6 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }   # git describe: the build id
+      - name: Real tags (checkout makes annotated tags lightweight, which git describe skips)
+        run: git fetch --force --tags
       - name: System packages
         run: |
           sudo apt-get update
@@ -57,6 +59,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - run: git fetch --force --tags   # annotated tags, for git describe
+        shell: bash
       - uses: jurplel/install-qt-action@v4
         with: { version: '${{ env.QT_VERSION }}', arch: 'win64_msvc2022_64', modules: 'qtmultimedia', cache: true }
       - uses: ilammy/msvc-dev-cmd@v1
@@ -105,6 +109,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - run: git fetch --force --tags   # annotated tags, for git describe
+        shell: bash
       - uses: jurplel/install-qt-action@v4
         with: { version: '${{ env.QT_VERSION }}', modules: 'qtmultimedia', cache: true }
       - name: Build and test

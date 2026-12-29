@@ -3,9 +3,14 @@
   "id": "himalia",
   "name": "SJ-5 Himalia",
   "class": "Lancer (long-range coilgun)",
-  "flyable": false,
+  "flyable": true,
   "description": "Built around a 20 m spinal coilgun with three Metis drives at the breech. One heavy shot every few seconds out to 40 km; poor at turning, so it needs escorts close in.",
-  "specs": {"length_m": 22, "mass_dry_kg": 26000, "propellant_kg": 9000},
+  "specs": {"length_m": 22, "mass_dry_kg": 26000, "propellant_kg": 5550},
+  "flight": {
+    "control": "fixed",
+    "cockpit": "cab",
+    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3}
+  },
   "channels": [
     {
       "name": "radiator.extension",

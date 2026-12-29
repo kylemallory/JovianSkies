@@ -2,13 +2,21 @@
 
 #include "assets/Assembly.h"
 #include "assets/Obj.h"
+#include "assets/ShipSpecBuild.h"
+#include "core/Conformance.h"
+#include "core/Navigation.h"
+#include "core/Scenarios.h"
+#include "core/Ship.h"
+#include "core/ShipDesign.h"
 
 #include <QDir>
 #include <QFile>
 #include <QImage>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cmath>
+#include <memory>
 #include <cstdio>
 
 using namespace sj::asset;
@@ -240,6 +248,42 @@ static void testContributedPart() {
     CHECK(partErr && parentErr);
 }
 
+// Local asset folders laid over the built-in ones (phase 5d): an overlay's ship replaces the base's by id, and a new ship
+// can use base parts. A ship id twice within one folder is still an error; across folders it's a replacement.
+static void testOverlayFolders() {
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    auto put = [&](const QString& rel, const QByteArray& data) {
+        const QString path = tmp.filePath(rel);
+        QDir().mkpath(QFileInfo(path).path());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(data);
+    };
+    QFile thebe(QString(SJ_ASSET_DIR) + "/ships/thebe.ship.json");
+    CHECK(thebe.open(QIODevice::ReadOnly));
+    QByteArray t = thebe.readAll();
+    QFile wear(QString(SJ_ASSET_DIR) + "/ships/skins/wear.png");   // skin textures are found beside the ship file
+    CHECK(wear.open(QIODevice::ReadOnly));
+    const QByteArray png = wear.readAll();
+    for (const char* d : {"over", "dup"}) put(QString(d) + "/ships/skins/wear.png", png);
+    put("over/ships/thebe.ship.json", t.replace("\"name\": \"SJ-3 Thebe\"", "\"name\": \"Thebe Mk2\""));   // same id, new name
+    put("over/ships/kestrel.ship.json", t.replace("\"id\": \"thebe\"", "\"id\": \"kestrel\""));        // a new hull on base parts
+    Library lib;
+    const bool ok = lib.load(SJ_ASSET_DIR, {tmp.filePath("over")});
+    for (const QString& e : lib.errors()) std::printf("  error: %s\n", qPrintable(e));
+    CHECK(ok);
+    CHECK(lib.ship("thebe") && lib.ship("thebe")->def->name == "Thebe Mk2");
+    CHECK(lib.ship("kestrel") && lib.ship("metis"));
+    CHECK(lib.ships().size() == 7);
+
+    put("dup/ships/a.ship.json", t);
+    put("dup/ships/b.ship.json", t);   // kestrel twice in one folder
+    Library dup;
+    CHECK(!dup.load(SJ_ASSET_DIR, {tmp.filePath("dup")}));
+    Library missing;
+    CHECK(!missing.load(SJ_ASSET_DIR, {tmp.filePath("nowhere")}));
+}
+
 // Cockpit screens: the surfaces display tasks are drawn on. The Metis declares four, each backed by a Display<n>
 // material its model uses; a ship file that gives two screens one display is an error.
 static void testScreens() {
@@ -302,6 +346,151 @@ static void testScreens() {
     CHECK(opErr && brErr && pwErr);
 }
 
+// The Metis built from its ship file (part specs, node transforms, flight block) against the one built in code from
+// the ShipDesign constants. Prints the comparison; checks what must agree exactly (capacities, thrust, weapons) and
+// that mass and inertia are close. The game keeps flying the code-built Metis until the data-built one is switched on.
+static void testMetisSpecFromData() {
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR));
+    const ShipModel* m = lib.ship("metis");
+    CHECK(m);
+    if (!m) return;
+    sj::ShipSpec d;
+    QStringList problems;
+    CHECK(buildShipSpec(lib, *m, d, problems));
+    for (const QString& p : problems) std::printf("    note: %s\n", qPrintable(p));
+    const sj::ShipSpec& c = sj::metis::spec();
+    CHECK(d.control == sj::ControlStyle::Gimbal);
+    CHECK(d.propMax == c.propMax && d.jacketMax == c.jacketMax && d.jetPower == c.jetPower);
+    CHECK(d.drives.size() == c.drives.size() && d.rcs.size() == c.rcs.size());
+    CHECK(d.coilguns.muzzles.size() == 2 && d.repeaters.muzzles.size() == 2 && d.radCapacity == c.radCapacity);
+    for (size_t i = 0; i < d.drives.size() && i < c.drives.size(); ++i) CHECK(sj::norm(d.drives[i] - c.drives[i]) < 0.1);
+    for (size_t i = 0; i < d.coilguns.muzzles.size(); ++i) CHECK(sj::norm(d.coilguns.muzzles[i] - c.coilguns.muzzles[i]) < 0.05);
+    const sj::MassProps a = sj::massProps(c, c.propMax, 1.0, {24, 24}), b = sj::massProps(d, d.propMax, 1.0, {24, 24});
+    std::printf("    Metis, full: mass %.0f (code) vs %.0f (data) kg; CoM z %.2f vs %.2f m\n", a.mass, b.mass, a.com.z, b.com.z);
+    std::printf("    inertia pitch/yaw/roll: %.0f / %.0f / %.0f (code) vs %.0f / %.0f / %.0f (data) kg m^2; pod %.0f vs %.0f\n",
+                a.inertia.m[0][0], a.inertia.m[1][1], a.inertia.m[2][2], b.inertia.m[0][0], b.inertia.m[1][1], b.inertia.m[2][2], a.podInertia, b.podInertia);
+    std::printf("    bound %.1f vs %.1f m; core %.2f vs %.2f m\n", c.boundRadius, d.boundRadius, c.coreRadius, d.coreRadius);
+    CHECK(std::fabs(b.mass - a.mass) < 0.1 * a.mass);
+    for (int k = 0; k < 3; ++k) CHECK(std::fabs(b.inertia.m[k][k] - a.inertia.m[k][k]) < 0.25 * a.inertia.m[k][k]);
+    // The hull is the parts' surfaces: a line across the nacelle meets it; open space stays open; both repeaters' lines
+    // straight ahead are clear of the ship (the sight ring's opening is open, not its bounding box)
+    auto crosses = [&](sj::Vec3 a, sj::Vec3 b) {
+        for (double t = 0; t <= 1; t += 0.005) if (d.inHull(a + (b - a) * t, 1.0)) return true;
+        return false;
+    };
+    CHECK(crosses({sj::metis::kNacelleX, 3, 0}, {sj::metis::kNacelleX, -3, 0}));
+    CHECK(!d.inHull(sj::Vec3{0, 5, 0}, 1.0));
+    for (const sj::Vec3& mz : d.repeaters.muzzles) CHECK(!crosses(mz + sj::Vec3{0, 0, 0.3}, mz + sj::Vec3{0, 0, 25}));
+    CHECK(!crosses({0, 0, sj::metis::kSightRingZ - 1}, {0, 0, sj::metis::kSightRingZ + 1}));   // through the middle of the ring
+}
+
+// Every ship file builds a ShipSpec, or says what it lacks (printed: the hull clean-up list for roadmap item 1)
+static void testAllShipSpecs() {
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR));
+    for (const ShipModel* m : lib.ships()) {
+        sj::ShipSpec s;
+        QStringList problems;
+        const bool ok = buildShipSpec(lib, *m, s, problems);
+        double mass = 0;
+        if (ok) mass = sj::massProps(s, s.propMax, 1.0, std::vector<int>(s.coilguns.muzzles.size(), s.coilguns.rounds)).mass;
+        std::printf("    %-9s %s  %6.0f kg  prop %5.0f kg  drives %zu (%.1f GW)  rcs %zu  guns %zu+%zu  ports %zu  fingerprint %016llx\n",
+                    qPrintable(m->def->id), ok ? "builds" : "FAILS ", mass, s.propMax, s.drives.size(), s.jetPower / 1e9, s.rcs.size(),
+                    s.repeaters.muzzles.size(), s.coilguns.muzzles.size(), s.ports.size(), (unsigned long long)sj::specFingerprint(s));
+        if (ok) {   // the same file builds the same fingerprint every time (what lets two machines agree)
+            sj::ShipSpec again;
+            QStringList p2;
+            buildShipSpec(lib, *m, again, p2);
+            CHECK(sj::specFingerprint(again) == sj::specFingerprint(s));
+        }
+        if (ok && !s.drives.empty()) {   // the drives push +Z: how far their mean line misses the centre of mass, full and dry
+            sj::Vec3 d{};
+            for (const sj::Vec3& p : s.drives) d += p;
+            d = d * (1.0 / double(s.drives.size()));
+            const std::vector<int> ammo(s.coilguns.muzzles.size(), s.coilguns.rounds);
+            const sj::Vec3 cf = sj::massProps(s, s.propMax, 0.0, ammo).com, ce = sj::massProps(s, 0, 0.0, ammo).com;
+            std::printf("              thrust line: drives at x %.2f y %.2f; centre of mass full x %.2f y %.2f (off %.2f m), dry x %.2f y %.2f (off %.2f m)\n",
+                        d.x, d.y, cf.x, cf.y, std::hypot(d.x - cf.x, d.y - cf.y), ce.x, ce.y, std::hypot(d.x - ce.x, d.y - ce.y));
+        }
+        for (const QString& p : problems) std::printf("              %s\n", qPrintable(p));
+        if (m->def->flyable) CHECK(ok);   // a ship marked flyable must build
+    }
+}
+
+// Every hull, built from its file, flies through the real flight computer in free space: a burn straight ahead reaches
+// at least half its thrust/mass speed (governors may trim it) and burns propellant; then a 30-degree aim change settles
+// (the pod for gimbal, the hull for fixed, the turret for turret) with nothing going non-finite.
+static void testEveryHullFlies() {
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR));
+    const sj::Ship::GravityFn none = [](const sj::Vec3&) { return sj::Vec3{}; };
+    for (const ShipModel* m : lib.ships()) {
+        static std::vector<std::unique_ptr<sj::ShipSpec>> keep;   // Ship holds a pointer to its spec
+        keep.push_back(std::make_unique<sj::ShipSpec>());
+        QStringList problems;
+        if (!buildShipSpec(lib, *m, *keep.back(), problems)) { CHECK(false); continue; }
+        sj::Ship s(*keep.back());
+        s.reset({}, {}, sj::Quat{});
+        const double a0 = s.maxAccel(), p0 = s.prop;
+        sj::Controls c;
+        c.podTarget = s.qPod;
+        c.thrustCmd = {0, 0, 1};
+        for (int i = 0; i < 240 * 5; ++i) s.step(1.0 / 240, c, none);
+        const double v = sj::norm(s.vel);
+        c.thrustCmd = {};
+        c.podTarget = s.qPod * sj::Quat::fromAxisAngle({0, 1, 0}, 30 * sj::kDeg);
+        for (int i = 0; i < 240 * 8; ++i) s.step(1.0 / 240, c, none);
+        const double err = std::acos(std::clamp(sj::dot(s.qPod.rotate({0, 0, 1}), c.podTarget.rotate({0, 0, 1})), -1.0, 1.0)) / sj::kDeg;
+        std::printf("    %-9s %.1f g max: 5 s burn %.0f m/s (%.0f%% of max), %.0f kg used; aim error after 8 s %.2f deg\n", qPrintable(m->def->id),
+                    a0 / 9.81, v, 100 * v / (a0 * 5), p0 - s.prop, err);
+        CHECK(std::isfinite(v) && std::isfinite(err) && std::isfinite(s.q.w));
+        CHECK(v > 0.5 * a0 * 5 && v < 1.05 * a0 * 5);
+        CHECK(s.prop < p0);
+        CHECK(err < 2.0);
+    }
+}
+
+// Conformance (phase 5a): no hull is ever flagged when flown honestly. Each flies the whole qualification course while
+// the host's checker watches its state stream (30 a second) and shots.
+static void testConformanceEveryHull() {
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR));
+    for (const ShipModel* m : lib.ships()) {
+        sj::ShipSpec spec;
+        QStringList problems;
+        if (!buildShipSpec(lib, *m, spec, problems)) { CHECK(false); continue; }
+        const sj::ShipSpec* reg = &sj::registerShipSpec(spec);   // registered specs live for the process
+        const sj::ShipSpec& sp = *reg;
+        const auto sc = sj::scenario::make("qualify");
+        sj::World w;
+        sj::scenario::freshWorld(w);
+        w.ship.setSpec(sp);
+        sj::nav::Autopilot ap;
+        std::string why;
+        CHECK(sc->setup(w, ap, why));
+        sj::Conformance cf([&w](const sj::Vec3& p, double t) { return w.gravityAt(p, t); });
+        int flags = 0, steps = 0, shots = 0;
+        const double t0 = w.time;
+        auto note = [&](const std::vector<sj::Violation>& v) {
+            for (const sj::Violation& x : v) { ++flags; std::printf("    %s flagged: %s\n", sp.id.c_str(), x.detail.c_str()); }
+        };
+        while (!sc->finished(w, ap) && w.time - t0 < sc->maxSeconds()) {
+            sj::Controls c;
+            c.podTarget = w.ship.qPod;
+            sc->pilot(w, c);
+            w.step(1.0 / 240, c);
+            sc->observe(w, ap);
+            for (const sj::ShotEvent& e : w.outShots) if (e.owner == w.localId) { ++shots; note(cf.shot(*w.ship.spec, e)); }
+            w.outShots.clear();
+            if (++steps % 8 == 0) note(cf.state(*w.ship.spec, w.time, w.ship.bodyOrigin(), w.ship.vel, w.ship.q, w.ship.qPod, w.self.alive));
+        }
+        std::printf("    %-9s course %.0f s, %d shots, %d flags (envelope %.0f m/s^2)\n", sp.id.c_str(), w.time - t0, shots, flags,
+                    sj::Conformance::maxAccel(sp));
+        CHECK(flags == 0);
+    }
+}
+
 int main() {
     testObjParse();
     testObjRoundTrip();
@@ -310,7 +499,12 @@ int main() {
     testLibrary();
     testContributedPart();
     testFolderLayout();
+    testOverlayFolders();
     testScreens();
+    testMetisSpecFromData();
+    testAllShipSpecs();
+    testEveryHullFlies();
+    testConformanceEveryHull();
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
     std::printf("All asset tests passed.\n");
     return 0;

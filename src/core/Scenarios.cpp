@@ -2,6 +2,7 @@
 
 #include "core/Bodies.h"
 #include "core/Constants.h"
+#include "core/Qualify.h"
 
 #include <cmath>
 #include <cstdarg>
@@ -187,9 +188,11 @@ private:
 
 } // namespace
 
-std::vector<std::string> ids() { return {"europa-departure", "europa-arrival", "europa-headon", "io-jupiter"}; }
+std::vector<std::string> ids() { return {"europa-departure", "europa-arrival", "europa-headon", "io-jupiter", "qualify"}; }
 
 std::unique_ptr<Scenario> make(const std::string& id) {
+    if (id == "qualify") return makeQualify("");
+    if (id.rfind("qualify:", 0) == 0) return makeQualify(id.substr(8));
     if (id == "io-jupiter") return std::make_unique<IoToJupiter>();
     if (id == "europa-departure") return std::make_unique<EuropaDeparture>();
     if (id == "europa-arrival") return std::make_unique<EuropaArrival>(false);
@@ -207,14 +210,14 @@ Result runHeadless(Scenario& s, World& w, void (*progress)(const World&, const n
     w.coastFast = true;   // what time warp uses: settled, coasting ships skip the thruster solver (exact while coasting)
     nav::Autopilot ap;
     std::string why;
-    if (!s.setup(w, ap, why)) return {false, "couldn't start: " + why};
+    if (!s.setup(w, ap, why)) return {false, "couldn't start: " + why, {}};
     s.startTime = w.time;
     s.startProp = w.ship.prop;
     double nextReport = w.time + 600;
     while (!s.finished(w, ap) && w.time - s.startTime < s.maxSeconds()) {
         Controls c;
         c.podTarget = w.ship.qPod;   // (the autopilot locks the pod to the drive axis)
-        ap.control(w, c);
+        if (!s.pilot(w, c)) ap.control(w, c);
         w.step(1.0 / 240, c);
         s.observe(w, ap);
         if (progress && w.time >= nextReport) { progress(w, ap); nextReport = w.time + 600; }

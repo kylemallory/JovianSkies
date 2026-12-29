@@ -5,6 +5,6 @@
   "category": "drive",
   "attach": "nozzle.magnetic.large",
   "description": "Single large magnetic nozzle; it gimbals to keep the thrust line through the centre of mass.",
-  "specs": {"mass_kg": 900},
+  "specs": {"mass_kg": 900, "nozzle": true},
   "geometry": [{"mesh": "mesh.obj"}]
 }

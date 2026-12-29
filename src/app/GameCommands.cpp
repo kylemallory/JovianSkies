@@ -151,6 +151,15 @@ void GameWindow::registerCommands() {
                 [this, changed](double x) { settings_.effects = x; changed(); }, A, "%", 100);
     c.addNumber("audio.voice", "Cockpit callouts.", Type::Float, 0, 1, 0.05, [this] { return settings_.voice; },
                 [this, changed](double x) { settings_.voice = x; changed(); }, A, "%", 100);
+    const auto weaponSounds = [] {
+        QVector<Option> o{Option{"synth", "Synthesised"}};
+        for (int i = 1; i <= Audio::kWeaponSamples; ++i) o << Option{QString("s%1").arg(i), QString("Sample %1").arg(i)};
+        return o;
+    };
+    c.addChoice("snd.plasma", "The plasma repeater's sound: a recorded sample (assets/sfx/weapons) or the synthesised one.", weaponSounds,
+                [this] { return settings_.plasmaSound; }, [this, changed](const QString& v) { settings_.plasmaSound = v; changed(); }, A);
+    c.addChoice("snd.coilgun", "The coilgun's sound: a recorded sample (assets/sfx/weapons) or the synthesised one.", weaponSounds,
+                [this] { return settings_.coilSound; }, [this, changed](const QString& v) { settings_.coilSound = v; changed(); }, A);
 
     // ---------------- Controls ----------------
     c.addNumber("controls.mouse_sensitivity", "How far the aim turns per mouse movement.", Type::Float, 0.25, 3.0, 0.05,
@@ -299,6 +308,38 @@ void GameWindow::registerCommands() {
         net_->leave();
         return QString();
     });
+    // Host moderation (roadmap item 1, phase 5): every guest's flight is checked against their hull
+    c.addChoice("net.conformance", "Host: what happens to a pilot who fails 3 ship checks within a minute (flying beyond their hull). "
+                "Every failure is shown to everyone either way.",
+                [] { return QVector<Option>{{"notify", "Notify only"}, {"remove", "Remove"}, {"ban", "Ban"}}; },
+                [this] { return settings_.conformance; }, [this, changed](const QString& v) { settings_.conformance = v; changed(); }, A);
+    c.addCommand("net.pilots", "", "Host: list the pilots in your game, with their addresses and failed ship checks.", [this](const QStringList&) {
+        if (!net_) return QString("error: networking is off (--offline)");
+        const QStringList l = net_->pilots();
+        return l.isEmpty() ? QString("no other pilots") : l.join('\n');
+    });
+    auto removeCmd = [this](bool ban) {
+        return [this, ban](const QStringList& a) {
+            if (!net_) return QString("error: networking is off (--offline)");
+            if (a.isEmpty()) return QString("error: usage: %1 <pilot> [reason]").arg(ban ? "net.ban" : "net.remove");
+            const QString reason = a.size() > 1 ? a.mid(1).join(' ') : QString(ban ? "banned by the host" : "removed by the host");
+            const QString err = net_->removePilot(a[0], reason, ban);
+            return err.isEmpty() ? QString() : "error: " + err;
+        };
+    };
+    c.addCommand("net.remove", "<pilot> [reason]", "Host: disconnect a pilot (name or number from net.pilots). They can rejoin by hand.", removeCmd(false));
+    c.addCommand("net.ban", "<pilot> [reason]", "Host: disconnect a pilot and refuse their name and address until you quit.", removeCmd(true));
+    c.addCommand("net.unban", "<name|address>", "Host: lift a ban (net.bans lists them).", [this](const QStringList& a) {
+        if (!net_) return QString("error: networking is off (--offline)");
+        if (a.isEmpty()) return QString("error: usage: net.unban <name|address>");
+        const QString err = net_->unban(a[0]);
+        return err.isEmpty() ? QString("unbanned %1").arg(a[0]) : "error: " + err;
+    });
+    c.addCommand("net.bans", "", "Host: list banned pilots.", [this](const QStringList&) {
+        if (!net_) return QString("error: networking is off (--offline)");
+        const QStringList l = net_->bans();
+        return l.isEmpty() ? QString("no bans") : l.join('\n');
+    });
     c.addCommand("screenshot", "[file]", "Save the next frame as a PNG (default: jovian-skies-<time>.png in the current directory).",
                  [this](const QStringList& a) {
                      pendingShot_ = a.isEmpty() ? QString("jovian-skies-%1.png").arg(QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")) : a[0];
@@ -325,8 +366,7 @@ void GameWindow::registerCommands() {
     c.addCommand("surface.identify", "", "Toggle a test pattern and the name on every surface: the HUD's and the cockpit screens.",
                  [this](const QStringList&) { surfaces_.identify = !surfaces_.identify; screenTimer_ = 0; return QString(surfaces_.identify ? "identifying surfaces (surface.identify again to stop)" : "surfaces back to normal"); });
     c.addCommand("surface.reset", "", "Back to the ship's displays and the default HUD layouts (drops your changes).", [this](const QStringList&) {
-        const sj::asset::ShipModel* flown = lib_.ship("metis");
-        surfaces_.reset(flown ? flown->def : nullptr);
+        surfaces_.reset(flownDef());
         screenTimer_ = 0;
         saveSettings();
         return QString("displays reset to the defaults");
@@ -357,6 +397,28 @@ void GameWindow::registerCommands() {
                     qInfo("nav target: %s", navTarget_ < 0 ? "none" : kBodyInfo[navTarget_].name);
                     if (!loadingConfig_) toast(navTarget_ < 0 ? QString("Navigation off") : QString("Navigate to %1").arg(kBodyInfo[navTarget_].name));
                 });
+    c.addChoice("ship.hull", "The ship you fly. Solo, it changes at once (tanks and magazines full); in a shared game, at your next spawn.",
+                [] {
+                    QVector<Option> o;
+                    for (const sj::ShipSpec* s : sj::shipSpecs()) o << Option{QString::fromStdString(s->id), QString::fromStdString(s->name)};
+                    if (o.isEmpty()) o << Option{"metis", "SJ-2 Metis"};
+                    return o;
+                },
+                [this] { return QString::fromStdString((world_.hull ? world_.hull : world_.ship.spec)->id); },
+                [this](const QString& v) {
+                    const sj::ShipSpec* s = sj::findShipSpec(v.toStdString());
+                    if (!s) return;
+                    world_.hull = s;
+                    const bool now = !sharedGame() || s == world_.ship.spec;
+                    if (s != world_.ship.spec && now) {   // solo: swap in place, same position, velocity and attitude
+                        if (!hangar_) chaseDist_ = std::clamp(chaseDist_ * s->boundRadius / world_.ship.spec->boundRadius, 8.0, 400.0);   // keep the framing
+                        world_.ship.setSpec(*s);
+                        world_.ship.reset(world_.ship.pos, world_.ship.vel, world_.ship.q);
+                    }
+                    qInfo("ship: %s, %.0f kg full (%s)", s->name.c_str(), world_.ship.mp.mass, now ? "now" : "from the next spawn");
+                    if (!loadingConfig_) toast(now ? QString("Flying the %1").arg(QString::fromStdString(s->name))
+                                                   : QString("The %1 from your next spawn").arg(QString::fromStdString(s->name)));
+                }, A);
     c.addChoice("time.warp", "Time compression for long flights, while coasting (turns and burns run at 1x, then it ramps back). Solo only; not with hostiles nearby.",
                 [] { return QVector<Option>{{"1", "1×"}, {"10", "10×"}, {"25", "25×"}, {"100", "100×"}, {"1000", "1000×"}}; },
                 [this] { return QString::number(warp_); },
@@ -508,7 +570,8 @@ void GameWindow::registerCommands() {
         const Ship& s = world_.ship;
         const QJsonObject o{{"alive", world_.self.alive}, {"hull", world_.self.health}, {"altitude_km", (norm(s.pos) - env::kRIo) / 1000},
                             {"speed_ms", norm(s.vel)}, {"rel_speed_ms", norm(world_.relativeVelocity(ref_))}, {"propellant_kg", s.prop},
-                            {"heat", s.heat / metis::kHeatMax}, {"radiators", s.radExt}, {"coil_left", s.ammo[0]}, {"coil_right", s.ammo[1]},
+                            {"heat", s.heat / s.spec->heatMax}, {"radiators", s.radExt}, {"coil_left", s.ammo.size() > 0 ? s.ammo[0] : 0}, {"coil_right", s.ammo.size() > 1 ? s.ammo[1] : 0},
+                            {"ship", QString::fromStdString(s.spec->id)},
                             {"wave", world_.wave}, {"kills", world_.self.kills}, {"deaths", world_.self.deaths}};
         return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
     });

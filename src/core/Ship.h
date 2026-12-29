@@ -8,6 +8,7 @@
 
 #include "core/Math.h"
 #include "core/ShipDesign.h"
+#include "core/ShipSpec.h"
 
 #include <functional>
 #include <string>
@@ -54,7 +55,9 @@ class Ship {
 public:
     using GravityFn = std::function<Vec3(const Vec3&)>;
 
-    Ship();
+    Ship() : Ship(defaultShipSpec()) {}
+    explicit Ship(const ShipSpec& spec);
+    void setSpec(const ShipSpec& spec);   // a different hull: full tanks and magazines
     void reset(const Vec3& pos, const Vec3& vel, const Quat& att);
     void step(double dt, const Controls& c, const GravityFn& gravity);
     // A settled ship coasting (no thrust, attitude held, gimbal still): translation under gravity only,
@@ -66,9 +69,11 @@ public:
     Vec3 bodyOrigin() const { return pos - q.rotate(mp.com); }   // pod centre, world
     Vec3 podForward() const { return qPod.rotate({0, 0, 1}); }
     Vec3 bodyForward() const { return q.rotate({0, 0, 1}); }
-    double maxAccel() const { return 2 * metis::kJetPower / exhaustVel / mp.mass; }
+    double maxAccel() const { return spec->thrust(exhaustVel) / mp.mass; }
     double deltaV() const { return exhaustVel * std::log(mp.mass / (mp.mass - prop)); }
     bool checkInhibit(const Vec3& fwdWorld) const;
+
+    const ShipSpec* spec;   // what this ship is (never null)
 
     // State
     Vec3 pos, vel;        // CoM, world
@@ -76,12 +81,12 @@ public:
     Vec3 w;               // body angular velocity, body frame
     Quat qPod;            // pod -> world
     Vec3 wPod;            // pod angular velocity, world frame
-    double prop = metis::kPropMax, heat = 0, radExt = 1, exhaustVel = 50e3;
+    double prop = 0, heat = 0, radExt = 1, exhaustVel = 50e3;
     MassProps mp;
     Telemetry tel;
     std::vector<Shot> shots;   // repeater bolts fired during the last step
     std::vector<Shot> slugs;   // coilgun slugs fired during the last step
-    int ammo[2] = {metis::kCoilAmmo, metis::kCoilAmmo};   // [0] = left gun (+X), [1] = right
+    std::vector<int> ammo;     // rounds per coilgun, in the spec's order (Metis: [0] = left gun, +X)
     double coilCooldown = 0;   // capacitor recharge, s
     int coilDry = 0;           // trigger pulls with no ammunition (event counter)
 
@@ -92,6 +97,8 @@ private:
     int inhibitTick_ = 0;
     int coilSeen_ = 0, nextCoil_ = 0;
     bool coilPending_ = false;
+    Quat lastQT_;                  // last step's attitude target (aim-rate feed-forward)
+    bool haveLastQT_ = false;
     double coilPendingT_ = 0;
 };
 

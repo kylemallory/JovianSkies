@@ -18,9 +18,10 @@
 
 namespace {
 
-enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Coil, ImpactPlasma, ImpactSlug };
+enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Coil, ImpactPlasma, ImpactSlug, Sample };
 
-struct Active { Voice v; double t = 0; double phase = 0; float lp = 0; float hp = 0; double pos = 0; int clip = -1; };
+// rate and gain: a Sample's playback speed (pitch) and level.
+struct Active { Voice v; double t = 0; double phase = 0; float lp = 0; float hp = 0; double pos = 0; int clip = -1; float rate = 1, gain = 1; };
 
 // Pull-mode generator: the audio backend calls readData() for more samples.
 class Synth : public QIODevice {
@@ -31,14 +32,19 @@ public:
     std::atomic<bool> muted{false};
     std::atomic<float> master{0.8f}, effects{1.0f}, voiceVol{1.0f};
 
-    void trigger(Voice v, int clip = -1) { std::lock_guard<std::mutex> g(m_); Active a{v}; a.clip = clip; pending_.push_back(a); }
+    void trigger(Voice v, int clip = -1, float rate = 1, float gain = 1) {
+        std::lock_guard<std::mutex> g(m_);
+        Active a{v};
+        a.clip = clip; a.rate = rate; a.gain = gain;
+        pending_.push_back(a);
+    }
     void queueVoice(int clip, bool urgent) {
         std::lock_guard<std::mutex> g(m_);
         for (int c : voiceQueue_) if (c == clip) return;
         if (urgent) voiceQueue_.insert(voiceQueue_.begin(), clip);
         else if (voiceQueue_.size() < 4) voiceQueue_.push_back(clip);
     }
-    // Mono clips at the output sample rate; added before playback starts.
+    // Mono clips at the output sample rate (voice lines, then weapon samples); added before playback starts.
     std::vector<std::vector<float>> clips;
 
     qint64 bytesAvailable() const override { return 1 << 16; }
@@ -143,6 +149,18 @@ protected:
                         v = (a.lp - a.hp) * 0.6f;
                     }
                     a.pos += 1.0;
+                    break;
+                }
+                case Voice::Sample: {
+                    // A recorded effect, unfiltered, read at a.rate (linear interpolation) for a little pitch variety.
+                    const auto& buf = clips[size_t(a.clip)];
+                    const size_t i0 = size_t(a.pos);
+                    done = i0 + 1 >= buf.size();
+                    if (!done) {
+                        const float fr = float(a.pos - double(i0));
+                        v = (buf[i0] * (1 - fr) + buf[i0 + 1] * fr) * a.gain;
+                    }
+                    a.pos += a.rate;
                     break;
                 }
                 case Voice::Coil: {
@@ -268,6 +286,17 @@ struct Audio::Impl {
     Synth* synth = nullptr;
     QAudioSink* sink = nullptr;
     int clip[int(VoiceLine::Count)];
+    int sample[Audio::kWeaponSamples];   // clip index of each weapon sample, or -1
+    int plasma = 0, coil = 0;            // chosen sample per weapon (0: synthesised)
+    unsigned seed = 12345;
+    float rand01() { seed = seed * 1664525u + 1013904223u; return float((seed >> 8) / double(1 << 24)); }
+    // One shot of a weapon sample: ±3% pitch and ±1.5 dB, so rapid fire doesn't sound like a loop. gain is the base level.
+    bool fire(int choice, float gain) {
+        if (!synth || choice < 1 || choice > Audio::kWeaponSamples || sample[choice - 1] < 0) return false;
+        const float rate = 0.97f + 0.06f * rand01(), db = -1.5f + 3.0f * rand01();
+        synth->trigger(Voice::Sample, sample[choice - 1], rate, gain * std::pow(10.0f, db / 20));
+        return true;
+    }
 };
 
 static const char* kVoiceFiles[int(VoiceLine::Count)] = {
@@ -278,6 +307,7 @@ static const char* kVoiceFiles[int(VoiceLine::Count)] = {
 
 Audio::Audio() : d_(std::make_unique<Impl>()) {
     for (int& c : d_->clip) c = -1;
+    for (int& c : d_->sample) c = -1;
     const QAudioDevice dev = QMediaDevices::defaultAudioOutput();
     if (dev.isNull()) return;
     QAudioFormat f;
@@ -290,10 +320,20 @@ Audio::Audio() : d_(std::make_unique<Impl>()) {
     std::vector<std::vector<float>> clips;
     for (int i = 0; i < int(VoiceLine::Count); ++i) {
         auto clip = loadWav(QStringLiteral(":/assets/voice/%1.wav").arg(kVoiceFiles[i]), f.sampleRate());
-        if (clip.empty()) continue;
+        if (clip.empty()) { qWarning("audio: voice clip %s.wav is missing or not 16-bit PCM", kVoiceFiles[i]); continue; }
         d_->clip[i] = int(clips.size());
         clips.push_back(std::move(clip));
     }
+    qInfo("audio: %zu of %d voice clips loaded, output %d Hz", clips.size(), int(VoiceLine::Count), f.sampleRate());
+    int samples = 0;
+    for (int i = 0; i < kWeaponSamples; ++i) {
+        auto clip = loadWav(QStringLiteral(":/assets/sfx/weapons/s%1.wav").arg(i + 1), f.sampleRate());
+        if (clip.empty()) continue;
+        d_->sample[i] = int(clips.size());
+        clips.push_back(std::move(clip));
+        ++samples;
+    }
+    qInfo("audio: %d of %d weapon samples loaded", samples, kWeaponSamples);
     d_->thread.setObjectName("audio");
     d_->thread.start(QThread::TimeCriticalPriority);
     d_->ctx = new QObject;
@@ -332,12 +372,14 @@ bool Audio::muted() const { return d_->synth && d_->synth->muted; }
 void Audio::setDrive(float level, float pitch) { if (d_->synth) { d_->synth->drive = level; d_->synth->pitch = pitch; } }
 void Audio::setRcs(float level) { if (d_->synth) d_->synth->rcs = level; }
 void Audio::setServo(float level) { if (d_->synth) d_->synth->servo = level; }
-void Audio::shot() { if (d_->synth) d_->synth->trigger(Voice::Shot); }
+// Samples are mastered near full scale; these base levels sit them with the synthesised mix (the repeater fires 8 a second).
+void Audio::shot() { if (d_->synth && !d_->fire(d_->plasma, 0.30f)) d_->synth->trigger(Voice::Shot); }
 void Audio::hit() { if (d_->synth) d_->synth->trigger(Voice::Hit); }
 void Audio::explosion() { if (d_->synth) d_->synth->trigger(Voice::Explosion); }
 void Audio::spawn() { if (d_->synth) d_->synth->trigger(Voice::Spawn); }
 void Audio::warning() { if (d_->synth) d_->synth->trigger(Voice::Warning); }
-void Audio::coilgun() { if (d_->synth) d_->synth->trigger(Voice::Coil); }
+void Audio::coilgun() { if (d_->synth && !d_->fire(d_->coil, 0.55f)) d_->synth->trigger(Voice::Coil); }
+void Audio::setWeaponSounds(int plasma, int coilgun) { d_->plasma = plasma; d_->coil = coilgun; }
 void Audio::impact(bool slug) { if (d_->synth) d_->synth->trigger(slug ? Voice::ImpactSlug : Voice::ImpactPlasma); }
 void Audio::say(VoiceLine line, bool urgent) {
     if (!d_->synth) return;
@@ -364,6 +406,7 @@ void Audio::explosion() {}
 void Audio::spawn() {}
 void Audio::warning() {}
 void Audio::coilgun() {}
+void Audio::setWeaponSounds(int, int) {}
 void Audio::impact(bool) {}
 void Audio::say(VoiceLine, bool) {}
 

@@ -4,7 +4,7 @@
   "name": "Spinal coilgun",
   "category": "weapon",
   "description": "A 20 m coilgun that is the ship's spine: 10 kg slugs at 14 km/s. Everything else is bolted to it, and the whole ship aims it.",
-  "specs": {"mass_kg": 9000, "length_m": 20, "slug_kg": 10, "muzzle_velocity_km_s": 14},
+  "specs": {"mass_kg": 9000, "length_m": 20, "slug_kg": 10, "muzzle_velocity_km_s": 14, "rounds": 10, "recharge_s": 8, "heat_J": 980000000.0, "life_s": 4},
   "geometry": [{"mesh": "mesh.obj"}],
   "sockets": [
     {"id": "cab", "type": "cockpit.cab", "pos": [0, 1.3, 3]},

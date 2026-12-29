@@ -126,7 +126,7 @@ double timeValue(TripMode m) { return m == TripMode::Timely ? 60 : m == TripMode
 const char* tripModeName(TripMode m) { return m == TripMode::Timely ? "timely" : m == TripMode::Balanced ? "balanced" : "efficient"; }
 
 double usableDeltaV(const Ship& s, double reserve) {
-    const double spend = s.prop - std::clamp(reserve, 0.0, 1.0) * metis::kPropMax;
+    const double spend = s.prop - std::clamp(reserve, 0.0, 1.0) * s.spec->propMax;
     if (spend <= 0) return 0;
     return s.exhaustVel * std::log(s.mp.mass / (s.mp.mass - spend));
 }

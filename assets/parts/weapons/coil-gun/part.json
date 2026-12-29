@@ -11,7 +11,7 @@
     "muzzle_velocity_km_s": 8,
     "rounds": 24,
     "damage": 34,
-    "recharge_s": 1.2
+    "recharge_s": 1.2, "heat_J": 64000000.0, "life_s": 3
   },
   "geometry": [{"mesh": "mesh.obj"}],
   "sockets": [{"id": "muzzle", "type": "muzzle", "pos": [0, 0, 3]}]

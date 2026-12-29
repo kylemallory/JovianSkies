@@ -3,6 +3,7 @@
   "id": "cockpit/gimbal/interior",
   "name": "Cockpit interior",
   "category": "cockpit",
+  "specs": {"mass_kg": 0},
   "attach": "cockpit.interior",
   "description": "Seen only from the seat: three displays (systems left, ship diagram on the centre console, navigation right) kept out of the band the repeater fire rises through, a status console strip above the forward view, and the armrests.",
   "geometry": [{"mesh": "mesh.obj"}]

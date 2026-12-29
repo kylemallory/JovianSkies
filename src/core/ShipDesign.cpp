@@ -127,4 +127,82 @@ bool pointInHull(const Vec3& p, double radExt) {
     return false;
 }
 
+const ShipSpec& spec() {
+    static const ShipSpec sp = [] {
+        ShipSpec s;
+        s.id = "metis";
+        s.name = "SJ-2 Metis";
+        s.control = ControlStyle::Gimbal;
+        using K = MassElement::Kind;
+        auto cylSelf = [](double m, double r, double L) {
+            const double t = m * (3 * r * r + L * L) / 12.0;
+            return Vec3{t, t, 0.5 * m * r * r};
+        };
+        auto add = [&](double m, Vec3 p, Vec3 self = {}) { MassElement e; e.mass = m; e.pos = p; e.self = self; s.mass.push_back(e); return &s.mass.back(); };
+        // The same elements, in the same order, as massPropsAt (so the numbers match exactly)
+        { MassElement e; e.kind = K::Pod; e.mass = 1900 + 1100; e.decoupled = true; s.mass.push_back(e); }   // pod, cage, inner gimbal
+        double ws = 0;
+        std::vector<std::pair<double, double>> arc;
+        for (double th = -210; th <= 30; th += 15) {
+            if (!inArms(th)) continue;
+            const double w = crescentWidth(std::fabs(th + 90)); arc.push_back({th, w}); ws += w;
+        }
+        for (auto [th, w] : arc) {
+            const double r = kRin + w / 2;
+            add(1900 * w / ws, {r * std::cos(th * kDeg), 0, r * std::sin(th * kDeg)});
+        }
+        const double ringM = 300, rr = kSightRingR * kSightRingR;
+        add(ringM, {0, 0, kSightRingZ}, {0.5 * ringM * rr, 0.5 * ringM * rr, ringM * rr});
+        for (double sy : {-1.0, 1.0}) add(300, {0, sy * (kSightRingR + 0.2), kSightRingZ});
+        const double tz = tankZ();
+        for (double sx : {-1.0, 1.0}) {
+            add(1900, {sx * kNacelleX, 0, 1.0}, cylSelf(1900, 0.7, 4.4));
+            add(650, {sx * kNacelleX, 0, -3.2});
+            add(750, {sx * 4.85, -0.15, 0.9}, cylSelf(750, 0.1, 5.6))->ammoMount = sx > 0 ? 0 : 1;
+            add(250, {sx * kRadEmitterX, kRadEmitterY, 0});
+            add(150, {sx * kRadEmitterX, kRadEmitterY, 0})->deploy = {sx * kRadLength, 0, 0};
+            add(350, {sx * 2.45, 0, 1.85});
+            for (double sy : {-1.0, 1.0}) {
+                MassElement e; e.kind = K::Tank; e.pos = {sx * 2.95, sy * 0.55, tz}; e.tankR = 0.45; e.tankL = 3.2;
+                s.mass.push_back(e);
+            }
+        }
+        s.propMax = kPropMax;
+        s.jacketMax = kJacketMax;
+        s.podMass = 3000;
+        s.podRadius = kPodR;
+
+        s.drives.assign(kDrivePos.begin(), kDrivePos.end());
+        s.jetPower = kJetPower;
+        s.tvcLever = kDriveTvcLever;
+        s.rollLever = kDriveRollLever;
+        s.rcs = rcsThrusters();
+        s.rcsExhaust = kRcsExhaust;
+
+        s.heatMax = kHeatMax; s.wasteIdle = kWasteIdle; s.wasteDrive = kWasteDrive;
+        s.radCapacity = kRadCapacity; s.bodyReject = kBodyReject;
+
+        s.repeaters.muzzles.assign(kMuzzle.begin(), kMuzzle.end());
+        s.repeaters.rate = kRepRate; s.repeaters.boltSpeed = kBoltSpeed; s.repeaters.boltLife = kBoltLife; s.repeaters.waste = kWasteRep;
+        s.coilguns.muzzles.assign(kCoilMuzzle.begin(), kCoilMuzzle.end());
+        s.coilguns.rounds = kCoilAmmo;
+        s.coilguns.slugMass = kSlugMass; s.coilguns.slugSpeed = kSlugSpeed; s.coilguns.slugLife = kSlugLife;
+        s.coilguns.heat = kCoilHeat; s.coilguns.cooldown = kCoilCooldown;
+        s.coilguns.align = kCoilAlign; s.coilguns.timeout = kCoilTimeout;
+
+        s.podRate = kPodRate; s.podAccel = kPodAccel;
+        s.bodyRateMax = kBodyRateMax;
+        s.alignTolerance = kAlignTolerance;
+        s.g = kG;
+        s.eye = kEye;
+
+        s.boundRadius = 10.5;          // the crescent tips and deployed radiators
+        s.coreRadius = kRingOuter + 0.1;
+        s.inHull = [](const Vec3& p, double radExt) { return pointInHull(p, radExt); };
+        s.fingerprint = specFingerprint(s);
+        return s;
+    }();
+    return sp;
+}
+
 } // namespace sj::metis
