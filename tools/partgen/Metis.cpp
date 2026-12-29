@@ -193,9 +193,10 @@ void buildMetis(Out& out) {
         }
         // A doubler plate on the arm's face behind the housing, so the arm keeps its full depth through the joint (cheek
         // plates on the top and bottom edges were seen edge-on from the seat)
-        p.add("Hull", gen::box(0.03f, 1.0f, 1.2f), T(0.035f, 0, 0));   // the arm's own grey, deeper than the arm (dark read as a notch)
-        for (float sy : {-1.f, 1.f}) for (float sz : {-1.f, 1.f})
-            p.add("Pipe", gen::cylinderZ(0.014f, 0.014f, 0.02f, 8, true), T(0.015f, sy * 0.44f, sz * 0.54f) * rotY(90));
+        // Dark and deeper than the arm (the arm's grey hid it), standing 1.5 cm proud, with six 4 cm metal bolts
+        p.add("Armor", gen::box(0.03f, 1.0f, 1.2f), T(0.02f, 0, 0));
+        for (float sy : {-1.f, 1.f}) for (float sz : {-1.f, 0.f, 1.f})
+            p.add("Ring", gen::cylinderZ(0.02f, 0.02f, 0.02f, 10, true), T(-0.005f, sy * 0.42f, sz * 0.5f) * rotY(90));
         out.write(p);
     }
     {   // Sight ring
@@ -619,7 +620,9 @@ void buildMetis(Out& out) {
         // Seat: pan, back and armrests with side-sticks; the arms are braced under load
         // The pilot: torso and thighs in a dark flight suit, a five-point harness in dark webbing
         // Torso, grey flight suit: kept low and slim, so looking down you see the harness and lap past it, not a wall
-        p.add("Tungsten", gen::box(0.34f, 0.34f, 0.16f), T(0, -0.56f, -0.08f) * rotX(-8));
+        // Back 5 cm and reclined 15 deg, so the shoulder straps on it rise toward the eye instead of running along the
+        // line of sight (seen end-on, they read as a second lap belt)
+        p.add("Tungsten", gen::box(0.34f, 0.34f, 0.14f), T(0, -0.56f, -0.13f) * rotX(-15));
         for (float sx : {-1.f, 1.f}) {
             // thigh and knee, rounded (as boxes nobody read them as legs), grey flight suit lit by the screens
             p.add("Pipe", gen::cylinderZ(0.08f, 0.06f, 0.44f, 14, true), T(sx * 0.115f, -0.75f, 0.18f) * rotX(6));   // tapering hip to knee
@@ -634,25 +637,26 @@ void buildMetis(Out& out) {
             // read as a chrome bar). Lap belts lie across the tops of
             // the thighs to the buckle; shoulder straps come down to it from above the frame
             // (shoulder straps 1 cm proud of the tilted torso, so they aren't inside it; belts end at the buckle's rim)
-            const QVector3D sh(sx * 0.12f, -0.4f, 0.05f), chest(sx * 0.08f, -0.52f, 0.06f), hip(sx * 0.225f, -0.7f, 0.02f),
-                            lap(sx * 0.115f, -0.665f, 0.08f), bk(sx * 0.04f, -0.655f, 0.1f);
+            const QVector3D sh(sx * 0.12f, -0.37f, -0.08f), chest(sx * 0.08f, -0.5f, -0.03f), hip(sx * 0.215f, -0.745f, 0.03f), side(sx * 0.185f, -0.69f, 0.05f),
+                            lap(sx * 0.115f, -0.665f, 0.08f), bk(sx * 0.04f, -0.645f, 0.14f);
             auto strap = [&](QVector3D a, QVector3D b) {
                 const QMatrix4x4 st = orientZ((a + b) / 2, b - a);
                 p.add("Wall", gen::box(0.05f, 0.008f, (b - a).length()), st);
             };
             strap(sh, chest);
             strap(chest, bk);
-            strap(hip, lap);
+            strap(hip, side);   // up the side of the thigh, over its top, to the buckle: lying on the legs, not floating
+            strap(side, lap);
             strap(lap, bk);
         }
         {   // crotch strap: from the buckle down between the thighs to the seat pan's front
-            const QVector3D a(0, -0.66f, 0.12f), b(0, -0.765f, 0.33f);
+            const QVector3D a(0, -0.655f, 0.16f), b(0, -0.765f, 0.33f);
             p.add("Wall", gen::box(0.04f, 0.008f, (b - a).length()), orientZ((a + b) / 2, b - a));
         }
         // The rotary buckle, in front of the belts: dark metal with a thin bright rim and knob
-        p.add("Tungsten", gen::cylinderZ(0.045f, 0.045f, 0.025f, 20, true), T(0, -0.645f, 0.1f) * rotX(-60));
-        p.add("Ring", gen::torus(0.045f, 0.005f, 6, 20), T(0, -0.645f, 0.1f) * rotX(-60) * T(0, 0, 0.013f));
-        p.add("Pipe", gen::cylinderZ(0.016f, 0.016f, 0.006f, 12, true), T(0, -0.645f, 0.1f) * rotX(-60) * T(0, 0, 0.016f));
+        p.add("Tungsten", gen::cylinderZ(0.045f, 0.045f, 0.025f, 20, true), T(0, -0.64f, 0.14f) * rotX(-60));
+        p.add("Ring", gen::torus(0.045f, 0.005f, 6, 20), T(0, -0.64f, 0.14f) * rotX(-60) * T(0, 0, 0.013f));
+        p.add("Pipe", gen::cylinderZ(0.016f, 0.016f, 0.006f, 12, true), T(0, -0.64f, 0.14f) * rotX(-60) * T(0, 0, 0.016f));
         p.add("Hull", gen::box(0.46f, 0.08f, 0.46f), T(0, -0.82f, 0.12f));
         p.add("HullLight", gen::box(0.46f, 0.02f, 0.02f), T(0, -0.77f, 0.35f));   // the seat pan's front edge
         p.add("Ring", gen::box(0.5f, 0.01f, 0.3f), T(0, -1.05f, 0.62f) * rotX(-20));   // deck plate under the feet

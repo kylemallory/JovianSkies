@@ -591,8 +591,8 @@ void GameWindow::updateAlerts(double dt) {
     lastHealth_ = me.health;
     // Heat
     const double heat = s.heat / s.spec->heatMax;
-    if (heat > 0.92 && !heatCritWarned_) { heatCritWarned_ = true; say(VoiceLine::HeatCritical, true, "HEAT CRITICAL"); }
-    else if (heat > 0.75 && !heatWarned_) { heatWarned_ = true; say(VoiceLine::HeatWarning, false, "Heat warning"); }
+    if (heat > 0.92 && !heatCritWarned_) { heatCritWarned_ = true; say(VoiceLine::HeatCritical, true, QString()); }   // voice only: the banner says it
+    else if (heat > 0.75 && !heatWarned_) { heatWarned_ = true; say(VoiceLine::HeatWarning, false, QString()); }   // no toast: the banner says it
     if (heat < 0.85) heatCritWarned_ = false;
     if (heat < 0.65) heatWarned_ = false;
     // Propellant

@@ -297,7 +297,7 @@ std::vector<Row> systemsRows(const Ship& s) {
         {"Max accel", fmt(s.maxAccel() / env::kG0, 1) + " g"},
         {"Propellant", fmt(s.prop / 1000, 2) + " t", s.prop < 800 ? kWarn : kText},
         {"Δv left", fmt(s.deltaV() / 1000, 1) + " km/s"},
-        {"Heat sink", fmt(100 * s.heat / s.spec->heatMax, 0) + " %", s.heat > 0.8 * s.spec->heatMax ? kWarn : kText},
+        {"Heat sink", fmt(100 * s.heat / s.spec->heatMax, 0) + " %", s.heat >= 0.9 * s.spec->heatMax ? kWarn : kText},   // one rule everywhere: amber from 70%, red from 90%
         {"Radiators [G]", s.radExt > 0.98 ? "OUT" : s.radExt < 0.02 ? "STOWED" : "moving", s.radExt < 0.02 ? kAmber : kText},
         {"Battle timer (stowed)", fmtTime(battleTimer(s))},
     };
@@ -482,16 +482,23 @@ void drawMarkers(QPainter& p, const HudContext& c) {
     if (pr.toScreen(dirPoint(s.podForward()), sp)) {
         reticle = sp;
         reticleOn = true;
-        g_taken.push_back(QRectF(sp - QPointF(46, 46), QSizeF(92, 92)));   // nothing prints on the reticle or its threat ring
+        g_taken.push_back(QRectF(sp - QPointF(54, 54), QSizeF(108, 108)));   // nothing prints on the reticle, its threat ring or heat arc
         // Heat at the aim: holding the trigger fills the heat sink, and at 100% the drive won't burn. From 70% a thin arc
         // on the ring at five o'clock grows clockwise with heat (60 deg at 70%, 120 at 100%), amber, red from 90%
         if (s.spec->heatMax > 0 && s.heat >= 0.7 * s.spec->heatMax) {
-            const double hf = std::min(1.0, s.heat / s.spec->heatMax), span = 60 + 60 * (hf - 0.7) / 0.3;
-            const QRectF ring(sp - QPointF(40, 40), QSizeF(80, 80));
-            p.setPen(QPen(QColor(0, 0, 0, 150), 5, Qt::SolidLine, Qt::FlatCap));
-            p.drawArc(ring, -40 * 16, int(-span * 16));
-            p.setPen(QPen(hf >= 0.9 ? QColor(255, 64, 50) : kAmber, 2.5, Qt::SolidLine, Qt::FlatCap));
-            p.drawArc(ring, -40 * 16, int(-span * 16));
+            // On its own ring (48 px, outside the threat arc's 40), on the right, over a faint track from five o'clock up to
+            // one o'clock with a tick at 90%: it fills upward like a thermometer (one curving under the reticle read as a smile)
+            const double hf = std::min(1.0, s.heat / s.spec->heatMax), span = 120 * (hf - 0.7) / 0.3;
+            const QRectF ring(sp - QPointF(48, 48), QSizeF(96, 96));
+            p.setPen(QPen(QColor(0, 0, 0, 150), 6, Qt::SolidLine, Qt::FlatCap));
+            p.drawArc(ring, -60 * 16, 120 * 16);
+            p.setPen(QPen(QColor(255, 255, 255, 50), 3, Qt::SolidLine, Qt::FlatCap));
+            p.drawArc(ring, -60 * 16, 120 * 16);
+            p.setPen(QPen(hf >= 0.9 ? QColor(255, 64, 50) : kAmber, 3, Qt::SolidLine, Qt::FlatCap));
+            p.drawArc(ring, -60 * 16, int(std::max(4.0, span) * 16));
+            const double ta = (-60 + 80) * kDeg;   // the 90% tick
+            p.setPen(QPen(QColor(255, 255, 255, 140), 1.5));
+            p.drawLine(sp + QPointF(std::cos(ta), -std::sin(ta)) * 44, sp + QPointF(std::cos(ta), -std::sin(ta)) * 53);
         }
         p.setPen(QPen(t.inhibit ? kWarn : kAmber, 2));
         p.drawEllipse(sp, 14, 14);
@@ -849,7 +856,7 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
         if (std::hypot(l.x, l.z) < kMax && std::atan2(std::fabs(l.x), -l.z) < 60 * kDeg) astern = true;
     }
     p.setPen(Qt::NoPen);
-    p.setBrush(astern ? QColor(255, 90, 70, 60) : QColor(150, 160, 170, 22));
+    p.setBrush(astern ? QColor(255, 90, 70, 40) : QColor(150, 160, 170, 22));
     p.drawPie(QRectF(ctr.x() - R, ctr.y() - R, 2 * R, 2 * R), 210 * 16, 120 * 16);
     p.setBrush(Qt::NoBrush);
     const double half = std::atan(std::tan(c.fov * kDeg / 2) * c.size.width() / std::max(1, c.size.height()));
@@ -892,7 +899,10 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
         p.setPen(QPen(col, 2));
         p.drawLine(base, blip);
         if (std::fabs(blip.y() - base.y()) > 2) p.drawLine(base - QPointF(2, 0), base + QPointF(2, 0));   // the stem's foot, on the plane
-        p.setPen(QPen(QColor(0, 0, 0, 220), 1));   // a dark outline: holds up on the red astern wedge
+        // A dark outline; in the astern sector a near-white one (red on the red wedge was about 2:1)
+        const Vec3 lr = qi.rotate(r.pos - pod);
+        const bool inAstern = std::atan2(std::fabs(lr.x), -lr.z) < 60 * kDeg;
+        p.setPen(inAstern ? QPen(QColor(235, 240, 244, 230), 1.5) : QPen(QColor(0, 0, 0, 220), 1));
         p.setBrush(col);
         const double sz = r.id == w.focusId ? 4.5 : 3.0;
         if (ally) p.drawPolygon(QPolygonF({blip + QPointF(0, -sz), blip + QPointF(sz, sz * 0.75), blip + QPointF(-sz, sz * 0.75)}));   // a triangle, as on the HUD
@@ -1217,7 +1227,8 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
                 const QString side = hn > 1e-3 && hx / hn < -0.3 ? "left" : hn > 1e-3 && hx / hn > 0.3 ? "right" : "";
                 const QString where = u.z < -0.5 ? (side.isEmpty() ? "Behind" : "Behind " + side)
                                     : u.z > 0.5 ? "Ahead" : side.isEmpty() ? (el > 0 ? "Above" : "Below") : side == "left" ? "Left" : "Right";
-                rs.push_back({where, QString("%1 %2").arg(el > 10 ? "HIGH" : el < -10 ? "LOW" : "LEVEL", fmtDist(others[i].first)), QColor(255, 150, 130)});
+                const double d = others[i].first;   // the astern plate's format: 0.1 km under 10 km
+                rs.push_back({where, QString("%1 %2").arg(el > 10 ? "HIGH" : el < -10 ? "LOW" : "LEVEL", d < 10000 ? fmt(d / 1000, 1) + " km" : fmtDist(d)), QColor(255, 150, 130)});
             }
         }
 
@@ -1349,7 +1360,16 @@ Readouts readoutLayout(const HudContext& c) {
     // the glance read: amber past 70% heat or under 20% propellant, red past 90% / under 10%
     const double propF = s.spec->propMax > 0 ? s.prop / s.spec->propMax : 0, heatF = s.spec->heatMax > 0 ? s.heat / s.spec->heatMax : 0;
     R.r.push_back({QString("PROP %1 t").arg(fmt(s.prop / 1000, 2)), propF < 0.1 ? kRed : propF < 0.2 ? kAmber : kText, kFine, true, propF});
-    R.r.push_back({QString("HEAT %1%").arg(fmt(100 * heatF, 0)), heatF > 0.9 ? kRed : heatF > 0.7 ? kAmber : kText, kFine, true, heatF, 0.7});
+    {   // with its trend once it matters: rising or falling (a level alone doesn't say whether to stop firing)
+        // measured, not modelled: the heat sink's change over the last half second (radiators and body both reject)
+        static double hLast = 0, tLast = -1, rate = 0;
+        if (w.time - tLast > 0.5 || w.time < tLast) {
+            if (tLast >= 0 && w.time > tLast) rate = (s.heat - hLast) / (w.time - tLast);
+            hLast = s.heat; tLast = w.time;
+        }
+        const QString trend = heatF > 0.5 && std::fabs(rate) > 2e5 ? (rate > 0 ? QString(" ▲") : QString(" ▼")) : QString();
+        R.r.push_back({QString("HEAT %1%%2").arg(fmt(100 * heatF, 0), trend), heatF >= 0.9 ? kRed : heatF >= 0.7 ? kAmber : kText, kFine, true, heatF, 0.7});
+    }
     if (s.radExt < 0.98) R.r.push_back({s.radExt < 0.02 ? "RADS STOWED" : "RADS MOVING", kAmber, kFine, true});
     const double W = c.size.width(), H = c.size.height();
     const double f = (H / 2) / std::tan(c.fov * kDeg / 2);   // px per unit tangent
@@ -1442,7 +1462,10 @@ QStringList warnings(const HudContext& c) {
     else if (propPct < 15) warn << QString("LOW PROPELLANT (%1%)").arg(fmt(propPct, 0));
     if (w.self.health < 30) warn << QString("HULL CRITICAL (%1%)").arg(fmt(w.self.health, 0));
     if (s.heat >= s.spec->heatMax) warn << "DRIVE CUT — HEAT";   // the drive won't burn at a full heat sink (Ship.cpp)
-    else if (s.heat > 0.75 * s.spec->heatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / s.spec->heatMax, 0));
+    else if (s.heat > 0.75 * s.spec->heatMax) {   // with the time left before the drive cuts, while it is rising
+        const double bt = battleTimer(s);
+        warn << QString("HEAT %1%%2").arg(fmt(100 * s.heat / s.spec->heatMax, 0), std::isfinite(bt) && bt < 60 ? QString("  DRIVE CUT %1 s").arg(fmt(bt, 0)) : QString());
+    }
     if (s.radExt < 0.02) warn << QString("RADIATORS STOWED — battle timer %1").arg(fmtTime(battleTimer(s)));
     if (orbitOf(w).periLow) warn << "PERIAPSIS BELOW SURFACE";
     if (w.atmosphere.inside && w.atmosphere.heatW > 1e5) {
@@ -1464,14 +1487,19 @@ void taskAlerts(QPainter& p, const QSizeF&, const HudContext& c) {
     // Cockpit: the warning banner has a fixed slot just above the astern plate's home, and toasts stack above the banner
     const double y0 = c.cockpit ? H / 2.0 - 172 : hudStackTop(c) + (c.gates.empty() ? 0 : 48) + c.toasts.size() * 24 + 4;
     const double toastTop = y0 - 4 - c.toasts.size() * 24;
+    const double heatF = c.world->ship.spec->heatMax > 0 ? c.world->ship.heat / c.world->ship.spec->heatMax : 0;
     for (int i = 0; i < warn.size(); ++i) {
         p.setFont(mono(kBody, true));
-        const QRectF r(W / 2.0 - 320, y0 + i * 24, 640, 22);
+        // Cautions (heat under 90%, low propellant) in amber, dangers in red. In the cockpit a plate as wide as its words,
+        // inside the pane between the upper hubs, so it never reads as a second astern plate
+        const bool caution = (warn[i].startsWith("HEAT") && heatF < 0.9) || warn[i].startsWith("LOW PROPELLANT");
+        const double tw = QFontMetricsF(p.font()).horizontalAdvance(warn[i]) + 24;
+        const QRectF r = c.cockpit ? QRectF(W / 2.0 - tw / 2, y0 + i * 24, tw, 22) : QRectF(W / 2.0 - 320, y0 + i * 24, 640, 22);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(40, 8, 4, 170));
+        p.setBrush(caution ? QColor(40, 26, 4, 190) : QColor(40, 8, 4, 190));
         p.drawRoundedRect(r, 3, 3);
         p.setBrush(Qt::NoBrush);
-        p.setPen(kWarn);
+        p.setPen(caution ? kAmber : kWarn);
         p.drawText(r, Qt::AlignCenter, warn[i]);
     }
     if (c.ejectHold > 0) {
