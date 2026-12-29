@@ -2,7 +2,9 @@
 # Cockpit review shots for one hull, at 1024x768, from the pilot's seat:
 #   default.png  the centred view with the HUD, at the default field of view (the contact-sheet shot), 5 s after spawn (notices gone)
 #   clean.png    the same without the HUD
-#   pan-*.png    head turned left/right 60, up 35, down 55, over the shoulder 110 (no HUD), so a reviewer sees the whole cockpit
+#   pan-*.png    head turned left/right 78, over the shoulder 156, up and down 62 (no HUD). At the default 80 deg view (about
+#                96 x 80 deg at 4:3) neighbouring shots overlap by about 18 deg, so nothing falls between them and
+#                every part of the cockpit appears in two shots
 #   combat.png   a staged fight: a drone locked ahead (target box, lead, NAVIGATION's combat rows) and one astern (radar)
 #   fov-narrow.png, fov-wide.png, combat-wide.png   the default and combat views at the narrowest and widest cockpit
 #                field of view players use (SJ_FOV_NARROW, default 60; SJ_FOV_WIDE, default 120): what's readable in a
@@ -22,12 +24,12 @@ shot() {   # name, extra args...
 }
 shot default
 shot clean --no-hud
-shot pan-left --no-hud --head-yaw 60
-shot pan-right --no-hud --head-yaw -60
-shot pan-up --no-hud --head-pitch -35
-shot pan-down --no-hud --head-pitch 55
-shot pan-left-back --no-hud --head-yaw 110
-shot pan-right-back --no-hud --head-yaw -110
+shot pan-left --no-hud --head-yaw 78
+shot pan-right --no-hud --head-yaw -78
+shot pan-up --no-hud --head-pitch -62
+shot pan-down --no-hud --head-pitch 62
+shot pan-left-back --no-hud --head-yaw 156
+shot pan-right-back --no-hud --head-yaw -156
 fight="drone.place 6 1800 -12; target.cycle; drone.place 150 2500 10"
 extra="$fight" shot combat --passive-drones
 extra="video.fov_cockpit ${SJ_FOV_NARROW:-60}" shot fov-narrow

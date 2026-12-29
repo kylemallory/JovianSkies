@@ -34,7 +34,7 @@ The images in the round folder are 1024×768, rendered by the game from the pilo
 | `fov-narrow.png`, `fov-wide.png` | The same at the narrowest (60°) and widest (120°) field of view players use. |
 | `clean.png` | The default view without the HUD. |
 | `combat.png`, `combat-wide.png` | A staged fight, at default and wide view. One drone is locked ahead: target box, lead markers, NAVIGATION's combat rows. A second drone is astern: radar, edge arrow. The drones don't shoot. |
-| `pan-*.png` | Head turned up 35°, down 55°, left and right 60°, and over each shoulder 110°. No HUD. |
+| `pan-*.png` | Head turned left and right 78°, over each shoulder 156°, and up and down 62°. No HUD. Neighbouring shots overlap by about 18°, so every part of the cockpit appears in at least two. |
 | `pan.png` | All twelve on one sheet. Look at it first, then open the single images you need, at full size. |
 | `displays.md` | Each screen and HUD block: what it shows, whether it's needed mid-fight, where it's readable. |
 
