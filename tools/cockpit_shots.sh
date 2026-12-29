@@ -4,7 +4,10 @@
 #   clean.png    the same without the HUD
 #   pan-*.png    head turned left/right 60, up 35, down 55, over the shoulder 110 (no HUD), so a reviewer sees the whole cockpit
 #   combat.png   a staged fight: a drone locked ahead (target box, lead, NAVIGATION's combat rows) and one astern (radar)
-#   pan.png      all of them on one sheet (the combat shot fills the ninth cell)
+#   fov-narrow.png, fov-wide.png, combat-wide.png   the default and combat views at the narrowest and widest cockpit
+#                field of view players use (SJ_FOV_NARROW, default 60; SJ_FOV_WIDE, default 120): what's readable in a
+#                fight has to be readable at both, and wide views show geometry the default one hides
+#   pan.png      all of them on one 4x3 sheet
 # Usage: tools/cockpit_shots.sh <hull> <out-dir>
 set -e
 hull=$1; out=$2
@@ -25,15 +28,20 @@ shot pan-up --no-hud --head-pitch -35
 shot pan-down --no-hud --head-pitch 55
 shot pan-left-back --no-hud --head-yaw 110
 shot pan-right-back --no-hud --head-yaw -110
-extra="drone.place 6 1800 -12; target.cycle; drone.place 150 2500 10" shot combat --passive-drones
+fight="drone.place 6 1800 -12; target.cycle; drone.place 150 2500 10"
+extra="$fight" shot combat --passive-drones
+extra="video.fov_cockpit ${SJ_FOV_NARROW:-60}" shot fov-narrow
+extra="video.fov_cockpit ${SJ_FOV_WIDE:-120}" shot fov-wide
+extra="video.fov_cockpit ${SJ_FOV_WIDE:-120}; $fight" shot combat-wide --passive-drones
 rm -rf "$tmp"
 python3 - "$out" <<'PY'
 import sys
 from PIL import Image, ImageDraw
 d = sys.argv[1]
-names = ["default", "clean", "pan-up", "pan-left", "pan-right", "pan-down", "pan-left-back", "pan-right-back", "combat"]
+names = ["default", "fov-narrow", "fov-wide", "clean", "combat", "combat-wide",
+         "pan-up", "pan-down", "pan-left", "pan-right", "pan-left-back", "pan-right-back"]
 W, H = 512, 384
-sheet = Image.new("RGB", (W * 3, H * 3), (20, 20, 20))
+sheet = Image.new("RGB", (W * 3, H * 4), (20, 20, 20))
 dr = ImageDraw.Draw(sheet)
 for i, n in enumerate(names):
     im = Image.open(f"{d}/{n}.png").convert("RGB").resize((W, H))

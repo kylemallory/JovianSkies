@@ -4,6 +4,11 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-28: Cockpit information must be readable in a fight; review method revised
+
+- **Anything a pilot needs in a fight** must be readable in the default forward view without turning the head, at the narrowest and widest field of view. Screens seen only when looking down or at a wide view are secondary, whatever they show. This replaces "secondary data goes on the console", which hid combat data where it couldn't be seen.
+- **Design reviews use fresh reviewers each round**, absolute score anchors and long structured findings (the `cockpit-review` skill). The first run's scores drifted up with carried-over context; the user judged its result 6.5, not 8.5.
+
 ### 2026-12-28: Cockpit colour and screen rules (from the Metis review)
 
 - **Colour discipline in the cockpit:** cyan marks the gunsight pane only; amber means caution or an aim cue (not score or notices); red means a hostile, or danger in the radar's astern arc. The ship's identity colour is ochre paint (the coaming edge), never an emissive.
