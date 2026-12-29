@@ -137,8 +137,11 @@ public:
             // profile is continuous: the drive phase plans to reach the zone at a speed the RCS can brake from.
             const double rA = rcsAccel(s);
             const double vZone = std::sqrt(2 * 0.6 * rA * kRcsZone);
-            const double vWant = d > kRcsZone ? std::min(stationA_ * 6, std::sqrt(vZone * vZone + 2 * 0.6 * stationA_ * (d - kRcsZone)))
-                                              : std::sqrt(2 * 0.6 * rA * d);
+            // Braking needs the hull turned round first, and it coasts meanwhile: plan for half a turn at its rate limit
+            // (times 1.5 for the spin-up), so v*tTurn + (v^2 - vZone^2) / 2a = the distance to the zone
+            const double a = 0.6 * stationA_, tTurn = 1.5 * 3.14159265358979 / std::max(s.spec->bodyRateMax, 1e-3);
+            const double vDrive = -a * tTurn + std::sqrt(a * a * tTurn * tTurn + vZone * vZone + 2 * a * std::max(0.0, d - kRcsZone));
+            const double vWant = d > kRcsZone ? std::min(stationA_ * 6, vDrive) : std::sqrt(2 * 0.6 * rA * d);
             const Vec3 dv = (d > 1e-3 ? err * (vWant / d) : Vec3{}) - v;
             const double n = norm(dv);
             if (d > kRcsZone) {
