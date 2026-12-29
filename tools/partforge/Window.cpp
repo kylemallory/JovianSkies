@@ -33,15 +33,17 @@ QRect PreviewWindow::track(int i) const {   // two columns; the label sits left 
 double PreviewWindow::sliderAt(int i) const {
     if (i == 0) return std::clamp(std::log2(built_.part.density) / 4 + 0.5, 0.0, 1.0);   // a quarter to four times
     if (i == 1) return built_.part.budget <= 0 ? 1 : std::clamp(double(built_.part.budget) / kMaxBudget, 0.0, 1.0);
-    const auto& s = built_.part.sliders[size_t(i) - 2];
+    if (i == 2) return built_.part.facet;
+    const auto& s = built_.part.sliders[size_t(i - kOwn)];
     return std::clamp((s.value - s.min) / (s.max - s.min), 0.0, 1.0);
 }
 void PreviewWindow::setSlider(int i, double at) {
     at = std::clamp(at, 0.0, 1.0);
     if (i == 0) built_.part.density = tuning_.density = std::round(std::exp2((at - 0.5) * 4) * 20) / 20;
     else if (i == 1) built_.part.budget = tuning_.budget = at > 0.985 ? 0 : std::max(100, int(at * kMaxBudget / 50) * 50);   // the far end: no limit
+    else if (i == 2) built_.part.facet = tuning_.facet = std::round(at * 20) / 20;
     else {
-        auto& s = built_.part.sliders[size_t(i) - 2];
+        auto& s = built_.part.sliders[size_t(i - kOwn)];
         double v = s.min + at * (s.max - s.min);
         if (s.step > 0) v = s.min + std::round((v - s.min) / s.step) * s.step;
         s.value = tuning_.set[s.param] = std::clamp(v, s.min, s.max);
@@ -51,11 +53,13 @@ void PreviewWindow::setSlider(int i, double at) {
 QString PreviewWindow::sliderText(int i) const {
     if (i == 0) return QString("%1 x").arg(built_.part.density, 0, 'g', 3);
     if (i == 1) return built_.part.budget <= 0 ? QString("no limit") : QString("%1 tris").arg(built_.part.budget);
-    return QString::number(built_.part.sliders[size_t(i) - 2].value, 'g', 4);
+    if (i == 2) return built_.part.facet <= 0 ? QString("smooth") : built_.part.facet >= 1 ? QString("faceted") : QString::number(built_.part.facet, 'g', 2);
+    return QString::number(built_.part.sliders[size_t(i - kOwn)].value, 'g', 4);
 }
 QString PreviewWindow::settings() const {
     QStringList l;
     if (tuning_.density > 0) l.push_back(QString("density %1").arg(tuning_.density));
+    if (tuning_.facet >= 0) l.push_back(QString("facet %1").arg(tuning_.facet));
     if (tuning_.budget >= 0) l.push_back(QString("triangles %1").arg(tuning_.budget));
     for (const auto& [k, v] : tuning_.set) l.push_back(QString("param %1=%2").arg(k).arg(v));
     return l.join("\n");
@@ -136,7 +140,7 @@ void PreviewWindow::paintEvent(QPaintEvent*) {
         const QRect t = track(i);
         const int y = t.center().y(), x = t.x() + int(sliderAt(i) * t.width());
         p.setPen(QColor(190, 196, 204));
-        p.drawText(QRect(t.x() - 110, t.y(), 102, t.height()), Qt::AlignVCenter | Qt::AlignLeft, i == 0 ? QString("Density") : i == 1 ? QString("Budget") : built_.part.sliders[size_t(i) - 2].param);
+        p.drawText(QRect(t.x() - 110, t.y(), 102, t.height()), Qt::AlignVCenter | Qt::AlignLeft, i == 0 ? QString("Density") : i == 1 ? QString("Budget") : i == 2 ? QString("Facets") : built_.part.sliders[size_t(i - kOwn)].param);
         p.drawText(QRect(t.right() + 12, t.y(), 110, t.height()), Qt::AlignVCenter | Qt::AlignLeft, sliderText(i));
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(50, 55, 62)); p.drawRoundedRect(QRect(t.x(), y - 2, t.width(), 4), 2, 2);

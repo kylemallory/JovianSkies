@@ -12,6 +12,7 @@ part "cockpit/throttle" {
   param travel=0.5 palm=17mm      # travel: 0 is idle, 1 is full. palm: how high the grip's crown rises
   slider "travel" min=0 max=1
   slider "palm" min=12mm max=22mm
+  facet 1                          # cut in flat planes; lower it for a softer grip
   triangles 1500
 
   # ---- Base: a low housing with a bright worn edge ----
@@ -54,40 +55,36 @@ component lever {
 
   body StickGrip name=grip detail=1.2mm tolerance=0.35mm {
     # arm: rises from the carriage and leans forward into the grip
-    sweep power=3 cap=1mm {
+    sweep power=3.4 {
       key at=(0, 0, -5mm)       size=(8mm, 22mm, 19mm)
-      key at=(0, 24mm, -1mm)    size=(7.5mm, 16mm, 15mm)
-      key at=(0, 52mm, 9mm)     size=(8mm, 14mm, 14mm)
-      key at=(0, 84mm, 18mm)    size=(11mm, 15mm, 16mm)
+      key at=(0, 40mm, 4mm)     size=(7.5mm, 15mm, 15mm)
+      key at=(0, 86mm, 18mm)    size=(11mm, 16mm, 17mm)
     }
     # grip: across the arm, crowned for the palm, drooping to the little finger. size is (fore-aft, up, down)
-    sweep up=(0, 1, 0) power=2.6 cap=9mm blend=12mm {
-      key at=(-46mm, 91mm, 15mm)  size=(18mm, 14mm, 15mm)
-      key at=(-22mm, 93mm, 18mm)  size=(23mm, palm - 1mm, 14mm)
-      key at=(6mm, 93mm, 19mm)    size=(24.5mm, palm, 13mm)
-      key at=(34mm, 90mm, 17mm)   size=(22mm, palm - 2mm, 12mm)
-      key at=(54mm, 86mm, 14mm)   size=(16mm, 11mm, 10mm)
+    sweep up=(0, 1, 0) power=2.6 cap=7mm blend=9mm {
+      key at=(-52mm, 91mm, 15mm)  size=(19mm, 13mm, 14mm)
+      key at=(-20mm, 93mm, 18mm)  size=(24mm, palm, 14mm)
+      key at=(20mm, 92mm, 18mm)   size=(24mm, palm, 13mm)
+      key at=(58mm, 85mm, 13mm)   size=(16mm, 11mm, 10mm)
     }
-    # thumb pod: swells out of the inboard end, turned to the thumb
-    group at=(-49mm, 92mm, 3mm) dir=(-0.55, 0.3, -0.78) {
-      cylinder r=16mm r2=14mm length=22mm round=3mm blend=9mm
+    # thumb pod: an eight-sided housing on the inboard end, turned to the thumb
+    use on-pod { extrude depth=24mm at=(0, 0, -1mm) chamfer=2mm { use pod-outline r=16.5mm } }
+    # shelf for the little finger
+    extrude depth=6mm at=(55mm, 76.5mm, 12mm) rot=(-90, 0, 0) chamfer=1.5mm blend=4mm {
+      point -16mm -14mm; point 6mm -17mm; point 13mm -9mm; point 13mm 9mm; point 6mm 17mm; point -16mm 14mm
     }
-    # rest for the little finger
-    ellipsoid r=(13mm, 3.5mm, 19mm) at=(55mm, 76mm, 12mm) blend=6mm
 
     # the pod's face: a dark dish with a bright lip
-    group at=(-49mm, 92mm, 3mm) dir=(-0.55, 0.3, -0.78) {
-      paint StickEdge { cylinder r=13.4mm length=6mm at=(0, 0, 11mm) }
-      cut { cylinder r=11.6mm length=5mm at=(0, 0, 11.5mm) }
-      paint StickRubber { cylinder r=11.7mm length=5.4mm at=(0, 0, 11.5mm) }
-    }
+    paint StickEdge { use on-pod { extrude depth=5mm at=(0, 0, 11.5mm) { use pod-outline r=17mm } } }
+    cut { use on-pod { extrude depth=5mm at=(0, 0, 11.5mm) { use pod-outline r=12mm } } }
+    paint StickRubber { use on-pod { extrude depth=5.4mm at=(0, 0, 11.5mm) { use pod-outline r=12.1mm } } }
     # rubber under the palm
     paint StickRubber { extrude depth=30mm at=(4mm, 112mm, 15mm) rot=(-90, 0, 0) {
-      point -24mm -13mm round=5mm; point 26mm -11mm round=5mm; point 26mm 11mm round=5mm; point -24mm 13mm round=5mm
+      point -26mm -10mm; point -20mm -14mm; point 20mm -14mm; point 27mm -9mm; point 27mm 9mm; point 20mm 14mm; point -20mm 14mm; point -26mm 10mm
     } }
   }
 
-  group at=(-49mm, 92mm, 3mm) dir=(-0.55, 0.3, -0.78) {
+  use on-pod {
     group at=(0, 0, 9mm) {
       use trim-hat r=6mm height=9mm at=(-2.5mm, 3mm, 0) sides=8
       use status-light at=(5mm, -6.5mm, 0.5mm) w=4.5mm h=2.2mm
@@ -98,6 +95,14 @@ component lever {
   # under the fingertips, on the far side
   block ControlBlack name=rocker size=(17mm, 9mm, 6mm) at=(-20mm, 93mm, 41mm) chamfer=2mm
   use push-button at=(6mm, 93mm, 42mm) r=4.5mm height=5mm
+}
+
+# The thumb pod's own frame: z out toward the thumb
+component on-pod { group at=(-50mm, 92mm, 3mm) dir=(-0.55, 0.3, -0.78) { children } }
+component pod-outline {
+  param r=16mm
+  let k=(r * 0.4142)
+  point (r) (k); point (k) (r); point (-k) (r); point (-r) (k); point (-r) (-k); point (-k) (-r); point (k) (-r); point (r) (-k)
 }
 
 # A bat-handle toggle on a hexagonal nut

@@ -134,6 +134,29 @@ static void testDensity() {
     CHECK(p.budget == 7); CHECK(p.sliders.size() == 1 && near(p.sliders[0].value, 0.02, 1e-12));
 }
 
+// Facets: the same part, cut in flat planes; closed and facing out all the way between
+static void testFacets() {
+    const QByteArray sweep = "sweep power=2 cap=4mm { key at=(0, 0, 0) size=20mm; key at=(0, 0, 50mm) size=30mm; key at=(0, 10mm, 100mm) size=20mm }; capsule r=10mm from=(0, 0, 50mm) to=(50mm, 0, 50mm) blend=8mm";
+    int open = 0; double vol[3]; int i = 0;
+    for (const char* f : {"0", "0.5", "1"}) {
+        const Built b = body(sweep, QByteArray("detail=2mm tolerance=0.3mm facet=") + f);
+        vol[i++] = volume(all(b), &open); CHECK(open == 0); CHECK(vol[i - 1] > 0);
+    }
+    CHECK(vol[1] > 0.9 * vol[0] && vol[2] > 0.85 * vol[0] && vol[2] < 1.15 * vol[0]);
+    // An ellipsoid becomes an exact 26-faced solid, with few triangles and each face shaded flat
+    BuildInputs in; in.facet = 1;
+    const Built e = meshPart(model("part \"t/p\" { body Hull detail=2mm tolerance=0.2mm { sphere r=40mm } }", in));
+    CHECK(e.triangles <= 70); CHECK(near(e.hi.x(), 0.04, 3e-4));
+    const MeshData m = all(e);
+    for (size_t k = 0; k + 23 < m.data.size(); k += 24) {
+        const QVector3D a(m.data[k + 3], m.data[k + 4], m.data[k + 5]), b(m.data[k + 11], m.data[k + 12], m.data[k + 13]);
+        CHECK(QVector3D::dotProduct(a, b) > 0.995f);
+    }
+    // A section that isn't round needs an up= clear of its path
+    CHECK(errorOf("part \"t/p\" { body Hull { sweep { key at=(0, 0, 0) size=(1, 2); key at=(0, 0, 5) size=(1, 2); key at=(0, 3, 9) size=(1, 2) } } }").contains("stands clear"));
+    CHECK(errorOf("part \"t/p\" { facet 2; body Hull { sphere r=1 } }").contains("between 0 and 1"));
+}
+
 static void testScreen() {
     const Built b = meshPart(model("part \"t/p\" { screen 3 size=(300mm, 200mm) corner=10mm }"));
     const MeshData& m = b.geo[0].at("Display3");
@@ -209,7 +232,7 @@ int main(int argc, char** argv) {
     QTemporaryDir d; dir = &d;
     const QString only = argc > 1 ? argv[1] : "";
     try {
-        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testDensity(); testScreen(); testJoints(); testExport(); }
+        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testDensity(); testFacets(); testScreen(); testJoints(); testExport(); }
         if (only != "units") testParts();
     } catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++failures; }
     std::printf(failures ? "%d failure(s)\n" : "forge tests OK\n", failures);

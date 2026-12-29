@@ -49,7 +49,7 @@ struct Field {
 using FieldP = std::shared_ptr<const Field>;
 
 enum class Op { Add, Cut, Common };
-struct Blend { double r = 0; bool chamfer = false; };   // r: about the radius of the fillet left at a right-angled joint
+struct Blend { double r = 0; bool chamfer = false; double facet = 0; };   // r: about the radius of the fillet left at a right-angled joint
 double combine(Op op, Blend b, double a, double c);
 
 // --- Shapes. All are centred on the origin; those with an axis run along Z, like the game's shape library ---
@@ -74,7 +74,14 @@ struct Section {
 // up: the direction (made square to the spine) that `front` faces. capStart/capEnd: rounding of the two ends.
 FieldP makeSweep(const std::vector<Section>& keys, const Vec3& up, double capStart, double capEnd);
 
+// The same sections joined by flat facets: each is a rectangle with its corners cut, as far as `power` or `corner` says. The
+// ends are chamfered by capStart/capEnd.
+FieldP makeFacetedSweep(const std::vector<Section>& keys, const Vec3& up, double capStart, double capEnd);
+FieldP makeFacetedCapsule(double r0, double r1, double length);
+FieldP makeFacetedEllipsoid(const Vec3& r);
+
 // --- Combinations and modifiers ---
+FieldP mixed(FieldP a, FieldP b, double t);           // a at t = 0, b at 1, and forms between
 FieldP transformed(FieldP f, const Xf& x);
 FieldP combined(FieldP a, FieldP b, Op op, Blend blend);
 FieldP offset(FieldP f, double r);                    // r > 0 grows and rounds convex edges

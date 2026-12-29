@@ -4,12 +4,12 @@
   "name": "Left display",
   "category": "cockpit",
   "attach": "cockpit.display",
-  "description": "Side display in a hooded housing with soft keys (Display0).",
+  "description": "Left display in a visored slab with an outboard control spine (Display0).",
   "specs": {"mass_kg": 0},
   "geometry": [
     {"mesh": "mesh.obj"}
   ],
   "sockets": [
-    {"id": "arm", "type": "cockpit.display-arm", "pos": [0, 0, 0.075]}
+    {"id": "arm", "type": "cockpit.display-arm", "pos": [0.01, -0.0776, 0.068]}
   ]
 }

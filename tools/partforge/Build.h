@@ -50,6 +50,7 @@ struct PartModel {
     std::vector<std::pair<QString, double>> specs;
     int budget = 0;                      // most triangles the whole part may have; 0: whatever the tolerances need
     double density = 1;                  // scales every surface's triangles, about in proportion: bodies' tolerances, turns' and lofts' sides
+    double facet = 0;                    // 0: smooth, as drawn. 1: flat facets and chamfers
     struct Slider { QString param; double min = 0, max = 1, step = 0, value = 0; };
     std::vector<Slider> sliders;         // params the part offers for tuning by hand
     std::vector<Body> bodies;
@@ -66,6 +67,7 @@ struct BuildInputs {
     std::map<QString, Vec3> pose;        // joint name -> value (deg or m; hinge and slide use x)
     std::map<QString, double> set;       // parameters overridden from outside
     double density = 0;                  // instead of the part's own; 0: as the part says
+    double facet = -1;                   // likewise, 0 to 1; -1: as the part says
     int budget = -1;                     // likewise for its triangle budget; -1: as the part says
 };
 

@@ -123,7 +123,10 @@ public:
         for (const auto& [k, v] : prog_->in_.set) overrides_[k] = v;
         params(c.body, scope, nullptr, nullptr, {});
         for (const auto& [k, v] : prog_->in_.set) if (!scope.vars.count(k)) throw Error("part " + id + " has no param \"" + k + "\"");
-        for (const Stmt& s : c.body.kids) if (s.name == "density") out.density = Args(s, scope, [](const QString&, const Loc& l) -> Vec3 { throw Error(l, "density can't use anchors"); }).value(0, "a number");
+        for (const Stmt& s : c.body.kids) if (s.name == "density" || s.name == "facet")
+            (s.name == "density" ? out.density : out.facet) = Args(s, scope, [](const QString&, const Loc& l) -> Vec3 { throw Error(l, "this can't use anchors"); }).value(0, "a number");
+        if (prog_->in_.facet >= 0) out.facet = prog_->in_.facet;
+        if (out.facet < 0 || out.facet > 1) throw Error(c.body.loc, "facet must be between 0 and 1");
         if (prog_->in_.density > 0) out.density = prog_->in_.density;
         if (out.density < 0.05 || out.density > 20) throw Error(c.body.loc, "density must be between 0.05 and 20");
         Ctx x; x.scope = &scope; x.top = true;
@@ -317,8 +320,8 @@ private:
             iks.push_back(k);
             return;
         }
-        if (QStringList{"name", "category", "attach", "description", "spec", "triangles", "density", "slider"}.contains(n)) {
-            if (n == "density") { a.value(0, "a number"); a.done(false); return; }   // read before anything else, in run()
+        if (QStringList{"name", "category", "attach", "description", "spec", "triangles", "density", "facet", "slider"}.contains(n)) {
+            if (n == "density" || n == "facet") { a.value(0, "a number"); a.done(false); return; }   // read before anything else, in run()
             if (n == "slider") {
                 PartModel::Slider q;
                 q.param = a.word(0, "a param's name");
@@ -402,7 +405,8 @@ private:
         b.frame = x.xf * a.place();
         const double k = b.frame.scale();
         b.mesh.detail = a.least0("detail", 0) / k; b.mesh.tolerance = a.least0("tolerance", 0) / k; b.mesh.density = a.num("fixed", 0) != 0 ? 1 : out.density;   // given in metres of the finished part
-        b.mesh.crease = a.num("crease", 40); b.mesh.maxTriangles = int(a.num("triangles", 0));
+        facet_ = std::clamp(a.num("facet", out.facet), 0.0, 1.0);   // a body may keep its own
+        b.mesh.crease = creaseOf(a.num("crease", 40), facet_); b.mesh.maxTriangles = int(a.num("triangles", 0));
         Ctx c = x; c.top = false;
         visible(a, c);
         b.vis = c.vis;
@@ -446,7 +450,7 @@ private:
         const bool inside = a.num("inside", 0) != 0;   // seen from within: a well, a duct, a nozzle's bore
         if (s.name == "turn") {
             const bool smooth = a.num("smooth", 0) != 0, open = a.num("open", 0) != 0, flat = a.num("flat", 0) != 0;
-            const double arc = std::clamp(a.num("arc", 45), 5.0, 90.0), crease = a.num("crease", 50);
+            const double arc = std::clamp(a.num("arc", 45), 5.0, 90.0), crease = creaseOf(a.num("crease", 50), a.num("facet", out.facet));
             const int steps = std::clamp(int(a.num("steps", 3)), 1, 32);
             a.done(true);
             std::vector<OutlinePoint> pts;
@@ -460,11 +464,11 @@ private:
             const QString open = a.option("open", "none", {"none", "start", "end", "both"});
             const Vec3 up = a.vec("up", {0, 0, 1});
             const int steps = std::clamp(int(a.num("steps", 2)), 1, 32);
-            const double crease = a.num("crease", 70);
+            const double crease = creaseOf(a.num("crease", 70), a.num("facet", out.facet));
             const std::vector<Section> keys = sweepKeys(s, a, c, k.frame);
             a.done(true);
             if (keys[0].corner >= 0 && (sides % 4 || sides < 8)) throw Error(s.loc, "with corner=, sides= must be 8, 12, 16...");
-            k.tris = loftSurface(keys, up, sides, steps, c0, c1, open == "start" || open == "both", open == "end" || open == "both", crease);
+            k.tris = loftSurface(keys, steadyUp(keys, up, s.loc), sides, steps, c0, c1, open == "start" || open == "both", open == "end" || open == "both", crease);
         }
         if (inside) for (Mesh::Tri& t : k.tris) { std::swap(t.c[1], t.c[2]); for (auto& q : t.c) q.n = -q.n; }
         out.skins.push_back(std::move(k));
@@ -483,10 +487,26 @@ private:
         return keys;
     }
 
-    static Blend blendOf(Args& a) {
+    // `up` must stand clear of the path, or the section's direction is anyone's guess and flips between keys. Round sections
+    // look the same either way, so they get another; for the rest it is the author's to say
+    static Vec3 steadyUp(const std::vector<Section>& keys, const Vec3& up, const Loc& l) {
+        const Vec3 u = normalized(up, {0, 0, 1});
+        auto worst = [&](const Vec3& v) { double w = 0; for (size_t i = 0; i < keys.size(); ++i) w = std::max(w, std::fabs(dot(v, spineAt(keys, v, double(i)).T))); return w; };
+        if (worst(u) < 0.985) return u;
+        double least = 1;
+        for (size_t i = 0; i < keys.size(); ++i) least = std::min(least, std::fabs(dot(u, spineAt(keys, u, double(i)).T)));
+        if (least > 1 - 1e-9) return u;      // dead straight along `up`: always the same way round
+        for (const Section& k : keys) if (k.corner >= 0 || std::fabs(k.side - k.front) > 1e-9 || std::fabs(k.side - k.back) > 1e-9)
+            throw Error(l, "up= points along the path here, so the section could turn any way: give an up= that stands clear of it");
+        Vec3 best = u;
+        for (const Vec3& v : {Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}}) if (worst(v) < worst(best)) best = v;
+        return best;
+    }
+    static double creaseOf(double drawn, double facet) { return drawn + (std::min(drawn, 14.0) - drawn) * facet; }   // facets shade flat
+    Blend blendOf(Args& a) const {
         if (a.has("blend") && a.has("bevel")) { throw Error("use either blend= or bevel=, not both"); }
         if (a.has("bevel")) return {a.least0("bevel", 0), true};
-        return {a.least0("blend", 0), false};
+        return {a.least0("blend", 0), false, facet_};
     }
     static void apply(Solid& s, FieldP f, Op op, Blend b, const Loc& l) {
         if (!s.f) { if (op != Op::Add) throw Error(l, "there is nothing here yet to cut"); s.f = std::move(f); return; }
@@ -545,19 +565,19 @@ private:
             place = Xf::move((p + q) * 0.5) * Xf::turn(aimZ(q - p)) * place;
         };
         FieldP f; bool kids = false;
-        if (n == "box") { const Vec3 z = a.needVec("size"); if (std::min({z.x, z.y, z.z}) <= 0) throw Error(s.loc, "size= must be more than 0"); const double r = a.least0("round", 0); f = makeBox(z, r, a.least0("chamfer", 0)); }
-        else if (n == "sphere") { const double r = a.positive("r"); f = makeEllipsoid({r, r, r}); }
-        else if (n == "ellipsoid") { const Vec3 r = a.needVec("r"); if (std::min({r.x, r.y, r.z}) <= 0) throw Error(s.loc, "r= must be more than 0"); f = makeEllipsoid(r); }
-        else if (n == "cylinder") { double L = 0; span(L); const double r = a.positive("r"), r2 = a.least0("r2", r), rd = a.least0("round", 0); f = makeCylinder(r, r2, L, rd, a.least0("chamfer", 0)); }
-        else if (n == "capsule") { double L = 0; span(L); const double r = a.positive("r"); f = makeCapsule(r, a.least0("r2", r), L); }
+        if (n == "box") { const Vec3 z = a.needVec("size"); if (std::min({z.x, z.y, z.z}) <= 0) throw Error(s.loc, "size= must be more than 0"); const double r = a.least0("round", 0); const double ch = a.least0("chamfer", 0); f = makeBox(z, r, ch); if (r > 0 && ch <= 0) f = mixed(f, makeBox(z, 0, r * kFlat), facet_); }
+        else if (n == "sphere") { const double r = a.positive("r"); f = mixed(makeEllipsoid({r, r, r}), makeFacetedEllipsoid({r, r, r}), facet_); }
+        else if (n == "ellipsoid") { const Vec3 r = a.needVec("r"); if (std::min({r.x, r.y, r.z}) <= 0) throw Error(s.loc, "r= must be more than 0"); f = mixed(makeEllipsoid(r), makeFacetedEllipsoid(r), facet_); }
+        else if (n == "cylinder") { double L = 0; span(L); const double r = a.positive("r"), r2 = a.least0("r2", r), rd = a.least0("round", 0); const double ch = a.least0("chamfer", 0); f = makeCylinder(r, r2, L, rd, ch); if (rd > 0 && ch <= 0) f = mixed(f, makeCylinder(r, r2, L, 0, rd * kFlat), facet_); }
+        else if (n == "capsule") { double L = 0; span(L); const double r = a.positive("r"); const double r2 = a.least0("r2", r); f = mixed(makeCapsule(r, r2, L), makeFacetedCapsule(r, r2, L), facet_); }
         else if (n == "torus") { const double R = a.positive("R"); f = makeTorus(R, a.positive("r")); }
         else if (n == "plane") f = makeHalfspace();   // solid behind the plane: dir= points out of the solid
         else if (n == "sweep") {
             kids = true;
             const double cap = a.least0("cap", 0), c0 = a.least0("cap0", cap), c1 = a.least0("cap1", cap);
-            const Vec3 up = a.vec("up", {0, 0, 1});
             const std::vector<Section> keys = sweepKeys(s, a, x, x.xf * place);
-            f = makeSweep(keys, up, c0, c1);
+            const Vec3 up = steadyUp(keys, a.vec("up", {0, 0, 1}), s.loc);
+            f = mixed(makeSweep(keys, up, c0, c1), makeFacetedSweep(keys, up, c0, c1), facet_);
         } else {
             kids = true;
             const bool rev = n == "revolve", smooth = a.num("smooth", 0) != 0;
@@ -570,6 +590,7 @@ private:
             if (rev) for (const auto& p : pts) if (p.p.x < 0) throw Error(s.loc, "revolve points are (radius, z): the radius can't be negative");
             const std::vector<P2> o = outline(pts, smooth);
             f = rev ? makeRevolve(o) : makeExtrude(o, depth, rd, ch, taper);
+            if (facet_ > 0 && !rev) f = mixed(f, makeExtrude(outline(pts, false, true, 90), depth, 0, ch > 0 ? ch : rd * kFlat, taper), facet_);   // corners cut across, straight between points
         }
         a.done(kids);
         apply(*x.solid, transformed(f, x.toBody * x.xf * place), Op::Add, b, s.loc);
@@ -580,6 +601,8 @@ private:
     const std::map<QString, Vec3>* pose_;
     std::map<QString, double> overrides_;
     double sweepPower_ = 2, sweepCorner_ = -1;
+    double facet_ = 0;                            // of the body being read
+    static constexpr double kFlat = 0.6;          // a chamfer that takes off about what a rounding of 1 does
     bool strict_;
     bool childrenUsed_ = false;
 };

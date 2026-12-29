@@ -1,17 +1,22 @@
-# The Metis's four cockpit displays, from one housing. Glass sizes match the screens in assets/ships/metis.ship.json.
+# The Metis's four cockpit displays. The side pair share a handed housing; the other two are simpler. Glass sizes match the screens in assets/ships/metis.ship.json.
 import "../lib/housings.forge"
+import "../lib/side-display.forge"
 
 part "cockpit/display-left" {
   name "Left display"; category cockpit; attach "cockpit.display"
-  description "Side display in a hooded housing with soft keys (Display0)."
+  description "Left display in a visored slab with an outboard control spine (Display0)."
   spec mass_kg=0
-  use display-housing display=0 w=387.5mm h=242.5mm keys=6
+  param visor=34mm
+  slider "visor" min=12mm max=60mm
+  use side-display display=0 side=1 visor=(visor)
 }
 part "cockpit/display-right" {
   name "Right display"; category cockpit; attach "cockpit.display"
-  description "Side display in a hooded housing with soft keys (Display2)."
+  description "Right display in a visored slab with an outboard control spine (Display2)."
   spec mass_kg=0
-  use display-housing display=2 w=387.5mm h=242.5mm keys=6
+  param visor=34mm
+  slider "visor" min=12mm max=60mm
+  use side-display display=2 side=-1 visor=(visor)
 }
 part "cockpit/display-center" {
   name "Centre display"; category cockpit; attach "cockpit.display"

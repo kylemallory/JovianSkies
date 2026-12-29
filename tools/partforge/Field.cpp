@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <array>
 #include <cmath>
+#include <map>
 
 namespace forge {
 
@@ -57,6 +59,10 @@ static double blendMin(double a, double b, Blend k) {
     return std::min(a, b) - h * h * w * 0.25;
 }
 double combine(Op op, Blend k, double a, double c) {
+    if (k.facet > 0 && !k.chamfer && k.r > 0) {   // from a fillet toward a flat chamfer
+        const double flat = combine(op, {k.r, true}, a, c);
+        return k.facet >= 1 ? flat : flat * k.facet + combine(op, {k.r}, a, c) * (1 - k.facet);
+    }
     switch (op) {
     case Op::Add: return blendMin(a, c, k);
     case Op::Cut: return -blendMin(-a, c, k);
@@ -235,6 +241,72 @@ struct CombineF : Field {
         return combine(op, k, da, b->d(p));
     }
 };
+
+// A closed triangle mesh as a solid. The sign comes from angle-weighted normals of the nearest face, edge or corner.
+struct PolyF : Field {
+    struct T { Vec3 p[3], n, e[3], v[3], mid; double r; };   // e: across the edge from p[k]; v: at p[k]
+    std::vector<T> t;
+    PolyF(const std::vector<Vec3>& P, const std::vector<std::array<int, 3>>& F) {
+        std::vector<Vec3> vn(P.size());
+        std::map<std::pair<int, int>, Vec3> en;
+        auto key = [](int a, int b) { return std::pair(std::min(a, b), std::max(a, b)); };
+        for (const auto& f : F) {
+            const Vec3 n = normalized(cross(P[size_t(f[1])] - P[size_t(f[0])], P[size_t(f[2])] - P[size_t(f[0])]));
+            for (size_t k = 0; k < 3; ++k) {
+                const int a = f[k], b = f[(k + 1) % 3], c = f[(k + 2) % 3];
+                en[key(a, b)] += n;
+                vn[size_t(a)] += n * std::acos(std::clamp(dot(normalized(P[size_t(b)] - P[size_t(a)]), normalized(P[size_t(c)] - P[size_t(a)])), -1.0, 1.0));
+            }
+        }
+        for (const Vec3& p : P) box.add(p);
+        for (const auto& f : F) {
+            T q;
+            for (size_t k = 0; k < 3; ++k) { q.p[k] = P[size_t(f[k])]; q.v[k] = vn[size_t(f[k])]; q.e[k] = en[key(f[k], f[(k + 1) % 3])]; }
+            q.n = cross(q.p[1] - q.p[0], q.p[2] - q.p[0]);
+            if (norm(q.n) < 1e-16) continue;
+            q.mid = (q.p[0] + q.p[1] + q.p[2]) / 3;
+            q.r = std::sqrt(std::max({norm2(q.p[0] - q.mid), norm2(q.p[1] - q.mid), norm2(q.p[2] - q.mid)}));
+            t.push_back(q);
+        }
+    }
+    double d(const Vec3& p) const override {
+        double best = 1e30, root = 1e15, sign = 1;
+        for (const T& q : t) {
+            const double reach = root + q.r;
+            if (norm2(p - q.mid) > reach * reach) continue;
+            Vec3 c, n;
+            const Vec3 in = cross(q.n, q.p[1] - q.p[0]), in1 = cross(q.n, q.p[2] - q.p[1]), in2 = cross(q.n, q.p[0] - q.p[2]);
+            if (dot(p - q.p[0], in) >= 0 && dot(p - q.p[1], in1) >= 0 && dot(p - q.p[2], in2) >= 0) { n = q.n; c = p - q.n * (dot(p - q.p[0], q.n) / norm2(q.n)); }
+            else {
+                double bd = 1e30;
+                for (size_t k = 0; k < 3; ++k) {
+                    const Vec3 a = q.p[k], ab = q.p[(k + 1) % 3] - a;
+                    const double w = std::clamp(dot(p - a, ab) / norm2(ab), 0.0, 1.0);
+                    const Vec3 x = a + ab * w;
+                    if (const double dd = norm2(p - x); dd < bd) { bd = dd; c = x; n = w <= 0 ? q.v[k] : w >= 1 ? q.v[(k + 1) % 3] : q.e[k]; }
+                }
+            }
+            if (const double dd = norm2(p - c); dd < best) { best = dd; root = std::sqrt(dd); sign = dot(p - c, n) < 0 ? -1 : 1; }
+        }
+        return sign * root;
+    }
+};
+// Rings of eight points each, first to last along the axis, closed at both ends
+FieldP polyOf(const std::vector<std::array<Vec3, 8>>& rings) {
+    std::vector<Vec3> P; std::vector<std::array<int, 3>> F;
+    for (const auto& r : rings) P.insert(P.end(), r.begin(), r.end());
+    const int R = int(rings.size());
+    for (int i = 0; i + 1 < R; ++i) for (int k = 0; k < 8; ++k) {
+        const int a = i * 8 + k, b = i * 8 + (k + 1) % 8;
+        F.push_back({a, b, b + 8}); F.push_back({a, b + 8, a + 8});
+    }
+    for (int k = 1; k < 7; ++k) { F.push_back({0, k + 1, k}); F.push_back({(R - 1) * 8, (R - 1) * 8 + k, (R - 1) * 8 + k + 1}); }
+    return std::make_shared<PolyF>(P, F);
+}
+constexpr double kOct = 0.41421356;   // an octagon's half side over its half width
+
+struct MixF : Field { FieldP a, b; double t; double d(const Vec3& p) const override { return a->d(p) * (1 - t) + b->d(p) * t; } };
+
 struct OffsetF : Field { FieldP f; double r; double d(const Vec3& p) const override { return f->d(p) - r; } };
 struct ShellF : Field { FieldP f; double t; double d(const Vec3& p) const override { const double a = f->d(p); return std::max(a, -a - t); } };
 struct GrooveF : Field {
@@ -338,6 +410,47 @@ FieldP transformed(FieldP f, const Xf& x) {
     auto r = std::make_shared<XformF>();
     for (int i = 0; i < 8; ++i) r->box.add(x.map({i & 1 ? f->box.hi.x : f->box.lo.x, i & 2 ? f->box.hi.y : f->box.lo.y, i & 4 ? f->box.hi.z : f->box.lo.z}));
     r->inv = x.inverse(); r->s = x.scale(); r->f = std::move(f);
+    return r;
+}
+FieldP makeFacetedSweep(const std::vector<Section>& keys, const Vec3& up, double cap0, double cap1) {
+    const double last = double(keys.size() - 1);
+    auto ring = [&](double u, double inset) {
+        const SpinePoint s = spineAt(keys, up, u);
+        const double a = std::max(s.side - inset, 1e-5), f = std::max(s.front - inset, 1e-5), b = std::max(s.back - inset, 1e-5), m = std::min({s.side, s.front, s.back});
+        const double cut = std::min(s.corner >= 0 ? s.corner * 0.6 : 2 * (1 - std::pow(2, -1 / s.power)) * m, 0.9 * std::min({a, f, b}));   // through the curve's own corner point
+        std::array<Vec3, 8> r;
+        const double q[8][2] = {{a, f - cut}, {a - cut, f}, {cut - a, f}, {-a, f - cut}, {-a, cut - b}, {cut - a, -b}, {a - cut, -b}, {a, cut - b}};
+        for (size_t k = 0; k < 8; ++k) r[k] = s.p + s.X * q[k][0] + s.Y * q[k][1];
+        return r;
+    };
+    auto inward = [&](bool end, double cap) {   // how far along the end span `cap` metres is
+        const double span = norm(keys[end ? keys.size() - 2 : 1].at - keys[end ? keys.size() - 1 : 0].at);
+        return std::min(cap / span, 0.45);
+    };
+    std::vector<std::array<Vec3, 8>> r;
+    if (cap0 > 0) { r.push_back(ring(0, cap0 * 0.6)); r.push_back(ring(inward(false, cap0 * 0.6), 0)); } else r.push_back(ring(0, 0));
+    for (size_t i = 1; i + 1 < keys.size(); ++i) r.push_back(ring(double(i), 0));
+    if (cap1 > 0) { r.push_back(ring(last - inward(true, cap1 * 0.6), 0)); r.push_back(ring(last, cap1 * 0.6)); } else r.push_back(ring(last, 0));
+    return polyOf(r);
+}
+static std::array<Vec3, 8> octagon(double x, double y, double z) {
+    const double s = kOct;
+    return {Vec3{x, y * s, z}, {x * s, y, z}, {-x * s, y, z}, {-x, y * s, z}, {-x, -y * s, z}, {-x * s, -y, z}, {x * s, -y, z}, {x, -y * s, z}};
+}
+FieldP makeFacetedCapsule(double r0, double r1, double L) {
+    const double h = L / 2, s = kOct;
+    return polyOf({octagon(r0 * s, r0 * s, -h - r0), octagon(r0, r0, -h - r0 * s), octagon(r1, r1, h + r1 * s), octagon(r1 * s, r1 * s, h + r1)});
+}
+FieldP makeFacetedEllipsoid(const Vec3& r) {
+    const double s = kOct;
+    return polyOf({octagon(r.x * s, r.y * s, -r.z), octagon(r.x, r.y, -r.z * s), octagon(r.x, r.y, r.z * s), octagon(r.x * s, r.y * s, r.z)});
+}
+FieldP mixed(FieldP a, FieldP b, double t) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    auto r = std::make_shared<MixF>();
+    r->box = a->box; r->box.add(b->box);
+    r->a = std::move(a); r->b = std::move(b); r->t = t;
     return r;
 }
 FieldP combined(FieldP a, FieldP b, Op op, Blend k) {

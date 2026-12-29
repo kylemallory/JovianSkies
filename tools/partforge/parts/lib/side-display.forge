@@ -1,0 +1,98 @@
+# The side displays' housing: a machined slab whose clipped corners carry on the screen's own graphics. It is handed:
+# the outboard side has a control spine, and the visor wraps that side only, so it never hides the glass from the seat.
+# The glass is in the XY plane facing -Z (the pilot), centred on the origin. side=1 puts the outboard side at +X (left).
+import "controls.forge"
+import "housings.forge"
+
+material SlabGrey   color="#383d44" metal=0.55 rough=0.42
+material SlabDark   color="#1d2024" metal=0.3  rough=0.6
+material KeyGlow    color="#04090b" metal=0    rough=0.5 emissive="#3fb4dc" glow=0.5
+
+component side-display {
+  param display=0 side=1 w=387.5mm h=242.5mm
+  param visor=34mm keys=5            # visor: its reach toward the pilot. keys: one under each cell of the screen's bottom row
+
+  # The slab's edges: I inboard, O outboard, T top, B bottom
+  let I=(w / 2 + 13mm) O=(w / 2 + 36mm) T=(h / 2 + 13mm) B=(h / 2 + 23mm)
+  let sx=(w / 2 + 19.5mm)            # the spine's middle
+
+  screen (display) size=(w, h) corner=2mm at=(0, 0, -0.5mm)
+
+  body SlabGrey name=slab detail=2mm tolerance=0.5mm crease=25 {
+    extrude depth=24mm at=(0, 0, 4mm) chamfer=4mm { use slab-outline side=(side) I=(I) O=(O) T=(T) B=(B) }
+    # the control spine stands proud of the slab
+    extrude depth=14mm at=(0, 0, -7mm) chamfer=3mm {
+      point (side * (w / 2 + 7mm)) (T - 34mm); point (side * (O - 4mm)) (T - 44mm)
+      point (side * (O - 4mm)) (-B + 58mm); point (side * (w / 2 + 7mm)) (-B + 36mm)
+    }
+    # the back: a tapered pod
+    extrude depth=44mm at=(side * 10mm, 0, 34mm) taper=0.74 { use slab-outline side=(side) I=(I - 28mm) O=(O - 34mm) T=(T - 24mm) B=(B - 28mm) }
+    # the opening, clipped like the graphics, its edge bevelled down to the glass
+    cut bevel=5mm { extrude depth=30mm at=(0, 0, -15mm) { use clipped W=(w / 2 - 0.5mm) H=(h / 2 - 0.5mm) c=9mm } }
+    # a channel for the keys
+    cut bevel=1.5mm { box size=(w * 0.93, 7.6mm, 6mm) at=(0, -h / 2 - 15mm, -8mm) }
+    paint SlabDark { box size=(w * 0.93 + 4mm, 10.6mm, 6mm) at=(0, -h / 2 - 15mm, -5.6mm) }
+    paint BezelEdge { extrude depth=9mm at=(0, 0, -3.4mm) { use clipped W=(w / 2 + 5.4mm) H=(h / 2 + 5.4mm) c=11.4mm } }
+  }
+
+  # ---- Visor: a sleeve round the slab's top and outboard edge, deepest at that corner and dying away inboard ----
+  body SlabDark name="visor" detail=2.5mm tolerance=0.5mm crease=25 {
+    extrude depth=(visor + 16mm) at=(0, 0, 4mm - visor / 2) { use slab-outline side=(side) I=(I) O=(O + 4.5mm) T=(T + 4.5mm) B=(B) }
+    cut { extrude depth=(visor + 60mm) { use slab-outline side=(side) I=(I + 20mm) O=(O - 0.2mm) T=(T - 0.2mm) B=(B + 20mm) } }
+    # seen from the side: the roof's full depth, the cheek raked back down to the spine
+    common { extrude depth=(I + O + 60mm) rot=(0, 90, 0) {
+      point -10mm (T + 9mm); point (visor) (T + 9mm); point (visor) (T - 8mm); point 12mm (T - 74mm); point 5mm (T - 82mm); point -10mm (T - 82mm)
+    } }
+    cut { plane at=(-side * I, 0, -10mm) dir=(side * (visor - 10mm) / (I + O), 0, 1) }
+  }
+
+  # ---- Outboard controls ----
+  group at=(side * sx, 0, -14mm) rot=(0, 180, 0) {
+    use rotary at=(0, T - 62mm, 0) r=8.5mm
+    repeat 4 as=i {
+      group at=(0, 18mm - i * 19mm, 0) {
+        block SlabDark name=soft-key size=(17mm, 13mm, 5mm) chamfer=1.5mm
+        block KeyGlow name=key-light size=(8mm, 1.4mm, 0.8mm) at=(0, 0, 2.6mm)
+      }
+    }
+  }
+
+  # ---- Keys under the screen's bottom cells ----
+  repeat (keys) as=i {
+    let kx=((i - (keys - 1) / 2) * w * 0.932 / keys)
+    block SlabDark name=key size=(w * 0.932 / keys - 9mm, 6mm, 6mm) at=(kx, -h / 2 - 15mm, -7mm)
+    block KeyGlow name=key-light size=(14mm, 1.3mm, 0.8mm) at=(kx, -h / 2 - 15mm, -10.2mm)
+  }
+
+  # ---- Fixings, and the arm's knuckle ----
+  group rot=(0, 180, 0) {
+    use bolt at=(side * (I - 7mm), T - 22mm, 8mm) r=2.8mm height=1.4mm
+    use bolt at=(side * (I - 7mm), -B + 24mm, 8mm) r=2.8mm height=1.4mm
+    use bolt at=(-side * (O - 12mm), T - 25mm, 8mm) r=2.8mm height=1.4mm
+    use bolt at=(-side * (O - 14mm), -B + 41mm, 8mm) r=2.8mm height=1.4mm
+  }
+  repeat 7 as=i { block SlabDark name=fin size=(3mm, h * 0.46, 10mm) at=(side * 10mm + (i - 3) * 22mm, 14mm, 58mm) }
+  turn BezelEdge name=knuckle sides=12 at=(side * 10mm, -h * 0.32, 0) { point 0 50mm; point 17mm 50mm; point 17mm 62mm; point 12mm 68mm; point 0 68mm }
+  socket arm type="cockpit.display-arm" at=(side * 10mm, -h * 0.32, 68mm)
+}
+
+# A rectangle with its corners cut off
+component clipped {
+  param W=0.1 H=0.1 c=9mm
+  point (-W + c) (H); point (W - c) (H); point (W) (H - c); point (W) (-H + c)
+  point (W - c) (-H); point (-W + c) (-H); point (-W) (-H + c); point (-W) (H - c)
+}
+# The slab: small clips inboard, larger ones outboard, the largest at the outboard foot
+component slab-outline {
+  param side=1 I=0.1 O=0.1 T=0.1 B=0.1
+  point (-side * (I - 15mm)) (T); point (side * (O - 24mm)) (T); point (side * O) (T - 24mm)
+  point (side * O) (-B + 44mm); point (side * (O - 34mm)) (-B); point (-side * (I - 18mm)) (-B)
+  point (-side * I) (-B + 18mm); point (-side * I) (T - 15mm)
+}
+# A knurled rotary selector with a lit index
+component rotary {
+  param r=9mm
+  turn BezelEdge name=collar sides=12 open=1 { point (r + 2mm) 0; point (r + 1.5mm) 2.5mm; point (r) 2.5mm }
+  turn SlabDark name=knob sides=12 flat=1 open=1 { point (r) 1mm; point (r * 0.92) 11mm; point (r * 0.75) 13mm; point 0 13mm }
+  block KeyGlow name=index size=(1.4mm, r * 0.6, 0.8mm) at=(0, r * 0.4, 13mm)
+}
