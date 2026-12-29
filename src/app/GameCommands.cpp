@@ -271,6 +271,19 @@ void GameWindow::registerCommands() {
     c.addCommand("hangar.prev", "", "Previous ship in the hangar.", [this](const QStringList&) { return cmd_.execute("cycle hangar.ship -1"); });
     c.addCommand("hangar.skin.next", "", "Next skin for the hangar ship.", [this](const QStringList&) { return cmd_.execute("cycle hangar.skin"); });
     c.addCommand("target.cycle", "", "Lock the next hostile target (again to release).", [this](const QStringList&) { cycleTarget(); return QString(); });
+    c.addCommand("drone.place", "<bearing deg> <range m> [elevation deg]",
+                 "Place one hostile drone relative to your view (bearing positive left, 180 = astern). Alone only: for staging shots and tests.",
+                 [this](const QStringList& a) {
+        for (const RemoteShip& r : world_.remotes)
+            if (!r.drone) return QString("error: only when you're alone");
+        if (!world_.self.alive) return QString("error: not while dead");
+        const double b = a.value(0, "0").toDouble() * kDeg, rng = a.value(1, "2000").toDouble(), e = a.value(2, "0").toDouble() * kDeg;
+        const Ship& s = world_.ship;
+        const Vec3 dir = s.qPod.rotate(Vec3{std::sin(b) * std::cos(e), std::sin(e), std::cos(b) * std::cos(e)});   // pod frame: +X left
+        const Vec3 at = s.bodyOrigin() + dir * std::max(50.0, rng);
+        const int id = world_.addDrone(at, s.vel, s.bodyOrigin() - at);
+        return QString("drone %1 placed").arg(id);
+    });
     c.addCommand("coilgun.fire", "", "Fire the coilgun: the body swings onto your aim first.", [this](const QStringList&) { ++coilTrigger_; return QString(); });
     c.addCommand("game.restart", "", "Restart a solo game (drones back to level 1).", [this](const QStringList&) {
         for (const RemoteShip& r : world_.remotes)

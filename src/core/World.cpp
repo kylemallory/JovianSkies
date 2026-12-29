@@ -175,22 +175,27 @@ void World::startWave() {
             if (clear >= kSpawnClear + 1000) break;
         }
         if (bestClear < 0) pos = normalized(zonePos, {0, 1, 0}) * (norm(zonePos) + 10000);
-        const Vec3 vel = zoneVel + randDir() * 3.0;
-        const Vec3 look = normalized(zonePos - pos);
-        Vec3 u = normalized(pos);
-        if (std::fabs(dot(u, look)) > 0.99) u = {1, 0, 0};
-        const Vec3 X = normalized(cross(u, look));
-        Drone dr{nextDroneId_++, L, Ship{}, DroneAI{}};
-        dr.ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
-        RemoteShip rs;
-        rs.id = dr.id;
-        rs.name = "DRONE L" + std::to_string(L);
-        rs.faction = kDroneFaction;
-        rs.drone = true;
-        rs.pos = dr.ship.bodyOrigin(); rs.vel = dr.ship.vel; rs.q = dr.ship.q; rs.qPod = dr.ship.qPod;
-        remotes.push_back(rs);
-        drones.push_back(dr);
+        addDrone(pos, zoneVel + randDir() * 3.0, normalized(zonePos - pos));
     }
+}
+
+int World::addDrone(const Vec3& pos, const Vec3& vel, const Vec3& lookDir) {
+    const Vec3 look = normalized(lookDir, {0, 0, 1});
+    Vec3 u = normalized(pos, {0, 1, 0});
+    if (std::fabs(dot(u, look)) > 0.99) u = {1, 0, 0};
+    const Vec3 X = normalized(cross(u, look));
+    const int L = std::max(1, droneLevel);
+    Drone dr{nextDroneId_++, L, Ship{}, DroneAI{}};
+    dr.ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
+    RemoteShip rs;
+    rs.id = dr.id;
+    rs.name = "DRONE L" + std::to_string(L);
+    rs.faction = kDroneFaction;
+    rs.drone = true;
+    rs.pos = dr.ship.bodyOrigin(); rs.vel = dr.ship.vel; rs.q = dr.ship.q; rs.qPod = dr.ship.qPod;
+    remotes.push_back(rs);
+    drones.push_back(dr);
+    return dr.id;
 }
 
 void World::spawnLocal() {

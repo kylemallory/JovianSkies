@@ -536,9 +536,13 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
         label(p, ctr + QPointF(3, -scale(km * 1000) + 10), QString::number(km, 'g', 2), QColor(90, 130, 140, 170), kFine);
     }
     label(p, ctr + QPointF(-R, -R + 4), "RADAR 20 km", QColor(120, 200, 230, 200), kFine, true);
-    // Field of view wedge
+    // Astern, shaded (the 120 degrees you can't see without turning your head), and the view's wedge
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(255, 120, 80, 26));
+    p.drawPie(QRectF(ctr.x() - R, ctr.y() - R, 2 * R, 2 * R), 210 * 16, 120 * 16);
+    p.setBrush(Qt::NoBrush);
     const double half = std::atan(std::tan(c.fov * kDeg / 2) * c.size.width() / std::max(1, c.size.height()));
-    p.setPen(QPen(QColor(120, 200, 230, 70), 1));
+    p.setPen(QPen(QColor(120, 200, 230, 130), 1.2));
     p.drawLine(ctr, ctr + QPointF(std::sin(half), -std::cos(half)) * R);
     p.drawLine(ctr, ctr + QPointF(-std::sin(half), -std::cos(half)) * R);
     p.setPen(QPen(kAmber, 1.5));
@@ -808,14 +812,18 @@ std::vector<Row> pick(const std::vector<Row>& all, std::initializer_list<const c
 void taskSystemsBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
     const Ship& s = c.world->ship;
     screenTitle(p, area, "SYSTEMS");
-    std::vector<Row> rs = pick(systemsRows(s), {"Coilgun", "Main drives", "Propellant", "Delta-v", "Heat sink", "Radiators"});
+    // Complements the console strip (ammo, propellant, heat, radiators): the gun and heat stay, as they matter most
+    // in a fight; the rest is what the strip doesn't show
+    std::vector<Row> rs = pick(systemsRows(s), {"Coilgun", "Main drives", "Delta-v", "Max accel", "Gimbal", "Heat sink"});
     for (Row& r : rs) {
+        if (r.k.startsWith("Gimbal")) r.k = "Gimbal";
         if (r.k.startsWith("Coilgun")) r.k = "Coilgun";   // the value says L | R
         if (r.k.startsWith("Heat") && s.heat > 0.7 * s.spec->heatMax && r.col != kWarn) r.col = kAmber;   // caution before warning
         if (r.k.startsWith("Radiators") && r.v == "OUT") { r.v = "DEPLOYED"; r.col = kGreen; }   // shedding heat
     }
     briefRows(p, area, rs, 46, area.height() - 30);
-    bar(p, QRectF(16, area.height() - 20, area.width() - 32, 10), s.heat / s.spec->heatMax, s.heat > 0.8 * s.spec->heatMax ? kWarn : kAmber);
+    label(p, QPointF(16, area.height() - 10), "HEAT", QColor(150, 160, 170), kFine);
+    bar(p, QRectF(60, area.height() - 20, area.width() - 76, 10), s.heat / s.spec->heatMax, s.heat > 0.8 * s.spec->heatMax ? kWarn : kAmber);
 }
 
 // The console strip: four cells, each a small label over a large value, readable from the seat at a glance
@@ -828,12 +836,14 @@ void taskStatusBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
         Row r = rs[i];
         if (i == 0) r.v = r.v.section(' ', 0, 2).remove(' ').replace('|', '/');   // "24/24"
         if (r.k.startsWith("Heat") && s.heat > 0.7 * s.spec->heatMax && r.col != kWarn) r.col = kAmber;
-        if (r.k.startsWith("Radiators")) { if (r.v == "OUT") { r.v = "OUT"; r.col = kGreen; } }
+        if (r.k.startsWith("Radiators") && r.v == "OUT") { r.v = "DEPLOYED"; r.col = kGreen; }   // the same word as everywhere
         const QRectF cell(i * cw, 0, cw, area.height());
         p.setFont(mono(int(area.height() * 0.2)));
         p.setPen(QColor(182, 192, 202));
         p.drawText(cell.adjusted(0, 4, 0, -area.height() * 0.6), Qt::AlignCenter, names[i]);
-        p.setFont(mono(int(area.height() * 0.36), true));
+        int px = int(area.height() * 0.36);
+        while (px > 10 && QFontMetrics(mono(px, true)).horizontalAdvance(r.v) > cw - 12) --px;   // fit the cell
+        p.setFont(mono(px, true));
         p.setPen(r.col);
         p.drawText(cell.adjusted(4, area.height() * 0.35, -4, -4), Qt::AlignCenter, r.v);
         if (i) { p.setPen(QPen(kDim, 1.5)); p.drawLine(QPointF(cell.left(), 12), QPointF(cell.left(), area.height() - 12)); }
@@ -858,7 +868,7 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
             const double range = norm(d), closure = -dot(w.focusVel() - s.vel, d) / std::max(1.0, range);   // m/s, + closing
             const double slug = s.spec->coilguns.slugSpeed;
             rs.resize(3);
-            rs.push_back({"Closure", fmt(closure, 0) + " m/s", closure > 0 ? kAmber : kText});
+            rs.push_back({"Closure", fmt(closure, 0) + " m/s", closure > 0.5 ? kAmber : kText});
             rs.push_back({"Slug time", slug > 0 ? fmt(range / (slug + std::max(0.0, closure)), 2) + " s" : QString("—")});
             if (closure > 1) rs.push_back({"Intercept", fmt(range / closure, 0) + " s"});
         }
@@ -1037,7 +1047,7 @@ void taskAlerts(QPainter& p, const QSizeF&, const HudContext& c) {
     }
     for (int i = 0; i < c.toasts.size(); ++i) {
         p.setFont(mono(kBody, true));
-        p.setPen(kAmber);
+        p.setPen(QColor(215, 225, 232));   // notices in white: amber is for cautions
         p.drawText(QRectF(W / 2.0 - 300, toastTop + i * 24, 600, 22), Qt::AlignCenter, c.toasts[i]);
     }
 }
@@ -1095,7 +1105,7 @@ void taskWarp(QPainter& p, const QSizeF& area, const HudContext& c) {
 }
 
 void taskScore(QPainter& p, const QSizeF&, const HudContext& c) {
-    label(p, QPointF(6, 18), QString("KILLS %1   DEATHS %2").arg(c.world->self.kills).arg(c.world->self.deaths), kAmber, kBody, true);
+    label(p, QPointF(6, 18), QString("KILLS %1   DEATHS %2").arg(c.world->self.kills).arg(c.world->self.deaths), QColor(170, 180, 190), kBody, true);   // amber is for cautions
 }
 
 void taskFooter(QPainter& p, const QSizeF& area, const HudContext& c) {

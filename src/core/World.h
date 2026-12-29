@@ -196,6 +196,9 @@ public:
     unsigned lives = 0;   // spawnLocal calls: sent with our state, so the host knows a respawn moved us (Conformance)
     // Host: place the next wave's zone and launch its drones.
     void startWave();
+    // Host: one drone of the current level at pos, moving at vel, nose toward look. Returns its id. (Waves use it;
+    // so does staging a fight for screenshots and tests.)
+    int addDrone(const Vec3& pos, const Vec3& vel, const Vec3& look);
     // Visual-only: an explosion with debris (also used for replicated deaths).
     void explode(const Vec3& pos, const Vec3& vel);
 

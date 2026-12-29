@@ -342,6 +342,23 @@ static void testDroneWaves() {
     CHECK(w.drones[0].level == 2);
 }
 
+// addDrone places one hostile drone where asked (waves use it; so does staging a fight for screenshots).
+static void testAddDrone() {
+    World w;
+    w.dronesPassive = true;
+    w.reset();
+    const Vec3 at = w.ship.bodyOrigin() + Vec3{0, 0, 3000};
+    const int id = w.addDrone(at, w.ship.vel, w.ship.bodyOrigin() - at);
+    CHECK(isDroneId(id) && w.drones.size() == 1 && w.drones[0].id == id);
+    const RemoteShip* r = w.remote(id);
+    CHECK(r && r->drone && r->faction == kDroneFaction);
+    CHECK(r && norm(r->pos - at) < 5);
+    CHECK(w.drones[0].level == w.droneLevel);
+    CHECK(w.hostile(id));
+    // nose toward the look direction
+    CHECK(dot(w.drones[0].ship.q.rotate({0, 0, 1}), normalized(w.ship.bodyOrigin() - at)) > 0.99);
+}
+
 // A drone crashing (or scuttling) is not a kill.
 static void testDroneCrashNotCounted() {
     World w;
@@ -1418,6 +1435,7 @@ int main(int argc, char** argv) {
         {"testInhibit", testInhibit, Tier::Fast},
         {"testFullThrustTowardAim", testFullThrustTowardAim, Tier::Fast},
         {"testDroneWaves", testDroneWaves, Tier::Fast},
+        {"testAddDrone", testAddDrone, Tier::Fast},
         {"testDroneCrashNotCounted", testDroneCrashNotCounted, Tier::Fast},
         {"testDroneLoitersThenEngages", testDroneLoitersThenEngages, Tier::Fast},
         {"testDroneAvoidsIo", testDroneAvoidsIo, Tier::Fast},
