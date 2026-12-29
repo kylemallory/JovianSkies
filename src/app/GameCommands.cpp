@@ -30,6 +30,9 @@ bind T target.cycle; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radia
 bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
 bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
 bind F3 "display.cycle cockpit.left systems navigation"; bind F4 "display.cycle cockpit.right targeting navigation"
+bind KP_7 "display.assign navigation cockpit.left"; bind KP_4 "display.assign targeting cockpit.left"; bind KP_1 "display.assign systems cockpit.left"
+bind KP_8 "display.assign ship cockpit.center"; bind KP_5 "display.assign radar.screen cockpit.center"; bind KP_2 "display.assign armament cockpit.center"
+bind KP_9 "display.assign navigation cockpit.right"; bind KP_6 "display.assign targeting cockpit.right"; bind KP_3 "display.assign armament cockpit.right"
 bind . "cycle time.warp"; bind , "time.warp 1"; bind J "cycle nav.target"; bind U autopilot.toggle
 bind HOME view.home; bind PGUP "inc ship.exhaust_kms 10"; bind PGDN "inc ship.exhaust_kms -10"
 bind = "view.zoom -5"; bind + "view.zoom -5"; bind - "view.zoom 5"

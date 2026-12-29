@@ -24,6 +24,7 @@ struct HudContext {
     sj::Vec3 camPos;
     QSize size;               // logical pixels
     bool cockpit = false;
+    bool radarOnScreen = false;   // a cockpit screen shows the radar (radar.screen): radar.dock draws nothing
     double fov = 60;
     double chaseDist = 26;
     sj::RefFrame ref = sj::RefFrame::Target;

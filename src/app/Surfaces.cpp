@@ -102,7 +102,10 @@ void drawTaskIn(QPainter& p, const DisplayTask& t, const QRectF& area, const Hud
         return;
     }
     const double s = std::min({area.width() / t.design.width(), area.height() / t.design.height(), maxScale});
-    const QSizeF sz = t.design * s;
+    // On a screen a bleed task fills the glass whatever its shape: drawn at the scale that fits its layout, in a logical
+    // area stretched to the glass's shape (the layouts anchor to the area's width and height)
+    const bool fill = t.bleed && !hudBackdrop;
+    const QSizeF sz = fill ? area.size() : t.design * s;
     double x = area.left() + (area.width() - sz.width()) / 2, y = area.top() + (area.height() - sz.height()) / 2;
     if (align.contains('l')) x = area.left();
     if (align.contains('r')) x = area.right() - sz.width();
@@ -118,7 +121,7 @@ void drawTaskIn(QPainter& p, const DisplayTask& t, const QRectF& area, const Hud
     p.setClipRect(box);
     p.translate(box.topLeft());
     p.scale(s, s);
-    t.draw(p, t.design, c);
+    t.draw(p, fill ? sz / s : t.design, c);
     p.restore();
 }
 

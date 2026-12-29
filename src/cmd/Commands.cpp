@@ -545,6 +545,7 @@ QString keyName(int k) {
     if (k >= Qt::Key_A && k <= Qt::Key_Z) return QString(QChar('A' + (k - Qt::Key_A)));
     if (k >= Qt::Key_0 && k <= Qt::Key_9) return QString(QChar('0' + (k - Qt::Key_0)));
     if (k >= Qt::Key_F1 && k <= Qt::Key_F35) return QString("F%1").arg(k - Qt::Key_F1 + 1);
+    if (k >= kKeypad && k <= kKeypad + 9) return QString("KP_%1").arg(k - kKeypad);
     for (const KeyName& n : kKeys) if (n.code == k) return n.name;
     return {};
 }
@@ -554,6 +555,7 @@ int keyCode(const QString& name) {
     if (n.size() == 1 && n[0] >= 'A' && n[0] <= 'Z') return Qt::Key_A + (n[0].unicode() - 'A');
     if (n.size() == 1 && n[0] >= '0' && n[0] <= '9') return Qt::Key_0 + (n[0].unicode() - '0');
     if (n.size() >= 2 && n[0] == 'F') { bool ok = false; const int f = n.mid(1).toInt(&ok); if (ok && f >= 1 && f <= 35) return Qt::Key_F1 + f - 1; }
+    if (n.size() == 4 && n.startsWith("KP_") && n[3] >= '0' && n[3] <= '9') return kKeypad + (n[3].unicode() - '0');
     for (const KeyName& k : kKeys) if (n == k.name) return k.code;
     return 0;
 }

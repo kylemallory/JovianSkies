@@ -1577,6 +1577,7 @@ QRectF radarDockRect(const QSizeF& area, const std::vector<QRectF>& screens) {
 namespace {
 
 void taskRadarDock(QPainter& p, const QSizeF& area, const HudContext& c) {
+    if (c.radarOnScreen) return;
     const QRectF r = radarDockRect(area, c.screenRects);
     const double k = r.width() / 230.0;
     p.save();
@@ -2271,6 +2272,94 @@ void navFight(QPainter& p, const QSizeF& a, const HudContext& c) {
     contactRows(p, a, c, 204, 3, true);
 }
 
+// ARMAMENT: one row per mount, whatever the ship carries. Coilguns: rounds left, the shared capacitor's charge and the state
+// word. Repeaters: unlimited rounds but limited by waste heat, so the bar is the ship's heat against the drive-cut line.
+// Rows share the screen's height, so any number of mounts fits
+void taskArmament(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    gBlinkClock = c.wallClock;
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const Telemetry& t = s.tel;
+    const CoilgunSpec& cg = s.spec->coilguns;
+    const RepeaterSpec& rp = s.spec->repeaters;
+    const double heat = s.heat / s.spec->heatMax;
+    struct Mount { QString name, kind, bar, right, count, state; double frac, sub = -1; int lv; };
+    std::vector<Mount> ms;
+    if (!rp.muzzles.empty()) {
+        const int lv = hiLevel(heat, 0.7, 0.9);
+        ms.push_back({"REPEATER", QString("PLASMA ×%1 · %2/s").arg(rp.muzzles.size()).arg(fmt(rp.rate, 0)), "HEAT", fmt(100 * heat, 0) + "% · cut 90%",
+                      "∞", t.firing ? "FIRE" : t.inhibit ? "HOLD" : heat >= 0.9 ? "HOT" : "RDY", heat, -1, t.firing ? 0 : lv});
+    }
+    const double charge = cg.cooldown > 0 ? std::clamp(1 - s.coilCooldown / cg.cooldown, 0.0, 1.0) : 1;
+    for (size_t i = 0; i < cg.muzzles.size() && i < s.ammo.size(); ++i) {
+        const int n = s.ammo[i];
+        const QString side = cg.muzzles.size() == 2 ? (i == 0 ? " L" : " R") : cg.muzzles.size() > 1 ? QString(" %1").arg(i + 1) : QString();
+        const QString st = n == 0 ? "EMPTY" : t.coilAligning ? "ALN" : s.coilCooldown > 0 ? "CHG" : "RDY";
+        ms.push_back({"COIL" + side, (cg.slugMass >= 1 ? "COILGUN · " + fmt(cg.slugMass, cg.slugMass < 10 ? 1 : 0) + " kg SLUG" : "COILGUN · " + fmt(cg.slugMass * 1000, 0) + " g SLUG"), "ROUNDS",
+                      "slug " + fmt(cg.slugLife, 1) + " s", QString::number(n), st, cg.rounds > 0 ? double(n) / cg.rounds : 0, charge,
+                      n == 0 ? 2 : t.coilAligning ? 1 : 0});
+    }
+    int lv = 0;
+    for (const Mount& m : ms) lv = std::max(lv, m.lv == 2 ? 1 : m.lv);   // an empty gun is caution for the panel, not master caution
+    panelBase(p, a, lv);
+    panelHeader(p, a, "ARMAMENT", QString("ARM // %1 MOUNTS").arg(ms.size()), lv);
+    if (ms.empty()) {
+        p.setFont(mono(16, true));
+        p.setPen(kSub);
+        p.drawText(QRectF(0, 50, a.width(), a.height() - 60), Qt::AlignCenter, "UNARMED");
+        return;
+    }
+    const double top = 50, gap = 6, rh = std::min(64.0, (a.height() - top - 12 - gap * (ms.size() - 1)) / ms.size());
+    for (size_t i = 0; i < ms.size(); ++i) {
+        const Mount& m = ms[i];
+        const QRectF rr(14, top + i * (rh + gap), a.width() - 28, rh);
+        const QColor col = tone(m.lv);
+        p.setPen(QPen(edgeTone(m.lv), 1.5));
+        p.setBrush(QColor(11, 20, 25));
+        p.drawPolygon(chamfer2(rr, 10));
+        p.setBrush(Qt::NoBrush);
+        const double nameW = std::min(150.0, rr.width() * 0.3), stW = 58, cntW = 52;
+        glowText(p, QRectF(rr.left() + 12, rr.top() + 4, nameW, rh * 0.55), Qt::AlignLeft | Qt::AlignBottom, m.name, fitFont(m.name, 17, nameW), m.lv ? valueTone(m.lv) : kWh);
+        p.setFont(fitFont(m.kind, 9, nameW, false));
+        p.setPen(kSub);
+        p.drawText(QRectF(rr.left() + 12, rr.top() + rh * 0.58, nameW, rh * 0.36), Qt::AlignLeft | Qt::AlignTop, m.kind);
+        const double bx = rr.left() + 18 + nameW, bw = rr.right() - stW - cntW - 16 - bx;
+        const double by = rr.top() + rh * 0.24, bh = std::max(8.0, rh * 0.22);
+        segBar(p, QRectF(bx, by, bw, bh), m.frac, 24, col, dimTone(m.lv), edgeTone(m.lv));
+        if (m.name == "REPEATER") barMark(p, QRectF(bx, by, bw, bh), 0.9, kRd);
+        if (m.sub >= 0) {   // the capacitor's charge, a thin line under the rounds
+            p.fillRect(QRectF(bx, by + bh + 3, bw, 3), kCellDim);
+            p.fillRect(QRectF(bx, by + bh + 3, bw * m.sub, 3), m.sub >= 1 ? kWh : QColor(159, 188, 203));
+        }
+        p.setFont(mono(9));
+        p.setPen(kSub);
+        p.drawText(QRectF(bx, by + bh + 7, bw, 12), Qt::AlignLeft | Qt::AlignVCenter, m.bar + (m.sub >= 0 ? " · CHARGE" : ""));
+        p.drawText(QRectF(bx, by + bh + 7, bw, 12), Qt::AlignRight | Qt::AlignVCenter, m.right);
+        p.setFont(fitFont(m.count, 22, cntW));
+        p.setPen(m.lv ? valueTone(m.lv) : kWh);
+        p.drawText(QRectF(rr.right() - stW - cntW - 8, rr.top(), cntW, rh), Qt::AlignRight | Qt::AlignVCenter, m.count);
+        p.setFont(fitFont(m.state, 13, stW - 6));
+        p.setPen(m.state == "FIRE" ? kCy : m.lv ? valueTone(m.lv) : m.state == "CHG" ? QColor(159, 188, 203) : kWh);   // CHG is routine: dim
+        p.drawText(QRectF(rr.right() - stW, rr.top(), stW - 8, rh), Qt::AlignRight | Qt::AlignVCenter, m.state);
+    }
+}
+
+// The radar on a cockpit screen, in the screens' look (the HUD's copy stands down while one shows it)
+void taskRadarScreen(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    gBlinkClock = c.wallClock;
+    panelBase(p, a, 0);
+    panelHeader(p, a, "RADAR", "SCOPE // POD FRAME", 0);
+    const QRectF room(10, 44, a.width() - 20, a.height() - 52);
+    const double k = std::min(room.width() / 230.0, room.height() / 250.0);
+    p.save();
+    p.translate(room.center().x() - 115 * k, room.center().y() - 125 * k);
+    p.scale(k, k);
+    drawRadar(p, c, QPointF(115, 112));
+    p.restore();
+}
+
 // The centre console: our ship and its pod against the aim, in the screens' look. The edge takes the hull's level;
 // with the damage milestone each part will light by its own state
 void taskShip(QPainter& p, const QSizeF& a, const HudContext& c) {
@@ -2474,6 +2563,8 @@ const std::vector<DisplayTask>& displayTasks() {
         {"systems", "Systems: heat, hull, radiation and oxygen dials; coilguns, g-load, propellant and delta-v; drive state.", {512, 320}, true, taskSystems, true},
         {"systems.list", "Weapons, drives, propellant and heat as a text list.", {512, 320}, true, taskSystemsList},
         {"navigation", "Navigation: your orbit drawn about its body, its numbers, and the trip.", {512, 320}, true, taskNavigation, true},
+        {"armament", "Armament: each weapon mount, its rounds or heat, the coilguns' charge and its state.", {512, 320}, true, taskArmament, true},
+        {"radar.screen", "The radar on a cockpit screen (the HUD's radar stands down while it shows).", {400, 318}, true, taskRadarScreen, true},
         {"targeting", "Targeting: the locked contact drawn as you see it, its range, closing speed and hull, and the other contacts; with none locked, the contacts nearby.", {512, 320}, true, taskTargeting, true},
         {"navigation.list", "The trip, your orbit and reference frame as a text list.", {512, 320}, true, taskNavigationList},
         {"systems.brief", "Systems for a cockpit screen: weapons, drives, propellant and heat in big type.", {512, 320}, true, taskSystemsBrief},

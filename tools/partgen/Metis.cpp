@@ -438,7 +438,7 @@ void buildMetis(Out& out) {
             // turn: the housing's chamfer stays inside the bezel (a wider one cut back behind the glass's edge and left the
             // trim strips floating), and the strips and hood sit on its face
             const float bz = 0.015f, depth = 0.07f;
-            QMatrix4x4 bez = m; bez.translate(0, 0, depth / 2 - 0.001f);   // its front face just behind the glass
+            QMatrix4x4 bez = m; bez.translate(0, 0, depth / 2 + 0.002f);   // its front face 2 mm behind the glass (+Z runs away from the eye)
             p.add("Frame", gen::chamferBox(w + 2 * bz, h + 2 * bz, depth, 0.6f * bz), bez);   // housing, 7 cm deep, a narrow dark bezel
             auto trim = [&](float x, float y, float sx, float sy) {   // a light strip on the bezel's face
                 QMatrix4x4 t = m; t.translate(x, y, -0.003f);

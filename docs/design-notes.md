@@ -9,6 +9,13 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 - **Navigation** is always about celestial bodies: your orbit, the trip, burns. **Targeting** is always about the selected contact (enemy, friend, later stations) and the others near us. Neither display switches to the other's job.
 - Docking uses both, one after the other. Far out, the station is a destination on NAVIGATION (transfer, rendezvous). In the last few km it is a contact on TARGETING (relative motion, attitude; docking cues with the stations milestone).
 - With nothing locked, TARGETING lists the contacts nearby (hostiles red, friends green). The game locks a hostile by itself whenever one is near, so this shows when none are.
+- **The number pad picks a screen's display** (owner): one column per screen.
+  - Left column: 7 NAVIGATION, 4 TARGETING, 1 SYSTEMS.
+  - Middle column: 8 SHIP, 5 RADAR, 2 ARMAMENT.
+  - Right column: 9 NAVIGATION, 6 TARGETING, 3 ARMAMENT.
+  - These are KP_n binds and need NumLock on; an unbound pad digit acts as the plain digit.
+  - With the radar on a screen, the HUD's radar stands down.
+- ARMAMENT is generic: one row per mount (repeaters show heat against the 90% cut; coilguns show rounds, charge and state).
 - Screens page between tasks with `display.cycle <screen> <task>...`. By default F3 pages the left screen (SYSTEMS ⇄ NAVIGATION) and F4 the right (TARGETING ⇄ NAVIGATION). The Metis and Thebe start with TARGETING on the right. The layout is still being tried out.
 
 ### 2026-12-29: Critical gauges blink and the alarm repeats

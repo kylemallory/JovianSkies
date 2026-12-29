@@ -769,6 +769,8 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     hc.coilCooldown = world_.ship.coilCooldown;
     hc.navTarget = navTarget_;
     hc.wallClock = clock_.elapsed() / 1000.0;
+    for (const ScreenSurface& sc : surfaces_.screens())   // the radar on a cockpit screen: the HUD's copy stands down
+        if (sc.task == "radar.screen" && sc.power == Power::On) hc.radarOnScreen = true;
     // The marker captions: the first 15 s (with the controls hint), then a 2 s fade; screenshots show the steady state
     hc.markerLabels = markerLabels_ ? 1.0 : !opt_.screenshot.isEmpty() ? 0.0 : std::clamp((17.0 - hc.wallClock) / 2.0, 0.0, 1.0);
     hc.warp = effWarp_;
@@ -1103,7 +1105,7 @@ void GameWindow::paintGL() {
         for (const QRectF& r : renderer_.screenRects())
             hc.screenRects.push_back(QRectF(QPointF((r.left() + 1) / 2 * hc.size.width(), (1 - r.bottom()) / 2 * hc.size.height()),
                                             QPointF((r.right() + 1) / 2 * hc.size.width(), (1 - r.top()) / 2 * hc.size.height())));
-        if (cockpit_) hc.screenRects.push_back(radarDockRect(hc.size, hc.screenRects));   // the radar between the screens: a keep-out too
+        if (cockpit_ && !hc.radarOnScreen) hc.screenRects.push_back(radarDockRect(hc.size, hc.screenRects));   // the radar between the screens: a keep-out too
         if (hud_) surfaces_.drawHud(p, hc);
         menu_.draw(p, uiSize());
         console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
@@ -1175,13 +1177,19 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
         if (k >= Qt::Key_1 && k <= Qt::Key_9) { cmd_.print(cmd_.execute(QString("net.join %1; ui.net 0").arg(k - Qt::Key_0))); return; }
         if (k == Qt::Key_L) { cmd_.print(cmd_.execute("net.leave")); return; }
     }
+    // A number-pad digit (NumLock on) runs its KP_n bind; unbound, it acts as the plain digit
+    if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9
+        && cmd_.keyEvent(sj::cmd::keyName(sj::cmd::kKeypad + (k - Qt::Key_0)), true, bindContext())) return;
     const QString name = sj::cmd::keyName(k);
     if (!name.isEmpty()) cmd_.keyEvent(name, true, bindContext());
 }
 
 void GameWindow::keyReleaseEvent(QKeyEvent* e) {
     if (e->isAutoRepeat()) return;
-    const QString name = sj::cmd::keyName(e->key());
+    const int k = e->key();
+    if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9
+        && cmd_.keyEvent(sj::cmd::keyName(sj::cmd::kKeypad + (k - Qt::Key_0)), false, bindContext())) return;
+    const QString name = sj::cmd::keyName(k);
     if (!name.isEmpty()) cmd_.keyEvent(name, false, bindContext());
 }
 

@@ -139,6 +139,9 @@ private:
 
 // Qt key codes <-> bind names ("A", "F1", "SPACE", "PGUP", "KP_ENTER" ...). Qt Core only.
 QString keyName(int qtKey);
+// The number pad's digits, KP_0..KP_9: Qt reports them as the main row's digits with a keypad modifier, so they get codes
+// of their own here (kKeypad + digit). GameWindow sends them as KP_n, falling back to the plain digit when KP_n is unbound
+inline constexpr int kKeypad = 0x7e000000;
 int keyCode(const QString& name);   // 0 if unknown
 
 } // namespace sj::cmd
