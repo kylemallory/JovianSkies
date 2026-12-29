@@ -157,6 +157,7 @@ private:
     sj::Quat podTarget_;
     bool captured_ = false, cockpit_ = false, help_ = true, hud_ = true, paused_ = false;
     bool markerLabels_ = false;   // ui.marker_labels: keep the AIM / DRIVES captions
+    int hudReadouts_ = 1, hudTargetLabel_ = 1;   // hud.readouts, hud.target_label: 0 off, 1 lean, 2 full
     bool radDeploy_ = true, orbiting_ = false, showNet_ = false, showScores_ = false;
     double fovCockpit_ = 80, fovChase_ = 60, chaseDist_ = 26, orbitYaw_ = 0, orbitPitch_ = 0;
     double fovSeen_ = -1, fovPopAt_ = -100;   // the FOV popup: the value last drawn with, and when it last changed (wall clock, s)

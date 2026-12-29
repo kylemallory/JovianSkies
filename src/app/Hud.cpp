@@ -112,6 +112,15 @@ void label(QPainter& p, QPointF at, const QString& s, const QColor& col, int px 
     p.drawText(at, s);
 }
 
+// HUD text over the sky without a plate: a thin dark outline holds it up over the Milky Way or a lit frame member
+void haloLabel(QPainter& p, QPointF at, const QString& s, const QColor& col, int px = kFine, bool bold = false) {
+    p.setFont(mono(px, bold));
+    p.setPen(QColor(0, 0, 0, std::min(200, col.alpha())));
+    for (QPointF o : {QPointF(-1, 0), QPointF(1, 0), QPointF(0, -1), QPointF(0, 1), QPointF(1, 1)}) p.drawText(at + o, s);
+    p.setPen(col);
+    p.drawText(at, s);
+}
+
 void edgeArrow(QPainter& p, const QSize& size, QPointF toward, const QColor& col, const QString& text) {
     const QPointF ctr(size.width() / 2.0, size.height() / 2.0);
     QPointF d = toward - ctr;
@@ -715,7 +724,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             // each weapon's lead time (amber, led by its pip's glyph); closing or opening and its hull in near-white
             struct Ln { QString t; QColor col; bool bold = false; int g = -1; QColor gc; };
             std::vector<Ln> all{{QString("%1 %2").arg(name, fmtDist(range)), focus ? kHostileText : col, focus}};
-            if (focus) {
+            if (focus && c.targetLabel == 0) all.clear();
+            if (focus && c.targetLabel == 2) {
                 for (size_t i = 0; i < leads.size(); ++i) {
                     const bool wait = leads[i].coil && coilWait;
                     const QColor lc = wait ? faded(kAmber, 0.75) : leads[i].inRange ? kAmber : kDim;
@@ -723,6 +733,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
                 }
                 all.push_back({QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), kText});
                 all.push_back({QString("hull %1%").arg(fmt(100 * health / std::max(1.0, maxHealth), 0)), QColor(196, 206, 214)});
+            } else if (focus && c.targetLabel == 1) {   // lean: closing, small and dim under the name
+                all.push_back({QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 0)), QColor(200, 208, 214, 220)});
             }
             const double lh = 16.5;
             int lines = int(all.size());
@@ -769,8 +781,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             }
             const QRectF lr = block(a1);
             const QRectF boxR(sp - QPointF(r, r), QSizeF(2 * r, 2 * r + (focus ? 9 : 8)));
-            if (focus) {
-                hudPlate(p, lr.adjusted(-3, -1, 3, 1), 160, kRed);
+            if (focus && lines > 0) {   // no plate: outlined text, so the gunsight stays visible through it
                 // Away from the box, a leader joins them, from the box's nearest edge to the label's nearest edge
                 const QPointF bc = boxR.center();
                 const QPointF lp(std::clamp(bc.x(), lr.left(), lr.right()), std::clamp(bc.y(), lr.top(), lr.bottom()));
@@ -791,9 +802,9 @@ void drawMarkers(QPainter& p, const HudContext& c) {
                     if (li < int(leadRowAt.size())) leadRowAt[li] = g;
                     ++li;
                 }
-                label(p, at, all[i].t, all[i].col, kFine, all[i].bold);
+                haloLabel(p, at, all[i].t, all[i].col, kFine, all[i].bold);
             }
-            g_taken.push_back(lr);
+            if (lines > 0) g_taken.push_back(lr);
             g_taken.push_back(boxR.adjusted(-2, -2, 2, focus ? 2 : 4));   // the box (and its bar)
         } else if (focus || range < 6000) {   // off screen: the target, and any hostile close enough to matter (one astern)
             const Vec3 aimF = s.qPod.rotate(Vec3{0, 0, 1}), podUp = s.qPod.rotate(Vec3{0, 1, 0}), podLeft = s.qPod.rotate(Vec3{1, 0, 0});
@@ -1471,11 +1482,25 @@ Readouts readoutLayout(const HudContext& c) {
         R.r.push_back({QString("HEAT %1%%2").arg(fmt(100 * heatF, 0), trend), heatF >= 0.9 ? kRed : heatF >= 0.7 ? kAmber : kText, kFine, true, heatF, 0.7});
     }
     if (s.radExt < 0.98) R.r.push_back({s.radExt < 0.02 ? "RADS STOWED" : "RADS MOVING", kAmber, kFine, true});
+    if (c.readouts == 1) {   // lean: speed and the coilgun always; the rest only when it needs attention (all of it is on the strip)
+        const double hullF = w.self.health / kShipHealth;
+        std::vector<RLine> l{R.l[0], R.l[1]};
+        if (hullF < 0.5) l.push_back(R.l[2]);
+        std::vector<RLine> r;
+        for (const RLine& x : R.r) {
+            const bool keep = x.t.startsWith("COIL") || x.t.startsWith("RADS") || (x.t.startsWith("PROP") && propF < 0.25) ||
+                              (x.t.startsWith("HEAT") && heatF >= 0.5) || (!x.t.startsWith("COAST") && &x == &R.r[0]);
+            if (keep) r.push_back(x);
+        }
+        R.l = l;
+        R.r = r;
+    }
     const double W = c.size.width(), H = c.size.height();
     const double f = (H / 2) / std::tan(c.fov * kDeg / 2);   // px per unit tangent
     // Past 95 deg the blocks (fixed in pixels) are wider than the pane, so they move out beside it, over open sky
     const double gap = c.fov > 95 ? f * std::tan(25 * kDeg) : std::max(40.0, f * std::tan(5 * kDeg)), bottom = H / 2 - 22;
     auto size = [](const std::vector<RLine>& ls) {
+        if (ls.empty()) return QSizeF(0, 0);
         double wd = 0;
         for (const RLine& l : ls) wd = std::max(wd, QFontMetricsF(mono(l.px, l.bold)).horizontalAdvance(l.t));
         return QSizeF(wd + 14, (ls.back().bar >= 0 ? 27.0 : 21.0) + 18.0 * (ls.size() - 1));   // room for a gauge under the last row
@@ -1489,16 +1514,17 @@ Readouts readoutLayout(const HudContext& c) {
 void drawReadouts(QPainter& p, const HudContext& c, const Readouts& R) {
     const int alpha = c.fov > 85 ? 190 : 150;   // wide views: the blocks are wider than the pane, so struts lie behind them
     for (const auto& [box, lines] : {std::pair{R.left, &R.l}, std::pair{R.right, &R.r}}) {
-        hudPlate(p, box, alpha, sty::kCy);
+        (void)alpha;   // no plate: bare outlined text, as a gunsight's numbers are
         double y = box.top() + 16;
         for (const RLine& l : *lines) {
-            label(p, QPointF(box.left() + 7, y), l.t, l.col, l.px, l.bold);
+            haloLabel(p, QPointF(box.left() + 7, y), l.t, l.col, l.px, l.bold);
             if (l.bar >= 0) {   // a gauge under the row: four cells, so it reads as a gauge even when full (a full bar read as a rule)
                 const double x0 = box.left() + 7, wd = box.width() - 14, gap = 2, cw = (wd - 3 * gap) / 4, y0 = y + 3, ht = 4;
                 const double f = std::clamp(l.bar, 0.0, 1.0) * 4;
                 const QColor fill = l.col == kText ? sty::kCy : l.col;   // the screens' gauge colours: cyan, amber, red
                 for (int k = 0; k < 4; ++k) {
                     const QRectF cell(x0 + k * (cw + gap), y0, cw, ht);
+                    p.fillRect(cell.adjusted(-1, -1, 1, 1), QColor(0, 0, 0, 150));   // a dark rim, for the sky behind
                     p.fillRect(cell, sty::alpha(sty::kCellDim, 200));
                     p.setPen(QPen(sty::alpha(sty::kEdgeHi, 150), 1));
                     p.setBrush(Qt::NoBrush);
@@ -1519,7 +1545,7 @@ void taskWorld(QPainter& p, const QSizeF&, const HudContext& c) {
     const int W = c.size.width(), H = c.size.height();
     g_taken.clear();   // the world task runs first each frame
     {   // reserve what is drawn later at fixed places: the readouts either side of the aim, the warning banners, the radar
-        if (c.cockpit) { const Readouts L = readoutLayout(c); g_taken.push_back(L.left); g_taken.push_back(L.right); }
+        if (c.cockpit && c.readouts > 0) { const Readouts L = readoutLayout(c); g_taken.push_back(L.left); g_taken.push_back(L.right); }
         const int nw = int(warnings(c).size());
         if (nw > 0) {
             // Cockpit: the warning banner has a fixed slot just above the astern plate's home; toasts stack above it
@@ -1550,7 +1576,7 @@ void taskWorld(QPainter& p, const QSizeF&, const HudContext& c) {
             p.drawEllipse(QPointF(W / 2.0, H / 2.0), 2.0, 2.0);
         }
     }
-    drawReadouts(p, c, readoutLayout(c));
+    if (c.readouts > 0) drawReadouts(p, c, readoutLayout(c));
 }
 
 void taskGates(QPainter& p, const QSizeF&, const HudContext& c) { drawGates(p, c); }

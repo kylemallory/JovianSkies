@@ -207,6 +207,16 @@ void GameWindow::registerCommands() {
 
     c.addBool("ui.marker_labels", "Keep the AIM and DRIVES labels beside the reticle. Off: they show for the first 15 s, then fade.",
               [this] { return markerLabels_; }, [this](bool b) { markerLabels_ = b; }, A);
+    {
+        const auto modes = [] { return QVector<Option>{{"off", "Off"}, {"lean", "Lean"}, {"full", "Full"}}; };
+        const QStringList names{"off", "lean", "full"};
+        c.addChoice("hud.readouts", "Cockpit numbers beside the reticle. Lean: speed and the coilgun, plus hull, propellant, heat and the drive "
+                    "when they need attention (the strip and SYSTEMS show them all). Full: every line, always.",
+                    modes, [this, names] { return names[hudReadouts_]; }, [this, names](const QString& v) { hudReadouts_ = std::max(0, int(names.indexOf(v))); }, A);
+        c.addChoice("hud.target_label", "The words beside the target's box. Lean: name, range and closing speed. Full: also each weapon's lead time "
+                    "and the target's hull.", modes, [this, names] { return names[hudTargetLabel_]; },
+                    [this, names](const QString& v) { hudTargetLabel_ = std::max(0, int(names.indexOf(v))); }, A);
+    }
 
     // ---------------- Interface, view, ship, game (not saved) ----------------
     c.addBool("ui.hud", "Show the HUD.", [this] { return hud_; }, [this](bool b) { hud_ = b; });

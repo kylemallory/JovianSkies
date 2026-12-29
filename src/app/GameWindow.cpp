@@ -775,6 +775,8 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
         if (sc.task == "status" && sc.power == Power::On) hc.stripOn = true;
     }
     // The marker captions: the first 15 s (with the controls hint), then a 2 s fade; screenshots show the steady state
+    hc.readouts = hudReadouts_;
+    hc.targetLabel = hudTargetLabel_;
     hc.markerLabels = markerLabels_ ? 1.0 : !opt_.screenshot.isEmpty() ? 0.0 : std::clamp((17.0 - hc.wallClock) / 2.0, 0.0, 1.0);
     hc.warp = effWarp_;
     hc.warpSet = warp_;

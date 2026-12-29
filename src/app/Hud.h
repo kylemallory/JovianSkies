@@ -67,6 +67,7 @@ struct HudContext {
     bool gateArmed = false;        // last 60 s before ignition, or burning: stay inside the ring
     double wallClock = 0;          // s, for flashing
     double markerLabels = 1;
+    int readouts = 1, targetLabel = 1;   // hud.readouts, hud.target_label: 0 off, 1 lean, 2 full
     std::vector<QRectF> screenRects;   // the cockpit screens in view (logical px): HUD labels keep off them       // 0-1: opacity of the AIM and DRIVES captions (they teach the markers, then fade)
     bool navUnaffordable = false;  // the trip needs more delta-v than the tank holds
     QString statusNow;             // status console: what the ship is doing now (empty: the status line)

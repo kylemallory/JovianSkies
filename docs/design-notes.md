@@ -7,12 +7,15 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 ### 2026-12-29: The gunsight's lower field, a master caution strip, one look for HUD and screens
 
 From the cockpit recheck (owner picked items 1, 3 and 5 of the five priorities):
-- **The target's numbers are one block beside its box:** name and range, each weapon's lead time with its pip's glyph, then closing and hull. A leader joins block and box when they sit apart.
+- **The target's numbers are one block beside its box,** with a leader to the box when they sit apart.
   - The label must not cover the readouts, the warning banners or the reticle. It may cover a screen's edge.
 - **The HUD radar yields:** it draws first (under everything), sits on the floor of the gap between the side screens, and fades to about 30% wherever the target's box or label is over it.
 - **The status strip is the master caution panel and the event log.** A master caution lamp (dark, amber MASTER CAUTION, red MASTER WARNING) and six tiles: heat, hull, propellant, dose, O2 and coilgun, each with its value and bar.
   - In the cockpit, notices go to the strip's log instead of floating over the canopy. The chase view keeps them on screen.
-- **The HUD uses the screens' look:** chamfered translucent plates with lit corner brackets (cyan for ours, red for a hostile's), and gauges in cyan, amber and red.
+- **No plates over the gunsight** (owner, after trying framed ones: "klunky and forced"). The numbers beside the reticle and the target's label are bare text with a thin dark outline. Only warnings (the banners, the astern cue) keep a filled plate; they are chamfered.
+- **Lean by default** (`hud.readouts`, `hud.target_label`: off, lean or full):
+  - The readouts always show speed (and what it's against) and the coilgun state. Hull, propellant, heat and the drive appear only when they need attention: hull under 50%, propellant under 25%, heat over 50%, burning or aligning. All of them are always on the strip's tiles and SYSTEMS, in view.
+  - The target's label shows name, range and closing. The lead times and the target's hull are in "full"; the pips are the aim cue, and the coilgun's fills as it charges.
 - Held, from the same list: the centre screen (raising it would take the radar's place) and the side screens at 60°.
 
 ### 2026-12-29: Navigation and targeting are separate displays
