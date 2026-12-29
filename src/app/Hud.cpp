@@ -289,7 +289,7 @@ std::vector<Row> systemsRows(const Ship& s) {
     const QString coil = empty ? QString("EMPTY") : t.coilAligning ? QString("ALIGN") : s.coilCooldown > 0 ? QString("CHG") : QString("RDY");
     std::vector<Row> rows{
         {s.ammo.size() == 2 ? "Coilgun L | R" : "Coilgun", s.ammo.empty() ? QString("none") : QString("%1  %2").arg(ammoText(s, "|")).arg(coil),
-         empty ? kWarn : (t.coilAligning || s.coilCooldown > 0) ? kAmber : kText},
+         empty ? kWarn : t.coilAligning ? kAmber : s.coilCooldown > 0 ? kDim : kText},
         {"Main drives", drive, dcol},
         {"G-limiter", gov},
         {"RCS jets firing", QString::number(jets), jets ? kAmber : kText},
@@ -483,6 +483,16 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         reticle = sp;
         reticleOn = true;
         g_taken.push_back(QRectF(sp - QPointF(46, 46), QSizeF(92, 92)));   // nothing prints on the reticle or its threat ring
+        // Heat at the aim: holding the trigger fills the heat sink, and at 100% the drive won't burn. From 70% a thin arc
+        // on the ring at five o'clock grows clockwise with heat (60 deg at 70%, 120 at 100%), amber, red from 90%
+        if (s.spec->heatMax > 0 && s.heat >= 0.7 * s.spec->heatMax) {
+            const double hf = std::min(1.0, s.heat / s.spec->heatMax), span = 60 + 60 * (hf - 0.7) / 0.3;
+            const QRectF ring(sp - QPointF(40, 40), QSizeF(80, 80));
+            p.setPen(QPen(QColor(0, 0, 0, 150), 5, Qt::SolidLine, Qt::FlatCap));
+            p.drawArc(ring, -40 * 16, int(-span * 16));
+            p.setPen(QPen(hf >= 0.9 ? QColor(255, 64, 50) : kAmber, 2.5, Qt::SolidLine, Qt::FlatCap));
+            p.drawArc(ring, -40 * 16, int(-span * 16));
+        }
         p.setPen(QPen(t.inhibit ? kWarn : kAmber, 2));
         p.drawEllipse(sp, 14, 14);
         p.drawLine(sp + QPointF(-30, 0), sp + QPointF(-18, 0));
@@ -706,14 +716,18 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         for (const Lead& L : leads) if (L.onScreen) {   // a dark outline first, so the pip holds up over a bright sky
             glyph(L.at, L.coil, L.coil ? 6 : 10, QColor(0, 0, 0, 150), 4);
             if (L.coil && coilWait) {
-                // Charging: the diamond fills round from the top as the capacitor charges (one symbol filling, not a new
-                // symbol); aligning: a faint diamond until the body is on the aim
-                glyph(L.at, true, 6, faded(kAmber, 0.35), 2);
+                // Charging: the whole diamond outlined, faint, and filling from the bottom as the capacitor charges (a
+                // part-traced outline read as a ">" play symbol); aligning: the faint outline alone
+                glyph(L.at, true, 6, faded(kAmber, 0.5), 1.5);
                 if (!t.coilAligning) {
-                    const QPointF v[5] = {L.at + QPointF(0, -6), L.at + QPointF(6, 0), L.at + QPointF(0, 6), L.at + QPointF(-6, 0), L.at + QPointF(0, -6)};
-                    double left = 4 * std::clamp(1 - c.coilCooldown / std::max(0.1, s.spec->coilguns.cooldown), 0.0, 1.0);
-                    p.setPen(QPen(kAmber, 2));
-                    for (int k = 0; k < 4 && left > 0; ++k, left -= 1) p.drawLine(v[k], v[k] + (v[k + 1] - v[k]) * std::min(1.0, left));
+                    const double f = std::clamp(1 - c.coilCooldown / std::max(0.1, s.spec->coilguns.cooldown), 0.0, 1.0);
+                    const QPolygonF dia{L.at + QPointF(0, -6), L.at + QPointF(6, 0), L.at + QPointF(0, 6), L.at + QPointF(-6, 0)};
+                    p.save();
+                    p.setClipRect(QRectF(L.at.x() - 7, L.at.y() + 6 - 12 * f, 14, 12 * f));
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(faded(kAmber, 0.8));
+                    p.drawPolygon(dia);
+                    p.restore();
                 }
             } else glyph(L.at, L.coil, L.coil ? 6 : 10, kAmber, 2);
         }
@@ -730,10 +744,12 @@ void drawMarkers(QPainter& p, const HudContext& c) {
                           : tof);
                 tw = std::max(tw, fm.horizontalAdvance(texts.back()));
             }
+            // Sized once for the longest it can read, so the plate doesn't grow when the gun fires
+            for (const Lead& L : leads) tw = std::max(tw, fm.horizontalAdvance(L.coil ? QString("0.00 s  CHG 0.0") : QString("0.00 s")));
             auto slotAt = [&](double y1) { return QRectF(tp.x() - r, y1 - fm.ascent() - 3, tw + 22, lh * leads.size() + 2); };
-            double y1 = tp.y() + r + 34;                        // under the box, clear of the label's third line
+            double y1 = tp.y() + r + 27;                        // under the box, clear of the label's third line
             if (takenHit(slotAt(y1))) y1 = tp.y() - r - 10 - lh * (leads.size() - 1);   // blocked: above the box
-            if (takenHit(slotAt(y1))) y1 = tp.y() + r + 34;     // both blocked: under it anyway (the times matter more than what they cover)
+            if (takenHit(slotAt(y1))) y1 = tp.y() + r + 27;     // both blocked: under it anyway (the times matter more than what they cover)
             const QRectF slot = slotAt(y1);
             g_taken.push_back(slot);
             plate(p, slot, 150);
@@ -758,9 +774,9 @@ void drawMarkers(QPainter& p, const HudContext& c) {
     if (astern.any) {
         const double W = c.size.width(), H = c.size.height();
         const double ax = std::cos(astern.steer * kDeg);
-        const QString side = ax < -0.3 ? "LEFT " : ax > 0.3 ? "RIGHT " : "";
+        const QString side = ax < -0.3 ? "L " : ax > 0.3 ? "R " : "";   // short, so the plate sits inside the pane at 80 deg
         const QString text = QString("%1BEHIND %2%3  %4").arg(astern.focus ? astern.name + "  " : QString(), side,
-                                                               astern.hl > 0 ? "HIGH" : astern.hl < 0 ? "LOW" : "LEVEL", fmtDist(astern.range));
+                                                               astern.hl > 0 ? "HIGH" : astern.hl < 0 ? "LOW" : "LEVEL", astern.range < 10000 ? fmt(astern.range / 1000, 1) + " km" : fmtDist(astern.range));
         const double tw = QFontMetricsF(mono(kFine, true)).horizontalAdvance(text);
         // One home at every field of view: centred just above the speed and drive blocks, where a glance up from the
         // readouts finds it (low over the coaming it moved with the view and the screens). Only a target or its label
@@ -1187,7 +1203,7 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
             if (slug <= 0) rs.push_back({"COIL to hit", QString("—")});
             else if (life > 0 && tof > life) rs.push_back({"COIL to hit", "out of range", kDim});
             else rs.push_back({"COIL to hit", fmt(tof, 2) + " s" + (s.coilCooldown > 0 || s.tel.coilAligning ? QString("  CHG") : QString()),
-                               s.coilCooldown > 0 || s.tel.coilAligning ? kAmber : kText});
+                               s.tel.coilAligning ? kAmber : s.coilCooldown > 0 ? kDim : kText});
             std::vector<std::pair<double, const RemoteShip*>> others;
             for (const RemoteShip& r : w.remotes)
                 if (r.st.alive && r.faction != w.localFaction && r.id != w.focusId) others.push_back({norm(r.pos - s.pos), &r});
@@ -1325,7 +1341,9 @@ Readouts readoutLayout(const HudContext& c) {
         // Three letters, so the block keeps its width when the gun fires (a plate that grew with "CHG 0.6 s" drew the eye
         // every shot, and moved the gauges' marks); the time to ready is at the pip, in the lead slot
         const QString state = left == 0 ? "EMPTY" : t.coilAligning ? "ALN" : c.coilCooldown > 0 ? "CHG" : "RDY";
-        R.r.push_back({QString("COIL %1 %2").arg(ammoText(s, "|"), state), left == 0 ? kRed : state == "RDY" ? kText : kAmber, kFine, true});
+        // Charging after every shot is routine, so it dims rather than turning amber (four amber readouts per shot wore the
+        // colour out); amber is kept for ALIGN, red for EMPTY
+        R.r.push_back({QString("COIL %1 %2").arg(ammoText(s, "|"), state), left == 0 ? kRed : state == "ALN" ? kAmber : state == "CHG" ? kDim : kText, kFine, true});
     }
     // Propellant and heat end fights, so they live here, in view, not on a console below the coaming. The underline is
     // the glance read: amber past 70% heat or under 20% propellant, red past 90% / under 10%
@@ -1384,8 +1402,9 @@ void taskWorld(QPainter& p, const QSizeF&, const HudContext& c) {
         if (c.cockpit) { const Readouts L = readoutLayout(c); g_taken.push_back(L.left); g_taken.push_back(L.right); }
         const int nw = int(warnings(c).size());
         if (nw > 0) {
-            const double toastTop = c.cockpit ? H / 2.0 - 215 : hudStackTop(c) + (c.gates.empty() ? 0 : 48);
-            g_taken.push_back(QRectF(W / 2.0 - 320, toastTop + c.toasts.size() * 24 + 4, 640, nw * 24.0));
+            // Cockpit: the warning banner has a fixed slot just above the astern plate's home; toasts stack above it
+            const double y0 = c.cockpit ? H / 2.0 - 172 : hudStackTop(c) + (c.gates.empty() ? 0 : 48) + c.toasts.size() * 24 + 4;
+            g_taken.push_back(QRectF(W / 2.0 - 320, y0, 640, nw * 24.0));
         }
         g_taken.push_back(QRectF(W - 230, 0, 230, 230));   // radar
         if (c.cockpit) for (const QRectF& r : c.screenRects) {   // the cockpit screens with their housings (~2.5 cm bezel on a 25 cm face)
@@ -1422,7 +1441,8 @@ QStringList warnings(const HudContext& c) {
     else if (propPct < 5) warn << QString("PROPELLANT CRITICAL (%1%)").arg(fmt(propPct, 1));
     else if (propPct < 15) warn << QString("LOW PROPELLANT (%1%)").arg(fmt(propPct, 0));
     if (w.self.health < 30) warn << QString("HULL CRITICAL (%1%)").arg(fmt(w.self.health, 0));
-    if (s.heat > 0.75 * s.spec->heatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / s.spec->heatMax, 0));
+    if (s.heat >= s.spec->heatMax) warn << "DRIVE CUT — HEAT";   // the drive won't burn at a full heat sink (Ship.cpp)
+    else if (s.heat > 0.75 * s.spec->heatMax) warn << QString("HEAT %1%").arg(fmt(100 * s.heat / s.spec->heatMax, 0));
     if (s.radExt < 0.02) warn << QString("RADIATORS STOWED — battle timer %1").arg(fmtTime(battleTimer(s)));
     if (orbitOf(w).periLow) warn << "PERIAPSIS BELOW SURFACE";
     if (w.atmosphere.inside && w.atmosphere.heatW > 1e5) {
@@ -1441,8 +1461,9 @@ void taskAlerts(QPainter& p, const QSizeF&, const HudContext& c) {
     drawStatusLine(p, c);
     const QStringList warn = warnings(c);
     // Below the gate banner, never under it; in the cockpit, above the gunsight (below it is the band the fire rises through)
-    const double toastTop = c.cockpit ? H / 2.0 - 215 : hudStackTop(c) + (c.gates.empty() ? 0 : 48);
-    const double y0 = toastTop + c.toasts.size() * 24 + 4;
+    // Cockpit: the warning banner has a fixed slot just above the astern plate's home, and toasts stack above the banner
+    const double y0 = c.cockpit ? H / 2.0 - 172 : hudStackTop(c) + (c.gates.empty() ? 0 : 48) + c.toasts.size() * 24 + 4;
+    const double toastTop = y0 - 4 - c.toasts.size() * 24;
     for (int i = 0; i < warn.size(); ++i) {
         p.setFont(mono(kBody, true));
         const QRectF r(W / 2.0 - 320, y0 + i * 24, 640, 22);

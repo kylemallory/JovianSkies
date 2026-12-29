@@ -193,9 +193,9 @@ void buildMetis(Out& out) {
         }
         // A doubler plate on the arm's face behind the housing, so the arm keeps its full depth through the joint (cheek
         // plates on the top and bottom edges were seen edge-on from the seat)
-        p.add("Armor", gen::box(0.03f, 0.8f, 0.9f), T(0.035f, 0, 0));
+        p.add("Hull", gen::box(0.03f, 1.0f, 1.2f), T(0.035f, 0, 0));   // the arm's own grey, deeper than the arm (dark read as a notch)
         for (float sy : {-1.f, 1.f}) for (float sz : {-1.f, 1.f})
-            p.add("Pipe", gen::cylinderZ(0.014f, 0.014f, 0.02f, 8, true), T(0.015f, sy * 0.34f, sz * 0.39f) * rotY(90));
+            p.add("Pipe", gen::cylinderZ(0.014f, 0.014f, 0.02f, 8, true), T(0.015f, sy * 0.44f, sz * 0.54f) * rotY(90));
         out.write(p);
     }
     {   // Sight ring
@@ -622,30 +622,32 @@ void buildMetis(Out& out) {
         p.add("Tungsten", gen::box(0.34f, 0.34f, 0.16f), T(0, -0.56f, -0.08f) * rotX(-8));
         for (float sx : {-1.f, 1.f}) {
             // thigh and knee, rounded (as boxes nobody read them as legs), grey flight suit lit by the screens
-            p.add("Pipe", gen::cylinderZ(0.08f, 0.06f, 0.44f, 14, true), T(sx * 0.1f, -0.75f, 0.18f) * rotX(6));   // tapering hip to knee
-            p.add("Pipe", gen::sphere(0.068f, 12, 8), T(sx * 0.1f, -0.775f, 0.41f));
-            p.add("Wall", gen::torus(0.066f, 0.01f, 6, 16), T(sx * 0.1f, -0.765f, 0.31f) * rotX(6));   // a knee-board strap: breaks the leg into thigh and knee
-            p.add("Wall", gen::box(0.1f, 0.02f, 0.09f), T(sx * 0.1f, -0.715f, 0.41f));                 // knee pad
+            p.add("Pipe", gen::cylinderZ(0.08f, 0.06f, 0.44f, 14, true), T(sx * 0.115f, -0.75f, 0.18f) * rotX(6));   // tapering hip to knee
+            p.add("Pipe", gen::sphere(0.068f, 12, 8), T(sx * 0.115f, -0.775f, 0.41f));
+            p.add("Wall", gen::torus(0.066f, 0.01f, 6, 16), T(sx * 0.115f, -0.765f, 0.31f) * rotX(6));   // a knee-board strap: breaks the leg into thigh and knee
+            p.add("Wall", gen::box(0.1f, 0.02f, 0.09f), T(sx * 0.115f, -0.715f, 0.41f));                 // knee pad
             {   // shin, from the knee down to the foot plate
-                const QVector3D kn(sx * 0.1f, -0.78f, 0.42f), ft(sx * 0.11f, -1.02f, 0.6f);
+                const QVector3D kn(sx * 0.115f, -0.78f, 0.42f), ft(sx * 0.12f, -1.02f, 0.6f);
                 p.add("Pipe", gen::cylinderZ(0.058f, 0.05f, (ft - kn).length(), 12, true), orientZ((kn + ft) / 2, ft - kn));
             }
-            // Five-point harness: dark webbing 5 cm wide with a thin metal edge, so it shows without being the brightest
-            // thing below the console (mid-grey caught the sun and read as a chrome bar). Lap belts lie across the tops of
+            // Five-point harness: matte dark webbing 5 cm wide, no edging (mid-grey, then metal edges, caught the sun and
+            // read as a chrome bar). Lap belts lie across the tops of
             // the thighs to the buckle; shoulder straps come down to it from above the frame
-            const QVector3D sh(sx * 0.12f, -0.4f, 0.02f), hip(sx * 0.21f, -0.7f, 0.02f), lap(sx * 0.1f, -0.665f, 0.08f), bk(0, -0.655f, 0.1f);
+            // (shoulder straps 1 cm proud of the tilted torso, so they aren't inside it; belts end at the buckle's rim)
+            const QVector3D sh(sx * 0.12f, -0.4f, 0.05f), chest(sx * 0.08f, -0.52f, 0.06f), hip(sx * 0.225f, -0.7f, 0.02f),
+                            lap(sx * 0.115f, -0.665f, 0.08f), bk(sx * 0.04f, -0.655f, 0.1f);
             auto strap = [&](QVector3D a, QVector3D b) {
                 const QMatrix4x4 st = orientZ((a + b) / 2, b - a);
                 p.add("Wall", gen::box(0.05f, 0.008f, (b - a).length()), st);
-                for (float ex : {-0.026f, 0.026f}) p.add("Pipe", gen::box(0.004f, 0.009f, (b - a).length()), st * T(ex, 0, 0));
             };
-            strap(sh, bk);
+            strap(sh, chest);
+            strap(chest, bk);
             strap(hip, lap);
             strap(lap, bk);
         }
         {   // crotch strap: from the buckle down between the thighs to the seat pan's front
             const QVector3D a(0, -0.66f, 0.12f), b(0, -0.765f, 0.33f);
-            p.add("Wall", gen::box(0.045f, 0.008f, (b - a).length()), orientZ((a + b) / 2, b - a));
+            p.add("Wall", gen::box(0.04f, 0.008f, (b - a).length()), orientZ((a + b) / 2, b - a));
         }
         // The rotary buckle, in front of the belts: dark metal with a thin bright rim and knob
         p.add("Tungsten", gen::cylinderZ(0.045f, 0.045f, 0.025f, 20, true), T(0, -0.645f, 0.1f) * rotX(-60));

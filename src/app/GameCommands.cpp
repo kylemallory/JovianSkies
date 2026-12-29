@@ -287,6 +287,15 @@ void GameWindow::registerCommands() {
         const int id = world_.addDrone(at, s.vel, s.bodyOrigin() - at);
         return QString("drone %1 placed").arg(id);
     });
+    c.addCommand("ship.set_heat", "<percent>",
+                 "Set the heat sink's level. Alone only: for staging shots and tests of the heat cues.",
+                 [this](const QStringList& a) {
+        for (const RemoteShip& r : world_.remotes)
+            if (!r.drone) return QString("error: only when you're alone");
+        Ship& s = world_.ship;
+        s.heat = std::clamp(a.value(0, "0").toDouble() / 100, 0.0, 1.0) * s.spec->heatMax;
+        return QString("heat %1%").arg(100 * s.heat / s.spec->heatMax, 0, 'f', 0);
+    });
     c.addCommand("coilgun.fire", "", "Fire the coilgun: the body swings onto your aim first.", [this](const QStringList&) { ++coilTrigger_; return QString(); });
     c.addCommand("game.restart", "", "Restart a solo game (drones back to level 1).", [this](const QStringList&) {
         for (const RemoteShip& r : world_.remotes)

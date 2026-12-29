@@ -7,6 +7,7 @@
 #                every part of the cockpit appears in two shots
 #   combat.png   a staged fight: a drone locked ahead (target box, lead, NAVIGATION's combat rows) and one astern (radar)
 #   combat-fired.png   the combat view just after a coilgun shot (charging); not on the contact sheet
+#   combat-hot.png     the combat view with the heat sink at 85%; not on the contact sheet
 #   fov-narrow.png, fov-wide.png, combat-wide.png   the default and combat views at the narrowest and widest cockpit
 #                field of view players use (SJ_FOV_NARROW, default 60; SJ_FOV_WIDE, default 120): what's readable in a
 #                fight has to be readable at both, and wide views show geometry the default one hides
@@ -34,6 +35,7 @@ shot pan-right-back --no-hud --head-yaw -156
 fight="drone.place 6 1800 -12; target.cycle; drone.place 150 2500 10"
 extra="$fight" shot combat --passive-drones
 SJ_FRAMES=40 extra="$fight; coilgun.fire" shot combat-fired --passive-drones   # 0.6 s after a coilgun shot: the charging state (not on the sheet)
+SJ_FRAMES=40 extra="$fight; ship.set_heat 85" shot combat-hot --passive-drones     # the heat cues at 85% (not on the sheet)
 extra="video.fov_cockpit ${SJ_FOV_NARROW:-60}" shot fov-narrow
 extra="video.fov_cockpit ${SJ_FOV_WIDE:-120}" shot fov-wide
 extra="video.fov_cockpit ${SJ_FOV_WIDE:-120}; $fight" shot combat-wide --passive-drones
