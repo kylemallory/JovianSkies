@@ -24,6 +24,12 @@ void Ship::setSpec(const ShipSpec& sp) {
     tel.rcsLevel.assign(sp.rcs.size(), 0.0);
 }
 
+void Ship::teleport(const Vec3& p, const Vec3& v) {
+    pos = p;
+    vel = v;
+    haveLastQT_ = false;   // the aim-rate feed-forward mustn't read the jump as a turn
+}
+
 void Ship::reset(const Vec3& p, const Vec3& v, const Quat& att) {
     pos = p; vel = v; q = att; w = {}; qPod = att; wPod = {};
     prop = spec->propMax; heat = 0; radExt = 1;

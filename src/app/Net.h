@@ -71,6 +71,11 @@ public:
     // Host: disconnect a pilot (by name or id), optionally banning their name and address for this session.
     // Returns an error message, or empty.
     QString removePilot(const QString& who, const QString& reason, bool ban);
+    // Host: move a pilot (or ourselves) to `where`: "near <pilot> [m]" (beside them on a parallel track, default 75 m),
+    // "orbit <km>" (a circular orbit at that altitude over the same ground), or "at <x> <y> <z>" (km from Io's centre,
+    // circular orbit). Returns an error, or empty.
+    QString teleport(const QString& who, const QStringList& where);
+    std::function<void()> onTeleported;   // our ship was moved (the app turns the autopilot off)
     QString unban(const QString& who);   // a name or address from bans()
     QStringList bans() const;
     QStringList pilots() const;          // host: "id name address", one per guest
@@ -122,7 +127,10 @@ private:
     void onTcpConnection();
     // Guest: one request to the host over TCP (op 1 upload, 2 fetch); done(ok, message, package)
     void tcpRequest(quint8 op, const QString& id, quint64 fp, const QByteArray& pkg, std::function<void(bool, QString, QByteArray)> done);
-    bool fetchHull(const QString& id, quint64 fp);   // true while it's on its way (or arrived)
+    bool fetchHull(const QString& id, quint64 fp);
+    struct PilotState { int id = -1; QString name; sj::Vec3 pos, vel; sj::Quat qPod; };   // pos: pod centre, world
+    bool findPilot(const QString& who, PilotState& out) const;   // host: a guest, or ourselves (our name, "me" or 0)
+    void moveSelf(const sj::Vec3& origin, const sj::Vec3& vel);   // true while it's on its way (or arrived)
     void dropGuest(int guestId);
     void applyInterpolation(double now);
     static bool sample(const Interp& in, double t, Sample& out);

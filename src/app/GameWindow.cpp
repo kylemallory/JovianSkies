@@ -112,6 +112,9 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
         net_ = std::make_unique<NetSession>(world_, QString::fromStdString(world_.localName), opt.autoJoin);
         community_ = std::make_unique<CommunityShips>(opt.assets.isEmpty() ? QStringLiteral(":/assets") : opt.assets);
         wireCommunityShips();
+        net_->onTeleported = [this] {   // a plan made from the old place is no use
+            if (autopilot_.active()) { autopilot_.disengage(); logAutopilot("teleported"); }
+        };
         net_->start();
         if (!opt.connect.isEmpty()) {
             const QStringList parts = opt.connect.split(':');

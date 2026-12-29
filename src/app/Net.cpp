@@ -1,16 +1,15 @@
 #include "app/Net.h"
 
-#include <QTimer>
-
-#include <QTcpSocket>
-
 #include "app/Audio.h"
+#include "core/Constants.h"
 
 #include <QDataStream>
 #include <QDateTime>
 #include <QNetworkDatagram>
 #include <QNetworkInterface>
 #include <QRandomGenerator>
+#include <QTcpSocket>
+#include <QTimer>
 
 using namespace sj;
 
@@ -28,8 +27,9 @@ namespace {
 constexpr quint32 kMagic = 0x534A3130;   // "SJ10": community ships (packages over TCP, HullApproved); SJ09 notices and removal
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
-// Remote ships are drawn kInterpDelay behind the shared (host-synchronised) game clock, using the
-// sender's own timestamps, so uneven packet arrival does not show up as jitter.
+// Remote ships are interpolated kInterpDelay behind the shared (host-synchronised) game clock, using the
+// sender's own timestamps, so uneven packet arrival does not show up as jitter; then carried forward by their
+// velocity to the present. Without that a ship in orbit (~1.7 km/s) was drawn ~200 m behind where it is.
 constexpr double kAnnounceInterval = 5.0, kSendInterval = 1.0 / 30, kTimeout = 5.0, kInterpDelay = 0.12;
 #ifndef SJ_BUILD_ID
 #define SJ_BUILD_ID "dev"
@@ -39,7 +39,7 @@ constexpr double kAutoJoinWindow = 4.0, kRemoteExpiry = 1.5;
 constexpr int kPlayersPerChunk = 8;
 
 enum Msg : quint8 { Announce = 1, JoinReq = 2, JoinAck = 3, JoinDeny = 4, ShipState = 5, Snapshot = 6, Report = 7, Leave = 8, Shots = 9, HullRefused = 10,
-                   HostNotice = 11, Removed = 12, HullApproved = 13 };
+                   HostNotice = 11, Removed = 12, HullApproved = 13, Teleport = 14 };
 constexpr quint32 kTcpMagic = 0x534A5058;   // "SJPX": one package request per TCP connection
 constexpr qint64 kTcpMax = 40 << 20;        // bytes a request or reply may hold
 enum TcpOp : quint8 { Upload = 1, Fetch = 2 };
@@ -344,6 +344,86 @@ QString NetSession::removePilot(const QString& who, const QString& reason, bool 
     dropGuest(id);
     broadcastNotice(QString("%1 was %2: %3").arg(g.name, ban ? "banned" : "removed", reason), int(VoiceLine::PilotLeft));
     qWarning("net: %s %s (%s): %s", ban ? "banned" : "removed", qPrintable(g.name), qPrintable(g.addr.toString()), qPrintable(reason));
+    return QString();
+}
+
+// --- Host: teleport -----------------------------------------------------------------------------------
+
+bool NetSession::findPilot(const QString& who, PilotState& out) const {
+    bool num = false;
+    const int n = who.toInt(&num);
+    if ((num && n == w_.localId) || who.compare("me", Qt::CaseInsensitive) == 0 || who.compare(name_, Qt::CaseInsensitive) == 0) {
+        out = {w_.localId, name_, w_.ship.bodyOrigin(), w_.ship.vel, w_.ship.qPod};
+        return true;
+    }
+    for (const auto& [gid, g] : guests_) {
+        if (!((num && gid == n) || g.name.compare(who, Qt::CaseInsensitive) == 0)) continue;
+        for (const RemoteShip& r : w_.remotes)
+            if (r.id == gid) { out = {gid, g.name, r.pos, r.vel, r.qPod}; return true; }
+    }
+    return false;
+}
+
+void NetSession::moveSelf(const Vec3& origin, const Vec3& vel) {
+    Ship& s = w_.ship;
+    s.teleport(origin + s.q.rotate(s.mp.com), vel);
+    ++w_.lives;   // a new history for the host's ship checks: the jump isn't flight
+    if (onTeleported) onTeleported();
+}
+
+QString NetSession::teleport(const QString& who, const QStringList& where) {
+    if (role_ == Role::Guest || role_ == Role::Joining) return "only the host can teleport pilots";
+    PilotState p;
+    if (!findPilot(who, p)) return QString("no pilot \"%1\" (net.pilots lists them)").arg(who);
+    const QString kind = where.value(0).toLower();
+    Vec3 pos, vel;
+    // A circular orbit through `r`, in the plane of the pilot's present orbit (prograde)
+    auto circular = [&](const Vec3& r) {
+        const Vec3 up = normalized(r);
+        Vec3 along = p.vel - up * dot(p.vel, up);
+        if (norm(along) < 1) along = cross(Vec3{0, 0, 1}, up);
+        if (norm(along) < 1e-6) along = cross(Vec3{1, 0, 0}, up);
+        return normalized(along) * std::sqrt(env::kMuIo / norm(r));
+    };
+    if (kind == "near" && where.size() >= 2) {
+        PilotState t;
+        if (!findPilot(where[1], t)) return QString("no pilot \"%1\"").arg(where[1]);
+        if (t.id == p.id) return "pick another pilot to go near";
+        bool ok = true;
+        const double d = where.size() > 2 ? where[2].toDouble(&ok) : 75;
+        if (!ok || d < 20 || d > 100e3) return "distance: 20 m to 100 km";
+        // Abeam, on a parallel track: offset along their orbit's normal, at their velocity, so the two fly side by side
+        // (the orbits cross a quarter-orbit later, ~25 min at 300 km, closing at only ~d/1000 m/s)
+        Vec3 side = cross(normalized(t.pos), t.vel);
+        if (norm(side) < 1e-3) side = t.qPod.rotate({1, 0, 0});
+        pos = t.pos + normalized(side) * d;
+        vel = t.vel;
+    } else if (kind == "orbit" && where.size() == 2) {
+        bool ok = false;
+        const double km = where[1].toDouble(&ok);
+        if (!ok || km < 5 || km > 50000) return "altitude: 5 to 50,000 km";
+        pos = normalized(p.pos) * (env::kRIo + km * 1000);
+        vel = circular(pos);
+    } else if (kind == "at" && where.size() == 4) {
+        bool a = false, b = false, c = false;
+        pos = Vec3{where[1].toDouble(&a), where[2].toDouble(&b), where[3].toDouble(&c)} * 1000;
+        if (!a || !b || !c) return "usage: at <x> <y> <z> (km from Io's centre)";
+        if (norm(pos) < env::kRIo + 5000) return "that's under Io's surface (or within 5 km of it)";
+        vel = circular(pos);
+    } else {
+        return "usage: net.teleport <pilot> near <pilot> [m] | orbit <km> | at <x> <y> <z>";
+    }
+    if (p.id == w_.localId) moveSelf(pos, vel);
+    else {
+        const Guest& g = guests_.at(p.id);
+        QByteArray d = header(Teleport);
+        QDataStream o(&d, QIODevice::Append); prepare(o);
+        writeAbs(o, pos);
+        writeVec(o, vel);
+        for (int k = 0; k < 3; ++k) send(d, g.addr, g.port);   // the guest ignores repeats (same place)
+    }
+    qInfo("net: teleported %s to %s (altitude %.1f km, %.0f m/s)", qPrintable(p.name), qPrintable(where.join(' ')),
+          (norm(pos) - env::kRIo) / 1000, norm(vel));
     return QString();
 }
 
@@ -778,6 +858,17 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         }
         break;
     }
+    case Teleport: {   // host -> guest: you have been moved
+        if (role_ != Role::Guest || from != hostAddr_) return;
+        const Vec3 pos = readAbs(s);
+        const Vec3 vel = readVec(s);
+        if (s.status() != QDataStream::Ok) return;
+        if (norm(w_.ship.bodyOrigin() - pos) < 1 && norm(w_.ship.vel - vel) < 0.01) return;   // a repeat
+        moveSelf(pos, vel);
+        notices_.push_back({QString("The host moved you (altitude %1 km)").arg((norm(pos) - env::kRIo) / 1000, 0, 'f', 0), -1});
+        qInfo("net: teleported by the host (altitude %.1f km, %.0f m/s)", (norm(pos) - env::kRIo) / 1000, norm(vel));
+        break;
+    }
     case Removed: {   // host -> guest: you have been disconnected
         if (role_ == Role::Host || from != hostAddr_) return;
         QString why;
@@ -938,7 +1029,8 @@ void NetSession::applyInterpolation(double now) {
     for (RemoteShip& r : w_.remotes) {
         Sample smp;
         auto it = interp_.find(r.id);
-        if (it != interp_.end() && sample(it->second, t, smp)) { r.pos = smp.pos; r.vel = smp.vel; r.q = smp.q; r.qPod = smp.qPod; }
+        // Carried forward on its own velocity: what it does in those 0.12 s isn't known yet (a 7 g burn: 0.5 m)
+        if (it != interp_.end() && sample(it->second, t, smp)) { r.pos = smp.pos + smp.vel * kInterpDelay; r.vel = smp.vel; r.q = smp.q; r.qPod = smp.qPod; }
     }
     if (role_ == Role::Guest) {
         // Pilots no longer in snapshots have left the game.

@@ -336,6 +336,16 @@ void GameWindow::registerCommands() {
             return err.isEmpty() ? QString() : "error: " + err;
         };
     };
+    c.addCommand("net.teleport", "<pilot> near <pilot> [m] | orbit <km> | at <x> <y> <z>",
+                 "Host: move a pilot (name, number from net.pilots, or me). near: beside another pilot on a parallel "
+                 "track, at their velocity (default 75 m). orbit: a circular orbit at that altitude over the same ground. at: a point in km from Io's "
+                 "centre, in a circular orbit. Tanks, heat and ammunition are kept.",
+                 [this](const QStringList& a) {
+                     if (!net_) return QString("error: networking is off (--offline)");
+                     if (a.size() < 2) return QString("error: usage: net.teleport <pilot> near <pilot> [m] | orbit <km> | at <x> <y> <z>");
+                     const QString err = net_->teleport(a[0], a.mid(1));
+                     return err.isEmpty() ? QString() : "error: " + err;
+                 });
     c.addCommand("net.remove", "<pilot> [reason]", "Host: disconnect a pilot (name or number from net.pilots). They can rejoin by hand.", removeCmd(false));
     c.addCommand("net.ban", "<pilot> [reason]", "Host: disconnect a pilot and refuse their name and address until you quit.", removeCmd(true));
     c.addCommand("net.unban", "<name|address>", "Host: lift a ban (net.bans lists them).", [this](const QStringList& a) {

@@ -59,6 +59,9 @@ public:
     explicit Ship(const ShipSpec& spec);
     void setSpec(const ShipSpec& spec);   // a different hull: full tanks and magazines
     void reset(const Vec3& pos, const Vec3& vel, const Quat& att);
+    // Moves the ship (centre of mass, world) and sets its velocity, keeping attitude, rates, tanks, heat and ammunition.
+    // For the host's teleport; not physics.
+    void teleport(const Vec3& pos, const Vec3& vel);
     void step(double dt, const Controls& c, const GravityFn& gravity);
     // A settled ship coasting (no thrust, attitude held, gimbal still): translation under gravity only,
     // skipping the thruster allocation. Lets time warp run at full speed; physics is the same while the

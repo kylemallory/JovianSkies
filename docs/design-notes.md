@@ -4,6 +4,11 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: Remote ships are drawn at the present; the host can teleport pilots** (user asked for the teleport)
+
+- Remote ships are still interpolated 0.12 s behind the shared clock (smooth over packet jitter), then carried forward on their own velocity to the present. Drawn in the past, a ship in orbit sat ~200 m behind where it was, so a wingman looked 200 m back and shooters aimed at an old position. What a ship does within those 0.12 s still shows late (a 7 g burn: 0.5 m).
+- `net.teleport` (host only): the host works out the place and velocity and the guest takes them; the guest starts a new life number so the host's checks don't read the jump as flight. Tanks, heat and ammunition are kept: it's a move, not a respawn. `near` is abeam on a parallel track, 75 m by default (user).
+
 **2026-12-28: Community ships pass through the host** (phase 5c; user: in-band, approval asks the host by default)
 
 - A guest whose hull the host lacks joins in the default hull and sends its package; the host's player approves it (`net.approve`), or `net.ship_approval auto` takes anything within budgets. Over-budget hulls are always refused. The guest flies its hull from its next respawn.

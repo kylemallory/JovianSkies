@@ -195,6 +195,24 @@ static void testFixedStyleTurnsHull() {
 // A fixed hull swinging onto the pilot's aim stops on it: the rate loop gets the braking profile's deceleration as a
 // feed-forward. It used to trail the falling rate target and arrive still turning (Thebe and Amalthea overshot a
 // 39-degree swing by 2.6 degrees, failing the qualification course's aim leg).
+// The host's teleport moves a ship and sets its velocity, and keeps everything else (it isn't a respawn).
+static void testShipTeleport() {
+    QuietWorld w;
+    Controls c;
+    c.thrustCmd = {0, 0, 1};
+    c.podTarget = w.ship.q * Quat::fromAxisAngle({0, 1, 0}, 30 * kDeg);
+    for (int i = 0; i < 240; ++i) w.step(1.0 / 240, c);   // burn and turn for a second
+    const double prop = w.ship.prop, heat = w.ship.heat;
+    const Quat q = w.ship.q;
+    const Vec3 rate = w.ship.w;
+    CHECK(prop < w.ship.spec->propMax);
+    const Vec3 to = w.ship.pos + Vec3{5000, -2000, 300}, v{100, 1700, -20};
+    w.ship.teleport(to, v);
+    CHECK(norm(w.ship.pos - to) < 1e-9 && norm(w.ship.vel - v) < 1e-9);
+    CHECK(w.ship.prop == prop && w.ship.heat == heat && norm(w.ship.w - rate) < 1e-12);
+    CHECK(std::fabs(dot(w.ship.q.rotate({0, 0, 1}), q.rotate({0, 0, 1})) - 1) < 1e-12);
+}
+
 static void testFixedStyleStopsOnAim() {
     static const ShipSpec sp = styled(ControlStyle::Fixed);
     QuietWorld w;
@@ -1424,6 +1442,7 @@ int main(int argc, char** argv) {
         {"testQualifyPodFollowsHull", testQualifyPodFollowsHull, Tier::Commit},
         {"testRcsSlideOnAxis", testRcsSlideOnAxis, Tier::Fast},
         {"testFixedStyleStopsOnAim", testFixedStyleStopsOnAim, Tier::Fast},
+        {"testShipTeleport", testShipTeleport, Tier::Fast},
         {"testConformanceCheats", testConformanceCheats, Tier::Fast},
         {"testForeignSpecs", testForeignSpecs, Tier::Fast},
         {"testConformanceHonest", testConformanceHonest, Tier::Commit},
