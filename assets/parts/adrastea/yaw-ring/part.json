@@ -3,7 +3,7 @@
   "id": "adrastea/yaw-ring",
   "name": "Turret yaw yoke",
   "category": "gimbal",
-  "description": "U-shaped yoke under the pod, slewing in the hull collar; carries the pitch trunnions. It passes below the pod so nothing crosses the pilot's view.",
+  "description": "U-shaped yoke under the pod, slewing on the bearing at the end of the ventral boom; carries the pitch pins. It passes below the pod so nothing crosses the pilot's view.",
   "specs": {"mass_kg": 500},
   "geometry": [{"mesh": "mesh.obj"}]
 }

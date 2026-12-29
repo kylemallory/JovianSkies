@@ -161,12 +161,16 @@ void buildThebe(Out& out) {
 // ---------------------------------------------------------------- SJ-4 Adrastea
 void buildAdrastea(Out& out) {
     const float R = 4.2f;
+    // The turret sits on a ventral boom this far ahead of the ring, so the coilguns' sweep (about 3.4 m around the pod's
+    // centre over +-90 deg of yaw) clears the collar, the spokes and the tanks
+    const float kPodZ = 3.8f;
     {
         Part p;
         p.id = "adrastea/ring-hull";
         p.name = "Ring hull";
         p.category = "structure";
-        p.description = "Armoured ring 8.4 m across, joined to the turret collar by four spokes. Drives sit at the diagonals, tanks forward of the ring.";
+        p.description = "Armoured ring 8.4 m across, joined to a central collar by four spokes. Drives sit at the diagonals, tanks forward of the ring; "
+                        "a ventral boom carries the turret bearing 3.8 m ahead.";
         p.specs.set("mass_kg", 5200);
         p.add("Hull", gen::torus(R, 0.55f, 8, 16));
         for (int k = 0; k < 8; ++k) {
@@ -181,6 +185,9 @@ void buildAdrastea(Out& out) {
         }
         p.add("Ring", gen::torus(1.5f, 0.13f, 10, 48));
         p.add("Dark", gen::torus(1.5f, 0.06f, 6, 48), T(0, 0, 0.14f));
+        // Ventral boom from the collar to the turret bearing, which sits under the pod
+        p.add("Armor", gen::box(0.42f, 0.3f, kPodZ + 0.2f), T(0, -1.75f, (kPodZ + 0.2f) / 2 - 0.2f));
+        p.add("Dark", gen::cylinderZ(0.42f, 0.42f, 0.1f, 20, true), T(0, -1.55f, kPodZ) * rotX(90));   // bearing race
         out.write(p);
     }
     {
@@ -188,8 +195,8 @@ void buildAdrastea(Out& out) {
         p.id = "adrastea/turret-pod";
         p.name = "Turret pod";
         p.category = "cockpit";
-        p.description = "Spherical crew pod that is also the main turret: two coilguns on its flanks and repeaters under the chin. "
-                        "It slews on a yaw ring and pitches inside it, so the ring hull never has to turn to shoot.";
+        p.description = "Spherical crew pod that is also the main turret: two coilguns on its flanks and repeaters on its crown. "
+                        "It slews on a yoke and pitches in it, so the ring hull never has to turn to shoot. The coilguns ride outboard of the pivot pins.";
         p.specs.set("mass_kg", 3100); p.specs.set("crew", 1);
         // The pilot's eye is at the centre. The shell is drawn from outside only; from the seat, an inner wall with the
         // window cut out of it: 90 deg across, 25 deg up and 22 deg down
@@ -208,12 +215,14 @@ void buildAdrastea(Out& out) {
             const float r = 1.19f * std::sin(th);
             p.add("Frame", gen::torus(r, 0.025f, 6, 12, phL), T(0, 1.19f * std::cos(th), 0) * rotX(90) * rotZ(-(ph0 * 180 / kPi) + 180 - phL * 180 / kPi));
         }
-        p.add("Armor", gen::torus(1.2f, 0.09f, 8, 40, 300 * kPi / 180), rotY(90) * rotZ(210));   // gapped across the window
-        for (float sx : {-1.f, 1.f}) p.add("Pipe", gen::cylinderZ(0.16f, 0.16f, 0.6f, 12, true), T(sx * 1.25f, 0, 0) * rotY(90));
-        p.socket("coilgun_L", "weapon.coilgun", {1.25f, 0.15f, -0.9f});
-        p.socket("coilgun_R", "weapon.coilgun", {-1.25f, 0.15f, -0.9f});
-        p.socket("repeater_L", "weapon.repeater", {0.42f, -1.1f, 0.1f});
-        p.socket("repeater_R", "weapon.repeater", {-0.42f, -1.1f, 0.1f});
+        p.add("Armor", gen::torus(1.25f, 0.07f, 8, 40, 300 * kPi / 180), rotY(90) * rotZ(210));   // gapped across the window; clear of the inner wall (1.16)
+        // Pivot pins through the yoke's bosses (x 1.38), carrying the coilguns outboard of them
+        for (float sx : {-1.f, 1.f}) p.add("Pipe", gen::cylinderZ(0.12f, 0.12f, 0.55f, 12, true), T(sx * 1.42f, 0, 0) * rotY(90));
+        p.socket("coilgun_L", "weapon.coilgun", {2.05f, 0.0f, 0.4f});
+        p.socket("coilgun_R", "weapon.coilgun", {-2.05f, 0.0f, 0.4f});
+        // Repeaters on the crown: the yoke is under the chin, and from the seat they are above the window (48 deg up)
+        p.socket("repeater_L", "weapon.repeater", {0.42f, 1.1f, 0.1f});
+        p.socket("repeater_R", "weapon.repeater", {-0.42f, 1.1f, 0.1f});
         out.write(p);
     }
     {
@@ -221,11 +230,12 @@ void buildAdrastea(Out& out) {
         p.id = "adrastea/yaw-ring";
         p.name = "Turret yaw yoke";
         p.category = "gimbal";
-        p.description = "U-shaped yoke under the pod, slewing in the hull collar; carries the pitch trunnions. "
+        p.description = "U-shaped yoke under the pod, slewing on the bearing at the end of the ventral boom; carries the pitch pins. "
                         "It passes below the pod so nothing crosses the pilot's view.";
         p.specs.set("mass_kg", 500);
         p.add("Ring", gen::torus(1.38f, 0.08f, 8, 32, kPi), rotZ(180));   // the lower half, trunnion to trunnion
         for (float sx : {-1.f, 1.f}) p.add("Dark", gen::cylinderZ(0.2f, 0.2f, 0.25f, 14, true), T(sx * 1.38f, 0, 0) * rotY(90));
+        p.add("Dark", gen::cylinderZ(0.36f, 0.36f, 0.1f, 20, true), T(0, -1.47f, 0) * rotX(90));   // slewing ring on the bearing
         out.write(p);
     }
 
@@ -233,10 +243,10 @@ void buildAdrastea(Out& out) {
     s.id = "adrastea";
     s.name = "SJ-4 Adrastea";
     s.cls = "Ring-hull gunship";
-    s.description = "Four Metis drives around an armoured ring, with a turreted crew pod at the centre carrying twin coilguns. "
+    s.description = "Four Metis drives around an armoured ring, with a turreted crew pod on a boom ahead of it carrying twin coilguns. "
                     "Slow to turn the hull, quick to turn the guns: it holds a line while lighter fighters work around it.";
     s.specs.set("diameter_m", 10); s.specs.set("mass_dry_kg", 21000); s.specs.set("propellant_kg", 7400);
-    s.channel("turret.yaw", -150, 150, 0, "Turret about Y, deg");
+    s.channel("turret.yaw", -90, 90, 0, "Turret about Y, deg");
     s.channel("turret.pitch", -20, 25, 0, "Turret pod about X, deg (positive = nose down)");
     s.channel("radiator.extension", 0, 1, 1, "Droplet radiators: 0 stowed, 1 deployed");
     standardSkins(s, "Ganymede Bastion", "#6e4c3c");
@@ -255,7 +265,8 @@ void buildAdrastea(Out& out) {
     dropletRadiator(s, "radiator_bottom", "ring", {0, -R - 0.62f, -0.6f}, {0, 0, -90});
     {
         J& y = s.node("turret_yaw", "ring", "adrastea/yaw-ring");
-        y.set("joint", revolute({0, 1, 0}, "turret.yaw", 1, 0, -150, 150, 60));
+        y.set("pos", v3(0, 0, kPodZ));
+        y.set("joint", revolute({0, 1, 0}, "turret.yaw", 1, 0, -90, 90, 60));
         J& p = s.node("turret", "turret_yaw", "adrastea/turret-pod");
         p.set("joint", revolute({1, 0, 0}, "turret.pitch", 1, 0, -20, 25, 60));   // the coilguns clear the ring
         for (int side = 0; side < 2; ++side) {
