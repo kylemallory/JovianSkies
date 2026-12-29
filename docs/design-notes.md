@@ -8,7 +8,7 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 - **The head turns about the eye,** not the cockpit part's origin. A gimballed pod's eye is its origin, so the Metis didn't
   show it. In a fixed nose cockpit the eye sits metres forward of it, and turning the head swung the camera outside the hull.
-- **A hull with no weapons shows NO GUNS** (amber, on the HUD) and GUNS NONE on its screens, and its trigger does
+- **A hull with no weapons shows NO GUNS** (dim cyan on the HUD: a lasting state, not a caution) and GUNS NONE on its screens, and its trigger does
   nothing. Before, the coilgun trigger reported "coilgun empty" on a ship with no coilgun. Lasers aren't simulated yet, so
   the Carme is unarmed until they are or it is refitted.
 - **Screenshot runs never take the keyboard or mouse,** so a capture can't be steered by someone typing in another window.

@@ -1483,7 +1483,7 @@ Readouts readoutLayout(const HudContext& c) {
     else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
     R.r.push_back({drive, dc, kBody, true});
     // A hull with no guns at all says so where the weapon line would be, so a dead trigger is never a mystery
-    if (s.ammo.empty() && s.spec->repeaters.muzzles.empty()) R.r.push_back({"NO GUNS", kAmber, kFine, true});
+    if (s.ammo.empty() && s.spec->repeaters.muzzles.empty()) R.r.push_back({"NO GUNS", kHudSub, kFine, true});   // dim, not amber: a permanent state is not a caution
     if (!s.ammo.empty()) {   // and whether it can fire now: the state is the decision at the pip
         int left = 0;
         for (const auto& a : s.ammo) left += int(a);
