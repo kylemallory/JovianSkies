@@ -590,7 +590,8 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             p.setPen(QPen(col, focus ? 1.8 : 1.2));
             const double r = focus ? 16 : 12;
             p.drawRect(QRectF(sp - QPointF(r, r), QSizeF(2 * r, 2 * r)));
-            if (!focus) bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 4), health / maxHealth, col);
+            // Hull under the box for every hostile, the target's included: a glance at the box reads damage without the label
+            bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, focus ? 5 : 4), health / maxHealth, col);
             // The target's lines on a dark plate (they're read over the Milky Way or a frame member): name and range in red,
             // closing or opening and its hull in near-white, as the HUD's own numbers are
             const QString l1 = QString("%1 %2").arg(name, fmtDist(range));

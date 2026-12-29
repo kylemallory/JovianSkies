@@ -361,7 +361,7 @@ static void testScreens() {
         CHECK(!sc.task.isEmpty());
     }
     bool top = false;
-    for (const ScreenDef& sc : m->def->screens) top |= sc.id == "cockpit.top" && sc.display == 3 && sc.width == 640 && sc.height == 120 && sc.task == "status.brief";
+    for (const ScreenDef& sc : m->def->screens) top |= sc.id == "cockpit.top" && sc.display == 3 && sc.width == 1024 && sc.height == 192 && sc.task == "status";
     CHECK(top);
 
     QTemporaryDir tmp;
