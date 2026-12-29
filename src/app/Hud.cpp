@@ -814,10 +814,11 @@ void drawMarkers(QPainter& p, const HudContext& c) {
 
 // Radar scope, seen from above your seat, your aim straight up. Range rings at 2, 5, 10 and 20 km on a square-root scale;
 // contacts sit on stems showing height above or below you. (The field-of-view wedge uses c.size: the viewport.)
-void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
+// Rx, Ry: the scope's half-width and half-height in px. Unequal, it is the plane seen tilted away (a wide screen fills its
+// width); bearings and ranges map onto the ellipse, height stems stay vertical
+void drawRadar(QPainter& p, const HudContext& c, QPointF ctr, double Rx, double Ry) {
     const World& w = *c.world;
     const Ship& s = w.ship;
-    const double R = 100;
     const Quat qi = s.qPod.conj();
     const Vec3 pod = s.bodyOrigin();
     // A fight happens inside a few km: while a hostile is within 6 km the scope ranges to 10 km, so close contacts spread
@@ -833,24 +834,24 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
     }
     double kMax = 20000;
     if (close) for (double m : {2000.0, 5000.0, 10000.0}) if (std::sqrt(far / m) <= 0.8) { kMax = m; break; }
-    auto scale = [&](double d) { return R * std::sqrt(std::min(d, kMax) / kMax); };
+    auto frac = [&](double d) { return std::sqrt(std::min(d, kMax) / kMax); };   // of the scope's radius
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(QColor(60, 90, 100, 190));
     p.setBrush(QColor(3, 7, 10, 238));   // nearly opaque: frame members behind it mustn't show through
-    p.drawEllipse(ctr, R, R);
+    p.drawEllipse(ctr, Rx, Ry);
     p.setBrush(Qt::NoBrush);
     const std::vector<double> rings = kMax <= 2000 ? std::vector<double>{0.5, 1, 2} : kMax <= 5000 ? std::vector<double>{1, 2, 5}
                                     : kMax <= 10000 ? std::vector<double>{2, 5, 10} : std::vector<double>{2, 5, 10, 20};
     for (double km : rings) {
         const bool outer = km * 1000 >= kMax;
         p.setPen(QPen(QColor(60, 90, 100, 110), 1, Qt::DotLine));
-        if (!outer) p.drawEllipse(ctr, scale(km * 1000), scale(km * 1000));
+        if (!outer) p.drawEllipse(ctr, frac(km * 1000) * Rx, frac(km * 1000) * Ry);
         // Ring labels along the right-hand spoke, inside each ring: side by side, they never stack
-        const QPointF at = ctr + QPointF(scale(km * 1000) - 3 - QFontMetricsF(mono(kFine)).horizontalAdvance(QString::number(km, 'g', 2)), -3);
+        const QPointF at = ctr + QPointF(frac(km * 1000) * Rx - 3 - QFontMetricsF(mono(kFine)).horizontalAdvance(QString::number(km, 'g', 2)), -3);
         label(p, at, QString::number(km, 'g', 2), QColor(90, 130, 140, 190), kFine);
     }
-    label(p, ctr + QPointF(-R, -R + 4), QString("RADAR %1 km").arg(kMax / 1000, 0, 'g', 2), QColor(206, 216, 222, 210), kFine, true);
+    label(p, ctr + QPointF(-Rx, -Ry + 4), QString("RADAR %1 km").arg(kMax / 1000, 0, 'g', 2), QColor(206, 216, 222, 210), kFine, true);
     // Astern, shaded (the 120 degrees you can't see without turning your head), and the view's wedge
     bool astern = false;   // a hostile in the arc astern tints it: red means danger, never decoration
     for (const RemoteShip& r : w.remotes) {
@@ -860,12 +861,14 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
     }
     p.setPen(Qt::NoPen);
     p.setBrush(astern ? QColor(255, 90, 70, 40) : QColor(150, 160, 170, 22));
-    p.drawPie(QRectF(ctr.x() - R, ctr.y() - R, 2 * R, 2 * R), 210 * 16, 120 * 16);
+    QPolygonF wedge{ctr};
+    for (int k = 0; k <= 24; ++k) { const double a = (120 + 5 * k) * kDeg; wedge << ctr + QPointF(std::sin(a) * Rx, -std::cos(a) * Ry); }
+    p.drawPolygon(wedge);
     p.setBrush(Qt::NoBrush);
     const double half = std::atan(std::tan(c.fov * kDeg / 2) * c.size.width() / std::max(1, c.size.height()));
     p.setPen(QPen(QColor(120, 200, 230, 130), 1.2));
-    p.drawLine(ctr, ctr + QPointF(std::sin(half), -std::cos(half)) * R);
-    p.drawLine(ctr, ctr + QPointF(-std::sin(half), -std::cos(half)) * R);
+    p.drawLine(ctr, ctr + QPointF(std::sin(half) * Rx, -std::cos(half) * Ry));
+    p.drawLine(ctr, ctr + QPointF(-std::sin(half) * Rx, -std::cos(half) * Ry));
     p.setPen(QPen(kAmber, 1.5));
     p.drawLine(ctr + QPointF(-4, 3), ctr + QPointF(0, -5));
     p.drawLine(ctr + QPointF(4, 3), ctr + QPointF(0, -5));
@@ -873,9 +876,9 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
         const Vec3 l = qi.rotate(world - pod);
         const double dh = std::hypot(l.x, l.z), a = std::atan2(-l.x, l.z);
         rim = dh > kMax;
-        base = ctr + QPointF(std::sin(a), -std::cos(a)) * scale(dh);
+        base = ctr + QPointF(std::sin(a) * frac(dh) * Rx, -std::cos(a) * frac(dh) * Ry);
         // Height on a stem; at least 6 px whenever the contact is more than 10 deg above or below (the HUD says HIGH/LOW)
-        double stem = 0.5 * scale(std::fabs(l.y));
+        double stem = 0.5 * Ry * frac(std::fabs(l.y));
         if (std::atan2(std::fabs(l.y), dh) > 10 * kDeg) stem = std::max(stem, 6.0);
         stem *= l.y >= 0 ? 1 : -1;
         blip = base - QPointF(0, stem);
@@ -885,8 +888,8 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
     if (w.zoneActive) {
         place(w.zonePos, base, blip, rim);
         p.setPen(QPen(QColor(255, 190, 80, 170), 1.2, Qt::DashLine));
-        const double zr = std::max(4.0, scale(norm(w.zonePos - pod) + kZoneRadius) - scale(norm(w.zonePos - pod)));
-        p.drawEllipse(blip, zr, zr);
+        const double zr = std::max(4.0 / Ry, frac(norm(w.zonePos - pod) + kZoneRadius) - frac(norm(w.zonePos - pod)));
+        p.drawEllipse(blip, zr * Rx, zr * Ry);
         p.drawLine(base, blip);
     }
     const double pulse = 0.5 + 0.5 * std::sin(w.time * 12);
@@ -915,7 +918,7 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr) {
     }
     if (w.zoneActive) {
         const double dz = norm(w.zonePos - pod);
-        label(p, ctr + QPointF(-R, R + 18), dz < kZoneRadius ? QString("IN DRONE ZONE") : QString("ZONE %1").arg(fmtDist(dz)),
+        label(p, ctr + QPointF(-Rx, Ry + 18), dz < kZoneRadius ? QString("IN DRONE ZONE") : QString("ZONE %1").arg(fmtDist(dz)),
               dz < kZoneRadius ? kWarn : QColor(255, 190, 80), kFine, true);
     }
     p.restore();
@@ -1551,7 +1554,7 @@ void taskOverlays(QPainter& p, const QSizeF&, const HudContext& c) {
     if (c.help) drawHelp(p, c);
 }
 
-void taskRadar(QPainter& p, const QSizeF& area, const HudContext& c) { drawRadar(p, c, QPointF(area.width() / 2, 112)); }
+void taskRadar(QPainter& p, const QSizeF& area, const HudContext& c) { drawRadar(p, c, QPointF(area.width() / 2, 112), 100, 100); }
 
 // The cockpit's radar: on the HUD, translucent, in the gap between the two side screens (wherever they are in the view at
 // this field of view), sized to the gap. Without both screens in view (looking around) it sits low in the middle; when the
@@ -1584,7 +1587,7 @@ void taskRadarDock(QPainter& p, const QSizeF& area, const HudContext& c) {
     p.setOpacity(0.72);
     p.translate(r.topLeft());
     p.scale(k, k);
-    drawRadar(p, c, QPointF(115, 112));
+    drawRadar(p, c, QPointF(115, 112), 100, 100);
     p.restore();
 }
 
@@ -2351,13 +2354,10 @@ void taskRadarScreen(QPainter& p, const QSizeF& a, const HudContext& c) {
     gBlinkClock = c.wallClock;
     panelBase(p, a, 0);
     panelHeader(p, a, "RADAR", "SCOPE // POD FRAME", 0);
-    const QRectF room(10, 44, a.width() - 20, a.height() - 52);
-    const double k = std::min(room.width() / 230.0, room.height() / 250.0);
-    p.save();
-    p.translate(room.center().x() - 115 * k, room.center().y() - 125 * k);
-    p.scale(k, k);
-    drawRadar(p, c, QPointF(115, 112));
-    p.restore();
+    // The scope fills the glass: as wide as the screen, as tall as leaves room for the range label above and the zone below
+    const QRectF room(14, 50, a.width() - 28, a.height() - 50 - 30);
+    const double Rx = room.width() / 2, Ry = std::min(room.height() / 2 - 8, Rx);
+    drawRadar(p, c, QPointF(room.center().x(), room.top() + 8 + Ry), Rx, Ry);
 }
 
 // The centre console: our ship and its pod against the aim, in the screens' look. The edge takes the hull's level;
