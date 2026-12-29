@@ -418,12 +418,14 @@ void buildMetis(Out& out) {
         // flat: the screen faces straight back at the pilot (parallel to the forward view), so it is drawn as a true
         // rectangle with level, upright text even well off to the side; otherwise it faces the eye (for the console,
         // which is looked down at)
-        auto screen = [&](int display, float az, float e, float rr, float w, float h, bool flat = false) {
+        auto screen = [&](int display, float az, float e, float rr, float w, float h, bool flat = false, float turn = 0) {
             const QVector3D dir(std::sin(az * d) * std::cos(e * d), std::sin(e * d), std::cos(az * d) * std::cos(e * d));
             // Flat screens face straight back, parallel to the view plane: from the seat they read as true rectangles with
             // level, upright type (any turn toward the eye makes the rows converge and the type lean). The housing's inboard
             // side and its hood still show, as they sit well off the axis
-            const QVector3D fz = flat ? QVector3D(0, 0, 1) : dir;   // square to the view: any tilt makes the type lean
+            // square to the view (any tilt makes the type lean), or turned toward the pilot by turn degrees
+            const float tz = (az > 0 ? 1.f : -1.f) * turn * d;
+            const QVector3D fz = flat ? QVector3D(std::sin(tz), 0, std::cos(tz)) : dir;
             const QVector3D sx = (QVector3D(1, 0, 0) - QVector3D::dotProduct(QVector3D(1, 0, 0), fz) * fz).normalized();
             const QVector3D sy = QVector3D::crossProduct(fz, sx);
             QMatrix4x4 m(sx.x(), sy.x(), fz.x(), dir.x() * rr, sx.y(), sy.y(), fz.y(), dir.y() * rr, sx.z(), sy.z(), fz.z(), dir.z() * rr, 0, 0, 0, 1);
@@ -477,9 +479,9 @@ void buildMetis(Out& out) {
         // Systems left and navigation right: fully in the default view, low and out of the line of fire
         // Side screens: inboard and up from where they were (15-33 deg out, 14-26 deg down), so both are whole in the
         // narrowest view players use (60 deg: about +-37 deg across, +-30 deg up and down)
-        // 24% larger (owner, 2026-12-29: too small in flight), grown outward and down so the inboard and top edges stay put
-        screen(0, 26.1f, -19.8f, 0.8f, 0.31f, 0.194f, true);
-        screen(2, -26.1f, -19.8f, 0.8f, 0.31f, 0.194f, true);
+                // Owner, 2026-12-29: another 25% (0.3875 x 0.2425 m), out and up with the bottom edge kept, and turned 8 deg in
+        screen(0, 33.4f, -17.2f, 0.8f, 0.3875f, 0.2425f, true, 8.f);
+        screen(2, -33.4f, -17.2f, 0.8f, 0.3875f, 0.2425f, true, 8.f);
         {   // A breaker strip on the left sill, beside the coaming's end
             const float az = 25.f, e = -39.5f;
             const QVector3D dir(std::sin(az * d) * std::cos(e * d), std::sin(e * d), std::cos(az * d) * std::cos(e * d));
@@ -718,9 +720,9 @@ void buildMetis(Out& out) {
         sc.set("id", id); sc.set("display", display); sc.set("size", J::arr({w, h})); sc.set("task", task);
         s.screens.push(sc);
     };
-    screen("cockpit.left", 0, 640, 400, "systems");     // the 512x320 layout drawn at 1.25x: crisper on the larger glass
+    screen("cockpit.left", 0, 768, 480, "systems");     // the 512x320 layout drawn at 1.5x: crisper on the larger glass
     screen("cockpit.center", 1, 400, 318, "ship");       // the glass's shape (0.29 x 0.23 m)
-    screen("cockpit.right", 2, 640, 400, "navigation");
+    screen("cockpit.right", 2, 768, 480, "navigation");
     screen("cockpit.top", 3, 1024, 192, "status");
     for (int side = 0; side < 2; ++side) {
         const QString X = side == 0 ? "L" : "R";

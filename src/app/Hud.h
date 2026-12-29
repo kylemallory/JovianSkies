@@ -84,5 +84,7 @@ struct DisplayTask {
 };
 const std::vector<DisplayTask>& displayTasks();
 const DisplayTask* displayTask(const QString& id);
+// Where the cockpit radar (radar.dock) goes, given the cockpit screens in view (logical px): the HUD keeps labels off it
+QRectF radarDockRect(const QSizeF& area, const std::vector<QRectF>& screens);
 QString refFrameName(sj::RefFrame f, const sj::World* w = nullptr);   // with a world: body names
 QString fmtDist(double m);   // "850 m", "42.170 km", "185.764 Mm" (whole metres under 1 km, km under 1 Mm)

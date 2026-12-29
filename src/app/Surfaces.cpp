@@ -51,13 +51,14 @@ std::vector<HudSurface> defaultLayout(bool cockpit) {
     std::vector<HudSurface> v{full("hud.world", "world"), full("hud.gates", "gates")};
     for (const HudSurface& s : grid()) v.push_back(s);
     v.push_back(full("hud.alerts", "alerts"));
+    if (cockpit) v.push_back(full("hud.radar", "radar.dock"));
     v.push_back(full("hud.overlay", "overlays"));
     auto set = [&](const char* id, const char* task, double scale = 1) { HudSurface* s = find(v, id); s->task = task; s->scale = scale; };
     set("hud.ml", "burn.preview", cockpit ? 0.8 : 1.0);   // draws nothing until a burn is planned
     set("hud.bl", "warp");                                  // draws nothing at 1x
     if (cockpit) {   // lean: the cockpit screens carry the rest
         set("hud.tl", "score");
-        set("hud.tr", "radar");
+        // The radar between the side screens (radar.dock places itself); top right left it the only display up there
         // Nothing bottom centre: that is where the repeater fire rises, and the console screen has the ship diagram
     } else {         // chase view: no screens to look at, so the panels are on the HUD, full size (they fit a grid cell at 1080p)
         set("hud.tl", "navigation");

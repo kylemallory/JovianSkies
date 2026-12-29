@@ -1553,6 +1553,40 @@ void taskOverlays(QPainter& p, const QSizeF&, const HudContext& c) {
 
 void taskRadar(QPainter& p, const QSizeF& area, const HudContext& c) { drawRadar(p, c, QPointF(area.width() / 2, 112)); }
 
+// The cockpit's radar: on the HUD, translucent, in the gap between the two side screens (wherever they are in the view at
+// this field of view), sized to the gap. Without both screens in view (looking around) it sits low in the middle; when the
+// gap is too small to read it in (wide views), it goes to the top right corner at full size
+} // namespace
+QRectF radarDockRect(const QSizeF& area, const std::vector<QRectF>& screens) {
+    const QPointF mid(area.width() / 2, area.height() / 2);
+    const QRectF* L = nullptr;
+    const QRectF* R = nullptr;
+    for (const QRectF& r : screens) {
+        if (r.center().y() < mid.y() || r.width() < area.width() * 0.05) continue;   // the side screens are below the middle
+        if (r.center().x() < mid.x() && r.right() < mid.x() + 4 && (!L || r.right() > L->right())) L = &r;
+        if (r.center().x() > mid.x() && r.left() > mid.x() - 4 && (!R || r.left() < R->left())) R = &r;
+    }
+    QRectF gap;
+    if (L && R) gap = QRectF(QPointF(L->right(), std::min(L->top(), R->top())), QPointF(R->left(), std::max(L->bottom(), R->bottom())));
+    else gap = QRectF(mid.x() - area.height() * 0.13, area.height() * 0.66, area.height() * 0.26, area.height() * 0.28);
+    const QSizeF design(230, 250);
+    const double k = std::min({gap.width() * 0.96 / design.width(), gap.height() * 0.96 / design.height(), 1.6});
+    if (k < 0.6) return QRectF(area.width() - design.width() - 8, 4, design.width(), design.height());
+    return QRectF(gap.center().x() - design.width() * k / 2, gap.center().y() - design.height() * k / 2, design.width() * k, design.height() * k);
+}
+namespace {
+
+void taskRadarDock(QPainter& p, const QSizeF& area, const HudContext& c) {
+    const QRectF r = radarDockRect(area, c.screenRects);
+    const double k = r.width() / 230.0;
+    p.save();
+    p.setOpacity(0.72);
+    p.translate(r.topLeft());
+    p.scale(k, k);
+    drawRadar(p, c, QPointF(115, 112));
+    p.restore();
+}
+
 // Time warp: not a ship system, so not on the ship's readouts. Shown only while it's above 1x, with what it's doing.
 void taskWarp(QPainter& p, const QSizeF& area, const HudContext& c) {
     if (c.warp < 1.05) return;
@@ -2397,6 +2431,7 @@ const std::vector<DisplayTask>& displayTasks() {
         {"alerts", "Hits and the drone zone, the status line, warnings and notices.", {}, false, taskAlerts},
         {"overlays", "Scoreboard [K], network [N] and help [F1].", {}, false, taskOverlays},
         {"radar", "Radar scope, 20 km.", {230, 250}, false, taskRadar},
+        {"radar.dock", "Radar scope on the HUD, translucent, between the cockpit's side screens.", {}, false, taskRadarDock},
         {"score", "Your kills and deaths.", {300, 26}, false, taskScore},
         {"footer", "View, field of view, sound and frame rate.", {760, 40}, false, taskFooter},
         {"warp", "Time warp, while it's above 1x: the rate and what it's doing.", {320, 72}, false, taskWarp},

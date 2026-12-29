@@ -1086,6 +1086,7 @@ void GameWindow::paintGL() {
         for (const QRectF& r : renderer_.screenRects())
             hc.screenRects.push_back(QRectF(QPointF((r.left() + 1) / 2 * hc.size.width(), (1 - r.bottom()) / 2 * hc.size.height()),
                                             QPointF((r.right() + 1) / 2 * hc.size.width(), (1 - r.top()) / 2 * hc.size.height())));
+        if (cockpit_) hc.screenRects.push_back(radarDockRect(hc.size, hc.screenRects));   // the radar between the screens: a keep-out too
         if (hud_) surfaces_.drawHud(p, hc);
         menu_.draw(p, uiSize());
         console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
@@ -1110,7 +1111,7 @@ void GameWindow::paintGL() {
             f.setBold(true);
             p.setFont(f);
             const double a = 1 - t * t;   // eased: readable for most of the second
-            const QRectF box(ui.width() / 2 - 330, ui.height() * 0.30 - 28, 660, 56);
+            const QRectF box(ui.width() / 2 - 330, ui.height() * 0.90 - 28, 660, 56);   // 10% up from the bottom, clear of the aim
             p.setPen(Qt::NoPen);
             p.setBrush(QColor(6, 13, 18, int(190 * a)));
             p.drawRoundedRect(box, 6, 6);

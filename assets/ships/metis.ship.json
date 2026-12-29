@@ -232,9 +232,9 @@
     }
   ],
   "screens": [
-    {"id": "cockpit.left", "display": 0, "size": [640, 400], "task": "systems"},
+    {"id": "cockpit.left", "display": 0, "size": [768, 480], "task": "systems"},
     {"id": "cockpit.center", "display": 1, "size": [400, 318], "task": "ship"},
-    {"id": "cockpit.right", "display": 2, "size": [640, 400], "task": "navigation"},
+    {"id": "cockpit.right", "display": 2, "size": [768, 480], "task": "navigation"},
     {"id": "cockpit.top", "display": 3, "size": [1024, 192], "task": "status"}
   ]
 }
