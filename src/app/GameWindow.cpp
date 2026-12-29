@@ -496,8 +496,7 @@ void GameWindow::cycleTarget() {
         if (list[i].second == world_.focusId && focusLocked_) { next = (i + 1) % list.size(); break; }
     world_.focusId = list[next].second;
     focusLocked_ = true;
-    const RemoteShip* r = world_.remote(world_.focusId);
-    toast(QString("Target: %1").arg(r ? QString::fromStdString(r->name) : QString("?")), 2.0);
+    // No toast: it sat over the readouts at every lock, all through a fight. The target box and its label show the change
 }
 
 void GameWindow::updateFocus() {
