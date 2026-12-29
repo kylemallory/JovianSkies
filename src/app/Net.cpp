@@ -52,6 +52,7 @@ HullId readHull(QDataStream& s) { HullId h; s >> h.id >> h.fp; return h; }
 // Our copy of that hull, or null with the reason, worded for the player who reads it: the host checking a guest's ship
 // (atHost), or a player checking a ship the host accepted.
 const ShipSpec* agreedHull(const HullId& h, QString& why, bool atHost) {
+    if (const ShipSpec* both = findShipSpec(h.id.toStdString(), h.fp)) return both;   // ours, or a community hull we hold
     const ShipSpec* sp = findShipSpec(h.id.toStdString());
     if (!sp) { why = QString(atHost ? "the host doesn't have the ship \"%1\"" : "you don't have the ship \"%1\"").arg(h.id); return nullptr; }
     if (sp->fingerprint != h.fp) {

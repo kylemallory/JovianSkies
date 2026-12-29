@@ -2,6 +2,7 @@
 
 #include "assets/Assembly.h"
 #include "assets/Obj.h"
+#include "assets/ShipPackage.h"
 #include "assets/ShipSpecBuild.h"
 #include "core/Conformance.h"
 #include "core/Navigation.h"
@@ -9,6 +10,7 @@
 #include "core/Ship.h"
 #include "core/ShipDesign.h"
 
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QImage>
@@ -491,6 +493,87 @@ static void testConformanceEveryHull() {
     }
 }
 
+// Ship packages (phase 5c): a modified hull from a local folder packs, unpacks and loads to the same fingerprint; bad
+// paths, a false fingerprint and a hull over the budgets are refused; every built-in hull fits the budgets.
+static void testShipPackages() {
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    auto put = [&](const QString& rel, const QByteArray& data) {
+        const QString path = tmp.filePath(rel);
+        QDir().mkpath(QFileInfo(path).path());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(data);
+    };
+    QFile src(QString(SJ_ASSET_DIR) + "/ships/thebe.ship.json");
+    CHECK(src.open(QIODevice::ReadOnly));
+    QByteArray t = src.readAll();
+    t.replace("\"id\": \"thebe\"", "\"id\": \"kestrel\"").replace("\"name\": \"SJ-3 Thebe\"", "\"name\": \"Kestrel\"");
+    put("local/ships/kestrel.ship.json", t);
+    QFile wear(QString(SJ_ASSET_DIR) + "/ships/skins/wear.png");
+    CHECK(wear.open(QIODevice::ReadOnly));
+    put("local/ships/skins/wear.png", wear.readAll());
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR, {tmp.filePath("local")}));
+    const ShipModel* k = lib.ship("kestrel");
+    CHECK(k != nullptr);
+    if (!k) return;
+    sj::ShipSpec spec;
+    QStringList problems;
+    CHECK(buildShipSpec(lib, *k, spec, problems));
+    const quint64 fp = sj::specFingerprint(spec);
+    QByteArray pkg;
+    QString why;
+    CHECK(packShip(lib, "kestrel", fp, pkg, why));
+    PackageInfo info;
+    CHECK(readPackageInfo(pkg, info, why));
+    std::printf("    kestrel package: %d files, %.1f MB unpacked, %.1f MB packed\n", info.files, info.bytes / 1048576.0, pkg.size() / 1048576.0);
+    CHECK(info.shipId == "kestrel" && info.fingerprint == fp);
+    CHECK(unpackShip(pkg, tmp.filePath("cache/a"), info, why));
+    CHECK(!unpackShip(pkg, tmp.filePath("cache/a"), info, why));   // not over an existing one
+    Library pl;
+    sj::ShipSpec got;
+    const bool loaded = loadPackage(SJ_ASSET_DIR, tmp.filePath("cache/a"), info, pl, got, why);
+    if (!loaded) std::printf("  load: %s\n", qPrintable(why));
+    CHECK(loaded && got.fingerprint == fp && got.name == "Kestrel");
+    CHECK(budgetProblems(got, *pl.ship("kestrel"), info.bytes).isEmpty());
+    // A false fingerprint: the package doesn't build to what its sender claims
+    PackageInfo liar = info;
+    liar.fingerprint ^= 1;
+    Library l2; sj::ShipSpec s2;
+    CHECK(!loadPackage(SJ_ASSET_DIR, tmp.filePath("cache/a"), liar, l2, s2, why) && why.contains("fingerprint"));
+    // Hand-made packages with bad paths
+    auto forge = [](const QString& path) {
+        QByteArray b;
+        QDataStream s(&b, QIODevice::WriteOnly);
+        s.setVersion(QDataStream::Qt_6_0);
+        s << quint32(0x534A504B) << quint16(1) << QString("x") << quint64(1) << quint32(2)
+          << QString("ships/x.ship.json") << qCompress(QByteArray("{}")) << path << qCompress(QByteArray("evil"));
+        return b;
+    };
+    for (const char* bad : {"../evil.json", "ships/../../evil.json", "/etc/evil.json", "parts/a/run.sh", "other/x.json", "ships//x.json"}) {
+        PackageInfo i;
+        CHECK(!readPackageInfo(forge(bad), i, why));
+    }
+    PackageInfo okInfo;
+    CHECK(readPackageInfo(forge("parts/a/b.obj"), okInfo, why));
+    CHECK(!readPackageInfo(QByteArray("not a package"), okInfo, why));
+    // Budgets: every built-in hull fits; a 100 TW drive doesn't
+    Library base;
+    CHECK(base.load(SJ_ASSET_DIR));
+    for (const ShipModel* m : base.ships()) {
+        sj::ShipSpec s;
+        QStringList pr;
+        if (!buildShipSpec(base, *m, s, pr)) continue;
+        const QStringList b = budgetProblems(s, *m, 4 << 20);
+        for (const QString& x : b) std::printf("    %s over budget: %s\n", qPrintable(m->def->id), qPrintable(x));
+        CHECK(b.isEmpty());
+        if (m->def->id == "thebe") std::printf("    %s\n", qPrintable(packageSummary(s, *m, 4 << 20)));
+    }
+    sj::ShipSpec big = got;
+    big.jetPower = 1e14;
+    CHECK(!budgetProblems(big, *pl.ship("kestrel"), info.bytes).isEmpty());
+}
+
 int main() {
     testObjParse();
     testObjRoundTrip();
@@ -505,6 +588,7 @@ int main() {
     testAllShipSpecs();
     testEveryHullFlies();
     testConformanceEveryHull();
+    testShipPackages();
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
     std::printf("All asset tests passed.\n");
     return 0;

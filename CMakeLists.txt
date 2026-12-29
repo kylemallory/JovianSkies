@@ -54,6 +54,7 @@ if(SJ_BUILD_APP)
     src/assets/Obj.cpp
     src/assets/Shapes.cpp
     src/assets/ShipSpecBuild.cpp
+    src/assets/ShipPackage.cpp
   )
   target_include_directories(sj_assets PUBLIC src)
   target_link_libraries(sj_assets PUBLIC sj_core Qt6::Core Qt6::Gui)

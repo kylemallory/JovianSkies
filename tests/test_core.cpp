@@ -1098,6 +1098,26 @@ static void testQualifyPodFollowsHull() {
     std::printf("  pod-to-hull worst %.1f deg through the drive and stop (hull swung %.0f deg)\n", worst / kDeg, swung / kDeg);
 }
 
+// Community hulls (phase 5c) are known by id and fingerprint: a modified copy flies beside our own, which keeps its id
+static void testForeignSpecs() {
+    ShipSpec ours = metis::spec();
+    ours.id = "test-kite";
+    const ShipSpec& mine = registerShipSpec(ours);
+    ShipSpec mod = ours;
+    mod.g.xPos = 12;   // a modified copy
+    const ShipSpec& theirs = registerForeignSpec(mod);
+    CHECK(&theirs != &mine && theirs.foreign && !mine.foreign);
+    CHECK(theirs.fingerprint != mine.fingerprint);
+    CHECK(findShipSpec("test-kite") == &mine);                                   // by id: ours
+    CHECK(findShipSpec("test-kite", theirs.fingerprint) == &theirs);
+    CHECK(findShipSpec("test-kite", mine.fingerprint) == &mine);
+    CHECK(&registerForeignSpec(mod) == &theirs);                                 // brought again: the same one
+    CHECK(&registerForeignSpec(ours) == &mine);                                  // a copy of ours: ours
+    bool listed = false;
+    for (const ShipSpec* s : shipSpecs()) listed |= s == &theirs;
+    CHECK(!listed);                                                              // not in our ship choice
+}
+
 // Conformance (phase 5a): an honest pilot is never flagged. Fly the whole qualification course (drive, flip and stop,
 // turns, RCS, aim tracking, weapons, a station arrival) in each control style and feed the host's checker the state
 // stream at the network's rate (30 a second) and every shot.
@@ -1405,6 +1425,7 @@ int main(int argc, char** argv) {
         {"testRcsSlideOnAxis", testRcsSlideOnAxis, Tier::Fast},
         {"testFixedStyleStopsOnAim", testFixedStyleStopsOnAim, Tier::Fast},
         {"testConformanceCheats", testConformanceCheats, Tier::Fast},
+        {"testForeignSpecs", testForeignSpecs, Tier::Fast},
         {"testConformanceHonest", testConformanceHonest, Tier::Commit},
         {"testTimeWarpEasing", testTimeWarpEasing, Tier::Fast},
         {"testShipSpecMatchesMetis", testShipSpecMatchesMetis, Tier::Fast},

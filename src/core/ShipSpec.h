@@ -109,6 +109,7 @@ struct ShipSpec {
     std::vector<Port> ports;
 
     uint64_t fingerprint = 0;             // specFingerprint, set when registered
+    bool foreign = false;                 // a community hull another player brought (registerForeignSpec); not fingerprinted
 
     double thrust(double exhaustVel) const { return 2 * jetPower / exhaustVel; }   // all drives, N
 };
@@ -123,9 +124,13 @@ MassProps massProps(const ShipSpec& s, double prop, double radExt, const std::ve
 
 // The hulls this process knows, built from ship files by the client (assets/ShipSpecBuild) and registered at start.
 // Specs live for the whole process, so pointers to them stay valid.
-const ShipSpec& registerShipSpec(ShipSpec spec);    // replaces one with the same id
-const ShipSpec* findShipSpec(const std::string& id);
-std::vector<const ShipSpec*> shipSpecs();          // in registration order
+// Our own hulls are known by id; community hulls (roadmap item 1, phase 5c) by id and fingerprint, so a modified copy of a
+// hull (same id) can fly beside the original.
+const ShipSpec& registerShipSpec(ShipSpec spec);    // one of ours: replaces our own with the same id
+const ShipSpec& registerForeignSpec(ShipSpec spec); // a community hull: kept beside any with the same id; one per fingerprint
+const ShipSpec* findShipSpec(const std::string& id);                 // ours
+const ShipSpec* findShipSpec(const std::string& id, uint64_t fp);    // ours or a community hull, matching both
+std::vector<const ShipSpec*> shipSpecs();          // ours, in registration order
 const ShipSpec& defaultShipSpec();                  // the registered "metis", else the code-built Metis (core tests)
 
 } // namespace sj

@@ -99,20 +99,35 @@ std::deque<ShipSpec>& registry() { static std::deque<ShipSpec> r; return r; }   
 
 const ShipSpec& registerShipSpec(ShipSpec spec) {
     spec.fingerprint = specFingerprint(spec);
+    spec.foreign = false;
     for (ShipSpec& s : registry())
-        if (s.id == spec.id) { s = std::move(spec); return s; }
+        if (!s.foreign && s.id == spec.id) { s = std::move(spec); return s; }
+    registry().push_back(std::move(spec));
+    return registry().back();
+}
+
+const ShipSpec& registerForeignSpec(ShipSpec spec) {
+    spec.fingerprint = specFingerprint(spec);
+    for (ShipSpec& s : registry())
+        if (s.id == spec.id && s.fingerprint == spec.fingerprint) return s;   // already known (ours, or brought before)
+    spec.foreign = true;
     registry().push_back(std::move(spec));
     return registry().back();
 }
 
 const ShipSpec* findShipSpec(const std::string& id) {
-    for (const ShipSpec& s : registry()) if (s.id == id) return &s;
+    for (const ShipSpec& s : registry()) if (!s.foreign && s.id == id) return &s;
+    return nullptr;
+}
+
+const ShipSpec* findShipSpec(const std::string& id, uint64_t fp) {
+    for (const ShipSpec& s : registry()) if (s.id == id && s.fingerprint == fp) return &s;
     return nullptr;
 }
 
 std::vector<const ShipSpec*> shipSpecs() {
     std::vector<const ShipSpec*> v;
-    for (const ShipSpec& s : registry()) v.push_back(&s);
+    for (const ShipSpec& s : registry()) if (!s.foreign) v.push_back(&s);
     return v;
 }
 
