@@ -2105,6 +2105,62 @@ void taskSystems(QPainter& p, const QSizeF& a, const HudContext& c) {
     for (size_t i = 0; i < chips.size(); ++i) chip(p, QRectF(14 + i * (cw + 6), 258, cw, 46), chips[i].k, chips[i].v, chips[i].lv);
 }
 
+// Contacts other than the target, nearest first, with a bearing scope (pod frame: up is ahead) and the HUD's words;
+// hostiles in red, friends in green
+void contactRows(QPainter& p, const QSizeF& a, const HudContext& c, double top, int maxRows, bool hostileOnly) {
+    using namespace sty;
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    std::vector<std::pair<double, const RemoteShip*>> others;
+    for (const RemoteShip& o : w.remotes)
+        if (o.st.alive && o.id != w.focusId && (!hostileOnly || o.faction != w.localFaction)) others.push_back({norm(o.pos - s.pos), &o});
+    std::sort(others.begin(), others.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    const QString what = hostileOnly ? (w.focusAlive() ? "OTHER HOSTILES" : "HOSTILES") : (w.focusAlive() ? "OTHER CONTACTS" : "CONTACTS");
+    p.drawText(QRectF(16, top, 300, 14), Qt::AlignLeft | Qt::AlignVCenter, others.empty() ? "NO " + what : QString("%1 // %2").arg(what).arg(others.size()));
+    for (size_t i = 0; i < std::min<size_t>(size_t(maxRows), others.size()); ++i) {
+        const QRectF rr(14, top + 16 + i * 30.0, a.width() - 28, 27);
+        const RemoteShip& o = *others[i].second;
+        const bool foe = o.faction != w.localFaction;
+        const QColor fc = foe ? kHostile : kGreen, fe = foe ? kHostileEdge : QColor(60, 120, 80), fs = foe ? QColor(201, 138, 130) : QColor(130, 190, 150);
+        p.setPen(QPen(fe, 1.5));
+        p.setBrush(QColor(16, 22, 26));
+        p.drawPolygon(chamfer2(rr, 8));
+        p.setBrush(Qt::NoBrush);
+        const Vec3 uu = s.qPod.conj().rotate(normalized(o.pos - s.pos));   // pod frame: +X left, +Y up, +Z ahead
+        const double el = std::asin(std::clamp(uu.y, -1.0, 1.0)) / kDeg;
+        const double hx = -uu.x, hy = -uu.y, hn = std::hypot(hx, hy);
+        const QString side = hn > 1e-3 && hx / hn < -0.3 ? "left" : hn > 1e-3 && hx / hn > 0.3 ? "right" : "";
+        const QString where = uu.z < -0.5 ? (side.isEmpty() ? "Behind" : "Behind " + side)
+                            : uu.z > 0.5 ? "Ahead" : side.isEmpty() ? (el > 0 ? "Above" : "Below") : side == "left" ? "Left" : "Right";
+        const QPointF sc(rr.left() + 20, rr.center().y());
+        p.setPen(QPen(kEdgeHi, 1.2, Qt::DashLine));
+        p.drawEllipse(sc, 10.0, 10.0);
+        p.setPen(Qt::NoPen);
+        p.setBrush(kSub);
+        p.drawPolygon(QPolygonF({sc + QPointF(0, -8), sc + QPointF(-2.5, -4), sc + QPointF(2.5, -4)}));
+        const double brg = std::atan2(-uu.x, uu.z);   // 0 ahead, + right
+        p.setBrush(fc);
+        p.drawEllipse(sc + QPointF(6 * std::sin(brg), -6 * std::cos(brg)), 3.0, 3.0);
+        p.setBrush(Qt::NoBrush);
+        p.setFont(mono(14, true));
+        p.setPen(fc);
+        p.drawText(QRectF(rr.left() + 38, rr.top(), 150, rr.height()), Qt::AlignLeft | Qt::AlignVCenter, where);
+        p.setFont(mono(11));
+        p.setPen(fs);
+        p.drawText(QRectF(rr.left() + 186, rr.top(), 110, rr.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                   QString::fromStdString(o.spec->name).toUpper().left(14));
+        p.setFont(mono(12, true));
+        p.setPen(fc);
+        p.drawText(QRectF(rr.right() - 170, rr.top(), 62, rr.height()), Qt::AlignRight | Qt::AlignVCenter, el > 10 ? "HIGH" : el < -10 ? "LOW" : "LEVEL");
+        p.setFont(mono(14, true));
+        p.setPen(kWh);
+        const double dd = others[i].first;
+        p.drawText(QRectF(rr.right() - 96, rr.top(), 84, rr.height()), Qt::AlignRight | Qt::AlignVCenter, dd < 10000 ? fmt(dd / 1000, 1) + " km" : fmtDist(dd));
+    }
+}
+
 // A ship's hull as seen from our seat: its surface points projected square to the line of sight (our pod's up is up),
 // the far side dimmer, an amber arrow for its nose (where its drives push) and a red tick for its pod's aim when that
 // differs. Returns the aspect: degrees between its nose and the line to us (0 = nose on)
@@ -2158,7 +2214,7 @@ void navFight(QPainter& p, const QSizeF& a, const HudContext& c) {
     const Vec3 d = w.focusPos() - s.pos;
     const double range = norm(d), closure = -dot(w.focusVel() - s.vel, d) / std::max(1.0, range);   // m/s, + closing
     panelBase(p, a, 0);
-    panelHeader(p, a, "NAVIGATION", "TAC // TARGET", 0, "vs " + refFrameName(shownRef(w, c.ref), &w));
+    panelHeader(p, a, "TARGETING", "TAC // LOCKED", 0, "vs " + refFrameName(shownRef(w, c.ref), &w));
     // The target: a chamfered box, the hull view on the left, the numbers on the right
     const QRectF tb(14, 50, a.width() - 28, 150);
     p.setPen(QPen(kHostileEdge, 1.5));
@@ -2212,53 +2268,7 @@ void navFight(QPainter& p, const QSizeF& a, const HudContext& c) {
     p.setFont(mono(12, true));
     p.setPen(lT ? valueTone(lT) : kHostile);
     p.drawText(QRectF(tb.right() - 12 - 46, tb.top() + 122, 46, 18), Qt::AlignRight | Qt::AlignVCenter, fmt(100 * th, 0) + "%");
-    // Other hostiles by range, with a bearing scope (pod frame: up is ahead) and the HUD's words
-    std::vector<std::pair<double, const RemoteShip*>> others;
-    for (const RemoteShip& o : w.remotes)
-        if (o.st.alive && o.faction != w.localFaction && o.id != w.focusId) others.push_back({norm(o.pos - s.pos), &o});
-    std::sort(others.begin(), others.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
-    p.setFont(mono(10));
-    p.setPen(kSub);
-    p.drawText(QRectF(16, 204, 300, 14), Qt::AlignLeft | Qt::AlignVCenter,
-               others.empty() ? QString("NO OTHER HOSTILES") : QString("OTHER HOSTILES // %1").arg(others.size()));
-    for (size_t i = 0; i < std::min<size_t>(3, others.size()); ++i) {
-        const QRectF rr(14, 220 + i * 30.0, a.width() - 28, 27);
-        p.setPen(QPen(kHostileEdge, 1.5));
-        p.setBrush(QColor(16, 22, 26));
-        p.drawPolygon(chamfer2(rr, 8));
-        p.setBrush(Qt::NoBrush);
-        const RemoteShip& o = *others[i].second;
-        const Vec3 uu = s.qPod.conj().rotate(normalized(o.pos - s.pos));   // pod frame: +X left, +Y up, +Z ahead
-        const double el = std::asin(std::clamp(uu.y, -1.0, 1.0)) / kDeg;
-        const double hx = -uu.x, hy = -uu.y, hn = std::hypot(hx, hy);
-        const QString side = hn > 1e-3 && hx / hn < -0.3 ? "left" : hn > 1e-3 && hx / hn > 0.3 ? "right" : "";
-        const QString where = uu.z < -0.5 ? (side.isEmpty() ? "Behind" : "Behind " + side)
-                            : uu.z > 0.5 ? "Ahead" : side.isEmpty() ? (el > 0 ? "Above" : "Below") : side == "left" ? "Left" : "Right";
-        const QPointF sc(rr.left() + 20, rr.center().y());
-        p.setPen(QPen(kEdgeHi, 1.2, Qt::DashLine));
-        p.drawEllipse(sc, 10.0, 10.0);
-        p.setPen(Qt::NoPen);
-        p.setBrush(kSub);
-        p.drawPolygon(QPolygonF({sc + QPointF(0, -8), sc + QPointF(-2.5, -4), sc + QPointF(2.5, -4)}));
-        const double brg = std::atan2(-uu.x, uu.z);   // 0 ahead, + right
-        p.setBrush(QColor(255, 138, 118));
-        p.drawEllipse(sc + QPointF(6 * std::sin(brg), -6 * std::cos(brg)), 3.0, 3.0);
-        p.setBrush(Qt::NoBrush);
-        p.setFont(mono(14, true));
-        p.setPen(kHostile);
-        p.drawText(QRectF(rr.left() + 38, rr.top(), 150, rr.height()), Qt::AlignLeft | Qt::AlignVCenter, where);
-        p.setFont(mono(11));
-        p.setPen(QColor(201, 138, 130));
-        p.drawText(QRectF(rr.left() + 186, rr.top(), 110, rr.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                   QString::fromStdString(o.spec->name).toUpper().left(14));
-        p.setFont(mono(12, true));
-        p.setPen(kHostile);
-        p.drawText(QRectF(rr.right() - 170, rr.top(), 62, rr.height()), Qt::AlignRight | Qt::AlignVCenter, el > 10 ? "HIGH" : el < -10 ? "LOW" : "LEVEL");
-        p.setFont(mono(14, true));
-        p.setPen(kWh);
-        const double dd = others[i].first;
-        p.drawText(QRectF(rr.right() - 96, rr.top(), 84, rr.height()), Qt::AlignRight | Qt::AlignVCenter, dd < 10000 ? fmt(dd / 1000, 1) + " km" : fmtDist(dd));
-    }
+    contactRows(p, a, c, 204, 3, true);
 }
 
 // The centre console: our ship and its pod against the aim, in the screens' look. The edge takes the hull's level;
@@ -2375,9 +2385,27 @@ void navCruise(QPainter& p, const QSizeF& a, const HudContext& c) {
     if (oi.periAlt > 0) barMark(p, ab, oi.periAlt / std::max(1.0, apoAlt), kCy);
 }
 
-void taskNavigation(QPainter& p, const QSizeF& a, const HudContext& c) {
-    if (c.world->focusAlive()) navFight(p, a, c);
-    else navCruise(p, a, c);
+// Navigation is always about bodies: the orbit, the trip. Targeting is always about the selected contact and the others
+// near us. Neither switches to the other's job (design notes, 2026-12-29)
+void taskNavigation(QPainter& p, const QSizeF& a, const HudContext& c) { navCruise(p, a, c); }
+
+void taskTargeting(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    const World& w = *c.world;
+    if (w.focusAlive() && w.remote(w.focusId)) { navFight(p, a, c); return; }
+    gBlinkClock = c.wallClock;
+    panelBase(p, a, 0);
+    panelHeader(p, a, "TARGETING", "TAC // SEARCH", 0);
+    const QRectF nb(14, 50, a.width() - 28, 54);
+    p.setPen(QPen(kEdge, 1.5));
+    p.setBrush(QColor(16, 22, 26));
+    p.drawPolygon(chamfer(nb, 9));
+    p.setBrush(Qt::NoBrush);
+    glowText(p, nb.adjusted(16, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, "NO TARGET", mono(24, true), QColor(159, 188, 203));
+    p.setFont(mono(13));
+    p.setPen(kSub);
+    p.drawText(nb.adjusted(0, 0, -16, 0), Qt::AlignRight | Qt::AlignVCenter, "[T] locks a hostile when one is near");
+    contactRows(p, a, c, 112, 6, false);
 }
 
 // The overhead strip: what the ship is doing, the last four notices (older ones fading), and four bars
@@ -2445,7 +2473,8 @@ const std::vector<DisplayTask>& displayTasks() {
         {"warp", "Time warp, while it's above 1x: the rate and what it's doing.", {320, 72}, false, taskWarp},
         {"systems", "Systems: heat, hull, radiation and oxygen dials; coilguns, g-load, propellant and delta-v; drive state.", {512, 320}, true, taskSystems, true},
         {"systems.list", "Weapons, drives, propellant and heat as a text list.", {512, 320}, true, taskSystemsList},
-        {"navigation", "Navigation: in a fight the target drawn as you see it, its range, closing speed and hull, and the other hostiles; else the orbit drawn and its numbers.", {512, 320}, true, taskNavigation, true},
+        {"navigation", "Navigation: your orbit drawn about its body, its numbers, and the trip.", {512, 320}, true, taskNavigation, true},
+        {"targeting", "Targeting: the locked contact drawn as you see it, its range, closing speed and hull, and the other contacts; with none locked, the contacts nearby.", {512, 320}, true, taskTargeting, true},
         {"navigation.list", "The trip, your orbit and reference frame as a text list.", {512, 320}, true, taskNavigationList},
         {"systems.brief", "Systems for a cockpit screen: weapons, drives, propellant and heat in big type.", {512, 320}, true, taskSystemsBrief},
         {"navigation.brief", "Navigation for a cockpit screen: target, range, closing speed and orbit in big type.", {512, 320}, true, taskNavigationBrief},

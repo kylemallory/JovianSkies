@@ -29,6 +29,7 @@ bind ALT +freelook; bind BACKSPACE +eject
 bind T target.cycle; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
 bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
 bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
+bind F3 "display.cycle cockpit.left systems navigation"; bind F4 "display.cycle cockpit.right targeting navigation"
 bind . "cycle time.warp"; bind , "time.warp 1"; bind J "cycle nav.target"; bind U autopilot.toggle
 bind HOME view.home; bind PGUP "inc ship.exhaust_kms 10"; bind PGDN "inc ship.exhaust_kms -10"
 bind = "view.zoom -5"; bind + "view.zoom -5"; bind - "view.zoom 5"
@@ -457,6 +458,20 @@ void GameWindow::registerCommands() {
     c.addCommand("display.assign", "<task|none> <surface> [surface...] [layout=cockpit|chase]",
                  "Show a display task on one or more surfaces (a HUD surface in this view's layout, or a cockpit screen).",
                  [saved, this](const QStringList& a) { screenTimer_ = 0; return saved(surfaces_.assign(a)); });
+    c.addCommand("display.cycle", "<screen> <task> <task> [task...]",
+                 "Page a cockpit screen through the listed tasks: the one after its current task, or the first. Bound by default: "
+                 "F3 pages the left screen (systems, navigation), F4 the right (targeting, navigation).",
+                 [saved, this](const QStringList& a) {
+                     if (a.size() < 3) return QString("error: usage: display.cycle <screen> <task> <task> [task...]");
+                     QString cur;
+                     bool found = false;
+                     for (const ScreenSurface& sc : surfaces_.screens()) if (sc.def.id == a[0]) { cur = sc.task; found = true; }
+                     if (!found) return QString("error: no cockpit screen \"%1\" in this ship (surface.list shows them)").arg(a[0]);
+                     const QStringList tasks = a.mid(1);
+                     const QString next = tasks[(tasks.indexOf(cur) + 1) % tasks.size()];   // not listed: indexOf is -1, so the first
+                     screenTimer_ = 0;
+                     return saved(surfaces_.assign({next, a[0]}));
+                 });
     c.addCommand("display.tasks", "", "List the display tasks that can be shown on a surface.", [this](const QStringList&) { return surfaces_.tasks(); });
 
     c.addCommand("save", "", "Write the settings and binds to config.cfg now.", [this](const QStringList&) {

@@ -4,6 +4,13 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: Navigation and targeting are separate displays
+
+- **Navigation** is always about celestial bodies: your orbit, the trip, burns. **Targeting** is always about the selected contact (enemy, friend, later stations) and the others near us. Neither display switches to the other's job.
+- Docking uses both, one after the other. Far out, the station is a destination on NAVIGATION (transfer, rendezvous). In the last few km it is a contact on TARGETING (relative motion, attitude; docking cues with the stations milestone).
+- With nothing locked, TARGETING lists the contacts nearby (hostiles red, friends green). The game locks a hostile by itself whenever one is near, so this shows when none are.
+- Screens page between tasks with `display.cycle <screen> <task>...`. By default F3 pages the left screen (SYSTEMS ⇄ NAVIGATION) and F4 the right (TARGETING ⇄ NAVIGATION). The Metis and Thebe start with TARGETING on the right. The layout is still being tried out.
+
 ### 2026-12-29: Critical gauges blink and the alarm repeats
 
 - A critical cockpit is never static or silent (owner). Every critical gauge, its label, the panel's edge and its MASTER CAUTION tag blink, about 0.4 s on, 0.2 s off, in step on all screens.

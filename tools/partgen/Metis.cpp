@@ -434,24 +434,27 @@ void buildMetis(Out& out) {
             const QVector3D sx = (QVector3D(1, 0, 0) - QVector3D::dotProduct(QVector3D(1, 0, 0), fz) * fz).normalized();
             const QVector3D sy = QVector3D::crossProduct(fz, sx);
             QMatrix4x4 m(sx.x(), sy.x(), fz.x(), dir.x() * rr, sx.y(), sy.y(), fz.y(), dir.y() * rr, sx.z(), sy.z(), fz.z(), dir.z() * rr, 0, 0, 0, 1);
-            QMatrix4x4 bez = m; bez.translate(0, 0, 0.04f);
-            p.add("Frame", box(w + 0.026f, h + 0.03f, 0.07f), bez);   // housing, 7 cm deep, a narrow dark bezel
-            {   // a thin light lip on the top and inboard edges only: it catches the light without framing the screen in white
-                const float in = az > 0 ? -1.f : 1.f;
-                QMatrix4x4 a = m; a.translate(in * (w / 2 + 0.01f), 0, -0.002f);
-                p.add("Tungsten", box(0.005f, h + 0.026f, 0.008f), a);
-                QMatrix4x4 b = m; b.translate(0, h / 2 + 0.012f, -0.002f);
-                p.add("Tungsten", box(w + 0.026f, 0.005f, 0.008f), b);
-            }
+            // Everything on the housing comes from one bezel width bz, so the parts stay on it whatever the screen's size or
+            // turn: the housing's chamfer stays inside the bezel (a wider one cut back behind the glass's edge and left the
+            // trim strips floating), and the strips and hood sit on its face
+            const float bz = 0.015f, depth = 0.07f;
+            QMatrix4x4 bez = m; bez.translate(0, 0, depth / 2 - 0.001f);   // its front face just behind the glass
+            p.add("Frame", gen::chamferBox(w + 2 * bz, h + 2 * bz, depth, 0.6f * bz), bez);   // housing, 7 cm deep, a narrow dark bezel
+            auto trim = [&](float x, float y, float sx, float sy) {   // a light strip on the bezel's face
+                QMatrix4x4 t = m; t.translate(x, y, -0.003f);
+                p.add("Tungsten", gen::chamferBox(sx, sy, 0.006f, 0.0015f), t);
+            };
+            const float in = az > 0 ? -1.f : 1.f, out = -in;
+            // a thin light lip on the top and inboard edges only: it catches the light without framing the screen in white
+            trim(in * (w / 2 + bz / 2), 0, 0.005f, h + bz);
+            trim(0, h / 2 + bz / 2, w + bz, 0.005f);
             if (flat) {
-                // A shallow glare hood: the screens sit below the eye, so a deeper one would hide the top row
-                QMatrix4x4 hood = m; hood.translate(0, h / 2 + 0.018f, -0.01f);
-                p.add("Frame", box(w + 0.02f, 0.008f, 0.03f), hood);
-                QMatrix4x4 hl = hood; hl.translate(0, 0.004f, -0.015f);
-                p.add("Tungsten", box(w + 0.02f, 0.006f, 0.006f), hl);   // a thin light front edge: the outline reads on black
-                const float out = az > 0 ? 1.f : -1.f;
-                QMatrix4x4 ol = m; ol.translate(out * (w / 2 + 0.01f), 0, -0.002f);
-                p.add("Tungsten", box(0.01f, h + 0.026f, 0.008f), ol);   // and the outer edge
+                // A shallow glare hood on the housing's top: the screens sit below the eye, so a deeper one would hide the top row
+                QMatrix4x4 hood = m; hood.translate(0, h / 2 + bz + 0.004f, depth / 2 - 0.016f);
+                p.add("Frame", gen::chamferBox(w + 2 * bz, 0.008f, depth + 0.03f, 0.003f), hood);
+                QMatrix4x4 hl = m; hl.translate(0, h / 2 + bz + 0.006f, -0.03f);
+                p.add("Tungsten", gen::chamferBox(w + 2 * bz, 0.006f, 0.006f, 0.0015f), hl);   // a thin light front edge: the outline reads on black
+                trim(out * (w / 2 + bz / 2), 0, 0.008f, h + bz);   // and the outer edge
                 // the arm runs on along the line of sight to the shell, so from the seat the screen hides it
                 const QVector3D back = m.map(QVector3D(0, 0, 0.075f));
                 const QVector3D foot = dir * 1.1f;
@@ -462,10 +465,10 @@ void buildMetis(Out& out) {
                     const float ce = -37.f;
                     return QVector3D(std::sin(a * d) * std::cos(ce * d), std::sin(ce * d), std::cos(a * d) * std::cos(ce * d)) * 0.97f;
                 };
-                const QVector3D top = m.map(QVector3D(0, -h / 2 - 0.012f, 0.05f)), base = onCoaming(az * 0.92f);
+                const QVector3D top = m.map(QVector3D(0, -h / 2 - bz, 0.04f)), base = onCoaming(az * 0.92f);
                 p.add("Frame", box(0.04f, 0.04f, (base - top).length()), orientZ((top + base) / 2, base - top));
                 p.add("Tungsten", box(0.07f, 0.03f, 0.06f), orientZ(top, base - top));   // the clamp under the housing
-                const QVector3D btop = m.map(QVector3D(out * w * 0.3f, -h / 2 - 0.012f, 0.05f)), bbase = onCoaming(az * 1.18f);
+                const QVector3D btop = m.map(QVector3D(out * w * 0.3f, -h / 2 - bz, 0.04f)), bbase = onCoaming(az * 1.18f);
                 p.add("Frame", box(0.02f, 0.02f, (bbase - btop).length()), orientZ((btop + bbase) / 2, bbase - btop));
                 {   // a web plate between post and brace, so the support reads as one solid piece, not a stand (outboard only)
                     MeshData web;
@@ -473,7 +476,7 @@ void buildMetis(Out& out) {
                     for (float sg : {1.f, -1.f}) { web.tri(top, base, bbase, n * sg); web.tri(top, bbase, btop, n * sg); }
                     p.add("Dark", web);
                 }
-                const QVector3D ctop = m.map(QVector3D(-out * 0.03f, -h / 2 - 0.012f, 0.065f)), cbase = onCoaming(az * 0.92f) + QVector3D(-out * 0.03f, 0, 0.02f);
+                const QVector3D ctop = m.map(QVector3D(-out * 0.03f, -h / 2 - bz, 0.055f)), cbase = onCoaming(az * 0.92f) + QVector3D(-out * 0.03f, 0, 0.02f);
                 p.add("Dark", gen::cylinderZ(0.0075f, 0.0075f, (cbase - ctop).length(), 6, true), orientZ((ctop + cbase) / 2, cbase - ctop));
             }
             QMatrix4x4 sm = m; sm.rotate(180, 0, 1, 0); sm.rotate(90, 1, 0, 0);
@@ -727,7 +730,7 @@ void buildMetis(Out& out) {
     };
     screen("cockpit.left", 0, 768, 480, "systems");     // the 512x320 layout drawn at 1.5x: crisper on the larger glass
     screen("cockpit.center", 1, 400, 318, "ship");       // the glass's shape (0.29 x 0.23 m)
-    screen("cockpit.right", 2, 768, 480, "navigation");
+    screen("cockpit.right", 2, 768, 480, "targeting");
     screen("cockpit.top", 3, 1024, 192, "status");
     for (int side = 0; side < 2; ++side) {
         const QString X = side == 0 ? "L" : "R";
