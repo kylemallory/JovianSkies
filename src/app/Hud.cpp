@@ -1103,11 +1103,6 @@ void drawStatusLine(QPainter& p, const HudContext& c) {
 
 void drawHelp(QPainter& p, const HudContext& c) {
     const int W = c.size.width(), H = c.size.height();
-    const QRectF r(W / 2.0 - 400, H / 2.0 - 340, 800, 700);
-    p.setPen(QColor(60, 72, 86));
-    p.setBrush(QColor(6, 9, 12, 235));
-    p.drawRoundedRect(r, 8, 8);
-    p.setBrush(Qt::NoBrush);
     const QStringList left = {
         "CONTROLS (keyboard + mouse)", "",
         "Click view      take mouse control (Esc: menu)",
@@ -1136,6 +1131,9 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "J               navigation target (Jupiter, moons)",
         ". / ,           time warp up / off (solo, no hostiles)",
         "U               autopilot to the nav target / off",
+        "Num pad         pick each screen's display: 7 4 1",
+        "                left, 8 5 2 centre, 9 6 3 right",
+        "F3 / F4         page the left / right screen",
         "Flying by hand  aim at the BURN marker, hold W until",
         "                its delta-v reaches 0",
         "Esc menu   ` console (every key is a bind)   N network",
@@ -1152,23 +1150,46 @@ void drawHelp(QPainter& p, const HudContext& c) {
         "Green circle     prograde: your velocity relative",
         "                 to the reference frame (V).",
         "Green X          retrograde. Thrust here to slow.",
-        "Red box          hostile: range, closing rate, health.",
+        "Red box          hostile: name, range, closing.",
         "Green diamond    ally (same faction: no friendly fire).",
         "Radar            you at centre, aim up; stems = height.",
         "Amber dashes     drone zone: drones wait there.",
-        "P / C circles    lead: aim here for plasma / coilgun.",
-        "Cockpit screens  left: systems   centre: your ship",
-        "                 vs. your aim   right: navigation",
+        "Amber o / <>     lead: aim the circle for the",
+        "                 repeaters, the diamond for the",
+        "                 coilgun (it fills as it charges).",
+        "Cockpit screens  left SYSTEMS, centre SHIP,",
+        "                 right TARGETING, top: master",
+        "                 caution and recent events.",
+        "Colours          cyan normal, amber caution,",
+        "                 red critical (blinks, alarm).",
         "Dust             at rest in the reference frame:",
         "                 streaks show your relative motion.",
         "Rear ring        look/shoot straight back through it.",
         "Nothing slows you down but thrust.",
     };
+    // Laid out at its natural size (two columns as wide as their longest lines), then scaled down to fit the window: a
+    // fixed 800 x 700 panel overflowed short windows and its columns ran into each other
     p.setFont(mono(kFine));
-    for (int i = 0; i < left.size(); ++i) { p.setPen(i == 0 ? kCyan : kText); p.drawText(QPointF(r.left() + 24, r.top() + 34 + i * 25), left[i]); }
-    for (int i = 0; i < right.size(); ++i) { p.setPen(i == 0 ? kCyan : kText); p.drawText(QPointF(r.left() + 420, r.top() + 34 + i * 25), right[i]); }
+    const QFontMetricsF fm(p.font());
+    double wl = 0, wr = 0;
+    for (const QString& t : left) wl = std::max(wl, fm.horizontalAdvance(t));
+    for (const QString& t : right) wr = std::max(wr, fm.horizontalAdvance(t));
+    const double pad = 24, gap = 40, lh = fm.height() + 4;
+    const QSizeF sz(pad * 2 + wl + gap + wr, pad + std::max(left.size(), right.size()) * lh + 36);
+    const double k = std::min({1.0, W * 0.94 / sz.width(), H * 0.94 / sz.height()});
+    p.save();
+    p.translate(W / 2.0 - sz.width() * k / 2, H / 2.0 - sz.height() * k / 2);
+    p.scale(k, k);
+    const QRectF r(QPointF(0, 0), sz);
+    p.setPen(QColor(60, 72, 86));
+    p.setBrush(QColor(6, 9, 12, 235));
+    p.drawRoundedRect(r, 8, 8);
+    p.setBrush(Qt::NoBrush);
+    for (int i = 0; i < left.size(); ++i) { p.setPen(i == 0 ? kCyan : kText); p.drawText(QPointF(pad, pad + fm.ascent() + i * lh), left[i]); }
+    for (int i = 0; i < right.size(); ++i) { p.setPen(i == 0 ? kCyan : kText); p.drawText(QPointF(pad + wl + gap, pad + fm.ascent() + i * lh), right[i]); }
     p.setPen(kDim);
-    p.drawText(QPointF(r.left() + 24, r.bottom() - 14), "Press F1 to close.");
+    p.drawText(QPointF(pad, r.bottom() - 14), "Press F1 to close.");
+    p.restore();
 }
 
 } // namespace

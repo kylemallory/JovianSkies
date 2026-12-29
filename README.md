@@ -2,16 +2,45 @@
 
 ![A Metis fighter over Io's terminator, the Milky Way behind](docs/media/hero-milky-way.jpg)
 
-Physics-first multiplayer space combat in the Jovian system. You fly the SJ-2 "Metis",
-a gimballed-pod fighter, in low orbit around Io. Design notes: [docs/design-notes.md](docs/design-notes.md);
-progress journal: [docs/journal/](docs/journal/).
+Physics-first multiplayer space combat in the Jovian system. You fly a fighter such as the SJ-2 "Metis", a
+gimballed-pod design, in low orbit around Io: real orbits, finite propellant, waste heat, g-limits and radiation.
+Design notes: [docs/design-notes.md](docs/design-notes.md); progress journal: [docs/journal/](docs/journal/).
+
+![The Metis cockpit in a fight: navigation, radar and armament screens, the repeaters firing](docs/media/hero-cockpit-screens.jpg)
 
 | | |
 |---|---|
-| ![A Metis silhouetted against sunlit Io, the Sun a 6-arcminute point above](docs/media/hero-sun.jpg) | ![The galactic core through the Metis cockpit](docs/media/hero-cockpit.jpg) |
-| ![Jupiter at half phase seen from low Io orbit](docs/media/hero-jupiter.jpg) | ![SJ-6 Carme, an armed tanker, in the hangar](docs/media/hero-hangar-carme.jpg) |
+| ![Heat at 90%: the gauges turn red, MASTER WARNING lights and the alarm sounds](docs/media/hero-cockpit-caution.jpg) | ![Jupiter at half phase through the Metis canopy](docs/media/hero-cockpit-jupiter.jpg) |
+| ![A Metis silhouetted against sunlit Io, the Sun a 6-arcminute point above](docs/media/hero-sun.jpg) | ![SJ-6 Carme, an armed tanker, in the hangar](docs/media/hero-hangar-carme.jpg) |
 
 The Sun, Jupiter and Io follow a real ephemeris. The sky is NASA's Deep Star Maps 2020, and Io and Jupiter are USGS and Cassini maps ([credits](assets/textures/CREDITS.md)).
+
+## Download
+
+Builds for Windows, macOS and Linux are on the [Releases](https://github.com/kylemallory/JovianSkies/releases) page
+(how to install each: [packaging/release-notes.md](packaging/release-notes.md)). Everyone in a LAN game needs the same
+release: games refuse to join a different build.
+
+## Playing
+
+Keyboard and mouse. Press **F1** in the game for the controls and a legend of every marker, and **Esc** for the menu.
+
+- **The cockpit** is the default view (**Tab** for the chase view). Its screens are live instruments:
+  - **SYSTEMS:** heat, hull, radiation dose and oxygen dials, g-load, propellant and Δv.
+  - **TARGETING:** the locked ship drawn as you see it, with its range, closing speed and hull, and the other contacts.
+  - **NAVIGATION:** your orbit about the body you're near, and the trip.
+  - **ARMAMENT:** each weapon, its rounds or heat. **RADAR:** a wide scope. **SHIP:** your hull and pod against your aim.
+  - The **status strip** overhead holds the master caution lamp, six caution tiles and the log of recent events.
+- **Choosing screens:** the number pad (NumLock on) picks each screen's display, one column per screen.
+  Left: 7 navigation, 4 targeting, 1 systems. Centre: 8 ship, 5 radar, 2 armament. Right: 9 navigation, 6 targeting,
+  3 armament. F3 and F4 page the side screens.
+- **Gauges** are cyan when normal, amber in caution and red when critical. Critical ones blink and an alarm repeats
+  until it's fixed; `alarm.silence` (unbound) quiets it until the value worsens.
+- **The HUD** over the gunsight is kept light: `hud.readouts` and `hud.target_label` are `lean` by default (`full` or
+  `off` in the console).
+- **Ships:** `ship.hull <id>` picks your hull (metis, thebe, adrastea, amalthea, carme, himalia, elara).
+- **Navigation and autopilot:** **J** picks a destination (Jupiter or a moon), **U** flies there, and time warp
+  (**.** and **,**) works when you're alone and no hostiles are near.
 
 ## Build
 
@@ -41,11 +70,15 @@ ctest --test-dir build        # simulation-core and asset tests
 ## Ships and the hangar
 
 Ships are assembled at startup from parts declared in `assets/` (format and Blender workflow:
-[docs/ship-parts.md](docs/ship-parts.md)). `./build/jovian-skies --hangar` shows all six hulls with their
-joints and skins; `--assets assets` loads parts from disk instead of the embedded copy, and
-`--check-assets` validates them.
+[docs/ship-parts.md](docs/ship-parts.md)), and each flies from its ship file: mass, inertia, drives, RCS, weapons
+and cockpit all come from the parts.
 
-Press F1 in game for controls and a legend of every HUD marker, and Esc for the menu (settings, hangar).
+- `./build/jovian-skies --hangar` shows all seven hulls with their joints and skins.
+- `--profile-sheet ships.png` draws every ship to scale on one sheet.
+- `--assets assets` loads parts from disk instead of the embedded copy, and `--check-assets` validates them.
+- `--local-assets <dir>` adds your own ships. Fly one in a shared game and the host checks it and sends it to the
+  other players (see "Community ships" in [docs/ship-parts.md](docs/ship-parts.md)).
+- `--scenario qualify:<hull>` flies the qualification course (about 80 s) in one hull.
 
 ## Console and commands
 
@@ -73,11 +106,14 @@ leave) and **K** for the scoreboard.
 - `--pilot NAME` sets your name; `--connect HOST[:PORT]` joins a host directly (e.g. over a VPN).
 - `--no-autojoin` stays a host at startup; `--offline` disables networking.
 - Ports: UDP 47800 (discovery broadcasts) and UDP 47801+ (game traffic). Allow them through local firewalls.
-- Voice callouts are regenerated with `tools/make_voice.sh` (needs espeak-ng; players need nothing).
+- Voice callouts are regenerated with `tools/make_voice.sh` (ElevenLabs with an API key, else espeak-ng; players need nothing).
 
 ## Testing helpers
 
-`./build/jovian-skies --screenshot out.png --frames 150 --hold W [--cockpit] [--no-help]` simulates at a fixed 60 Hz with keys held, saves a frame, and exits.
+`./build/jovian-skies --screenshot out.png --frames 150 [--chase] [--cmd "..."]` simulates at a fixed 60 Hz, saves a
+frame, and exits; `--cmd` runs any console commands first (for example `drone.place 6 1800 -12; target.cycle` stages a
+target). Screenshot runs never touch your settings. `SJ_SCREEN_DUMP=<dir>` also saves each cockpit screen as an image.
+A running game can be driven and watched over the ship bus with `tools/jsbus.py`.
 On Wayland the client runs through XWayland (mouse capture needs cursor warping).
 
 ## History

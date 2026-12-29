@@ -123,6 +123,10 @@ ship bus (`tools/jsbus.py "display.assign fuel hud.ml"`).
 | `surface.identify` | toggle a test pattern and name on every surface (with its power state) |
 | `surface.reset` | back to the ship's and the built-in defaults |
 
+**Paging.** `display.cycle <screen> <task> <task>...` shows the next task in the list on a screen. Defaults: the number
+pad's columns pick the left, centre and right screens' displays (`KP_7` … `KP_3`, NumLock on), and F3/F4 page the side
+screens. On a screen, a task drawn edge to edge (`bleed`) fills the glass whatever its shape.
+
 **Modes** are aliases of these commands. For example, put these in `autoexec.cfg` to switch between a navigation and a
 combat set of displays, without tearing anything down:
 
@@ -142,14 +146,21 @@ the defaults at start-up.
 | `gates` | full screen | `hud.gates` | the navigation gate and its banner |
 | `alerts` | full screen | `hud.alerts` | hits, drone zone, status line, warnings, notices, ejecting |
 | `overlays` | full screen | `hud.overlay` | scoreboard, network panel, help |
-| `radar` | 230 × 250 | `hud.tr` (cockpit), `hud.br` (chase) | 20 km radar scope |
+| `radar` | 230 × 250 | `hud.br` (chase) | radar scope, 2–20 km |
 | `score` | 300 × 26 | `hud.tl` (cockpit) | kills and deaths |
 | `footer` | 760 × 40 | (none by default) | view, FOV, sound, fps |
 | `warp` | 320 × 72 | `hud.bl` | time warp while above 1×, and what it's doing (easing up, or down for a burn) |
-| `systems` | 512 × 320, panel | `cockpit.left`; `hud.tr` (chase) | weapons, drives, propellant, heat |
-| `navigation` | 512 × 320, panel | `cockpit.right`; `hud.tl` (chase) | trip, orbit, reference frame |
-| `ship.aim` | 512 × 320, panel | `cockpit.center`; `hud.bc` | your ship vs. your aim, from above |
-| `status` | 1024 × 192, panel | `cockpit.top` | what the ship is doing, and recent notices |
+| `radar.dock` | full screen | `hud.radar` (cockpit) | the radar on the HUD, translucent, low between the side screens; fades under the target's label |
+| `systems` | 512 × 320, panel | `cockpit.left`; `hud.tr` (chase) | heat, hull, dose and O2 dials; g-load with ± limits; propellant and Δv; drive, radiator, gimbal and RCS chips |
+| `targeting` | 512 × 320, panel | `cockpit.right` | the locked contact drawn as seen, range, closing, hull; the other contacts (NO TARGET and the contacts when nothing is locked) |
+| `navigation` | 512 × 320, panel | `hud.tl` (chase); a page on the side screens | your orbit drawn about its body, its numbers, and the trip |
+| `armament` | 512 × 320, panel | a page (number pad 2, 3) | one row per weapon mount: repeater heat against the 90% cut; each coilgun's rounds, charge and state |
+| `radar.screen` | 400 × 318, panel | a page (number pad 5) | the radar as a wide scope on a screen; the HUD radar stands down while it shows |
+| `ship` | 400 × 318, panel | `cockpit.center` | your ship and its pod against your aim, in the screens' style |
+| `ship.aim` | 512 × 320, panel | `hud.bc` (chase) | your ship vs. your aim, from above |
+| `status` | 1024 × 192, panel | `cockpit.top` | what the ship is doing, the master caution lamp, six caution tiles and recent events |
+| `systems.list`, `navigation.list`, `status.list` | as above | (none) | the older text versions |
+| `systems.brief`, `navigation.brief`, `status.brief` | as above | (none) | the older big-type screens (to be removed once no ship uses them) |
 | `burn.preview` | 512 × 320 (own backdrop) | `hud.ml` (0.8 in the cockpit) | the next burn: path now and after, orbits, closest pass of the target |
 
 `burn.preview` draws nothing (not even a backdrop) until a burn is planned. It shows how expensive state can stay out of

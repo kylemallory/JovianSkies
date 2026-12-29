@@ -6,7 +6,7 @@ The order of work, set by the user on 2026-12-28. Work top to bottom. Each numbe
 ## The order
 
 1. **All ships flyable.**
-   - Today only the SJ-2 Metis flies. The other hulls in `assets/ships/` (Adrastea, Amalthea, Carme, Himalia, Thebe) need cleanup and revisions first: parts, mass and inertia, thrusters, cockpit.
+   - All seven hulls fly from their ship files (`ship.hull`), each with a cockpit; the qualification course flies each one. The Metis cockpit has had a full review; the others still need cleanup: parts, cockpits and displays.
    - Then they need to fly through the same physics, flight computer and autopilot.
    - Phases (design note "Every ship flies from its definition"): 1 ShipSpec in the core, 2 specs from ship files, 3 control styles, ship choice, drawing and the wire, 4 tests per hull, 5 ship agreement in multiplayer, 6 validation ships.
    - **Phase 5, ship agreement, is part of this item** (user): fingerprints, refusal of unknown hulls, conformance checks with notify, then ejecting the player from the server (disconnect) and banning, and community ship submission, validation, signing and distribution.
