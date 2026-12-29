@@ -1384,6 +1384,7 @@ void GameWindow::applySettings() {
     if (net_) net_->setPolicy(settings_.conformance == "ban" ? NetSession::Policy::Ban
                               : settings_.conformance == "remove" ? NetSession::Policy::Remove : NetSession::Policy::Notify);
     if (!isVisible()) return;   // start() applies the display mode
+    if (opt_.window.isValid()) return;   // --window fixes the size: a console setting mustn't resize a screenshot run
     if (settings_.fullscreen) {
         if (visibility() != QWindow::FullScreen) showFullScreen();
     } else {
