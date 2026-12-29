@@ -4,6 +4,14 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-28: Cockpit colour and screen rules (from the Metis review)
+
+- **Colour discipline in the cockpit:** cyan marks the gunsight pane only; amber means caution or an aim cue (not score or notices); red means a hostile, or danger in the radar's astern arc. The ship's identity colour is ochre paint (the coaming edge), never an emissive.
+- **Side screens face straight back**, parallel to the view plane: any yaw toward the eye makes rows converge and the type lean. Their hoods stay shallow (the screens sit below the eye).
+- **Nothing new in the forward view** unless it earns its place in a fight; secondary data goes on the console (looked down at).
+- **The console strip and SYSTEMS complement each other** rather than repeat; one word per state everywhere (DEPLOYED).
+- Review method and scores: journal 2026-12-28.
+
 **2026-12-28: First person first: every ship gets a cockpit you can fly from; the cockpit is the default view** (user: "this game is literally a first-person space shooter")
 
 - Seven of eight ships had no usable cockpit: the eye sat inside solid hull. Two causes. `flight.eye` was read in the body frame, though the docs say the cockpit frame (only the Metis, whose pod is at the origin, worked); it is now mapped through the cockpit node. And no ship but the Metis had been fitted for a pilot.

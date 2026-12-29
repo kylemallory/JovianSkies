@@ -91,9 +91,9 @@ void edgeArrow(QPainter& p, const QSize& size, QPointF toward, const QColor& col
     const QPointF pos = ctr + d * t;
     const double a = std::atan2(d.y(), d.x());
     QPainterPath tri;
-    tri.moveTo(pos + QPointF(std::cos(a), std::sin(a)) * 12);
-    tri.lineTo(pos + QPointF(std::cos(a + 2.5), std::sin(a + 2.5)) * 9);
-    tri.lineTo(pos + QPointF(std::cos(a - 2.5), std::sin(a - 2.5)) * 9);
+    tri.moveTo(pos + QPointF(std::cos(a), std::sin(a)) * 18);   // big enough to catch in peripheral vision
+    tri.lineTo(pos + QPointF(std::cos(a + 2.5), std::sin(a + 2.5)) * 13);
+    tri.lineTo(pos + QPointF(std::cos(a - 2.5), std::sin(a - 2.5)) * 13);
     tri.closeSubpath();
     p.setPen(Qt::NoPen);
     p.setBrush(col);
@@ -469,7 +469,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(range)), col, kFine);
             if (focus) label(p, sp + QPointF(r + 4, 9), QString("%1 %2 m/s").arg(closing > 0 ? "closing" : "opening").arg(fmt(std::fabs(closing), 1)), col, kFine);
         } else if (focus || range < 6000) {   // off screen: the target, and any hostile close enough to matter (one astern)
-            edgeArrow(p, c.size, sp, focus ? kRed : col, name);
+            edgeArrow(p, c.size, sp, focus ? kRed : col, focus ? name : fmtDist(range));   // others by range: names can repeat
         }
     };
     auto ally = [&](const Vec3& pos, double health, const QString& name) {
@@ -501,12 +501,12 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             p.drawLine(lp + QPointF(6, 0), lp + QPointF(10, 0));
             // weapon and time of flight to the left: the target's own range and closing lines sit to its right, and a lead close to
             // the target would land on them. The coilgun's sits a line lower than the repeater's, so the two never collide
-            label(p, lp + QPointF(-92, tag == "C" ? 22 : 8), QString("%1 %2 s").arg(tag, fmt(t, 2)), col, kFine);
+            label(p, lp + QPointF(-104, tag == "COIL" ? 22 : 8), QString("%1 %2 s").arg(tag, fmt(t, 2)), col, kFine);
         };
         const sj::RepeaterSpec& rep = s.spec->repeaters;
         const sj::CoilgunSpec& coil = s.spec->coilguns;
-        if (!rep.muzzles.empty()) lead(rep.boltSpeed, rep.boltLife, kCyan, "P");
-        if (!coil.muzzles.empty()) lead(coil.slugSpeed, coil.slugLife, kAmber, "C");
+        if (!rep.muzzles.empty()) lead(rep.boltSpeed, rep.boltLife, kCyan, "PLS");
+        if (!coil.muzzles.empty()) lead(coil.slugSpeed, coil.slugLife, kAmber, "COIL");
     }
     for (const RemoteShip& r : w.remotes) {
         if (!r.st.alive) continue;
@@ -828,8 +828,8 @@ void taskSystemsBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
         if (r.k.startsWith("Heat") && s.heat > 0.7 * s.spec->heatMax && r.col != kWarn) r.col = kAmber;   // caution before warning
         if (r.k.startsWith("Radiators") && r.v == "OUT") { r.v = "DEPLOYED"; r.col = kGreen; }   // shedding heat
     }
-    briefRows(p, area, rs, 46, area.height() - 34);
-    const QRectF hb(16, area.height() - 26, area.width() - 32, 10);   // the heat row's bar, a tick at the 70% caution point
+    briefRows(p, area, rs, 46, area.height() - 40);
+    const QRectF hb(16, area.height() - 30, area.width() - 32, 16);   // the heat row's bar, a tick at the 70% caution point
     bar(p, hb, s.heat / s.spec->heatMax, s.heat > 0.7 * s.spec->heatMax ? (s.heat > 0.9 * s.spec->heatMax ? kWarn : kAmber) : kGreen);
     p.setPen(QPen(QColor(200, 205, 210), 2));
     p.drawLine(QPointF(hb.left() + 0.7 * hb.width(), hb.top() - 3), QPointF(hb.left() + 0.7 * hb.width(), hb.bottom() + 3));
@@ -878,7 +878,7 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
             const double slug = s.spec->coilguns.slugSpeed;
             rs.resize(3);
             rs.push_back({"Closing", fmt(closure, 1) + " m/s", closure > 0.5 ? kAmber : kText});   // the same word and decimals as the HUD
-            rs.push_back({"Time to hit (C)", slug > 0 ? fmt(range / (slug + std::max(0.0, closure)), 2) + " s" : QString("—")});   // the HUD's "C" lead
+            rs.push_back({"COIL to hit", slug > 0 ? fmt(range / (slug + std::max(0.0, closure)), 2) + " s" : QString("—")});   // the HUD's COIL lead
             if (closure > 1) rs.push_back({"Intercept", fmt(range / closure, 0) + " s"});
         }
         if (rs.size() >= 2 && rs[1].v == "—") { rs[0] = {"Target", "NO TARGET", kDim}; rs.erase(rs.begin() + 1); }   // one line, not two dashes

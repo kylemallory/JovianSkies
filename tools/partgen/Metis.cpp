@@ -386,7 +386,7 @@ void buildMetis(Out& out) {
                 QMatrix4x4 hood = m; hood.translate(0, h / 2 + 0.018f, -0.01f);
                 p.add("Frame", gen::box(w + 0.02f, 0.008f, 0.03f), hood);
                 QMatrix4x4 hl = hood; hl.translate(0, 0.004f, -0.015f);
-                p.add("Gold", gen::box(w + 0.02f, 0.01f, 0.01f), hl);   // its front edge in the ship's ochre, framing Io with the coaming
+                p.add("Ring", gen::box(w + 0.02f, 0.006f, 0.006f), hl);   // a thin light front edge: the outline reads on black
                 const float out = az > 0 ? 1.f : -1.f;
                 QMatrix4x4 ol = m; ol.translate(out * (w / 2 + 0.01f), 0, -0.002f);
                 p.add("Ring", gen::box(0.01f, h + 0.026f, 0.008f), ol);   // and the outer edge
@@ -419,7 +419,7 @@ void buildMetis(Out& out) {
             QMatrix4x4 top = m; top.translate(0, 0.032f, -0.045f);
             p.add("Ring", gen::box(0.12f, 0.006f, 0.07f), top);    // a light top face, catching the light
             QMatrix4x4 lip = m; lip.translate(0, 0.033f, -0.082f);
-            p.add("Gold", gen::box(0.12f, 0.01f, 0.01f), lip);     // the ship's ochre on its edge (paint, not a light: cyan is the gunsight's)
+            p.add("Gold", gen::box(0.12f, 0.014f, 0.014f), lip);     // the ship's ochre on its edge (paint, not a light: cyan is the gunsight's)
         }
         // The console under the forward view, below the band the repeater fire rises through: the ship diagram, and
         // under it the status strip (it used to hang in the overhead glass, where targets go in a turn)
