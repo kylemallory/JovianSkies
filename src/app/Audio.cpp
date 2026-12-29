@@ -354,22 +354,26 @@ struct Audio::Impl {
 
 
 
-// Each line's tier picks its chime, played at once (on the voice channel, while the effects fade down for the line):
-// info a soft two-note ding, warning two rising beeps, critical three sharp high beeps. Critical lines jump the queue.
-enum class Tier { Info, Warning, Critical };
-static Tier tierOf(VoiceLine l) {
-    switch (l) {
-    case VoiceLine::ShipDestroyed: case VoiceLine::HullCritical: case VoiceLine::HeatCritical: case VoiceLine::PropellantCritical:
-    case VoiceLine::AltitudeWarning:
-        return Tier::Critical;
-    case VoiceLine::HullDamage: case VoiceLine::HeatWarning: case VoiceLine::PropellantLow: case VoiceLine::IncomingFire:
-    case VoiceLine::FriendlyFire: case VoiceLine::OffCourse: case VoiceLine::AutopilotOff: case VoiceLine::CoilgunEmpty:
-    case VoiceLine::ConnectionLost: case VoiceLine::DronesInbound:
-        return Tier::Warning;
-    default:
-        return Tier::Info;
-    }
-}
+// Playback cues for each line (VoiceLine order). chime: one of four, played at once on the voice channel while the
+// effects fade down for the line (synthesised, not part of the clip). urgent: the line jumps the queue (callers can also
+// ask for that).
+enum class Chime : unsigned char { None, Info, Warn, Critical };
+struct Cue { Chime chime : 2; bool urgent : 1; };
+static constexpr Cue kCues[int(VoiceLine::Count)] = {
+    /* target_detected     */ {Chime::Info, false},     /* target_acquired     */ {Chime::Info, false},
+    /* target_destroyed    */ {Chime::Info, false},     /* ship_destroyed      */ {Chime::Critical, true},
+    /* hull_damage         */ {Chime::Warn, false},     /* hull_critical       */ {Chime::Critical, true},
+    /* heat_warning        */ {Chime::Warn, false},     /* heat_critical       */ {Chime::Critical, true},
+    /* propellant_low      */ {Chime::Warn, false},     /* propellant_critical */ {Chime::Critical, true},
+    /* altitude_warning    */ {Chime::Critical, true},  /* radiators_deployed  */ {Chime::Info, false},
+    /* radiators_stowed    */ {Chime::Info, false},     /* incoming_fire       */ {Chime::Warn, false},
+    /* coilgun_empty       */ {Chime::Warn, false},     /* pilot_joined        */ {Chime::Info, false},
+    /* pilot_left          */ {Chime::Info, false},     /* connected           */ {Chime::Info, false},
+    /* connection_lost     */ {Chime::Warn, false},     /* drone_level_up      */ {Chime::Info, false},
+    /* friendly_fire       */ {Chime::Warn, false},     /* drones_inbound      */ {Chime::Warn, false},
+    /* autopilot_off       */ {Chime::Warn, false},     /* autopilot_on        */ {Chime::Info, false},
+    /* off_course          */ {Chime::Warn, false},
+};
 
 Audio::Audio() : d_(std::make_unique<Impl>()) {
     for (int& c : d_->clip) c = -1;
@@ -450,10 +454,10 @@ void Audio::impact(bool slug) { if (d_->synth) d_->synth->trigger(slug ? Voice::
 void Audio::say(VoiceLine line, bool urgent) {
     if (!d_->synth) return;
     const int c = d_->clip[int(line)];
-    const Tier t = tierOf(line);
-    const Voice chime = t == Tier::Critical ? Voice::Critical : t == Tier::Warning ? Voice::Alert : Voice::Chime;
-    if (c < 0) { d_->synth->trigger(chime); return; }
-    if (d_->synth->queueVoice(c, urgent || t == Tier::Critical)) d_->synth->trigger(chime);   // not again for a line already queued
+    const Cue cue = kCues[int(line)];
+    const Voice chime = cue.chime == Chime::Critical ? Voice::Critical : cue.chime == Chime::Warn ? Voice::Alert : Voice::Chime;
+    if (c < 0) { d_->synth->trigger(chime); return; }   // no clip: the chime alone (Info's if the line has none)
+    if (d_->synth->queueVoice(c, urgent || cue.urgent) && cue.chime != Chime::None) d_->synth->trigger(chime);   // not again for a queued line
 }
 
 #else   // no Qt Multimedia: silent stubs

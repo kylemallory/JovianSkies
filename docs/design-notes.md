@@ -7,7 +7,7 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 **2026-12-28: Callouts have their own audio channel** (user)
 
 - Voice lines and chimes bypass the effects' limiter. Effects fade down 18 dB over 0.5 s before a line starts and back up over 0.8 s after the queue empties (user: a sudden dip was too dramatic), so a callout starts ~0.5 s after its trigger.
-- Every callout starts with a chime for its tier, played at once on the voice channel so the wait for the fade isn't silent (user): info, a soft two-note ding; warning, two rising beeps; critical, three sharp high beeps. The tier belongs to the line (`tierOf` in `Audio.cpp`); critical lines jump the queue. Measured: in combat the shared mix buried callouts 20+ dB at their endings, which sounded like lines being cut off.
+- Every callout starts with a chime for its tier, played at once on the voice channel so the wait for the fade isn't silent (user): info, a soft two-note ding; warning, two rising beeps; critical, three sharp high beeps. Each line has playback cues (`kCues` in `Audio.cpp`, user): a 2-bit chime (none, info, warn, critical) and an urgent flag (jump the queue). Chimes are synthesised by the mixer, not part of the clips. Measured: in combat the shared mix buried callouts 20+ dB at their endings, which sounded like lines being cut off.
 
 **2026-12-28: Ship agreement, phase 5: conformance, removal and bans, in-band community ships** (user: in-band through the game server; approval defaults to asking the host)
 
