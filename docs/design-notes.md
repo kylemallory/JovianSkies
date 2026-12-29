@@ -4,6 +4,10 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: Callouts have their own audio channel** (user)
+
+- Voice lines and chimes bypass the effects' limiter, and effects duck 18 dB under them (30 ms attack, 400 ms release). Measured: in combat the shared mix buried callouts 20+ dB at their endings, which sounded like lines being cut off.
+
 **2026-12-28: Ship agreement, phase 5: conformance, removal and bans, in-band community ships** (user: in-band through the game server; approval defaults to asking the host)
 
 - **5d. Local ship folders:** extra asset folders laid over the built-in library (parts and ships added or replacing by id). Needed to test 5c, and for the local Rocinante (phase 6).

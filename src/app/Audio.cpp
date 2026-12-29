@@ -2,6 +2,7 @@
 
 #ifdef SJ_HAVE_AUDIO
 
+#include <algorithm>
 #include <numbers>
 #include <QAudioDevice>
 #include <QAudioFormat>
@@ -99,7 +100,10 @@ protected:
             // Servo: low, quiet motor hum
             servoPhase_ += 2 * std::numbers::pi * (150.0 + 90.0 * sServo_) * dt;
             s += sServo_ * 0.025f * float(std::sin(servoPhase_) + 0.3 * std::sin(2.0 * servoPhase_));
-            // One-shots
+            // One-shots. Voice (callouts, chimes) has its own channel: it skips the effects' limiter, and the effects duck
+            // under it. Mixed together, drive and gunfire buried a callout 17 dB down and its ending 35 dB down.
+            float sv = 0;
+            bool talking = false;
             for (size_t k = 0; k < active_.size();) {
                 Active& a = active_[k];
                 float v = 0;
@@ -146,7 +150,7 @@ protected:
                         const float x = buf[i0];
                         a.lp += (x - a.lp) * float(1.0 - std::exp(-2 * std::numbers::pi * 4500.0 / rate_));
                         a.hp += (a.lp - a.hp) * float(1.0 - std::exp(-2 * std::numbers::pi * 250.0 / rate_));
-                        v = (a.lp - a.hp) * 0.6f;
+                        v = (a.lp - a.hp) * 0.9f;   // peaks near 0.65: the voice channel has no limiter
                     }
                     a.pos += 1.0;
                     break;
@@ -207,11 +211,16 @@ protected:
                     done = a.t > 0.16;
                     break;
                 }
-                if (!muted) s += v * (a.v == Voice::Clip || a.v == Voice::Chime ? vv : fx);
+                const bool voice = a.v == Voice::Clip || a.v == Voice::Chime;
+                talking |= voice;
+                if (!muted) { if (voice) sv += v * vv; else s += v * fx; }
                 a.t += dt;
                 if (done) { active_[k] = active_.back(); active_.pop_back(); } else ++k;
             }
-            s = std::tanh(s * 1.2f) * 0.8f * mv;
+            // Duck: effects drop 18 dB while a line plays (30 ms down, 400 ms back up), and hold until it ends
+            duck_ += ((talking ? kDuck : 1.0f) - duck_) * float(dt / (talking ? 0.030 : 0.400));
+            s = (std::tanh(s * 1.2f) * 0.8f * duck_ + sv) * mv;
+            s = std::clamp(s, -1.0f, 1.0f);
             for (int c = 0; c < ch; ++c) {
                 char* out = data + (i * ch + c) * bps;
                 if (fmt_.sampleFormat() == QAudioFormat::Float) *reinterpret_cast<float*>(out) = s;
@@ -232,6 +241,8 @@ private:
     std::vector<int> voiceQueue_;
     unsigned seed_ = 777;
     float sDrive_ = 0, sRcs_ = 0, sServo_ = 0;
+    float duck_ = 1;
+    static constexpr float kDuck = 0.125f;   // effects under a callout: -18 dB
     float dLp1_ = 0, dLp2_ = 0, dMid_ = 0, rLo_ = 0, rHi_ = 0;
     double drivePhase_ = 0, subPhase_ = 0, throbPhase_ = 0, servoPhase_ = 0;
 };
