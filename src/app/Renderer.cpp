@@ -289,23 +289,24 @@ const char* kAdaptFS = R"(#version 330 core
 out vec4 frag;
 uniform sampler2D uScene; uniform float uLod; uniform sampler2D uPrev; uniform float uDt; uniform int uInit; uniform float uFixedL;
 uniform vec2 uLRange;   // the luminances where exposure hits its limits: the iris never goes past them
+uniform vec2 uMeter;    // half-size, in screen UV, of the metered region: a fixed cone round the view axis
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 void main() {
     if (uFixedL > 0.0) { frag = vec4(uFixedL, log(uFixedL), log(uFixedL), 1.0); return; }
     // Average over the screen, plus a share of the brightest region: a sunlit planet in view sets the
     // exposure even when it covers little of the screen (and the stars drop out, as they would).
-    float lod = max(uLod - 3.0, 0.0);
-    ivec2 n = min(textureSize(uScene, int(lod)), ivec2(16));
+    // Only a fixed cone round the view axis is metered (the same angles at every field of view), so zooming in or
+    // out doesn't change the exposure: the field of view is a display setting, not what the pilot's eye takes in
+    float lod = max(uLod - 4.0 + log2(max(2.0 * max(uMeter.x, uMeter.y), 1e-3)), 0.0);
     float mean = 0.0, peak = 0.0;
     for (int y = 0; y < 16; ++y) {
-        if (y >= n.y) break;
         for (int x = 0; x < 16; ++x) {
-            if (x >= n.x) break;
-            float l = lum(texelFetch(uScene, ivec2(x, y), int(lod)).rgb);
+            vec2 uv = vec2(0.5) + (vec2(float(x), float(y)) + 0.5) / 16.0 * 2.0 * uMeter - uMeter;
+            float l = lum(textureLod(uScene, uv, lod).rgb);
             mean += l; peak = max(peak, l);
         }
     }
-    mean /= float(n.x * n.y);
+    mean /= 256.0;
     float L = max(mean + 0.6 * peak, 1e-6);
     // Iris: two followers in log luminance. The fast one covers the first half of a change within about
     // a second; the slow one finishes it, so full adaptation takes ~6.5 s to brightness and ~9 s to dark.
@@ -809,6 +810,10 @@ void Renderer::render(const RenderInput& in, int winW, int winH, GLuint target, 
         adaptProg_.setUniformValue("uDt", std::clamp(in.dt, 0.0f, 0.25f));
         adaptProg_.setUniformValue("uInit", adaptInit_ ? 1 : 0);
         adaptProg_.setUniformValue("uLRange", QVector2D(kKey / kExpMax, kKey / kExpMin));
+        {   // the metered cone: 25 deg either side of the view axis, which every field of view (50 deg up) contains
+            const float tanY = std::tan(in.cam.fovDeg * 0.5f * float(kDeg)), tanM = std::tan(25.0f * float(kDeg));
+            adaptProg_.setUniformValue("uMeter", QVector2D(0.5f * std::min(1.0f, tanM / (tanY * in.cam.aspect)), 0.5f * std::min(1.0f, tanM / tanY)));
+        }
         adaptProg_.setUniformValue("uFixedL", quality_.adaptation ? 0.0f : kKey / 1.6f);   // off: a fixed exposure
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, adaptFbo_[adaptIdx_]->texture());
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, resolveFbo_->texture());
