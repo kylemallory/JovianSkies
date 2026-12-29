@@ -260,7 +260,7 @@
   ],
   "screens": [
     {"id": "cockpit.left", "display": 0, "size": [ 512, 320 ], "task": "systems.brief"},
-    {"id": "cockpit.center", "display": 1, "size": [ 512, 320 ], "task": "ship.aim"},
+    {"id": "cockpit.center", "display": 1, "size": [400, 346], "task": "ship.aim"},
     {"id": "cockpit.right", "display": 2, "size": [ 512, 320 ], "task": "navigation.brief"},
     {"id": "cockpit.top", "display": 3, "size": [ 640, 120 ], "task": "status"}
   ]

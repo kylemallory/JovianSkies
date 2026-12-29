@@ -302,7 +302,7 @@ void drawBodyDiagram(QPainter& p, const Ship& s, const QRectF& area) {
     const Quat toPod = s.qPod.conj() * s.q;   // body -> pod frame
     const QPointF ctr = area.center();
     // Scale: the Metis's drawing is laid out for 21 m across; other hulls fit their bounding sphere.
-    const double span = metisHull ? 21.0 : 2.3 * std::max(1.0, s.spec->boundRadius);
+    const double span = metisHull ? 15.0 : 1.7 * std::max(1.0, s.spec->boundRadius);   // fills the screen; the arms may clip at full gimbal
     const double k = std::min(area.width(), area.height()) / span, mark = span / 21.0 * 5.0;   // mark: THRUST and AIM line length, m
     auto P = [&](const Vec3& b) {
         const Vec3 v = toPod.rotate(b);
@@ -314,7 +314,7 @@ void drawBodyDiagram(QPainter& p, const Ship& s, const QRectF& area) {
     if (!metisHull) {
         QPolygonF dots;
         for (const Vec3& v : hullPoints(*s.spec)) dots << P(v);
-        p.setPen(QPen(QColor(160, 170, 180, 110), 1.6));
+        p.setPen(QPen(QColor(170, 180, 190, 140), 2.6));
         p.drawPoints(dots);
     } else {
         auto arm = [&](double th0, double th1) {
@@ -326,8 +326,8 @@ void drawBodyDiagram(QPainter& p, const Ship& s, const QRectF& area) {
             for (double th = th1; th >= th0 - 1e-6; th -= 5) poly << P({kRin * std::cos(th * kDeg), 0, kRin * std::sin(th * kDeg)});
             p.drawPolygon(poly);
         };
-        p.setPen(QPen(QColor(160, 170, 180), 1.3));
-        p.setBrush(QColor(90, 100, 110, 60));
+        p.setPen(QPen(QColor(175, 185, 195), 2.4));
+        p.setBrush(QColor(90, 100, 110, 90));
         arm(kArcStartDeg, -90 - kArcGapDeg);
         arm(-90 + kArcGapDeg, kArcEndDeg);
         p.setBrush(Qt::NoBrush);
@@ -812,7 +812,7 @@ void taskSystemsBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
     for (Row& r : rs) {
         if (r.k.startsWith("Coilgun")) r.k = "Coilgun";   // the value says L | R
         if (r.k.startsWith("Heat") && s.heat > 0.7 * s.spec->heatMax && r.col != kWarn) r.col = kAmber;   // caution before warning
-        if (r.k.startsWith("Radiators") && r.v == "OUT") r.col = kGreen;   // deployed: shedding heat
+        if (r.k.startsWith("Radiators") && r.v == "OUT") { r.v = "DEPLOYED"; r.col = kGreen; }   // shedding heat
     }
     briefRows(p, area, rs, 46, area.height() - 30);
     bar(p, QRectF(16, area.height() - 20, area.width() - 32, 10), s.heat / s.spec->heatMax, s.heat > 0.8 * s.spec->heatMax ? kWarn : kAmber);
