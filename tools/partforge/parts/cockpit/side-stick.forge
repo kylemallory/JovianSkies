@@ -2,11 +2,7 @@
 # `fine=0` makes the lean build, about a third of the triangles, for hulls where it's far from the eye.
 # Origin: the middle of the base's underside. +Y up, +Z forward (away from the pilot), +X left.
 import "../lib/controls.forge"
-
-material StickGrip   color="#33363b" metal=0.2 rough=0.5
-material StickRubber color="#1b1d20" metal=0   rough=0.75
-material StickEdge   color="#83888f" metal=0.85 rough=0.36
-material StickBase   color="#3a3e44" metal=0.6 rough=0.46
+import "../lib/grips.forge"
 
 part "cockpit/side-stick" {
   name "Side-stick"

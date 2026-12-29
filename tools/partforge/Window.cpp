@@ -80,23 +80,34 @@ void PreviewWindow::loaded(std::shared_ptr<Built> b, const QString& error) {
     busy_ = false;
     ok_ = error.isEmpty();
     message_ = error;
-    if (ok_) { built_ = std::move(*b); message_ = built_.part.warnings.join("; "); }   // on an error, keep showing the last good one
+    if (ok_) { built_ = *b; shown_ = b; message_ = built_.part.warnings.join("; "); }   // on an error, keep showing the last good one
     for (const QString& f : files_()) if (!stamps_.count(f)) stamps_[f] = QFileInfo(f).lastModified().toMSecsSinceEpoch();
     redraw(false);
     update();
     if (again_) reload();
 }
 void PreviewWindow::redraw(bool draft) {
-    if (built_.triangles == 0) return;
+    if (!shown_) return;
+    if (drawing_) { want_ = draft && want_ != Want::Full ? Want::Draft : Want::Full; return; }
+    drawing_ = true; want_ = Want::None;
     SheetOptions o = o_;
-    if (draft) o.panel /= 2;
-    sheet_ = contactSheet(built_, palette_, own_(), o);
+    if (draft) o.draftOver = sheet_;
+    if (painter_.joinable()) painter_.join();
+    painter_ = std::thread([this, b = shown_, pal = palette_, own = own_(), o] {
+        const QImage s = contactSheet(*b, pal, own, o);
+        QMetaObject::invokeMethod(this, [this, s] { drawn(s); }, Qt::QueuedConnection);
+    });
+}
+void PreviewWindow::drawn(const QImage& s) {
+    drawing_ = false;
+    sheet_ = s;
     update();
+    if (want_ != Want::None) redraw(want_ == Want::Draft);
 }
 void PreviewWindow::act(int b) {
     try {
         if ((b == 0 || b == 1) && busy_) message_ = "Still building: try again in a moment";
-        else if (b == 0 && ok_) message_ = png_(built_, sheet_);
+        else if (b == 0 && ok_) message_ = png_(built_, contactSheet(*shown_, palette_, own_(), o_));   // drawn afresh: the one on screen may be a draft
         else if (b == 1 && ok_) message_ = export_(built_);
         else if (b == 2) { o_.wire = !o_.wire; redraw(false); }
         else if (b == 3) {
@@ -170,8 +181,13 @@ void PreviewWindow::mouseReleaseEvent(QMouseEvent*) {
     if (held_ >= 0) { held_ = -1; reload(); return; }
     if (drag_) { drag_ = false; redraw(false); }
 }
-void PreviewWindow::wheelEvent(QWheelEvent* e) { o_.zoom = std::clamp(o_.zoom * std::pow(1.0015, e->angleDelta().y()), 0.3, 12.0); redraw(false); }
-void PreviewWindow::timerEvent(QTimerEvent*) {
+void PreviewWindow::wheelEvent(QWheelEvent* e) {
+    o_.zoom = std::clamp(o_.zoom * std::pow(1.0015, e->angleDelta().y()), 0.3, 12.0);
+    redraw(true);
+    settle_.start(250, this);   // the full drawing once the wheel stops
+}
+void PreviewWindow::timerEvent(QTimerEvent* e) {
+    if (e->timerId() == settle_.timerId()) { settle_.stop(); redraw(false); return; }
     if (busy_ || held_ >= 0) return;
     for (const auto& [f, t] : stamps_) if (QFileInfo::exists(f) && QFileInfo(f).lastModified().toMSecsSinceEpoch() != t) { reload(); return; }
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "Preview.h"
 
+#include <QBasicTimer>
 #include <QRasterWindow>
 
 #include <functional>
@@ -19,7 +20,7 @@ public:
     using Load = std::function<Built(const QString& id, const Tuning&)>;
     PreviewWindow(QStringList ids, Load load, std::function<Materials()> own, std::function<QStringList()> files, Materials palette, SheetOptions o, Tuning t,
                   std::function<QString(const Built&, const QImage&)> savePng, std::function<QString(const Built&)> exportPart);
-    ~PreviewWindow() override { if (worker_.joinable()) worker_.join(); }
+    ~PreviewWindow() override { if (worker_.joinable()) worker_.join(); if (painter_.joinable()) painter_.join(); }
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -33,7 +34,8 @@ protected:
 private:
     void reload();
     void loaded(std::shared_ptr<Built> b, const QString& error);
-    void redraw(bool draft);
+    void redraw(bool draft);                       // on its own thread; asked for faster than it can draw, it skips to the latest
+    void drawn(const QImage& sheet);
     void act(int button);
     QRect button(int i) const;
     // Sliders: triangle density, triangle budget, then whatever params the part offers (`slider` in its definition)
@@ -52,7 +54,11 @@ private:
     std::function<QString(const Built&, const QImage&)> png_; std::function<QString(const Built&)> export_;
     Built built_; bool ok_ = false;
     bool busy_ = false, again_ = false;   // a build is running on its own thread; another was asked for meanwhile
-    std::thread worker_;
+    std::thread worker_, painter_;
+    std::shared_ptr<const Built> shown_;  // what the painter draws: `built_` also holds the sliders, which move meanwhile
+    enum class Want { None, Draft, Full } want_ = Want::None;
+    bool drawing_ = false;
+    QBasicTimer settle_;
     QImage sheet_;
     QString message_;
     std::map<QString, qint64> stamps_;

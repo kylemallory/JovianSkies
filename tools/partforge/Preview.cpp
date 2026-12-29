@@ -59,8 +59,8 @@ V lit(V N, const V& E, const Material& m, float open, const View& v) {
     return c * (0.45f + 0.55f * open) + m.emissive;
 }
 
-QImage render(const std::vector<Tri>& tris, const View& v, V centre, float pxPerM, int size, bool wire) {
-    constexpr int SS = 3;
+QImage render(const std::vector<Tri>& tris, const View& v, V centre, float pxPerM, int size, bool wire, bool draft) {
+    const int SS = draft ? 1 : 3;
     const int W = size * SS;
     const float s = pxPerM * SS;
     std::vector<float> z(size_t(W) * W, -std::numeric_limits<float>::infinity());
@@ -108,7 +108,7 @@ QImage render(const std::vector<Tri>& tris, const View& v, V centre, float pxPer
                     if (mat[at]) {
                         float occ = 0; int n = 0;
                         V N = nrm[at]; if (V::dotProduct(N, v.toEye) < 0) N = -N;
-                        for (int q = 0; q < 12; ++q) {   // how much of the surroundings rises above this point's tangent plane
+                        for (int q = 0; q < 12 && !draft; ++q) {   // how much of the surroundings rises above this point's tangent plane
                             const float a = q * 2.399963f + float((X * 7 + Y * 13) % 9) * 0.7f, r = reach * std::sqrt((q + 0.5f) / 12);
                             const int x2 = X + int(std::cos(a) * r), y2 = Y + int(std::sin(a) * r);
                             ++n;
@@ -117,7 +117,7 @@ QImage render(const std::vector<Tri>& tris, const View& v, V centre, float pxPer
                             const float l = to.length(), up = V::dotProduct(to, N) / std::max(l, 1e-9f);
                             occ += std::max(0.0f, up - 0.08f) / (1 + std::pow(l * s / reach, 2.0f));
                         }
-                        c = lit(N, v.toEye, *mat[at], std::clamp(1 - 2.2f * occ / n, 0.0f, 1.0f), v);
+                        c = lit(N, v.toEye, *mat[at], std::clamp(1 - 2.2f * occ / std::max(n, 1), 0.0f, 1.0f), v);
                         if (wire && line[at]) c = c * 0.35f + V(0.02f, 0.35f, 0.42f);
                     }
                     auto tone = [](float q) { q *= 1.5f; return std::pow(std::clamp(q * (2.51f * q + 0.03f) / (q * (2.43f * q + 0.59f) + 0.14f), 0.0f, 1.0f), 1 / 2.2f); };
@@ -150,16 +150,19 @@ QImage contactSheet(const Built& b, const Materials& palette, const Materials& o
         }
     }
     const int S = o.panel, head = 46, gap = 2;
-    QImage sheet(S * 2 + gap, S * 2 + gap + head, QImage::Format_RGB32);
-    sheet.fill(QColor(12, 13, 15));
+    const QSize whole(S * 2 + gap, S * 2 + gap + head);
+    const bool draft = o.draftOver.size() == whole;
+    QImage sheet = draft ? o.draftOver : QImage(whole, QImage::Format_RGB32);
+    if (!draft) sheet.fill(QColor(12, 13, 15));
     QPainter p(&sheet);
     p.setRenderHint(QPainter::Antialiasing);
     float flat = 0;
-    for (const QString& n : o.views) if (n != "three-quarter") { const Extent e = extentOf(tris, viewOf(n, o)); flat = std::max({flat, e.w(), e.h()}); }
+    for (const QString& n : o.views) if (n != "three-quarter" && !draft) { const Extent e = extentOf(tris, viewOf(n, o)); flat = std::max({flat, e.w(), e.h()}); }
     const V centre = (b.lo + b.hi) / 2;
     QFont f("DejaVu Sans"); f.setPixelSize(15);
     p.setFont(f);
     for (int i = 0; i < 4; ++i) {
+        if (draft && o.views[i] != "three-quarter") continue;
         const View v = viewOf(o.views[i], o);
         const Extent e = extentOf(tris, v);
         const bool tq = o.views[i] == "three-quarter";
@@ -167,7 +170,7 @@ QImage contactSheet(const Built& b, const Materials& palette, const Materials& o
         V c = centre;   // centred on what this view shows
         c += v.right * ((e.x0 + e.x1) / 2 - V::dotProduct(c, v.right)) + v.up * ((e.y0 + e.y1) / 2 - V::dotProduct(c, v.up));
         const QPoint at((i % 2) * (S + gap), head + (i / 2) * (S + gap));
-        p.drawImage(at, render(tris, v, c, ppm, S, o.wire));
+        p.drawImage(at, render(tris, v, c, ppm, S, o.wire, draft));
         p.setPen(QColor(210, 214, 220));
         p.drawText(at + QPoint(12, 22), o.views[i].toUpper());
         double bar = std::pow(10, std::floor(std::log10(S * 0.3 / ppm)));   // a round length, about a quarter of the panel
@@ -176,6 +179,7 @@ QImage contactSheet(const Built& b, const Materials& palette, const Materials& o
         p.drawLine(at.x() + 12, y, at.x() + 12 + L, y); p.drawLine(at.x() + 12, y - 4, at.x() + 12, y + 4); p.drawLine(at.x() + 12 + L, y - 4, at.x() + 12 + L, y + 4);
         p.drawText(at.x() + 20 + L, y + 5, millimetres(bar));
     }
+    if (draft) return sheet;
     const V size = b.hi - b.lo;
     f.setPixelSize(17); f.setBold(true); p.setFont(f); p.setPen(QColor(240, 242, 245));
     p.drawText(14, 29, b.part.id);

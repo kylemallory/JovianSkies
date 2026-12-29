@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/throttle",
+  "name": "Throttle",
+  "category": "cockpit",
+  "attach": "cockpit.control",
+  "description": "Single-lever throttle: palm grip with thumb hat, speedbrake switch and finger buttons, on a railed base with detents.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

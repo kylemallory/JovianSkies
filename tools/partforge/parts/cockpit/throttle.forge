@@ -1,0 +1,112 @@
+# The left-hand throttle, matching the side-stick: a palm-over grip on a sculpted arm, sliding along a railed base.
+# Origin: the middle of the base's underside. +Y up, +Z forward (away from the pilot), +X left.
+import "../lib/controls.forge"
+import "../lib/grips.forge"
+
+part "cockpit/throttle" {
+  name "Throttle"
+  category cockpit
+  attach "cockpit.control"
+  description "Single-lever throttle: palm grip with thumb hat, speedbrake switch and finger buttons, on a railed base with detents."
+  spec mass_kg=0
+  param travel=0.5 palm=17mm      # travel: 0 is idle, 1 is full. palm: how high the grip's crown rises
+  slider "travel" min=0 max=1
+  slider "palm" min=12mm max=22mm
+  triangles 1500
+
+  # ---- Base: a low housing with a bright worn edge ----
+  loft StickBase name=housing up=(0, 0, 1) sides=16 corner=16mm steps=1 open=both crease=30 {
+    key at=(0, 0, 0)    size=(50mm, 106mm)
+    key at=(0, 4mm, 0)  size=(54mm, 110mm)
+    key at=(0, 19mm, 0) size=(54mm, 110mm)
+  }
+  loft StickEdge name=housing-edge up=(0, 0, 1) sides=16 corner=16mm steps=1 open=both {
+    key at=(0, 19mm, 0) size=(54mm, 110mm)
+    key at=(0, 21mm, 0) size=(52mm, 108mm) corner=15mm
+  }
+  loft StickBase name=deck up=(0, 0, 1) sides=16 corner=15mm steps=1 open=start crease=20 {
+    key at=(0, 21mm, 0) size=(52mm, 108mm)
+    key at=(0, 28mm, 0) size=(41mm, 97mm) corner=10mm
+  }
+  mirror x { mirror z { use bolt at=(47.3mm, 24.2mm, 88mm) dir=(0.54, 0.84, 0) r=3.6mm height=1.6mm } }
+
+  # ---- Track: a rubber-sealed slot between two rails, with detents ----
+  block StickRubber name=seal size=(22mm, 3mm, 168mm) at=(0, 28mm, 0)
+  mirror x { block StickEdge name=rail size=(5mm, 7mm, 176mm) at=(14mm, 30.5mm, 0) chamfer=1.4mm }
+  repeat 3 as=i { block ControlDark name=detent size=(7mm, 3mm, 3.5mm) at=(21mm, 29mm, -56mm + i * 56mm) }
+  mirror z { block StickBase name=stop size=(34mm, 9mm, 7mm) at=(0, 31mm, 87mm) chamfer=2mm }
+
+  # ---- On the deck: a trim wheel for the thumb, and two guarded toggles ----
+  group at=(-32mm, 28mm, -48mm) dir=(1, 0, 0) {
+    turn ControlBlack name=trim-wheel sides=14 flat=1 { point 0 -4mm; point 11mm -4mm; point 13mm -2.5mm; point 13mm 2.5mm; point 11mm 4mm; point 0 4mm }
+  }
+  repeat 2 as=i { use toggle at=(33mm, 28mm, -66mm + i * 18mm) tilt=(i * 40 - 20) }
+
+  joint slide type=slide at=(0, 32mm, 0) axis=(0, 0, 1) min=-56mm max=56mm rest=(lerp(-56mm, 56mm, travel)) {
+    block StickBase name=carriage size=(21mm, 6mm, 54mm) chamfer=1.5mm
+    use lever palm=(palm)
+  }
+}
+
+# Everything that slides. Origin: the carriage.
+component lever {
+  param palm=17mm
+
+  body StickGrip name=grip detail=1.2mm tolerance=0.35mm {
+    # arm: rises from the carriage and leans forward into the grip
+    sweep power=3 cap=1mm {
+      key at=(0, 0, -5mm)       size=(8mm, 22mm, 19mm)
+      key at=(0, 24mm, -1mm)    size=(7.5mm, 16mm, 15mm)
+      key at=(0, 52mm, 9mm)     size=(8mm, 14mm, 14mm)
+      key at=(0, 84mm, 18mm)    size=(11mm, 15mm, 16mm)
+    }
+    # grip: across the arm, crowned for the palm, drooping to the little finger. size is (fore-aft, up, down)
+    sweep up=(0, 1, 0) power=2.6 cap=9mm blend=12mm {
+      key at=(-46mm, 91mm, 15mm)  size=(18mm, 14mm, 15mm)
+      key at=(-22mm, 93mm, 18mm)  size=(23mm, palm - 1mm, 14mm)
+      key at=(6mm, 93mm, 19mm)    size=(24.5mm, palm, 13mm)
+      key at=(34mm, 90mm, 17mm)   size=(22mm, palm - 2mm, 12mm)
+      key at=(54mm, 86mm, 14mm)   size=(16mm, 11mm, 10mm)
+    }
+    # thumb pod: swells out of the inboard end, turned to the thumb
+    group at=(-49mm, 92mm, 3mm) dir=(-0.55, 0.3, -0.78) {
+      cylinder r=16mm r2=14mm length=22mm round=3mm blend=9mm
+    }
+    # rest for the little finger
+    ellipsoid r=(13mm, 3.5mm, 19mm) at=(55mm, 76mm, 12mm) blend=6mm
+
+    # the pod's face: a dark dish with a bright lip
+    group at=(-49mm, 92mm, 3mm) dir=(-0.55, 0.3, -0.78) {
+      paint StickEdge { cylinder r=13.4mm length=6mm at=(0, 0, 11mm) }
+      cut { cylinder r=11.6mm length=5mm at=(0, 0, 11.5mm) }
+      paint StickRubber { cylinder r=11.7mm length=5.4mm at=(0, 0, 11.5mm) }
+    }
+    # rubber under the palm
+    paint StickRubber { extrude depth=30mm at=(4mm, 112mm, 15mm) rot=(-90, 0, 0) {
+      point -24mm -13mm round=5mm; point 26mm -11mm round=5mm; point 26mm 11mm round=5mm; point -24mm 13mm round=5mm
+    } }
+  }
+
+  group at=(-49mm, 92mm, 3mm) dir=(-0.55, 0.3, -0.78) {
+    group at=(0, 0, 9mm) {
+      use trim-hat r=6mm height=9mm at=(-2.5mm, 3mm, 0) sides=8
+      use status-light at=(5mm, -6.5mm, 0.5mm) w=4.5mm h=2.2mm
+    }
+  }
+  # speedbrake: a ribbed slider above the thumb
+  group at=(-55mm, 101mm, 16mm) dir=(-0.75, 0.66, 0) { use ribbed-switch r=4.6mm height=5mm }
+  # under the fingertips, on the far side
+  block ControlBlack name=rocker size=(17mm, 9mm, 6mm) at=(-20mm, 93mm, 41mm) chamfer=2mm
+  use push-button at=(6mm, 93mm, 42mm) r=4.5mm height=5mm
+}
+
+# A bat-handle toggle on a hexagonal nut
+component toggle {
+  param tilt=15
+  turn ControlMetal name=nut sides=6 open=1 dir=(0, 1, 0) { point 5mm 0; point 5mm 2mm; point 0 2.5mm }
+  loft ControlMetal name=bat sides=6 steps=1 open=start rot=(tilt, 0, 0) {
+    key at=(0, 1mm, 0)  size=1.2mm
+    key at=(0, 14mm, 0) size=2.1mm
+    key at=(0, 16mm, 0) size=1.3mm
+  }
+}

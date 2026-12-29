@@ -89,4 +89,4 @@ The shapes make a signed distance field. Dual contouring on a grid of `detail` k
 
 ## Files
 
-`tools/partforge/`: `Lang` (parser), `Build` (statements to parts), `Field` (shapes), `Mesher` (bodies), `Skin` (turns, lofts), `Export`, `Preview` (the sheet), `Window`. Definitions are in `parts/`: `lib/` holds components to import, `cockpit/` the side-stick and displays, `examples/` a landing leg with IK. Tests: `tests/test_forge.cpp`, which also builds every definition in `parts/`.
+`tools/partforge/`: `Lang` (parser), `Build` (statements to parts), `Field` (shapes), `Mesher` (bodies), `Skin` (turns, lofts), `Export`, `Preview` (the sheet), `Window`. Definitions are in `parts/`: `lib/` holds components to import, `cockpit/` the side-stick, throttle and displays, `examples/` a landing leg with IK. Tests: `tests/test_forge.cpp`, which also builds every definition in `parts/`.
