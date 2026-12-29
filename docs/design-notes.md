@@ -4,6 +4,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+**2026-12-28: Community ships pass through the host** (phase 5c; user: in-band, approval asks the host by default)
+
+- A guest whose hull the host lacks joins in the default hull and sends its package; the host's player approves it (`net.approve`), or `net.ship_approval auto` takes anything within budgets. Over-budget hulls are always refused. The guest flies its hull from its next respawn.
+- The host is the trust root: guests take packages only from their host, and only pilots in the game can send or fetch. Packages travel over TCP on the game's port number, one request per connection, at most 40 MB.
+- A package is the ship file, every part folder it uses and the textures it names. Unpacking accepts only plain relative paths under `parts/` or `ships/` with json/obj/mtl/png/jpg types, at most 1,000 files and 32 MB, checked before writing. It must build to the fingerprint its sender flies.
+- Budgets keep a community hull within the game's range: files 16 MB, 200,000 triangles, 2,000 t, 40 g, 360°/s, repeaters 30 shots/s and 30 km/s bolts, 2 GJ slugs, 100 coilgun rounds, 2 TW drive. Every built-in hull fits.
+- Community hulls are known by id and fingerprint, so a changed copy of a built-in hull flies beside the original. Packages are cached by both under `<app data>/ship-cache`.
+- Guests keep to the host's clock by simulating more or fewer steps, never by moving the clock alone: a clock nudged without the ship moving reads as a ship off its own velocity to the conformance checks.
+- Protocol SJ09 → SJ10.
+
 **2026-12-28: Callouts have their own audio channel** (user)
 
 - Voice lines and chimes bypass the effects' limiter. Effects fade down 18 dB over 0.5 s before a line starts and back up over 0.8 s after the queue empties (user: a sudden dip was too dramatic), so a callout starts ~0.5 s after its trigger.

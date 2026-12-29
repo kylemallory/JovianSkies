@@ -415,7 +415,7 @@ void Renderer::init(const asset::Library* lib) {
     glGetIntegerv(GL_MAX_SAMPLES, &maxSamples_);
 
     if (lib_)
-        for (const asset::ShipModel* m : lib_->ships()) uploadShip(*m);
+        for (const asset::ShipModel* m : lib_->ships()) uploadShip(*m, lib_);
     metis_ = lib_ ? lib_->ship("metis") : nullptr;
     if (!metis_) qCritical("renderer: ship model \"metis\" is missing; ships without their own model will not be drawn");
     buildPlanets();
@@ -466,9 +466,14 @@ GLuint Renderer::texture(const QString& path) {
     return id;
 }
 
-void Renderer::uploadShip(const asset::ShipModel& m) {
+void Renderer::addForeignShip(const ShipSpec* spec, const asset::Library* lib, const asset::ShipModel* model) {
+    if (spec && lib && model) foreignPending_.push_back({spec, lib, model});
+}
+
+void Renderer::uploadShip(const asset::ShipModel& m, const asset::Library* lib) {
     GpuShip g;
     g.model = &m;
+    g.lib = lib;
     for (const auto& grp : m.groups) {
         std::vector<GPart> parts;
         for (const asset::Piece& pc : grp.pieces) {
@@ -488,9 +493,9 @@ void Renderer::uploadShip(const asset::ShipModel& m) {
 void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, const std::vector<double>& channels, int skin,
                         bool cockpit, std::vector<DisplayDraw>* displays, bool shadowPass) {
     auto it = ships_.find(&model);
-    if (it == ships_.end() || !lib_) return;
+    if (it == ships_.end() || !it->second.lib) return;
     const GpuShip& g = it->second;
-    const auto& mats = lib_->materials();
+    const auto& mats = g.lib->materials();
     const std::vector<int>* remap = skin > 0 && size_t(skin) < model.skins.size() ? &model.skins[size_t(skin)].remap : nullptr;
     model.pose(root, channels, poses_);
     for (size_t gi = 0; gi < g.groups.size(); ++gi) {
@@ -762,6 +767,11 @@ QSize Renderer::renderSize(int winW, int winH, int renderHeight) {
 }
 
 void Renderer::render(const RenderInput& in, int winW, int winH, GLuint target, int renderHeight, int samples) {
+    for (const Foreign& f : foreignPending_) {   // community hulls that arrived since the last frame
+        if (!ships_.count(f.model)) uploadShip(*f.model, f.lib);
+        foreign_[f.spec] = f.model;
+    }
+    foreignPending_.clear();
     const QSize rs = renderSize(winW, winH, renderHeight);
     samples = std::clamp(samples, 0, std::max(0, int(maxSamples_)));
     ensureTargets(rs.width(), rs.height(), samples);
@@ -888,7 +898,8 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         std::vector<float> rcs;
     };
     auto modelFor = [this](const ShipSpec* sp) {
-        const asset::ShipModel* m = lib_ && sp ? lib_->ship(QString::fromStdString(sp->id)) : nullptr;
+        if (sp && sp->foreign) { auto f = foreign_.find(sp); if (f != foreign_.end()) return f->second; }
+        const asset::ShipModel* m = lib_ && sp && !sp->foreign ? lib_->ship(QString::fromStdString(sp->id)) : nullptr;
         return m ? m : metis_;
     };
     // The hull's moving parts from the ship state: the gimbal (Euler angles), or the turret (yaw, and pitch positive nose-down)

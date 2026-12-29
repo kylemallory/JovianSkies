@@ -1,5 +1,6 @@
 #include "app/GameWindow.h"
 
+#include "assets/ShipPackage.h"
 #include "assets/ShipSpecBuild.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
@@ -109,6 +110,8 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.cockpit), h
     if (!opt.aim.isEmpty()) world_.ship.qPod = podTarget_;   // start already looking there
     if (opt.network) {
         net_ = std::make_unique<NetSession>(world_, QString::fromStdString(world_.localName), opt.autoJoin);
+        community_ = std::make_unique<CommunityShips>(opt.assets.isEmpty() ? QStringLiteral(":/assets") : opt.assets);
+        wireCommunityShips();
         net_->start();
         if (!opt.connect.isEmpty()) {
             const QStringList parts = opt.connect.split(':');
@@ -845,6 +848,7 @@ void GameWindow::paintGL() {
         }
         const double stepDt = effWarp_ > 100 ? kStep * effWarp_ / 100 : kStep;
         accum_ += dt * effWarp_;
+        if (net_) accum_ += net_->takeClockDebt();   // keeping to the host's clock (a guest)
         int n = 0;
         const QElapsedTimer budget = [] { QElapsedTimer t; t.start(); return t; }();
         while (accum_ >= kStep && n < 30000) {
@@ -1307,6 +1311,61 @@ void GameWindow::exitHangar() {
 const sj::asset::ShipDef* GameWindow::flownDef() const {
     const sj::asset::ShipModel* m = lib_.ship(QString::fromStdString(world_.ship.spec->id));
     return m ? m->def : nullptr;
+}
+
+// Community ships (phase 5c): the host checks what guests bring and its player approves it; guests take packages only
+// from their host. The packing, checking and caching are CommunityShips'; NetSession carries the bytes.
+void GameWindow::wireCommunityShips() {
+    community_->onInstalled = [this](const sj::ShipSpec* s, const sj::asset::Library* l, const sj::asset::ShipModel* m) {
+        renderer_.addForeignShip(s, l, m);
+        qInfo("ships: community hull %s (%s) installed", s->id.c_str(), s->name.c_str());
+    };
+    auto pack = [this](const QString& id, quint64 fp) -> QByteArray {   // one of our own hulls
+        const sj::ShipSpec* s = sj::findShipSpec(id.toStdString(), fp);
+        if (!s || s->foreign) return {};
+        const QString key = id + "/" + QString::number(fp, 16);
+        auto it = ownPackages_.find(key);
+        if (it != ownPackages_.end()) return it->second;
+        QByteArray out;
+        QString why;
+        if (!sj::asset::packShip(lib_, id, fp, out, why)) { qWarning("ships: can't pack %s: %s", qPrintable(id), qPrintable(why)); out.clear(); }
+        return ownPackages_[key] = out;
+    };
+    net_->packageOf = pack;
+    net_->wantPackage = [this](const QString& id, quint64 fp) {
+        const CommunityShips::Entry* e = community_->find(id, fp);
+        return !e || e->state != CommunityShips::State::Rejected;
+    };
+    net_->offered = [this](const QByteArray& pkg, const QString& from) -> QString {
+        QString why;
+        CommunityShips::Entry* e = community_->offer(pkg, from, settings_.shipApproval == "auto", why);
+        if (!e) {
+            qWarning("ships: %s's ship doesn't load: %s", qPrintable(from), qPrintable(why));
+            net_->broadcastNotice(QString("%1's ship was refused: %2").arg(from, why));
+            return "refused: " + why;
+        }
+        qInfo("ships: %s brought %s: %s", qPrintable(from), qPrintable(e->id), qPrintable(e->summary));
+        if (e->state == CommunityShips::State::Rejected) {
+            const QString r = e->problems.isEmpty() ? QString("rejected by the host") : "over budget: " + e->problems.join("; ");
+            net_->broadcastNotice(QString("%1's %2 was refused, %3").arg(from, e->id, r));
+            return "refused, " + r;
+        }
+        if (e->state == CommunityShips::State::Approved) {
+            net_->hullApproved(e->id, e->fp);
+            net_->broadcastNotice(QString("%1's %2 is approved").arg(from, QString::fromStdString(e->spec.name)));
+            return "approved";
+        }
+        const QString ask = QString("%1 brought a ship: %2. net.approve %3 or net.reject %3").arg(from, e->summary).arg(e->n);
+        console_.print(ask);
+        toast(QString("%1 brought a ship (%2): net.approve %3 or net.reject %3 in the console").arg(from, e->id).arg(e->n), 10);
+        return "waiting for the host to approve it";
+    };
+    net_->servePackage = [this, pack](const QString& id, quint64 fp) -> QByteArray {
+        if (const CommunityShips::Entry* e = community_->find(id, fp)) return e->state == CommunityShips::State::Approved ? e->package : QByteArray();
+        return pack(id, fp);
+    };
+    net_->fromCache = [this](const QString& id, quint64 fp) { return community_->fromCache(id, fp); };
+    net_->install = [this](const QByteArray& pkg, QString& why) { return community_->install(pkg, why); };
 }
 
 void GameWindow::applySettings() {

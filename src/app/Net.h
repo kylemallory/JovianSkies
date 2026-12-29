@@ -19,9 +19,11 @@
 #include <QHostAddress>
 #include <QObject>
 #include <QString>
+#include <QTcpServer>
 #include <QUdpSocket>
 
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -72,6 +74,19 @@ public:
     QString unban(const QString& who);   // a name or address from bans()
     QStringList bans() const;
     QStringList pilots() const;          // host: "id name address", one per guest
+    // Guest: seconds of game time to simulate beyond (or short of) the frame's own, to keep to the host's clock
+    double takeClockDebt() { const double d = clockDebt_; clockDebt_ = 0; return d; }
+
+    // Community ships (phase 5c). Packages travel over TCP, on the same port number as the game's UDP; the host is the
+    // trust root, so guests take packages only from it. The app does the packing, checking and approving:
+    std::function<QByteArray(const QString& id, quint64 fp)> packageOf;            // guest: one of our hulls as a package
+    std::function<bool(const QString& id, quint64 fp)> wantPackage;                // host: ask a guest for a hull we lack?
+    std::function<QString(const QByteArray& pkg, const QString& from)> offered;    // host: a guest sent one; returns its status
+    std::function<QByteArray(const QString& id, quint64 fp)> servePackage;         // host: an approved (or our own) hull
+    std::function<const sj::ShipSpec*(const QString& id, quint64 fp)> fromCache;   // guest: a hull fetched before
+    std::function<const sj::ShipSpec*(const QByteArray& pkg, QString& why)> install;   // guest: a package from the host
+    void hullApproved(const QString& id, quint64 fp);   // host: tell guests (the one who brought it flies it next life)
+    void broadcastNotice(const QString& text, int voice = -1);   // host: to everyone (and us)
 
 private slots:
     void onGameReadyRead();
@@ -103,7 +118,11 @@ private:
     void sendShipState();
     void sendShots();
     void flag(int guestId, const std::vector<sj::Violation>& bad, double now);
-    void broadcastNotice(const QString& text, int voice = -1);
+    void sendHullRefused(const QString& id, quint64 fp, const QString& why, const QHostAddress& to, quint16 port);
+    void onTcpConnection();
+    // Guest: one request to the host over TCP (op 1 upload, 2 fetch); done(ok, message, package)
+    void tcpRequest(quint8 op, const QString& id, quint64 fp, const QByteArray& pkg, std::function<void(bool, QString, QByteArray)> done);
+    bool fetchHull(const QString& id, quint64 fp);   // true while it's on its way (or arrived)
     void dropGuest(int guestId);
     void applyInterpolation(double now);
     static bool sample(const Interp& in, double t, Sample& out);
@@ -113,6 +132,7 @@ private:
     QString name_;
     bool autoJoin_;
     QUdpSocket game_, disco_;
+    QTcpServer tcp_;
     quint16 port_ = 0;
     quint64 instance_ = 0;
     qint64 started_ = 0;
@@ -142,6 +162,9 @@ private:
     std::vector<OutShot> myShots_;   // guest: our shots, each sent in two state packets
     std::vector<OutShot> relay_;     // host: everyone's shots, each relayed twice
     std::set<quint64> removedFrom_;  // guest: hosts that removed us (never auto-joined again this session)
+    std::set<QString> uploaded_, fetching_, fetchFailed_;   // guest: hulls ("id/fp") sent to or asked of this host
+    const sj::ShipSpec* wantedHull_ = nullptr;
+    double clockDebt_ = 0;   // guest: see takeClockDebt   // guest: the hull the host refused, to fly once it's approved
     std::deque<quint32> seenNotices_;
 
     // Both

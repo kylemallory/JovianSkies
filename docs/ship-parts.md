@@ -32,9 +32,11 @@ jovian-skies --assets assets --check-assets            # validate everything and
 
 **Local folders** add ships and parts without touching `assets/`. A local folder has the same layout (`parts/`, `ships/`; no palette) and is laid over the built-in library: a part or ship with an id that's already loaded replaces it, and new ships can use the built-in parts. Skin textures are found beside the ship file, so copy `ships/skins/` too if a ship uses them.
 
-- `<app data>/local-assets/` is always added when it exists (Linux: `~/.local/share/JovianSkies/local-assets/`).
+- `<app data>/local-assets/` is always added when it exists (Linux: `~/.local/share/JovianSkies/Jovian Skies/local-assets/`).
 - `--local-assets <dir>` adds more (repeatable), e.g. the repository's git-ignored `local-assets/`.
-- A changed copy of a built-in ship has a different fingerprint, so a host without the same copy refuses it.
+- A changed copy of a built-in ship has a different fingerprint, so it's a different hull to everyone else.
+
+**Community ships.** Fly a local ship in a shared game and the host is sent it (the ship file, its part folders and its textures). The host checks it fits the budgets and builds to the same figures, and its player approves it (`net.approve <n>`; `net.ship_approval auto` approves anything within budgets). Until then you fly the Metis; after, your ship from the next respawn. Other players get it from the host and keep it in `<app data>/ship-cache/`. File and folder names in a ship must be plain (letters, digits, `_`, `.`, `-`) to be sent.
 
 ## Axes and units
 

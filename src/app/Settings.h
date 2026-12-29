@@ -19,7 +19,8 @@ struct Settings {
     bool muted = false;
     double master = 0.8, effects = 1.0, voice = 1.0;   // 0..1
     QString plasmaSound = "s5", coilSound = "s2";      // weapon samples (assets/sfx/weapons), or "synth"
-    QString conformance = "notify";                    // host: notify | remove | ban, after repeated failed ship checks
+    QString conformance = "notify";
+    QString shipApproval = "ask";                      // host: community ships: ask (approve each) | auto (within budgets)                    // host: notify | remove | ban, after repeated failed ship checks
     // Controls
     double mouseSens = 1.0;      // multiplier on the base aim rate
     bool invertY = false;

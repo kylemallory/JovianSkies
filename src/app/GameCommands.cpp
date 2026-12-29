@@ -344,6 +344,33 @@ void GameWindow::registerCommands() {
         const QString err = net_->unban(a[0]);
         return err.isEmpty() ? QString("unbanned %1").arg(a[0]) : "error: " + err;
     });
+    c.addChoice("net.ship_approval", "Host: community ships (a hull a guest brings that you don't have): ask approves each one by "
+                "hand (net.approve); auto approves any within the budgets. Over-budget ships are always refused.",
+                [] { return QVector<Option>{{"ask", "Ask me"}, {"auto", "Within budgets"}}; },
+                [this] { return settings_.shipApproval; }, [this, changed](const QString& v) { settings_.shipApproval = v; changed(); }, A);
+    c.addCommand("net.ships", "", "Host: community ships guests have brought, and their state.", [this](const QStringList&) {
+        if (!community_) return QString("error: networking is off (--offline)");
+        const QStringList l = community_->list();
+        return l.isEmpty() ? QString("no community ships") : l.join('\n');
+    });
+    auto decide = [this](bool yes) {
+        return [this, yes](const QStringList& a) {
+            if (!community_ || !net_) return QString("error: networking is off (--offline)");
+            CommunityShips::Entry* e = a.isEmpty() ? nullptr : community_->entry(a[0].toInt());
+            if (!e) return QString("error: usage: %1 <number from net.ships>").arg(yes ? "net.approve" : "net.reject");
+            if (!yes) {
+                community_->reject(*e);
+                net_->broadcastNotice(QString("%1's %2 was rejected by the host").arg(e->from, e->id));
+                return QString("rejected %1").arg(e->id);
+            }
+            if (!community_->approve(*e)) return QString("error: %1 is over budget: %2").arg(e->id, e->problems.join("; "));
+            net_->hullApproved(e->id, e->fp);
+            net_->broadcastNotice(QString("%1's %2 is approved").arg(e->from, QString::fromStdString(e->spec.name)));
+            return QString("approved %1").arg(e->id);
+        };
+    };
+    c.addCommand("net.approve", "<n>", "Host: approve a community ship (net.ships). Its pilot flies it from their next respawn.", decide(true));
+    c.addCommand("net.reject", "<n>", "Host: refuse a community ship (net.ships).", decide(false));
     c.addCommand("net.bans", "", "Host: list banned pilots.", [this](const QStringList&) {
         if (!net_) return QString("error: networking is off (--offline)");
         const QStringList l = net_->bans();

@@ -74,6 +74,9 @@ public:
     // (times opacity) to what's behind. `brightness` multiplies it (and can exceed 1).
     void setScreen(int display, const QImage& img, bool transparent = false, float opacity = 1, float brightness = 1);
     void powerOffScreen(int display);   // dark glass, as an unpowered screen (until the next setScreen)
+    // A community hull (phase 5c): its model, from the package's own library (which must outlive the renderer's use of it).
+    // Uploaded at the start of the next frame; ships flying that spec are drawn with it.
+    void addForeignShip(const sj::ShipSpec* spec, const sj::asset::Library* lib, const sj::asset::ShipModel* model);
     static constexpr int kMaxScreens = 16;
 
     static QMatrix4x4 viewRotation(const sj::Quat& q);
@@ -81,7 +84,7 @@ public:
 
 private:
     struct GPart { std::unique_ptr<GpuMesh> mesh; int mat = 0; sj::asset::Vis vis = sj::asset::Vis::Always; };
-    struct GpuShip { const sj::asset::ShipModel* model = nullptr; std::vector<std::vector<GPart>> groups; };
+    struct GpuShip { const sj::asset::ShipModel* model = nullptr; const sj::asset::Library* lib = nullptr; std::vector<std::vector<GPart>> groups; };
     struct DisplayDraw { QMatrix4x4 model; const GpuMesh* mesh; int screen; };
 
     // Light reaching a point near Io from the Sun, Io's day side and Jupiter (linear, Sun = kSunE).
@@ -92,7 +95,7 @@ private:
     void ensureTargets(int w, int h, int samples);
     void ensureShadowMap();
     void loadPlanetTextures();
-    void uploadShip(const sj::asset::ShipModel& m);
+    void uploadShip(const sj::asset::ShipModel& m, const sj::asset::Library* lib);   // lib: whose materials it uses
     void drawShip(const sj::asset::ShipModel& model, const QMatrix4x4& root, const std::vector<double>& channels, int skin,
                   bool cockpit, std::vector<DisplayDraw>* displays, bool shadowPass = false);
     GLuint texture(const QString& path);   // loaded once, cached
@@ -133,6 +136,9 @@ private:
     const sj::asset::Library* lib_ = nullptr;
     const sj::asset::ShipModel* metis_ = nullptr;
     std::map<const sj::asset::ShipModel*, GpuShip> ships_;
+    struct Foreign { const sj::ShipSpec* spec; const sj::asset::Library* lib; const sj::asset::ShipModel* model; };
+    std::vector<Foreign> foreignPending_;
+    std::map<const sj::ShipSpec*, const sj::asset::ShipModel*> foreign_;   // community hulls' models, by spec
     std::map<QString, GLuint> textures_;
     std::vector<QMatrix4x4> poses_;
     GpuMesh plume_[3], puff_, sheet_[2], flash_, planet_, ring_;

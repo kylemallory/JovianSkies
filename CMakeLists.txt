@@ -106,6 +106,7 @@ if(SJ_BUILD_APP)
     src/app/Menu.cpp
     src/app/Mesh.cpp
     src/app/Net.cpp
+    src/app/CommunityShips.cpp
     src/app/Renderer.cpp
   src/app/TerrainRenderer.cpp
     src/app/Settings.cpp

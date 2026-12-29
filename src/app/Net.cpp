@@ -1,5 +1,9 @@
 #include "app/Net.h"
 
+#include <QTimer>
+
+#include <QTcpSocket>
+
 #include "app/Audio.h"
 
 #include <QDataStream>
@@ -21,7 +25,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3039;   // "SJ09": host notices and removal (conformance, phase 5); SJ08 put hulls on the wire
+constexpr quint32 kMagic = 0x534A3130;   // "SJ10": community ships (packages over TCP, HullApproved); SJ09 notices and removal
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are drawn kInterpDelay behind the shared (host-synchronised) game clock, using the
@@ -35,7 +39,10 @@ constexpr double kAutoJoinWindow = 4.0, kRemoteExpiry = 1.5;
 constexpr int kPlayersPerChunk = 8;
 
 enum Msg : quint8 { Announce = 1, JoinReq = 2, JoinAck = 3, JoinDeny = 4, ShipState = 5, Snapshot = 6, Report = 7, Leave = 8, Shots = 9, HullRefused = 10,
-                   HostNotice = 11, Removed = 12 };
+                   HostNotice = 11, Removed = 12, HullApproved = 13 };
+constexpr quint32 kTcpMagic = 0x534A5058;   // "SJPX": one package request per TCP connection
+constexpr qint64 kTcpMax = 40 << 20;        // bytes a request or reply may hold
+enum TcpOp : quint8 { Upload = 1, Fetch = 2 };
 constexpr int kShotsPerPacket = 16;
 
 void writeAbs(QDataStream& s, const Vec3& v) { s << qint64(std::llround(v.x * 1000)) << qint64(std::llround(v.y * 1000)) << qint64(std::llround(v.z * 1000)); }
@@ -122,8 +129,11 @@ void NetSession::start() {
     for (quint16 p = kGamePortBase; p < kGamePortBase + 20; ++p)
         if (game_.bind(QHostAddress::AnyIPv4, p)) { port_ = p; break; }
     disco_.bind(QHostAddress::AnyIPv4, kDiscoveryPort, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
-    if (!port_) notices_.push_back({"Network unavailable: no free UDP port", -1});
-    else qInfo("net: pilot \"%s\" hosting on UDP port %d (build %s)", qPrintable(name_), port_, qPrintable(kBuild));
+    if (!port_) { notices_.push_back({"Network unavailable: no free UDP port", -1}); return; }
+    qInfo("net: pilot \"%s\" hosting on UDP port %d (build %s)", qPrintable(name_), port_, qPrintable(kBuild));
+    // Ship packages (community ships) come over TCP on the same port number
+    if (tcp_.listen(QHostAddress::AnyIPv4, port_)) connect(&tcp_, &QTcpServer::newConnection, this, &NetSession::onTcpConnection);
+    else qWarning("net: no TCP port %d for ship packages: %s", port_, qPrintable(tcp_.errorString()));
 }
 
 QByteArray NetSession::header(quint8 type) const {
@@ -163,6 +173,9 @@ void NetSession::join(const QHostAddress& addr, quint16 port) {
         return;
     }
     role_ = Role::Joining;
+    uploaded_.clear();
+    fetching_.clear();
+    fetchFailed_.clear();
     hostAddr_ = addr;
     hostPort_ = port;
     joinTries_ = 0;
@@ -174,6 +187,108 @@ void NetSession::leave() {
     if (role_ == Role::Host) return;
     send(header(Leave), hostAddr_, hostPort_);
     becomeHost("Left the game; hosting your own", -1);
+}
+
+// --- Community ships (roadmap item 1, phase 5c) ------------------------------------------------------
+
+void NetSession::sendHullRefused(const QString& id, quint64 fp, const QString& why, const QHostAddress& to, quint16 port) {
+    QByteArray r = header(HullRefused);
+    QDataStream o(&r, QIODevice::Append); prepare(o);
+    o << id << why << fp << bool(wantPackage && wantPackage(id, fp));
+    send(r, to, port);
+}
+
+void NetSession::hullApproved(const QString& id, quint64 fp) {
+    QByteArray d = header(HullApproved);
+    QDataStream o(&d, QIODevice::Append); prepare(o);
+    o << id << fp;
+    for (const auto& [gid, g] : guests_) for (int k = 0; k < 2; ++k) send(d, g.addr, g.port);
+}
+
+bool NetSession::fetchHull(const QString& id, quint64 fp) {
+    const QString key = id + "/" + QString::number(fp, 16);
+    if (role_ != Role::Guest || fetchFailed_.count(key)) return false;
+    if (fetching_.count(key)) return true;
+    fetching_.insert(key);
+    if (fromCache && fromCache(id, fp)) { qInfo("net: ship %s from the cache", qPrintable(id)); return true; }
+    if (!install) { fetchFailed_.insert(key); return false; }
+    tcpRequest(Fetch, id, fp, {}, [this, id, key](bool ok, QString msg, QByteArray pkg) {
+        QString why = msg;
+        const ShipSpec* sp = ok ? install(pkg, why) : nullptr;
+        if (sp) notices_.push_back({QString("Received the %1 from the host").arg(QString::fromStdString(sp->name)), -1});
+        else { fetching_.erase(key); fetchFailed_.insert(key); notices_.push_back({QString("Couldn't get the ship \"%1\" from the host: %2").arg(id, why), -1}); }
+        qInfo("net: fetch ship %s: %s", qPrintable(id), sp ? "installed" : qPrintable(why));
+    });
+    return true;
+}
+
+// Host: one request per connection. Upload: a guest's package (they must be in our game). Fetch: an approved one.
+void NetSession::onTcpConnection() {
+    while (QTcpSocket* sock = tcp_.nextPendingConnection()) {
+        sock->setParent(this);
+        QTimer::singleShot(30000, sock, [sock] { sock->abort(); sock->deleteLater(); });
+        connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        connect(sock, &QTcpSocket::readyRead, this, [this, sock] {
+            if (sock->bytesAvailable() > kTcpMax) { sock->abort(); return; }
+            QDataStream in(sock);
+            prepare(in);
+            in.startTransaction();
+            quint32 magic = 0; quint8 op = 0; quint64 inst = 0; QString id; quint64 fp = 0; QByteArray pkg;
+            in >> magic >> op >> inst >> id >> fp;
+            if (op == Upload) in >> pkg;
+            if (!in.commitTransaction()) return;   // not all here yet
+            QByteArray reply;
+            QDataStream out(&reply, QIODevice::WriteOnly);
+            prepare(out);
+            QString guest;
+            for (const auto& [gid, g] : guests_) if (g.instance == inst && g.addr == QHostAddress(sock->peerAddress().toIPv4Address())) guest = g.name;
+            if (magic != kTcpMagic || role_ != Role::Host || guest.isEmpty()) {
+                out << quint8(1) << QString("not a pilot in this game") << QByteArray();
+            } else if (op == Upload) {
+                const QString st = offered ? offered(pkg, guest) : QString("this host doesn't take community ships");
+                out << quint8(0) << st << QByteArray();
+            } else {
+                const QByteArray p = servePackage ? servePackage(id, fp) : QByteArray();
+                out << quint8(p.isEmpty() ? 1 : 0) << QString(p.isEmpty() ? "the host has no approved ship \"" + id + "\"" : "ok") << p;
+                if (!p.isEmpty()) qInfo("net: sent ship %s to %s (%lld KB)", qPrintable(id), qPrintable(guest), qint64(p.size() / 1024));
+            }
+            sock->write(reply);
+            sock->disconnectFromHost();
+        });
+    }
+}
+
+void NetSession::tcpRequest(quint8 op, const QString& id, quint64 fp, const QByteArray& pkg, std::function<void(bool, QString, QByteArray)> done) {
+    auto* sock = new QTcpSocket(this);
+    auto finished = std::make_shared<bool>(false);
+    auto finish = [sock, finished, done](bool ok, const QString& msg, const QByteArray& p) {
+        if (*finished) return;
+        *finished = true;
+        done(ok, msg, p);
+        sock->abort();
+        sock->deleteLater();
+    };
+    connect(sock, &QTcpSocket::connected, this, [this, sock, op, id, fp, pkg] {
+        QByteArray req;
+        QDataStream o(&req, QIODevice::WriteOnly);
+        prepare(o);
+        o << kTcpMagic << op << instance_ << id << fp;
+        if (op == Upload) o << pkg;
+        sock->write(req);
+    });
+    connect(sock, &QTcpSocket::readyRead, this, [this, sock, finish] {
+        if (sock->bytesAvailable() > kTcpMax) { finish(false, "reply too big", {}); return; }
+        QDataStream in(sock);
+        prepare(in);
+        in.startTransaction();
+        quint8 status = 1; QString msg; QByteArray p;
+        in >> status >> msg >> p;
+        if (!in.commitTransaction()) return;
+        finish(status == 0, msg, p);
+    });
+    connect(sock, &QTcpSocket::errorOccurred, this, [sock, finish](QAbstractSocket::SocketError) { finish(false, sock->errorString(), {}); });
+    QTimer::singleShot(60000, sock, [finish] { finish(false, "timed out", {}); });
+    sock->connectToHost(hostAddr_, hostPort_);
 }
 
 // --- Host: conformance, removal and bans (roadmap item 1, phase 5) ----------------------------------
@@ -339,11 +454,11 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         }
         QString why;
         const ShipSpec* hullSpec = agreedHull(hull, why, true);
-        if (!hullSpec) {
-            deny("ship refused: " + why);
-            notices_.push_back({QString("Refused %1: %2").arg(name, why), -1});
-            qWarning("net: refused %s: %s", qPrintable(name), qPrintable(why));
-            return;
+        const bool refusedHull = !hullSpec;
+        if (refusedHull) {   // they join flying the default hull, and we ask for theirs (community ships, phase 5c)
+            notices_.push_back({QString("%1's ship refused: %2").arg(name, why), -1});
+            qWarning("net: %s joins without their ship: %s", qPrintable(name), qPrintable(why));
+            hullSpec = &defaultShipSpec();
         }
         int id = 0;
         for (auto& [gid, g] : guests_) if (g.instance == inst) id = gid;
@@ -371,6 +486,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         o << name_;
         o << quint32(w_.terrainSeed) << w_.epochJD;   // everyone must agree where the ground is, and where the moons are
         send(r, from, fromPort);
+        if (refusedHull) sendHullRefused(hull.id, hull.fp, why, from, fromPort);
         break;
     }
     case JoinAck: {
@@ -395,6 +511,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         w_.events.clear();
         w_.outReports.clear();
         w_.time = hostTime;
+        clockDebt_ = 0;
         w_.terrainSeed = seed;
         if (epoch > 0) w_.epochJD = epoch;
         interp_.clear();
@@ -407,9 +524,25 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
     case HullRefused: {
         if (role_ != Role::Guest || from != hostAddr_) return;
         QString id, why;
-        s >> id >> why;
+        quint64 fp = 0;
+        bool want = false;
+        s >> id >> why >> fp >> want;
         if (s.status() != QDataStream::Ok) return;
-        // Fly the default hull instead, which every build shares
+        // Offer it (once per host): the host checks it, its player approves it, and we fly it from our next life
+        const QString key = id + "/" + QString::number(fp, 16);
+        if (want && packageOf && !uploaded_.count(key)) {
+            uploaded_.insert(key);
+            const QByteArray pkg = packageOf(id, fp);
+            if (!pkg.isEmpty()) {
+                if (w_.hull && w_.hull->id == id.toStdString() && w_.hull->fingerprint == fp) wantedHull_ = w_.hull;
+                notices_.push_back({QString("Sending your %1 to the host (%2 KB)").arg(id).arg(pkg.size() / 1024), -1});
+                tcpRequest(Upload, id, fp, pkg, [this, id](bool ok, QString msg, QByteArray) {
+                    notices_.push_back({ok ? QString("Your %1: %2").arg(id, msg) : QString("Couldn't send your %1: %2").arg(id, msg), -1});
+                    qInfo("net: sent ship %s to the host: %s", qPrintable(id), qPrintable(msg));
+                });
+            }
+        }
+        // Fly the default hull meanwhile, which every build shares
         const ShipSpec& def = defaultShipSpec();
         w_.hull = &def;
         if (w_.ship.spec != &def) { w_.ship.setSpec(def); w_.ship.reset(w_.ship.pos, w_.ship.vel, w_.ship.q); }
@@ -447,10 +580,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         if (!hullSpec) {   // a hull we don't share: it doesn't enter the game, and the pilot is told (at most once a second)
             if (now - it->second.lastRefused > 1.0) {
                 it->second.lastRefused = now;
-                QByteArray r = header(HullRefused);
-                QDataStream o(&r, QIODevice::Append); prepare(o);
-                o << hull.id << why;
-                send(r, from, fromPort);
+                sendHullRefused(hull.id, hull.fp, why, from, fromPort);
                 w_.integrityLog.push_back("REFUSED SHIP: " + it->second.name.toStdString() + ": " + why.toStdString());
             }
             return;
@@ -514,8 +644,12 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         s >> seq >> chunk >> chunks;
         const Vec3 origin = readAbs(s);
         s >> n;
-        if (std::fabs(hostTime - w_.time) > 1.0) w_.time = hostTime;
-        else w_.time += (hostTime - w_.time) * 0.05;
+        // Keep to the host's clock by simulating more or fewer steps (takeClockDebt), so our ship really moves with the
+        // time we report: nudging the clock alone moves us off our own velocity, which the host's ship checks catch.
+        // Only a large gap (a long stall) snaps.
+        const double behind = hostTime - (w_.time + clockDebt_);
+        if (std::fabs(behind) > 5.0) { w_.time = hostTime; clockDebt_ = 0; }
+        else clockDebt_ += behind * 0.05;
         for (int i = 0; i < n; ++i) {
             qint32 id; quint8 flags, faction; QString name; Sample smp; float health; quint16 kills, deaths;
             s >> id >> flags >> faction;
@@ -556,7 +690,9 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             {   // the host accepted this hull; if our copy differs we draw and hit-test the default, and say so once
                 QString why;
                 const ShipSpec* sp = agreedHull(hull, why, false);
-                if (!sp && r->hullWarned != hull.id.toStdString()) {
+                // Not ours: fetch it (from the cache, or the host), and say so only if that fails
+                const bool fetching = !sp && fetchHull(hull.id, hull.fp);
+                if (!sp && !fetching && r->hullWarned != hull.id.toStdString()) {
                     r->hullWarned = hull.id.toStdString();
                     notices_.push_back({QString("%1's ship: %2").arg(QString::fromStdString(r->name), why), -1});
                 }
@@ -628,6 +764,18 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         while (seenNotices_.size() > 64) seenNotices_.pop_front();
         notices_.push_back({text, voice});
         qInfo("net: host notice: %s", qPrintable(text));
+        break;
+    }
+    case HullApproved: {   // host -> guests: a community hull is approved; if it's the one we brought, fly it next life
+        if (role_ != Role::Guest || from != hostAddr_) return;
+        QString id; quint64 fp = 0;
+        s >> id >> fp;
+        if (s.status() != QDataStream::Ok) return;
+        if (wantedHull_ && wantedHull_->id == id.toStdString() && wantedHull_->fingerprint == fp) {
+            w_.hull = wantedHull_;
+            wantedHull_ = nullptr;
+            notices_.push_back({QString("The host approved your %1: you fly it from your next respawn").arg(QString::fromStdString(w_.hull->name)), -1});
+        }
         break;
     }
     case Removed: {   // host -> guest: you have been disconnected

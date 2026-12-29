@@ -62,6 +62,7 @@ void Settings::load() {
     plasmaSound = s.value("audio/plasma_sound", plasmaSound).toString();
     coilSound = s.value("audio/coilgun_sound", coilSound).toString();
     conformance = s.value("net/conformance", conformance).toString();
+    shipApproval = s.value("net/ship_approval", shipApproval).toString();
     mouseSens = std::clamp(s.value("controls/mouseSensitivity", mouseSens).toDouble(), 0.1, 5.0);
     hudScale = std::clamp(s.value("ui/hudScale", hudScale).toDouble(), 0.5, 2.0);
     invertY = s.value("controls/invertY", invertY).toBool();
@@ -89,6 +90,7 @@ void Settings::save() const {
     s.setValue("audio/plasma_sound", plasmaSound);
     s.setValue("audio/coilgun_sound", coilSound);
     s.setValue("net/conformance", conformance);
+    s.setValue("net/ship_approval", shipApproval);
     s.setValue("controls/mouseSensitivity", mouseSens);
     s.setValue("ui/hudScale", hudScale);
     s.setValue("controls/invertY", invertY);

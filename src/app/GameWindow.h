@@ -7,6 +7,7 @@
 #include "app/Hud.h"
 #include "app/Surfaces.h"
 #include "app/Menu.h"
+#include "app/CommunityShips.h"
 #include "app/Net.h"
 #include "app/Renderer.h"
 #include "app/Settings.h"
@@ -147,6 +148,9 @@ private:
     Renderer renderer_;
     Audio audio_;
     std::unique_ptr<NetSession> net_;
+    std::unique_ptr<CommunityShips> community_;   // community hulls passed through the host (phase 5c)
+    std::map<QString, QByteArray> ownPackages_;   // host: our own local hulls, packed once for guests who ask
+    void wireCommunityShips();
     sj::Quat podTarget_;
     bool captured_ = false, cockpit_ = false, help_ = true, hud_ = true, paused_ = false;
     bool radDeploy_ = true, orbiting_ = false, showNet_ = false, showScores_ = false;
