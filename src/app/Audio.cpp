@@ -19,7 +19,7 @@
 
 namespace {
 
-enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Coil, ImpactPlasma, ImpactSlug, Sample };
+enum class Voice { Shot, Hit, Explosion, Spawn, Warning, Clip, Chime, Alert, Coil, ImpactPlasma, ImpactSlug, Sample };
 
 // rate and gain: a Sample's playback speed (pitch) and level.
 struct Active { Voice v; double t = 0; double phase = 0; float lp = 0; float hp = 0; double pos = 0; int clip = -1; float rate = 1, gain = 1; };
@@ -39,11 +39,14 @@ public:
         a.clip = clip; a.rate = rate; a.gain = gain;
         pending_.push_back(a);
     }
-    void queueVoice(int clip, bool urgent) {
+    // Returns false if the line was already queued (or the queue is full)
+    bool queueVoice(int clip, bool urgent) {
         std::lock_guard<std::mutex> g(m_);
-        for (int c : voiceQueue_) if (c == clip) return;
+        for (int c : voiceQueue_) if (c == clip) return false;
         if (urgent) voiceQueue_.insert(voiceQueue_.begin(), clip);
         else if (voiceQueue_.size() < 4) voiceQueue_.push_back(clip);
+        else return false;
+        return true;
     }
     // Mono clips at the output sample rate (voice lines, then weapon samples); added before playback starts.
     std::vector<std::vector<float>> clips;
@@ -207,13 +210,23 @@ protected:
                     done = a.t > 0.6;
                     break;
                 }
+                case Voice::Alert: {
+                    // Urgent callouts: two quick rising beeps, at once, while the effects fade down for the line (0.3 s)
+                    const bool second = a.t >= 0.15;
+                    const double tt = second ? a.t - 0.15 : a.t;
+                    a.phase += 2 * std::numbers::pi * (second ? 1175.0 : 880.0) * dt;
+                    const double env = std::min(1.0, tt / 0.005) * std::max(0.0, 1.0 - tt / 0.11);   // 5 ms in, 110 ms out
+                    v = float((std::sin(a.phase) + 0.25 * std::sin(3 * a.phase)) * 0.13 * env);
+                    done = a.t > 0.27;
+                    break;
+                }
                 case Voice::Warning:
                     a.phase += 2 * std::numbers::pi * 620 * dt;
                     v = float(std::sin(a.phase) * 0.07 * std::sin(std::min(1.0, a.t / 0.16) * std::numbers::pi));
                     done = a.t > 0.16;
                     break;
                 }
-                const bool voice = a.v == Voice::Clip || a.v == Voice::Chime;
+                const bool voice = a.v == Voice::Clip || a.v == Voice::Chime || a.v == Voice::Alert;
                 talking |= a.v == Voice::Clip;
                 if (!muted) { if (voice) sv += v * vv; else s += v * fx; }
                 a.t += dt;
@@ -402,8 +415,9 @@ void Audio::impact(bool slug) { if (d_->synth) d_->synth->trigger(slug ? Voice::
 void Audio::say(VoiceLine line, bool urgent) {
     if (!d_->synth) return;
     const int c = d_->clip[int(line)];
-    if (c >= 0) d_->synth->queueVoice(c, urgent);
-    else d_->synth->trigger(Voice::Chime);
+    if (c < 0) { d_->synth->trigger(urgent ? Voice::Alert : Voice::Chime); return; }
+    // Urgent lines get the alert first, at once: it covers the effects' fade-down before the line can start
+    if (d_->synth->queueVoice(c, urgent) && urgent) d_->synth->trigger(Voice::Alert);
 }
 
 #else   // no Qt Multimedia: silent stubs
