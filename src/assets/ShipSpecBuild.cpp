@@ -287,6 +287,8 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
         if (c.name == "turret.pitch") { s.turretPitchMin = -c.max * kDeg; s.turretPitchMax = -c.min * kDeg; }
     }
     s.propMax += s.jacketMax;
+    // A tanker's cargo is water in its own tanks: it gives what's above the rest, which it keeps to fly
+    s.cargoWater = std::clamp(num(def.specs, "cargo_water_kg", 0), 0.0, s.propMax);
     s.podMass = podMass;
     s.podRadius = podR;
     s.boundRadius = bound + 0.5;

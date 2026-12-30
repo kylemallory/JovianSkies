@@ -18,6 +18,7 @@
 
 #include "core/Bodies.h"
 #include "core/Ephemeris.h"
+#include "core/FuelLink.h"
 #include "core/Ship.h"
 
 #include <array>
@@ -34,11 +35,14 @@ inline constexpr int kJupiterId = -3;       // shooter id for falling into Jupit
 inline bool isEnvironment(int id) { return bodyOfShooter(id) >= 0; }   // any body (core/Bodies.h)
 inline constexpr int kDroneIdBase = 1000;    // drone ids start here (assigned by the host)
 inline bool isDroneId(int id) { return id >= kDroneIdBase; }
+inline constexpr int kTankerIdBase = 900;    // drone tankers (host): 900..999
+inline bool isTankerId(int id) { return id >= kTankerIdBase && id < kDroneIdBase; }
 
-inline constexpr int kFactionCount = 4, kDroneFaction = 4;
+// Neutral: the drone tanker, for no faction. Nobody's hostile to it, it can't be hurt in 2a, and drones leave it alone.
+inline constexpr int kFactionCount = 4, kDroneFaction = 4, kNeutralFaction = 5;
 inline const char* factionName(int f) {
-    static const char* names[] = {"Io", "Europa", "Ganymede", "Callisto", "Drones"};
-    return f >= 0 && f <= kDroneFaction ? names[f] : "?";
+    static const char* names[] = {"Io", "Europa", "Ganymede", "Callisto", "Drones", "Neutral"};
+    return f >= 0 && f <= kNeutralFaction ? names[f] : "?";
 }
 
 inline constexpr double kShipHealth = 100;
@@ -90,6 +94,7 @@ struct ShipVisual {
     bool burning = false, firing = false, coilAligning = false;
     float throttle = 0, radExt = 1, exhaustVel = 50e3f, convergeRange = 1500;
     std::array<unsigned char, 20> rcs{};   // RCS nozzle levels, 0..255
+    float boom = 0;                        // a tanker's refuelling boom: 0 stowed, 1 lowered and extended
 };
 
 struct RemoteShip {
@@ -119,6 +124,11 @@ struct DroneAI {
     bool retreated = false;
 };
 struct Drone { int id; int level; Ship ship; DroneAI ai; double burn = 0; };
+
+// A drone tanker (host): a Carme that trails the fight and gives water and coilgun rounds (design note "Refuelling 2a").
+inline constexpr int kTankerRounds = 40;            // coilgun rounds carried to give
+inline constexpr double kTankerHoldRange = 1000;    // m: a pilot this close and it holds still with its boom down
+struct Tanker { int id; Ship ship; int rounds = kTankerRounds; double boom = 0; double burn = 0; };
 
 // Jupiter's atmosphere acting on a ship this step (telemetry for the HUD and the ship bus).
 struct Atmosphere {
@@ -199,6 +209,15 @@ public:
     // Host: one drone of the current level at pos, moving at vel, nose toward look. Returns its id. (Waves use it;
     // so does staging a fight for screenshots and tests.)
     int addDrone(const Vec3& pos, const Vec3& vel, const Vec3& look);
+    // Host: a drone tanker of hull tankerHull at pos (nose toward look). Returns its id, or -1 without a hull.
+    int addTanker(const Vec3& pos, const Vec3& vel, const Vec3& look);
+    // Refuelling (receiver side, our ship): the refuel key. Asks for a link to the nearest supplier, or ends ours.
+    // Returns what happened, for a toast: "linking", "released", or why it can't ("no supplier in range", ...).
+    std::string refuelToggle();
+    struct Supplier { int id = kNoTarget; int port = -1; double dist = 1e18; double stock = 0; int rounds = 0; };
+    Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers; later stations and players' Carmes)
+    // Our fuel link's two ends, world (the supplier's drogue and our probe), while it is linking or linked.
+    bool fuelEnds(Vec3& drogue, Vec3& probe) const;
     // Visual-only: an explosion with debris (also used for replicated deaths).
     void explode(const Vec3& pos, const Vec3& vel);
 
@@ -228,6 +247,13 @@ public:
     PlayerStatus self;
     std::vector<RemoteShip> remotes;           // other pilots and (mirrored) drones
     int focusId = kNoTarget;                   // what "TARGET" means for HUD and velocity frame
+
+    // Refuelling (design note "Refuelling 2a")
+    const ShipSpec* tankerHull = nullptr;      // the drone tanker's hull (the app sets the Carme); none: no tankers
+    std::vector<Tanker> tankers;               // host
+    FuelLink fuel;                             // our ship's link, as receiver
+    TetherSpec fuelLine;                       // its line (reach and rate from the supplier's port)
+    int fuelEvents = 0;                        // counter: links made, for sound and the HUD (with fuel.ended for why one ended)
 
     // Drones (host)
     std::vector<Drone> drones;
@@ -272,6 +298,7 @@ private:
     struct PoseSample { double t; Vec3 pos; Quat q; };
     std::vector<PoseSample> poseHistory_;   // our own recent poses (for lag-tolerant victim checks)
     int nextDroneId_ = kDroneIdBase;
+    int nextTankerId_ = kTankerIdBase;
     bool pastPose(double t, Vec3& pos, Quat& q) const;
     unsigned rng_ = 12345;
     double rand01();
@@ -286,6 +313,9 @@ private:
     Vec3 actionCentre(bool includeSelf, Vec3* vel, bool humansOnly) const;
     std::vector<Vec3> humanPositions() const;
     void stepDrones(double dt);
+    void stepTankers(double dt);
+    void stepFuel(double dt);                  // our link: before the ships step, so the pull acts this step
+    Ship* supplierShip(int id);
     Controls droneControls(Drone& d, const RemoteShip& self, double dt);
     Drone* drone(int id);
 };

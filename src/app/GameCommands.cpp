@@ -26,7 +26,7 @@ bind W +thrust.forward; bind S +thrust.back; bind A +thrust.left; bind D +thrust
 bind LEFT +aim.left; bind RIGHT +aim.right; bind UP +aim.up; bind DOWN +aim.down; bind Q +roll.left; bind E +roll.right
 bind B +match; bind SPACE +fire; bind MOUSE1 +fire; bind C coilgun.fire; bind MOUSE2 coilgun.fire
 bind ALT +freelook; bind BACKSPACE +eject
-bind T target.cycle; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
+bind L refuel; bind T target.cycle; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
 bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
 bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
 bind F3 "display.cycle cockpit.left systems navigation"; bind F4 "display.cycle cockpit.right targeting navigation"
@@ -374,6 +374,31 @@ void GameWindow::registerCommands() {
     c.addCommand("hangar.prev", "", "Previous ship in the hangar.", [this](const QStringList&) { return cmd_.execute("cycle hangar.ship -1"); });
     c.addCommand("hangar.skin.next", "", "Next skin for the hangar ship.", [this](const QStringList&) { return cmd_.execute("cycle hangar.skin"); });
     c.addCommand("target.cycle", "", "Lock the next hostile target (again to release).", [this](const QStringList&) { cycleTarget(); return QString(); });
+    // Refuelling (design note "Refuelling 2a"): ask the nearest tanker for a line, or let go of it
+    c.addCommand("refuel", "", "Ask the nearest tanker for a fuel line (again to let go). It links after 3 s within reach and under 0.5 m/s.",
+                 [this](const QStringList&) {
+                     const std::string r = world_.refuelToggle();
+                     if (r.empty()) return QString();
+                     const auto sup = world_.nearestSupplier();
+                     if (r == "linking") {
+                         toast(QString("Fuel line asked for: close to %1 m of the drogue, under 0.5 m/s").arg(world_.fuelLine.length, 0, 'f', 0));
+                         qInfo("refuel: asked tanker %d at %.0f m (%.0f kg and %d rounds to give)", sup.id, sup.dist, sup.stock, sup.rounds);
+                     } else if (r == "released") {
+                         toast("Fuel line released");
+                         qInfo("refuel: released after %.0f kg, %d rounds", world_.fuel.water, world_.fuel.rounds);
+                     } else toast("Can't refuel: " + QString::fromStdString(r));
+                     return QString::fromStdString(r);
+                 }).flags = sj::cmd::Flight;
+    c.addCommand("refuel.tanker", "[metres]", "Testing, solo or host: a drone tanker this far ahead (default 300 m), moving with us.",
+                 [this](const QStringList& a) {
+                     if (!world_.authority) return QString("error: only the host places tankers");
+                     const double d = a.isEmpty() ? 300 : std::clamp(a[0].toDouble(), 15.0, 20000.0);
+                     const sj::Vec3 fwd = world_.ship.bodyForward();
+                     const int id = world_.addTanker(world_.ship.pos + fwd * d, world_.ship.vel, fwd);
+                     if (id < 0) return QString("error: no tanker hull (the Carme's ship file)");
+                     qInfo("refuel: tanker %d placed %.0f m ahead", id, d);
+                     return QString("tanker %1, %2 m ahead").arg(id).arg(d, 0, 'f', 0);
+                 });
     c.addCommand("drone.place", "<bearing deg> <range m> [elevation deg]",
                  "Place one hostile drone relative to your view (bearing positive left, 180 = astern). Alone only: for staging shots and tests.",
                  [this](const QStringList& a) {
@@ -395,6 +420,15 @@ void GameWindow::registerCommands() {
         Ship& s = world_.ship;
         s.heat = std::clamp(a.value(0, "0").toDouble() / 100, 0.0, 1.0) * s.spec->heatMax;
         return QString("heat %1%").arg(100 * s.heat / s.spec->heatMax, 0, 'f', 0);
+    });
+    c.addCommand("ship.set_prop", "<percent>",
+                 "Set the water in the tanks. Alone only: for staging shots and tests of refuelling.",
+                 [this](const QStringList& a) {
+        for (const RemoteShip& r : world_.remotes)
+            if (!r.drone) return QString("error: only when you're alone");
+        Ship& s = world_.ship;
+        s.prop = std::clamp(a.value(0, "100").toDouble() / 100, 0.0, 1.0) * s.spec->propMax;
+        return QString("water %1 kg").arg(s.prop, 0, 'f', 0);
     });
     c.addCommand("coilgun.fire", "", "Fire the coilgun: the body swings onto your aim first.", [this](const QStringList&) { ++coilTrigger_; return QString(); });
     c.addCommand("game.restart", "", "Restart a solo game (drones back to level 1).", [this](const QStringList&) {

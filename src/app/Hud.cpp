@@ -87,6 +87,7 @@ int clockOf(const sj::Ship& s, const Vec3& world) {
 }
 QColor faded(QColor c, double a) { c.setAlphaF(c.alphaF() * std::clamp(a, 0.0, 1.0)); return c; }
 const QColor kHostileText(255, 96, 78);   // hostile labels: brighter than the box red, read on a dark plate
+const QColor kNeutral(196, 186, 255);      // neither friend nor foe: the drone tanker (lavender, unlike any cue colour)
 void plate(QPainter& p, const QRectF& r, int alpha) {
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, alpha));
@@ -841,20 +842,22 @@ void drawMarkers(QPainter& p, const HudContext& c) {
             }
         }
     };
-    auto ally = [&](const Vec3& pos, double health, const QString& name) {
-        const QColor col(110, 235, 140, 200);
+    auto ally = [&](const Vec3& pos, double health, const QString& name, bool neutral = false) {
+        const QColor col = neutral ? QColor(kNeutral.red(), kNeutral.green(), kNeutral.blue(), 210) : QColor(110, 235, 140, 200);
         if (!pr.toScreen(pos, sp)) return;
         p.setPen(QPen(col, 1.3));
         p.setBrush(Qt::NoBrush);
         const double r = 11;
-        p.drawPolygon(QPolygonF({sp + QPointF(0, -r), sp + QPointF(r, r * 0.75), sp + QPointF(-r, r * 0.75)}));   // a triangle: diamonds mean the coilgun
-        bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 3), health / kShipHealth, col);
+        if (neutral) p.drawRect(QRectF(sp.x() - r * 0.8, sp.y() - r * 0.8, r * 1.6, r * 1.6));   // a square: not in the fight
+        else p.drawPolygon(QPolygonF({sp + QPointF(0, -r), sp + QPointF(r, r * 0.75), sp + QPointF(-r, r * 0.75)}));   // a triangle: diamonds mean the coilgun
+        if (!neutral) bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 3), health / kShipHealth, col);
         label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(norm(pos - s.pos))), col, kFine);
     };
     for (const RemoteShip& r : w.remotes) {
         if (!r.st.alive) continue;
         const QString nm = QString::fromStdString(r.name).toUpper();
         if (r.faction == w.localFaction) ally(r.pos, r.st.health, nm);
+        else if (r.faction == kNeutralFaction) ally(r.pos, r.st.health, nm, true);
         else hostile(r.id, r.pos, r.vel, r.st.health, kShipHealth, nm);
     }
     // Lead pips for the focused hostile. Both are aim cues, so both amber; the shape says which gun (the repeater's a circle
@@ -935,7 +938,7 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr, double Rx, double 
     bool close = false;
     double far = 0;
     for (const RemoteShip& r : w.remotes) {
-        if (!r.st.alive || r.faction == w.localFaction) continue;
+        if (!r.st.alive || r.faction == w.localFaction || r.faction == kNeutralFaction) continue;
         const double d = norm(r.pos - pod);
         close |= d < 6000;
         if (d < 10000) far = std::max(far, d);
@@ -964,7 +967,7 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr, double Rx, double 
     // Astern, shaded (the 120 degrees you can't see without turning your head), and the view's wedge
     bool astern = false;   // a hostile in the arc astern tints it: red means danger, never decoration
     for (const RemoteShip& r : w.remotes) {
-        if (!r.st.alive || r.faction == w.localFaction) continue;
+        if (!r.st.alive || r.faction == w.localFaction || r.faction == kNeutralFaction) continue;
         const Vec3 l = qi.rotate(r.pos - pod);
         if (std::hypot(l.x, l.z) < kMax && std::atan2(std::fabs(l.x), -l.z) < 60 * kDeg) astern = true;
     }
@@ -1008,7 +1011,7 @@ void drawRadar(QPainter& p, const HudContext& c, QPointF ctr, double Rx, double 
         const bool ally = r.faction == w.localFaction;
         bool attacker = false;
         for (const auto& a : c.attackers) attacker |= a.id == r.id;
-        QColor col = ally ? QColor(110, 235, 140) : kRed;
+        QColor col = ally ? QColor(110, 235, 140) : r.faction == kNeutralFaction ? kNeutral : kRed;
         if (attacker) col = QColor(255, int(80 + 175 * pulse), int(80 + 175 * pulse));
         if (r.id == w.focusId) { p.setPen(QPen(QColor(255, 90, 70, 200), 1)); p.setBrush(Qt::NoBrush); p.drawEllipse(blip, 8, 8); }   // under the stem
         p.setPen(QPen(col, 2));
@@ -1352,7 +1355,7 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
                                s.tel.coilAligning ? kAmber : s.coilCooldown > 0 ? kDim : kText});
             std::vector<std::pair<double, const RemoteShip*>> others;
             for (const RemoteShip& r : w.remotes)
-                if (r.st.alive && r.faction != w.localFaction && r.id != w.focusId) others.push_back({norm(r.pos - s.pos), &r});
+                if (r.st.alive && r.faction != w.localFaction && r.faction != kNeutralFaction && r.id != w.focusId) others.push_back({norm(r.pos - s.pos), &r});
             std::sort(others.begin(), others.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
             // The next hostile by bearing and height (names repeat; bearings don't): four rows in large type
             for (size_t i = 0; i < others.size() && rs.size() < 4; ++i) {
@@ -2237,7 +2240,7 @@ void contactRows(QPainter& p, const QSizeF& a, const HudContext& c, double top, 
     const Ship& s = w.ship;
     std::vector<std::pair<double, const RemoteShip*>> others;
     for (const RemoteShip& o : w.remotes)
-        if (o.st.alive && o.id != w.focusId && (!hostileOnly || o.faction != w.localFaction)) others.push_back({norm(o.pos - s.pos), &o});
+        if (o.st.alive && o.id != w.focusId && (!hostileOnly || (o.faction != w.localFaction && o.faction != kNeutralFaction))) others.push_back({norm(o.pos - s.pos), &o});
     std::sort(others.begin(), others.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
     p.setFont(mono(10));
     p.setPen(kSub);
@@ -2246,8 +2249,9 @@ void contactRows(QPainter& p, const QSizeF& a, const HudContext& c, double top, 
     for (size_t i = 0; i < std::min<size_t>(size_t(maxRows), others.size()); ++i) {
         const QRectF rr(14, top + 16 + i * 30.0, a.width() - 28, 27);
         const RemoteShip& o = *others[i].second;
-        const bool foe = o.faction != w.localFaction;
-        const QColor fc = foe ? kHostile : kGreen, fe = foe ? kHostileEdge : QColor(60, 120, 80), fs = foe ? QColor(201, 138, 130) : QColor(130, 190, 150);
+        const bool neutral = o.faction == kNeutralFaction, foe = o.faction != w.localFaction && !neutral;
+        QColor fc = foe ? kHostile : kGreen, fe = foe ? kHostileEdge : QColor(60, 120, 80), fs = foe ? QColor(201, 138, 130) : QColor(130, 190, 150);
+        if (neutral) { fc = kNeutral; fe = QColor(86, 80, 130); fs = QColor(160, 152, 200); }
         p.setPen(QPen(fe, 1.5));
         p.setBrush(QColor(16, 22, 26));
         p.drawPolygon(chamfer2(rr, 8));

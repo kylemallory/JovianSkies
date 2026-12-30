@@ -60,6 +60,7 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2),
             }
             if (ok) sj::registerShipSpec(std::move(spec));
         }
+        world_.tankerHull = sj::findShipSpec("carme");   // the drone tanker (refuelling 2a)
         world_.ship.setSpec(sj::defaultShipSpec());   // the world was made before the specs were known
         world_.ship.reset(world_.ship.pos, world_.ship.vel, world_.ship.q);
         qInfo("ship: %s, %.0f kg full, flight model from %s", world_.ship.spec->name.c_str(), world_.ship.mp.mass,
@@ -346,6 +347,26 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
         in.lines.push_back({pa[0], pa[1], pa[2], r, g, bl, al});
         in.lines.push_back({pb[0], pb[1], pb[2], r, g, bl, al});
     };
+    // The fuel line, once linked: straight when taut, bowed when slack (its length is fixed), white going amber then red
+    // as it strains. Drawn as a thin line with a faint glow (a lit tube would be better: later).
+    if (sj::Vec3 dro, pro; world_.fuel.state == sj::FuelLink::State::Linked && world_.fuelEnds(dro, pro)) {
+        const double L = world_.fuelLine.length, d = norm(pro - dro);
+        const double strain = std::clamp(world_.fuel.stretch / world_.fuelLine.breakStretch, 0.0, 1.0);
+        const float cr = 1.0f, cg = float(1.0 - 0.6 * strain), cb = float(std::max(0.0, 0.9 - 1.2 * strain));
+        const sj::Vec3 ax = normalized(pro - dro, {0, 0, 1});
+        sj::Vec3 side = cross(ax, world_.ship.q.rotate({1, 0, 0}));
+        side = norm(side) > 1e-3 ? normalized(side) : sj::Vec3{0, 1, 0};
+        const double bow = d < L ? 0.5 * std::sqrt(L * L - d * d) : 0.0;   // a parabola's sag for the slack, roughly
+        sj::Vec3 prev = dro;
+        for (int k = 1; k <= 24; ++k) {
+            const double u = k / 24.0;
+            const sj::Vec3 p = dro + (pro - dro) * u - side * (bow * 4 * u * (1 - u));
+            line(prev, p, cr, cg, cb, 0.95f);
+            const auto a = rel(prev), b = rel(p);
+            in.beams.push_back({a[0], a[1], a[2], b[0], b[1], b[2], cr, cg, cb, 0.25f, 0.05f, 1.5f});
+            prev = p;
+        }
+    }
 
     // Dust: particles at rest in the reference frame, wrapped in a cube around the ship.
     const Vec3 vrel = world_.relativeVelocity(ref_);

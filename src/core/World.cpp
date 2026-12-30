@@ -26,6 +26,8 @@ void World::reset() {
     nextEventId = 1;
     remotes.clear();
     drones.clear();
+    tankers.clear();
+    fuel = FuelLink{};
     wave = -1;
     droneLevel = 1;
     dronesDestroyed = 0;
@@ -86,7 +88,7 @@ int World::factionOf(int id) const {
 
 bool World::hostile(int id) const {
     const RemoteShip* r = remote(id);
-    return r && r->st.alive && r->faction != localFaction;
+    return r && r->st.alive && r->faction != localFaction && r->faction != kNeutralFaction;
 }
 Vec3 World::focusPos() const { const RemoteShip* r = remote(focusId); return r ? r->pos : ship.bodyOrigin(); }
 Vec3 World::focusVel() const { const RemoteShip* r = remote(focusId); return r ? r->vel : ship.vel; }
@@ -199,6 +201,147 @@ int World::addDrone(const Vec3& pos, const Vec3& vel, const Vec3& lookDir) {
     return dr.id;
 }
 
+int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir) {
+    if (!tankerHull || nextTankerId_ >= kDroneIdBase) return -1;
+    const Vec3 look = normalized(lookDir, {0, 0, 1});
+    Vec3 u = normalized(pos, {0, 1, 0});
+    if (std::fabs(dot(u, look)) > 0.99) u = {1, 0, 0};
+    const Vec3 X = normalized(cross(u, look));
+    Tanker t{nextTankerId_++, Ship(*tankerHull)};
+    t.ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
+    RemoteShip rs;
+    rs.id = t.id;
+    rs.name = "TANKER";
+    rs.faction = kNeutralFaction;
+    rs.drone = true;   // flown by the host, mirrored like a drone; neutral, so nobody fights it
+    rs.spec = tankerHull;
+    rs.pos = t.ship.bodyOrigin(); rs.vel = t.ship.vel; rs.q = t.ship.q; rs.qPod = t.ship.qPod;
+    remotes.push_back(rs);
+    tankers.push_back(t);
+    return t.id;
+}
+
+Ship* World::supplierShip(int id) {
+    for (Tanker& t : tankers) if (t.id == id) return &t.ship;
+    return nullptr;
+}
+
+namespace {
+int fuelProbe(const ShipSpec& s) {
+    for (size_t k = 0; k < s.ports.size(); ++k) if (s.ports[k].type == Port::Type::Fuel) return int(k);
+    return -1;
+}
+double cargoLeft(const Ship& s) { return std::max(0.0, s.prop - (s.spec->propMax - s.spec->cargoWater)); }
+}
+
+World::Supplier World::nearestSupplier() const {
+    Supplier best;
+    const int probe = fuelProbe(*ship.spec);
+    if (!self.alive || probe < 0) return best;
+    const Vec3 at = ship.pointWorld(ship.spec->ports[size_t(probe)].pos);
+    for (const Tanker& t : tankers)
+        for (size_t k = 0; k < t.ship.spec->ports.size(); ++k) {
+            const Port& p = t.ship.spec->ports[k];
+            if (p.type != Port::Type::FuelSupply) continue;
+            const double d = norm(t.ship.pointWorld(p.pos) - at);
+            if (d < best.dist) best = {t.id, int(k), d, cargoLeft(t.ship), t.rounds};
+        }
+    return best;
+}
+
+bool World::fuelEnds(Vec3& drogue, Vec3& probe) const {
+    if (!fuel.active() || !self.alive) return false;
+    for (const Tanker& t : tankers)
+        if (t.id == fuel.supplier && fuel.supplierPort < int(t.ship.spec->ports.size()) && fuel.receiverPort < int(ship.spec->ports.size())) {
+            drogue = t.ship.pointWorld(t.ship.spec->ports[size_t(fuel.supplierPort)].pos);
+            probe = ship.pointWorld(ship.spec->ports[size_t(fuel.receiverPort)].pos);
+            return true;
+        }
+    return false;
+}
+
+std::string World::refuelToggle() {
+    if (fuel.active()) { fuel.state = FuelLink::State::Idle; fuel.ended = FuelLink::End::Released; return "released"; }
+    if (!self.alive) return "";
+    const int probe = fuelProbe(*ship.spec);
+    if (probe < 0) return "this ship has no fuel probe";
+    const Supplier s = nearestSupplier();
+    if (s.id == kNoTarget || s.dist > 5000) return "no tanker within 5 km";
+    const Ship* sup = supplierShip(s.id);
+    const Port& sp = sup->spec->ports[size_t(s.port)];
+    fuel = FuelLink{};
+    fuel.supplier = s.id; fuel.receiver = localId;
+    fuel.supplierPort = s.port; fuel.receiverPort = probe;
+    fuel.state = FuelLink::State::Linking;
+    fuelLine = TetherSpec{};
+    fuelLine.length = sp.reach;
+    fuelLine.rate = sp.rate;
+    return "linking";
+}
+
+void World::stepFuel(double dt) {
+    if (!fuel.active()) return;
+    Ship* sup = supplierShip(fuel.supplier);
+    const ShipSpec& me = *ship.spec;
+    if (!self.alive || !sup || fuel.receiverPort >= int(me.ports.size()) || fuel.supplierPort >= int(sup->spec->ports.size())) {
+        fuel.state = FuelLink::State::Idle; fuel.ended = FuelLink::End::Lost; return;
+    }
+    Tanker* tk = nullptr;
+    for (Tanker& t : tankers) if (t.id == fuel.supplier) tk = &t;
+    if (tk && tk->boom < 0.99 && fuel.state == FuelLink::State::Linking) { fuel.count = 0; return; }   // the boom isn't down yet
+    const Port& sp = sup->spec->ports[size_t(fuel.supplierPort)];
+    const Port& rp = me.ports[size_t(fuel.receiverPort)];
+    const PortState a{sup->pointWorld(sp.pos), sup->pointVel(sp.pos)}, b{ship.pointWorld(rp.pos), ship.pointVel(rp.pos)};
+    FuelNeeds n;
+    n.room = std::max(0.0, me.propMax - ship.prop);
+    n.stock = cargoLeft(*sup);
+    for (int a2 : ship.ammo) n.roundsRoom += std::max(0, me.coilguns.rounds - a2);
+    n.roundsStock = tk ? tk->rounds : 0;
+    const FuelFlow f = stepFuelLink(fuel, fuelLine, a, b, n, dt);
+    if (f.linkedNow) ++fuelEvents;
+    ship.applyForce(f.force, rp.pos);
+    sup->applyForce(f.force * -1.0, sp.pos);
+    ship.prop += f.water;
+    sup->prop -= f.water;
+    for (int k = 0; k < f.rounds && !ship.ammo.empty(); ++k) {
+        auto low = std::min_element(ship.ammo.begin(), ship.ammo.end());
+        if (*low >= me.coilguns.rounds) break;
+        ++*low;
+        if (tk) --tk->rounds;
+    }
+}
+
+void World::stepTankers(double dt) {
+    const std::vector<Vec3> humans = humanPositions();
+    for (size_t i = 0; i < tankers.size();) {
+        Tanker& t = tankers[i];
+        RemoteShip* r = remote(t.id);
+        if (!r) { tankers.erase(tankers.begin() + long(i)); continue; }
+        // Boom down while a pilot is near: about 7 s to lower and extend it (the joints' rates), the same to stow
+        double nearest = 1e18;
+        for (const Vec3& h : humans) nearest = std::min(nearest, norm(h - t.ship.bodyOrigin()));
+        const bool linked = fuel.active() && fuel.supplier == t.id;
+        t.boom = std::clamp(t.boom + (nearest < kTankerHoldRange || linked ? dt : -dt) / 7.0, 0.0, 1.0);
+        Controls c;
+        c.podTarget = t.ship.qPod;   // holds its attitude (station-keeping comes with its flight plan)
+        t.ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
+        r->pos = t.ship.bodyOrigin();
+        r->vel = t.ship.vel;
+        r->q = t.ship.q;
+        r->qPod = t.ship.qPod;
+        r->vis = visualOf(t.ship, true, c.convergeRange);
+        r->vis.boom = float(t.boom);
+        const bool burnedUp = applyAtmosphere(t.ship, t.burn, dt).burn >= 1;
+        if (insideBody(t.ship.pos) >= 0 || burnedUp) {   // gone: no wreck, no credit
+            explode(r->pos, r->vel);
+            remotes.erase(remotes.begin() + (r - remotes.data()));
+            tankers.erase(tankers.begin() + long(i));
+            continue;
+        }
+        ++i;
+    }
+}
+
 void World::spawnLocal() {
     ++lives;
     shipBurn_ = 0;
@@ -209,7 +352,7 @@ void World::spawnLocal() {
     Vec3 hostileC{}, hostileV{};
     int nHostile = 0;
     for (const RemoteShip& r : remotes)
-        if (r.st.alive && r.faction != localFaction) { avoid.push_back(r.pos); hostileC += r.pos; hostileV += r.vel; ++nHostile; }
+        if (r.st.alive && r.faction != localFaction && r.faction != kNeutralFaction) { avoid.push_back(r.pos); hostileC += r.pos; hostileV += r.vel; ++nHostile; }
     if (zoneActive) avoid.push_back(zonePos);
     Vec3 allyC{}, allyV{};
     int nAllies = 0;
@@ -585,6 +728,7 @@ void World::expireClaims() {
 void World::applyHit(const HitReport& h) {
     // Friendly fire does no damage (ejecting and crashing still count).
     if (h.kind != Weapon::Impact && h.shooter != h.victim && factionOf(h.shooter) == factionOf(h.victim)) return;
+    if (factionOf(h.victim) == kNeutralFaction) return;   // the drone tanker can't be hurt yet (damage is milestone 3)
     const double dmg = hitDamage(h.kind, specOf(h.shooter));
     if (h.victim == localId) {
         if (!self.alive) return;
@@ -814,6 +958,8 @@ void World::stepDrones(double dt) {
 }
 
 void World::step(double dt, const Controls& c, const Vec3&) {
+    // --- Our fuel line: its pull acts on both ships this step ---------------------------------------
+    stepFuel(dt);
     // --- Own ship --------------------------------------------------------------------------------
     newShots_.clear();
     if (self.alive) {
@@ -839,6 +985,7 @@ void World::step(double dt, const Controls& c, const Vec3&) {
     // --- Host: drones, respawn timers, report reconciliation --------------------------------------
     if (authority) {
         stepDrones(dt);
+        stepTankers(dt);
         for (RemoteShip& r : remotes)
             if (!r.drone && !r.st.alive) {
                 r.st.respawnIn -= dt;
@@ -891,7 +1038,7 @@ void World::step(double dt, const Controls& c, const Vec3&) {
                 h.victim = localId; vv = ship.vel; any = true;
             } else {
                 for (const RemoteShip& r : remotes)
-                    if (r.st.alive && r.id != b.owner && r.faction != shooterFaction && hitsShip(p0, b.pos, r.pos, r.q, *r.spec, inflate, hit)) {
+                    if (r.st.alive && r.id != b.owner && r.faction != shooterFaction && r.faction != kNeutralFaction && hitsShip(p0, b.pos, r.pos, r.q, *r.spec, inflate, hit)) {
                         h.victim = r.id; vv = r.vel; any = true; break;
                     }
             }

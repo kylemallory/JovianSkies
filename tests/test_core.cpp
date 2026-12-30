@@ -206,6 +206,55 @@ static void testFuelLink() {
     CHECK_NEAR(p1, p0, 0.02 * p0);
 }
 
+// Refuelling from a drone tanker in the world: ask, the boom comes down, 3 s in tolerance, then water and a round flow
+// until full. The tanker is neutral: not hostile, and shots don't hurt it.
+static void testTankerRefuel() {
+    static ShipSpec tank = defaultShipSpec(), recv = defaultShipSpec();
+    if (tank.ports.empty()) {
+        tank.id = "test-tanker";
+        tank.cargoWater = 0.8 * tank.propMax;
+        Port d; d.id = "drogue"; d.type = Port::Type::FuelSupply; d.pos = {0, -3, -6}; d.dir = {0, 0, -1}; d.reach = 15; d.rate = 25;
+        tank.ports.push_back(d);
+        recv.id = "test-receiver";
+        Port p; p.id = "probe"; p.type = Port::Type::Fuel; p.pos = {0, 1.5, 3}; p.dir = normalized(Vec3{0, 0.5, 0.87});
+        recv.ports.push_back(p);
+    }
+    QuietWorld w;
+    w.ship.setSpec(recv);
+    w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
+    CHECK(w.refuelToggle() == "no tanker within 5 km");
+    w.tankerHull = &tank;
+    const Vec3 probe = w.ship.pointWorld(recv.ports[0].pos);
+    const Vec3 com = Ship(tank).mp.com;
+    const int id = w.addTanker(probe + Vec3{0, 0, 10} - tank.ports[0].pos + com, w.ship.vel, {0, 0, 1});
+    CHECK(isTankerId(id) && !w.hostile(id));
+    CHECK_NEAR(w.nearestSupplier().dist, 10, 0.01);
+    w.receiveReport({kDroneIdBase, id, Weapon::Slug, w.remote(id)->pos, {0, 0, 1}, false});
+    CHECK(w.remote(id)->st.health == kShipHealth);
+
+    const double full = recv.propMax;
+    w.ship.prop = full - 500;
+    w.ship.ammo[0] = recv.coilguns.rounds - 1;
+    const double tank0 = w.tankers[0].ship.prop;
+    CHECK(w.refuelToggle() == "linking");
+    Controls c = holdAttitude(w.ship);
+    double linkedAt = -1;
+    for (int i = 0; i < 240 * 45 && (w.fuel.active()); ++i) {
+        w.step(1.0 / 240, c);
+        if (linkedAt < 0 && w.fuel.state == FuelLink::State::Linked) linkedAt = w.time;
+    }
+    std::printf("  linked after %.1f s (boom ~7 s, then 3 s held); took %.0f kg and %d round; ended %d\n", linkedAt, w.fuel.water, w.fuel.rounds,
+                int(w.fuel.ended));
+    CHECK(linkedAt > 9.5 && linkedAt < 11);
+    CHECK(w.fuel.ended == FuelLink::End::Full && w.fuelEvents == 1);
+    CHECK_NEAR(w.ship.prop, full, 1e-6);
+    CHECK(tank0 - w.tankers[0].ship.prop > 499.9);   // what we took (plus its own attitude hold)
+    CHECK(w.ship.ammo[0] == recv.coilguns.rounds && w.tankers[0].rounds == kTankerRounds - 1);
+    // Asking again starts a new link; asking once more releases it.
+    CHECK(w.refuelToggle() == "linking");
+    CHECK(w.refuelToggle() == "released" && w.fuel.ended == FuelLink::End::Released);
+}
+
 static void testOrbitStaysCircular() {
     const double ideal = orbitSpread(false), tidal = orbitSpread(true);
     std::printf("  orbit radial spread over one orbit: %.1f m (Io only), %.0f m (with Jupiter tide)\n", ideal, tidal);
@@ -1561,6 +1610,7 @@ int main(int argc, char** argv) {
         {"testQuaternions", testQuaternions, Tier::Fast},
         {"testLifeSupport", testLifeSupport, Tier::Fast},
         {"testFuelLink", testFuelLink, Tier::Fast},
+        {"testTankerRefuel", testTankerRefuel, Tier::Fast},
         {"testMoons", testMoons, Tier::Fast},
         {"testTerrain", testTerrain, Tier::Fast},
         {"testWaitingIsCheap", testWaitingIsCheap, Tier::Fast},

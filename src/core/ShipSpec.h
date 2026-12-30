@@ -77,6 +77,7 @@ struct ShipSpec {
     // Mass
     std::vector<MassElement> mass;
     double propMax = 0;           // kg of water in all tanks
+    double cargoWater = 0;        // kg of that it can give away as a tanker (the rest it keeps to fly)
     double jacketMax = 0;         // kg of it held around the pod (radiation shielding), drained last
     double podMass = 0, podRadius = 0;   // gimballed pod for its inertia (kg, m); Pod elements also carry the jacket
 

@@ -916,7 +916,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         const ShipSpec* spec = nullptr;
         QMatrix4x4 bodyM;
         Quat rel;   // cockpit (or turret) attitude relative to the hull
-        float radExt = 1, throttle = 0, exhaustVel = 50e3f, radLoad = 0.45f;
+        float radExt = 1, throttle = 0, exhaustVel = 50e3f, radLoad = 0.45f, boom = 0;
         bool burning = false, cockpit = false, pilot = false;
         std::vector<float> rcs;
         Vec3 stick;   // the flight computer's commanded turn, pilot's frame, -1..1 (x pitch, y yaw, z roll)
@@ -939,6 +939,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             set("gimbal.pitch", g.x / kDeg); set("gimbal.yaw", g.y / kDeg); set("gimbal.roll", g.z / kDeg);
         }
         set("radiator.extension", m.radExt);
+        set("boom.deploy", m.boom);   // a tanker's refuelling boom
         // The stick and throttle in the cockpit show what the flight computer commands, on autopilot too
         set("control.pitch", m.stick.x); set("control.yaw", m.stick.y); set("control.roll", m.stick.z);
         set("control.throttle", m.throttle);
@@ -977,6 +978,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         m.burning = r.vis.burning;
         m.throttle = r.vis.throttle;
         m.exhaustVel = r.vis.exhaustVel;
+        m.boom = r.vis.boom;
         for (auto lv : r.vis.rcs) m.rcs.push_back(lv / 255.0f);
         if (m.model) ships.push_back(m);
     }
