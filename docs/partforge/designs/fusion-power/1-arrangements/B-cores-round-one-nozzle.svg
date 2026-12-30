@@ -1,0 +1,11 @@
+<!-- title: Several cores round one big nozzle -->
+<!-- text: Cores sit in a ring and feed one shared throat. -->
+<!-- plus: add cores for power; losing one isn't losing the ship -->
+<!-- minus: wide and heavy at the stern; one nozzle to lose -->
+<!-- ship: a heavy warship or hauler, built round its drive -->
+<use href="#nozzle" transform="translate(95 130) scale(1.9)"/>
+<path class="solid" d="M152 100H190V160H152z"/>
+<path class="plasma" d="M232 62L190 104"/><path class="plasma" d="M232 198L190 156"/><path class="plasma" d="M262 130H196"/>
+<use href="#core" transform="translate(245 55) scale(.85)"/><use href="#core" transform="translate(245 205) scale(.85)"/><use href="#core" transform="translate(275 130) scale(.85)"/>
+<use href="#shield" transform="translate(322 130) scale(1 2.9)"/><use href="#tank" transform="translate(385 95)"/><use href="#tank" transform="translate(385 165)"/>
+<text class="note" x="330" y="235">3 to 6 cores, in a ring</text>

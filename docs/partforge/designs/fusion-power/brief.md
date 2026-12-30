@@ -1,0 +1,63 @@
+# Fusion power: brief
+
+**Asked for:** "As a space craft, nose cones serve no purpose. As an engine/power source, this could go inside, behind, or anywhere else on a ship hull. It will likely be connected to the nozzle, but I'm not sure that it has to be. I could see a ship having a single large exhaust cone, surrounded by multiple fusion cores." And: "Build these not around existing ships, but around potentially new ships which have their own design language. These are building blocks that are assembled, and then a hull is designed to enclose them."
+
+**What it does:** turns fusion fuel and water into thrust, and into power for the rest of the ship.
+
+## Pieces, and what passes between them
+
+| Piece | Does | Takes in | Gives out | Must be near / far from |
+|---|---|---|---|---|
+| Core | burns the fuel | water, start-up power | plasma, power, waste heat, neutrons | far from the crew, or shielded |
+| Nozzle | shapes the exhaust with magnets | plasma | thrust | clear space behind it; thrust through the centre of mass |
+| Duct | carries plasma, held off its walls by magnets | plasma | plasma | short is lighter |
+| Junction | joins or splits ducts | plasma | plasma | |
+| Shadow shield | stops neutrons one way | | a safe cone | between core and crew, close to the core |
+| Start bank | fires the core | power | a pulse | near the core |
+
+## Connections
+
+| Port | Carries | Width | Can it bend, move or be long? | Same port as |
+|---|---|---|---|---|
+| Plasma | core to duct, junction or nozzle | to settle at the outlines | the duct may be long; a swivel only at the nozzle | new: every core, duct, junction and nozzle shares it |
+| Water | tank to core | small | flexible, any length | |
+| Power | core to the ship | small | flexible, any length | |
+| Coolant | core to radiators | medium | flexible, short is better | |
+
+**Carries the load:** the nozzle pushes on the frame, not on the core. That is what lets the core sit anywhere.
+
+**A hull must leave clear:** the exhaust, behind the nozzle. Radiators need a view of space; cores don't.
+
+## Numbers to go by
+
+- One of today's drives: 19.5 GW, 1.9 t, plus a 0.65 t nozzle. The Elara's: 100 GW, 14 t, plus a 3 t bell.
+- **Already in the flight model:** power is one total for the ship, from any parts that declare it, and is shared equally between the nozzles, wherever they are. A core and a nozzle can be separate parts, in any number (the Amalthea does this).
+- **Would need game code:** nozzles that push any way but forward (F), nozzles given unequal shares, and losing a core's share of power when it is hit (that belongs to the damage milestone).
+
+## Inheritance check
+
+| Feature | What is it for? | Keep, drop, or keep as style |
+|---|---|---|
+| Nose cone | nothing: there is no air | drop |
+| Long round pod | the old nacelle's shape | drop: the shape follows the core |
+| Core and nozzle as one object | the old part was split there, but always fitted end to end | drop: a duct can join them |
+| Manoeuvring pod on the front | the nacelle was a handy place for it | drop: it is its own block |
+| Shield plate on one side | the crew sat beside the old drive | becomes its own block, turned to face the crew |
+| Rings of magnets | hold the plasma | keep |
+| Glow | plasma showing through | keep, where a wall could be open or thin |
+| 0.65, 1 and 1.6 scale sizes | the old engine, scaled | drop: choose sizes by what ships need |
+
+## Fixed and free
+
+- **Fixed:** fusion drives, magnetic nozzles and water, as in the design notes. Power is a stated liberty; the rest stays honest. "Function drives form."
+- **Free:** everything about shape, size, number and place.
+
+## Budget
+
+About 1,500 triangles for a core with its nozzle, to be confirmed. Spend them on the core.
+
+## Decision log
+
+| Date | Stage | Decided | Why, and what was rejected |
+|---|---|---|---|
+| 2026-12-30 | before the brief | the nine one-piece drives are set aside | nose cone with no purpose; core and nozzle needn't be one unit. The three ways of holding the plasma (torus, mirror, pulse) may still suit the cores |

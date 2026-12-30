@@ -1,0 +1,8 @@
+<!-- title: One core, one nozzle -->
+<!-- text: The core bolts straight onto its nozzle. No nose, no shell. -->
+<!-- plus: simplest and lightest; one unit to swap or lose -->
+<!-- minus: core and crew shield always end up at the stern -->
+<!-- ship: a small, plain fighter -->
+<path class="plasma" d="M200 130H140"/><use href="#nozzle" transform="translate(95 130) scale(1.1)"/><use href="#core" transform="translate(205 130)"/>
+<use href="#shield" transform="translate(255 130)"/><use href="#tank" transform="translate(318 130)"/><use href="#crew" transform="translate(405 130) scale(.8)"/>
+<path class="water" d="M274 118H242"/>

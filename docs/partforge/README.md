@@ -8,6 +8,7 @@
 
 | Page | Read it when |
 |---|---|
+| [Designs](designs/) | you want the thinking behind a part: briefs, concept diagrams, decisions (made with the `part-design` skill) |
 | [Tutorial](tutorial.md) | you are new: build the floodlight above in four steps |
 | [The tool](tool.md) | you want the commands, options or preview window keys |
 | [Language](language.md) | you need the rules: values, params, components, joints |

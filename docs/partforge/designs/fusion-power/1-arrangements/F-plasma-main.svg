@@ -1,0 +1,9 @@
+<!-- title: Shared plasma main -->
+<!-- text: Cores and nozzles all plug into one duct, anywhere. -->
+<!-- plus: any mix of cores and nozzles, in any direction -->
+<!-- minus: most plumbing; a hit on the main hurts everything -->
+<!-- ship: a carrier or station tug, thrusting any way it likes -->
+<path class="solid" d="M112 121H400V139H112z"/><use href="#nozzle" transform="translate(75 130)"/>
+<use href="#nozzle" transform="translate(425 130) scale(-.7 .7)"/><use href="#nozzle" transform="translate(180 205) rotate(-90) scale(.7)"/><use href="#nozzle" transform="translate(320 205) rotate(-90) scale(.7)"/>
+<use href="#core" transform="translate(170 62) scale(.85)"/><use href="#core" transform="translate(250 62) scale(.85)"/><use href="#core" transform="translate(330 62) scale(.85)"/>
+<path class="plasma" d="M170 88V116"/><path class="plasma" d="M250 88V116"/><path class="plasma" d="M330 88V116"/><path class="plasma" d="M180 140V178"/><path class="plasma" d="M320 140V178"/>

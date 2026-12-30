@@ -1,0 +1,8 @@
+<!-- title: Ring core, nozzle through the middle -->
+<!-- text: The core is a doughnut; the exhaust leaves through its hole. -->
+<!-- plus: very short; core and nozzle share their magnets -->
+<!-- minus: core and nozzle can't be separated or mixed -->
+<!-- ship: a stubby ship, wide as it is long -->
+<use href="#nozzle" transform="translate(110 130) scale(1.5)"/><use href="#ring" transform="translate(172 130) scale(1.9)"/>
+<path class="plasma" d="M172 78Q172 125 148 130"/><path class="plasma" d="M172 182Q172 135 148 130"/>
+<use href="#shield" transform="translate(222 130) scale(1 3)"/><use href="#tank" transform="translate(290 80)"/><use href="#tank" transform="translate(290 180)"/><use href="#crew" transform="translate(370 130)"/>

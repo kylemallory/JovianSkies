@@ -1,0 +1,9 @@
+<!-- title: Core amidships, nozzle at the stern -->
+<!-- text: A magnetic duct carries the plasma aft between them. -->
+<!-- plus: core protected in the middle; slim, light stern that can swivel -->
+<!-- minus: the duct is long, bright and easy to hit -->
+<!-- ship: a long, slender ship with a glowing spine -->
+<use href="#nozzle" transform="translate(70 130)"/><path class="solid" d="M100 121H290V139H100z"/><path class="plasma" d="M288 130H112"/>
+<use href="#hinge" transform="translate(108 130)"/><use href="#core" transform="translate(318 130)"/>
+<use href="#tank" transform="translate(180 88)"/><use href="#tank" transform="translate(180 172)"/><path class="water" d="M226 92L292 116"/><path class="water" d="M226 168L292 144"/>
+<use href="#shield" transform="translate(365 130)"/><use href="#crew" transform="translate(425 130)"/>
