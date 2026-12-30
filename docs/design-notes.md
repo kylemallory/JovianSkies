@@ -4,6 +4,25 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Refuelling 2b: telescoping booms that couple magnetically, and close-quarters flight aids (user)
+
+- **Why:** the first hand-flown refuels worked (Carme and depot, both full) but felt unlike what Kyle imagined: he wanted hardware, a boom and a coupling you fly into, not a drawn line that links after a 3 s hold. Corrections near the tanker were too coarse even on the RCS jets, and `match` (B) had to be held all the way in.
+- **Every ship carries a resupply boom.** A rigid telescoping arm with two pivots: one at its base on the hull, one at the coupling on its tip. Fighters carry a short one (about 5 m) that stows; suppliers (the Carme, the depot) carry a long one (up to 20 m). Both ends are booms: no hoses (Kyle chose rigid booms on both).
+  - **Extend and retract** are a bind (`refuel.boom`, L). Extended and free, a fighter's boom points straight ahead along the hull, so the pilot sees the coupling in the forward view.
+  - **The supplier presents its coupling** at a fixed pose (along its port, part extended) once a pilot with an extended boom is within 1 km, as the Carme's boom deploys today.
+- **Magnetic capture:** with both couplings within 1 m, the magnets pull them together: each boom flexes (pivots and telescope) to bring its tip to the other. At 0.1 m they snap and lock, until released or broken. No countdown.
+- **Once locked, the two booms are one jointed line**: base pivot, telescope, the joined couplings, telescope, base pivot. It lengthens, shortens and swings with the ships within the booms' travel. Past its travel (too far apart, too close, or bent past a pivot's limit) it pushes and pulls the two ships like a stiff spring; strained past its limit, the magnetic lock lets go (a safe breakaway). Transfer is unchanged: water and coilgun rounds, the receiver asks, the host keeps the books.
+- **After a disconnect** the fighter's boom stays where it was; once the couplings have been more than 1 m apart for 3 s it slowly straightens back to straight ahead.
+- **Drawn as parts:** the booms are real parts (base mount and pivot yoke, nested tubes, tip pivot and coupling), moved by channels the game sets. The drawn line is retired. Brief for the parts: `docs/handoff-resupply-boom.md` (for the part forge).
+- **Docking** works on the same ideas (how you fly in, magnetic alignment and capture) but with dock ports, not booms. It's its own milestone.
+- **Any two ships can couple (next, its own milestone):** since every ship has a boom, any two can couple and exchange water, oxygen, ammunition and more. That needs a UI where the two pilots agree what moves (offer, ask, accept), and it is the clear path to salvage (coupling to a wreck and taking what's left). Not now: this milestone keeps suppliers giving and fighters taking.
+
+**Flight aids for close quarters** (everyone has them, in a fight too):
+- **Relative dampeners** (`ship.dampeners`, X): with a target locked, the ship holds zero velocity relative to it when you aren't thrusting, and your thrust moves you relative to it (sideways drift is still damped). No target, no dampening: holding still against Io would be a hover burn. Like Space Engineers' relative dampeners.
+- **Proximity thrust shaping** (`ship.proximity_assist`, on by default): within 500 m of the locked target, a tap (under 0.3 s) gives a fine nudge; holding ramps up within about half a second to a cap that grows with range (about 2 m/s² close in, the ship's full thrust at 500 m). An emergency hold still answers hard, but never with the full drive at arm's length.
+- **Thrust limit** (`ship.thrust_limit`, 5–100%): one lever for the main drive and the RCS translation, on the second wheel (and `[` `]`), shown on the HUD and the SHIP screen. Not the exhaust velocity (PgUp/PgDn), which trades thrust for economy.
+- **Fine moves on the RCS alone:** when the acceleration asked for is within what the RCS jets can give, they translate the ship and the hull doesn't swing onto the thrust. Today any thrust swings the hull and fires the main drive at full; this is what makes small corrections small.
+
 ### 2026-12-30: Press to bind, and key combinations (user)
 
 - **Combinations:** a bind's key can carry modifiers, written `CTRL+ALT+SHIFT+META+<key>` in that order (`CTRL+T`, `SHIFT+MOUSE4`, `ALT+MWHEELUP`; `CTRL++` is Ctrl and the + key). A modifier alone is still a key (`ALT` is look-around), but not the last part of a combination.
