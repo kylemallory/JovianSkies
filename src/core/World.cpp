@@ -8,6 +8,11 @@
 
 namespace sj {
 
+namespace {
+// What a supplier may still give: water above what it keeps to fly.
+double cargoLeft(const Ship& s) { return std::max(0.0, s.prop - (s.spec->propMax - s.spec->cargoWater)); }
+}
+
 World::World() { reset(); }
 
 void World::reset() {
@@ -180,6 +185,15 @@ void World::startWave() {
         if (bestClear < 0) pos = normalized(zonePos, {0, 1, 0}) * (norm(zonePos) + 10000);
         addDrone(pos, zoneVel + randDir() * 3.0, normalized(zonePos - pos));
     }
+    // The tanker: an empty one leaves, and a fresh one takes station beyond the zone on the pilots' side.
+    for (size_t i = 0; i < tankers.size();) {
+        Tanker& t = tankers[i];
+        if (cargoLeft(t.ship) > 1 || t.rounds > 0 || (fuel.active() && fuel.supplier == t.id)) { ++i; continue; }
+        if (RemoteShip* r = remote(t.id)) remotes.erase(remotes.begin() + (r - remotes.data()));
+        tankers.erase(tankers.begin() + long(i));
+    }
+    Vec3 st, sv;
+    if (tankersEnabled && tankerHull && tankers.empty() && tankerStation(st, sv)) addTanker(st, sv, normalized(zonePos - st));
 }
 
 int World::addDrone(const Vec3& pos, const Vec3& vel, const Vec3& lookDir) {
@@ -231,7 +245,6 @@ int fuelProbe(const ShipSpec& s) {
     for (size_t k = 0; k < s.ports.size(); ++k) if (s.ports[k].type == Port::Type::Fuel) return int(k);
     return -1;
 }
-double cargoLeft(const Ship& s) { return std::max(0.0, s.prop - (s.spec->propMax - s.spec->cargoWater)); }
 }
 
 World::Supplier World::nearestSupplier() const {
@@ -311,6 +324,49 @@ void World::stepFuel(double dt) {
     }
 }
 
+bool World::tankerStation(Vec3& pos, Vec3& vel) const {
+    if (!zoneActive) return false;
+    const std::vector<Vec3> humans = humanPositions();
+    Vec3 c{};
+    for (const Vec3& h : humans) c += h;
+    const Vec3 up = normalized(zonePos, {0, 1, 0});
+    Vec3 dir = humans.empty() ? up : normalized(c / double(humans.size()) - zonePos, up);
+    dir = normalized(dir - up * (0.5 * dot(dir, up)), dir);   // flatter: keep it out of Io and off the orbit's high side
+    pos = zonePos + dir * (kZoneRadius + kTankerStandoff);
+    if (norm(pos) < env::kRIo + 150e3) pos = normalized(pos, up) * (env::kRIo + 150e3);
+    vel = zoneVel;
+    return true;
+}
+
+Controls World::tankerControls(const Tanker& t, bool hold) const {
+    Controls c;
+    const Ship& s = t.ship;
+    c.podTarget = s.qPod;
+    c.rcsAssist = false;   // turns onto its drives rather than translating on RCS (10x the propellant per m/s)
+    Vec3 st, sv;
+    if (hold || !tankerStation(st, sv)) return c;   // a pilot near (or no fight to trail): hold attitude and coast
+    // Close on the station at up to 40 m/s, braking at ~0.5 m/s^2. Within 1 km it only matches the zone's drift, and ignores
+    // differences under 2 m/s: every trim comes out of the water it carries. Slow and careful (2 m/s^2 at most).
+    const Vec3 rel = st - s.pos;
+    const double d = norm(rel);
+    const double approach = d > 1000 ? std::min({40.0, std::sqrt(2 * 0.5 * (d - 800)), 0.05 * d}) : 0.0;
+    const Vec3 vDes = sv + (d > 1 ? rel / d * approach : Vec3{});
+    Vec3 dv = vDes - s.vel;
+    const Vec3 up = normalized(s.pos);
+    const double alt = norm(s.pos) - env::kRIo, vrad = dot(s.vel, up);
+    if (alt + std::min(0.0, vrad) * 60.0 < 100e3) {   // Io first, as the drones do
+        const double down = dot(dv, up);
+        if (down < 0) dv -= up * down;
+        dv += up * std::max(0.0, 30.0 - vrad);
+    }
+    if (norm(dv) > (d > 1000 ? 1.0 : 2.0)) {
+        c.useWorldThrust = true;
+        c.thrustWorld = dv;
+        c.maxAccel = std::clamp(norm(dv) * 0.5, 0.3, 2.0);
+    }
+    return c;
+}
+
 void World::stepTankers(double dt) {
     const std::vector<Vec3> humans = humanPositions();
     for (size_t i = 0; i < tankers.size();) {
@@ -322,8 +378,7 @@ void World::stepTankers(double dt) {
         for (const Vec3& h : humans) nearest = std::min(nearest, norm(h - t.ship.bodyOrigin()));
         const bool linked = fuel.active() && fuel.supplier == t.id;
         t.boom = std::clamp(t.boom + (nearest < kTankerHoldRange || linked ? dt : -dt) / 7.0, 0.0, 1.0);
-        Controls c;
-        c.podTarget = t.ship.qPod;   // holds its attitude (station-keeping comes with its flight plan)
+        const Controls c = tankerControls(t, nearest < kTankerHoldRange || linked);
         t.ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
         r->pos = t.ship.bodyOrigin();
         r->vel = t.ship.vel;

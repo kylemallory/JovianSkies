@@ -208,17 +208,32 @@ static void testFuelLink() {
 
 // Refuelling from a drone tanker in the world: ask, the boom comes down, 3 s in tolerance, then water and a round flow
 // until full. The tanker is neutral: not hostile, and shots don't hurt it.
-static void testTankerRefuel() {
-    static ShipSpec tank = defaultShipSpec(), recv = defaultShipSpec();
-    if (tank.ports.empty()) {
-        tank.id = "test-tanker";
-        tank.cargoWater = 0.8 * tank.propMax;
+// Test hulls for refuelling: the default hull with a drogue (a tanker) or a probe (a receiver).
+static const ShipSpec& testTanker() {
+    static ShipSpec tank = [] {
+        ShipSpec t = defaultShipSpec();
+        t.id = "test-tanker";
+        t.cargoWater = 0.8 * t.propMax;
         Port d; d.id = "drogue"; d.type = Port::Type::FuelSupply; d.pos = {0, -3, -6}; d.dir = {0, 0, -1}; d.reach = 15; d.rate = 25;
-        tank.ports.push_back(d);
-        recv.id = "test-receiver";
+        t.ports.push_back(d);
+        return t;
+    }();
+    return tank;
+}
+static const ShipSpec& testReceiver() {
+    static ShipSpec recv = [] {
+        ShipSpec r = defaultShipSpec();
+        r.id = "test-receiver";
         Port p; p.id = "probe"; p.type = Port::Type::Fuel; p.pos = {0, 1.5, 3}; p.dir = normalized(Vec3{0, 0.5, 0.87});
-        recv.ports.push_back(p);
-    }
+        r.ports.push_back(p);
+        return r;
+    }();
+    return recv;
+}
+
+static void testTankerRefuel() {
+    const ShipSpec& tank = testTanker();
+    const ShipSpec& recv = testReceiver();
     QuietWorld w;
     w.ship.setSpec(recv);
     w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
@@ -253,6 +268,34 @@ static void testTankerRefuel() {
     // Asking again starts a new link; asking once more releases it.
     CHECK(w.refuelToggle() == "linking");
     CHECK(w.refuelToggle() == "released" && w.fuel.ended == FuelLink::End::Released);
+}
+
+// The drone tanker comes with the first wave and keeps station 12.5 km beyond the zone's edge on the pilots' side; pushed
+// off station, it flies back.
+static void testTankerStation() {
+    World w;
+    w.dronesPassive = true;
+    w.tankerHull = &testTanker();
+    w.reset();
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < 240 * 5 && w.tankers.empty(); ++i) w.step(1.0 / 240, c);
+    CHECK(w.tankers.size() == 1);
+    if (w.tankers.empty()) return;
+    const double d0 = norm(w.tankers[0].ship.pos - w.zonePos);
+    CHECK_NEAR(d0, kZoneRadius + kTankerStandoff, 200);
+    CHECK(dot(w.tankers[0].ship.pos - w.zonePos, w.ship.pos - w.zonePos) > 0);   // on our side of the zone
+    // Push it 3 km off station (as if it had been holding for a pilot while the zone drifted): it comes back.
+    w.tankers[0].ship.teleport(w.tankers[0].ship.pos + normalized(cross(w.zonePos, w.tankers[0].ship.pos - w.zonePos)) * 3000, w.tankers[0].ship.vel);
+    const double fuel0 = w.tankers[0].ship.prop;
+    for (int i = 0; i < 240 * 150; ++i) w.step(1.0 / 240, c);
+    Vec3 st, sv;
+    CHECK(w.tankerStation(st, sv));
+    const double off = norm(w.tankers[0].ship.pos - st);
+    std::printf("  tanker: %.0f m from the zone at spawn; 3 km off station, back to %.0f m off after 150 s, using %.0f kg\n", d0, off,
+                fuel0 - w.tankers[0].ship.prop);
+    CHECK(off < 1100);   // back in its 1 km box
+    CHECK(fuel0 - w.tankers[0].ship.prop < 300);
+    CHECK(!w.hostile(w.tankers[0].id));
 }
 
 static void testOrbitStaysCircular() {
@@ -1611,6 +1654,7 @@ int main(int argc, char** argv) {
         {"testLifeSupport", testLifeSupport, Tier::Fast},
         {"testFuelLink", testFuelLink, Tier::Fast},
         {"testTankerRefuel", testTankerRefuel, Tier::Fast},
+        {"testTankerStation", testTankerStation, Tier::Fast},
         {"testMoons", testMoons, Tier::Fast},
         {"testTerrain", testTerrain, Tier::Fast},
         {"testWaitingIsCheap", testWaitingIsCheap, Tier::Fast},

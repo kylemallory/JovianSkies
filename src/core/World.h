@@ -128,6 +128,7 @@ struct Drone { int id; int level; Ship ship; DroneAI ai; double burn = 0; };
 // A drone tanker (host): a Carme that trails the fight and gives water and coilgun rounds (design note "Refuelling 2a").
 inline constexpr int kTankerRounds = 40;            // coilgun rounds carried to give
 inline constexpr double kTankerHoldRange = 1000;    // m: a pilot this close and it holds still with its boom down
+inline constexpr double kTankerStandoff = 12500;    // m beyond the drone zone's edge, on the pilots' side (user: 10-15 km)
 struct Tanker { int id; Ship ship; int rounds = kTankerRounds; double boom = 0; double burn = 0; };
 
 // Jupiter's atmosphere acting on a ship this step (telemetry for the HUD and the ship bus).
@@ -218,6 +219,7 @@ public:
     Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers; later stations and players' Carmes)
     // Our fuel link's two ends, world (the supplier's drogue and our probe), while it is linking or linked.
     bool fuelEnds(Vec3& drogue, Vec3& probe) const;
+    bool tankerStation(Vec3& pos, Vec3& vel) const;   // where the drone tanker keeps station now (false: no zone to trail)
     // Visual-only: an explosion with debris (also used for replicated deaths).
     void explode(const Vec3& pos, const Vec3& vel);
 
@@ -251,6 +253,7 @@ public:
     // Refuelling (design note "Refuelling 2a")
     const ShipSpec* tankerHull = nullptr;      // the drone tanker's hull (the app sets the Carme); none: no tankers
     std::vector<Tanker> tankers;               // host
+    bool tankersEnabled = true;                // a tanker comes with each wave (if tankerHull is set)
     FuelLink fuel;                             // our ship's link, as receiver
     TetherSpec fuelLine;                       // its line (reach and rate from the supplier's port)
     int fuelEvents = 0;                        // counter: links made, for sound and the HUD (with fuel.ended for why one ended)
@@ -314,6 +317,7 @@ private:
     std::vector<Vec3> humanPositions() const;
     void stepDrones(double dt);
     void stepTankers(double dt);
+    Controls tankerControls(const Tanker& t, bool hold) const;
     void stepFuel(double dt);                  // our link: before the ships step, so the pull acts this step
     Ship* supplierShip(int id);
     Controls droneControls(Drone& d, const RemoteShip& self, double dt);
