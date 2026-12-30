@@ -41,7 +41,7 @@ Each is centred on its origin. Place it with `transform="translate(x y) scale(s)
 `hidden` (dashed: where a hull could go, or something inside), `note` (small text). Lines in `power`, `water`, `plasma` and `heat` get arrowheads, so draw them
 in the direction of flow. The colours mean functions, never finish: if you want to shade something, you are at a later stage.
 
-## Outlines (stage 2)
+## Outlines (stage 3)
 
 The same files and script, with `<!-- scale: 40 -->` in each header: that many units to the metre. The script draws a scale bar. Use
 the same scale in every sketch on a sheet, class `solid` for the shape, and stand `#pilot` beside it

@@ -87,4 +87,5 @@ def main():
     print(f"{path}\n(no PNG: install inkscape or rsvg-convert)")
 
 
-main()
+if __name__ == "__main__":
+    main()

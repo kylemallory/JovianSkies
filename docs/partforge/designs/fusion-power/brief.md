@@ -8,8 +8,8 @@
 
 | Piece | Does | Takes in | Gives out | Must be near / far from |
 |---|---|---|---|---|
-| Core | burns the fuel | water, start-up power | plasma, power, waste heat, neutrons | far from the crew, or shielded |
-| Nozzle | shapes the exhaust with magnets | plasma | thrust | clear space behind it; thrust through the centre of mass |
+| Core | burns the fuel | fuel (its own flask), start-up power | plasma, power, waste heat, neutrons | far from the crew, or shielded |
+| Nozzle | mixes in water, shapes the exhaust with magnets | plasma, water | thrust | clear space behind it; thrust through the centre of mass |
 | Duct | carries plasma, held off its walls by magnets | plasma | plasma | short is lighter |
 | Junction | joins or splits ducts | plasma | plasma | |
 | Shadow shield | stops neutrons one way | | a safe cone | between core and crew, close to the core |
@@ -20,9 +20,8 @@
 | Port | Carries | Width | Can it bend, move or be long? | Same port as |
 |---|---|---|---|---|
 | Plasma | core to duct, junction or nozzle | to settle at the outlines | the duct may be long; a swivel only at the nozzle | new: every core, duct, junction and nozzle shares it |
-| Water | tank to core | small | flexible, any length | |
-| Power | core to the ship | small | flexible, any length | |
-| Coolant | core to radiators | medium | flexible, short is better | |
+| Water | tank to nozzle, up to 16 kg/s for each core | 50 mm for each core | flexible, any length; never through the plasma port | |
+| Services | coolant out and back, power, data | four small sockets | in the collar of the plasma port: joining blocks connects them | new: on every plasma port |
 
 **Carries the load:** the nozzle pushes on the frame, not on the core. That is what lets the core sit anywhere.
 
@@ -62,5 +61,6 @@ About 1,500 triangles for a core with its nozzle, to be confirmed. Spend them on
 |---|---|---|---|
 | 2026-12-30 | before the brief | the nine one-piece drives are set aside | nose cone with no purpose; core and nozzle needn't be one unit. The three ways of holding the plasma (torus, mirror, pulse) may still suit the cores |
 | 2026-12-30 | 1, arrangements | A to D: one kit of core, duct, junction and nozzle, sharing one plasma port | E (ring core) fixes core and nozzle together; kept as a later special. F needs game code for nozzles that push sideways |
-| 2026-12-30 | 2, outlines | shown: drums, spindles, bricks. All 0.8 m plasma ports; small nozzle 2.4 m across, big one 4.8 m | "these look good, but are still very rough": asked for concept models before choosing |
-| 2026-12-30 | 2b, concept models | all three kits in 3D: drums hold a ring of plasma, spindles a column, bricks burn pellets with corner lasers. Unused plasma ports shut with an iris | waiting for a choice |
+| 2026-12-30 | 3, outlines | shown: drums, spindles, bricks. All 0.8 m plasma ports; small nozzle 2.4 m across, big one 4.8 m | "these look good, but are still very rough": asked for concept models before choosing |
+| 2026-12-30 | 3, concept models | all three kits in 3D: drums hold a ring of plasma, spindles a column, bricks burn pellets with corner lasers. Unused plasma ports shut with an iris | "these look good", but Kyle stepped back to see how the parts work first |
+| 2026-12-30 | 2A and 2B, how it works | drawn after the mockups, as the process now asks for them first. Water goes to the nozzle, not the core; a flask holds the fuel; services run through the port; drums get a service pack; a spindle's front is closed; a brick can have only one port | waiting for Kyle. Assumed: deuterium and helium-3 fuel |

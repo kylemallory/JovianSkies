@@ -1,0 +1,92 @@
+<!-- title: 2B. Inside a drum core -->
+<!-- text: A ring of plasma, held by magnets that wrap round it. 2.6 m across, 1.1 m thick. -->
+<!-- area: 660 480 -->
+<!-- part: 175 367 45 412 | Plasma ring | Fuel burns here, going round and round with no ends to leak from. | The flat, round shape. -->
+<!-- part: 118 162 45 142 | Ring magnets | Twelve loops hold the plasma away from the wall. | Twelve ribs over the rim and faces: the main feature. -->
+<!-- part: 220 214 292 187 | Start coil | Wound round the middle. Its jolt sets the ring moving and heats it. | A copper collar round each port. -->
+<!-- part: 141 306 45 337 | Exhaust slot | Peels plasma off the inside of the ring and turns it down the middle. | Nothing outside. -->
+<!-- part: 205 262 292 267 | Through-pipe | Carries the exhaust out. A drum stacked in front sends its own through too. | A port on both faces: this is why drums stack. -->
+<!-- part: 221 385 292 372 | Cooled wall | Catches light and stray particles; liquid metal in it takes the heat away. | A smooth body between the ribs, with a pipe ring. -->
+<!-- part: 127 72 45 72 | Cold box | Keeps the magnets a few degrees above absolute zero, or they stop working. | A finned box on the rim. -->
+<!-- part: 223 72 292 62 | Fuel flask | Shoots frozen grains of fuel into the ring. | A clip-in bottle on the rim. -->
+<!-- part: 480 72 575 47 | Control box | Trims the magnets thousands of times a second. | A box with status lights, by the flask. -->
+<!-- part: 520 447 590 452 | Mounts | Hold the core still. It doesn&#39;t push the ship. | Two light feet, opposite the boxes. -->
+<!-- finding: Drums now have a top: the boxes sit together as one service pack that must face outwards, where a hatch can reach it. The model has none. -->
+<!-- finding: The glow round the rim is style: the real wall would be solid. Kept as narrow windows between the ribs, or dropped, as you prefer. -->
+<path class="solid" d="M123 93H227L246 122V402L227 431H123L104 402V122z"/>
+<rect class="hotgas" x="104" y="222" width="142" height="80" rx="0"/>
+<ellipse class="coil" cx="175" cy="157" rx="60" ry="62"/>
+<ellipse cx="175" cy="157" rx="47" ry="50" fill="#fff" class="wall"/>
+<path class="hotgas" d="M149 194Q147 216 123 226H155Q167 216 167 194z"/>
+<ellipse class="hotgas" cx="175" cy="157" rx="33" ry="37"/>
+<ellipse cx="175" cy="157" rx="13" ry="16" fill="#8a3fd1"/>
+<rect class="coil" x="189" y="207" width="44" height="14" rx="3"/>
+<circle class="pipe-heat" cx="219" cy="175" r="5"/>
+<circle class="pipe-heat" cx="219" cy="139" r="5"/>
+<circle class="pipe-heat" cx="131" cy="175" r="5"/>
+<circle class="pipe-heat" cx="131" cy="139" r="5"/>
+<ellipse class="coil" cx="175" cy="367" rx="60" ry="62"/>
+<ellipse cx="175" cy="367" rx="47" ry="50" fill="#fff" class="wall"/>
+<path class="hotgas" d="M149 330Q147 308 123 298H155Q167 308 167 330z"/>
+<ellipse class="hotgas" cx="175" cy="367" rx="33" ry="37"/>
+<ellipse cx="175" cy="367" rx="13" ry="16" fill="#8a3fd1"/>
+<rect class="coil" x="189" y="303" width="44" height="14" rx="3"/>
+<circle class="pipe-heat" cx="219" cy="385" r="5"/>
+<circle class="pipe-heat" cx="219" cy="349" r="5"/>
+<circle class="pipe-heat" cx="131" cy="385" r="5"/>
+<circle class="pipe-heat" cx="131" cy="349" r="5"/>
+<path class="plasma" d="M155 262H70"/>
+<rect class="pipe-cold" x="107" y="55" width="44" height="36" rx="3"/>
+<rect class="brain" x="154" y="55" width="42" height="36" rx="3"/>
+<rect class="fuel" x="199" y="55" width="44" height="36" rx="16"/>
+<path class="fuelline" d="M219 91L197 130"/>
+<rect class="solid" x="157" y="431" width="36" height="24" rx="3"/>
+<text class="note" x="175" y="28" text-anchor="middle">cut through the side</text>
+<circle class="solid" cx="475" cy="262" r="169"/>
+<circle cx="475" cy="262" r="105" fill="none" stroke="#e9dcf7" stroke-width="66"/>
+<circle cx="475" cy="262" r="105" fill="none" stroke="#8a3fd1" stroke-width="16"/>
+<g transform="translate(475 262) rotate(15)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(45)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(75)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(105)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(135)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(165)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(195)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(225)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(255)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(285)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(315)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<g transform="translate(475 262) rotate(345)">
+<rect class="coil" x="50" y="-8" width="118" height="16" rx="3"/>
+</g>
+<circle cx="475" cy="262" r="152" fill="none" stroke="#d1462f" stroke-width="5"/>
+<circle class="coil" cx="475" cy="262" r="54"/>
+<circle class="hotgas" cx="475" cy="262" r="42"/>
+<rect class="pipe-cold" x="409" y="55" width="42" height="38" rx="3"/>
+<rect class="brain" x="453" y="55" width="44" height="38" rx="3"/>
+<rect class="fuel" x="499" y="55" width="42" height="38" rx="16"/>
+<rect class="solid" x="415" y="424" width="30" height="30" rx="3"/>
+<rect class="solid" x="505" y="424" width="30" height="30" rx="3"/>
+<text class="note" x="475" y="28" text-anchor="middle">seen from the end</text>

@@ -1,0 +1,46 @@
+<!-- title: 2B. Inside the nozzle -->
+<!-- text: Water and plasma mix here, and magnets turn the blast into a push. The big one: 4.8 m across, 3.2 m long. -->
+<!-- area: 650 480 -->
+<!-- part: 525 169 600 175 | Water ring | Sprays water into the plasma, which flashes it to plasma too. More water gives more push, and a slower exhaust. | A fat ring just ahead of the throat. -->
+<!-- part: 562 85 600 45 | Water pump | Feeds the ring: about 50 kg a second with three cores. It is also the thrust lever. | A pump and an 80 mm pipe at the throat: missing from the model. -->
+<!-- part: 462 163 435 85 | Throat magnet | The strongest. It squeezes the stream to its narrowest. | The thickest ring. -->
+<!-- part: 252 63 210 130 | Ring magnets | Let the stream widen in step, and are pushed forward by it: this is the thrust. | Four rings, wider and lighter towards the back. -->
+<!-- part: 370 369 380 305 | Struts | Carry the push from the rings to the ship, and the cold and power lines to the rings. | Eight struts, thick at the throat, thin at the mouth, with lines along them. -->
+<!-- part: 490 347 480 430 | Thrust mounts | Where the whole push enters the ship&#39;s frame. | The strongest-looking feet in the kit. -->
+<!-- part: 552 375 600 410 | Coolant pump and cold box | One takes away heat that the exhaust&#39;s light leaves in the rings; the other keeps the magnets cold. | Two units beside the throat, and a pipe down one strut. -->
+<!-- part: 260 235 260 305 | Exhaust | Touches nothing. Its colour follows its speed: warm when slow, violet when fast. | Open sides: a cage, not a bell. -->
+<!-- finding: The nozzle is more than rings: it needs a throat section with the water ring, two pumps and thrust mounts. That machinery is what makes it look like an engine. -->
+<!-- finding: The throat gets the detail, the mouth stays light and open. -->
+<path class="hotgas" d="M560 191H490L460 173L180 35V435L460 297L490 279H560z"/>
+<path class="solid" d="M476 135L174 3L170 13L470 149z"/>
+<rect class="coil" x="446" y="137" width="32" height="36" rx="3"/>
+<rect class="coil" x="382.25" y="118.75" width="19.5" height="21.5" rx="3"/>
+<rect class="coil" x="311.5" y="84.5" width="21" height="23" rx="3"/>
+<rect class="coil" x="240.75" y="50.25" width="22.5" height="24.5" rx="3"/>
+<rect class="coil" x="170" y="16" width="24" height="26" rx="3"/>
+<rect class="solid" x="472" y="99" width="34" height="48" rx="3"/>
+<rect class="pipe-water" x="512" y="155" width="26" height="28" rx="12"/>
+<path d="M518 185L492 213" stroke="#2a7fd4" stroke-width="2.5"/>
+<path d="M508 185L478 217" stroke="#2a7fd4" stroke-width="2.5"/>
+<path d="M498 185L464 221" stroke="#2a7fd4" stroke-width="2.5"/>
+<rect class="coil" x="544" y="161" width="16" height="24" rx="3"/>
+<path class="solid" d="M476 335L174 467L170 457L470 321z"/>
+<rect class="coil" x="446" y="297" width="32" height="36" rx="3"/>
+<rect class="coil" x="382.25" y="329.75" width="19.5" height="21.5" rx="3"/>
+<rect class="coil" x="311.5" y="362.5" width="21" height="23" rx="3"/>
+<rect class="coil" x="240.75" y="395.25" width="22.5" height="24.5" rx="3"/>
+<rect class="coil" x="170" y="428" width="24" height="26" rx="3"/>
+<rect class="solid" x="472" y="323" width="34" height="48" rx="3"/>
+<rect class="pipe-water" x="512" y="287" width="26" height="28" rx="12"/>
+<path d="M518 285L492 257" stroke="#2a7fd4" stroke-width="2.5"/>
+<path d="M508 285L478 253" stroke="#2a7fd4" stroke-width="2.5"/>
+<path d="M498 285L464 249" stroke="#2a7fd4" stroke-width="2.5"/>
+<rect class="coil" x="544" y="285" width="16" height="24" rx="3"/>
+<rect class="pipe-water" x="508" y="67" width="66" height="48" rx="14"/>
+<path class="water" d="M528 115V147"/>
+<path class="water" d="M620 91H582"/>
+<rect class="pipe-heat" x="510" y="353" width="60" height="32" rx="3"/>
+<path class="heat" d="M350 413L500 367"/>
+<path class="plasma" d="M625 235H568"/>
+<path class="plasma" d="M320 235H205"/>
+<text class="note" x="600" y="207" text-anchor="middle">from the core</text>

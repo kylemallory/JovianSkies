@@ -1,6 +1,6 @@
 # Fusion power: concept models of the three kits (drums, spindles, bricks), loose and built up. For choosing a direction only:
-# not game parts, no triangle budget. Sizes are those of ../2-outlines. +Z is forward; the exhaust leaves along -Z.
-#   ./build/sj_partforge preview docs/partforge/designs/fusion-power/2b-concept-models/kits.forge --part concept/drums-big
+# not game parts, no triangle budget. Sizes are those of ../3-outlines. +Z is forward; the exhaust leaves along -Z.
+#   ./build/sj_partforge preview docs/partforge/designs/fusion-power/3-concept-models/kits.forge --part concept/drums-big
 import "../../../../../tools/partforge/parts/lib/drive.forge"
 
 # ---- What all three kits share ----
