@@ -2779,6 +2779,12 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
             p.drawText(QRectF(o.x() - R, o.y() + R - 20, 2 * R, 18), Qt::AlignCenter, "partner beyond 25 m");
         }
         const double closing = -v.z;
+        // Their coupling behind ours (between our coupling and our ship): back off before it fouls the boom
+        const bool tooClose = rel.z < -0.05 && dist < 15;
+        if (tooClose) {
+            p.setFont(mono(22, true)); p.setPen(kRd);
+            p.drawText(QRectF(o.x() - R, o.y() - 22, 2 * R, 44), Qt::AlignCenter, "TOO CLOSE!");
+        }
         const double aim = w.boom.aimErr;
         const double roll = ph == P::Free ? boomRollError(me.q, pt.face.q) : w.boom.rollErr;
         const double x0 = 272, cw = (a.width() - x0 - 10 - 8) / 2;
@@ -2786,18 +2792,31 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         chip(p, QRectF(x0 + cw + 8, 52, cw, 40), "CLOSING / 0.5", fmt(closing, 2) + " m/s", norm(pt.relVel) < kCaptureSpeed ? 0 : 1);
         chip(p, QRectF(x0, 98, cw, 40), "ACROSS", fmt(lat, 2) + " m", 0);
         chip(p, QRectF(x0 + cw + 8, 98, cw, 40), "ANGLE  / 25°", fmt(aim, 1) + "°", aim < kCaptureCone ? 0 : 1);
-        chip(p, QRectF(x0, 144, cw, 40), "ROLL  (magnets fix it)", fmt(roll, 1) + "°", 0);
+        chip(p, QRectF(x0, 144, cw, 40), "ROLL", fmt(roll, 1) + "°", 0);
         QString st;
         int sl = 0;
         if (ph == P::Capture) st = "GAP " + fmt(w.boom.gap, 2) + " m";
         else if (ph == P::Locked) { st = "STRAIN " + fmt(w.boom.strain, 2) + " / 0.4"; sl = w.boom.strain > 0.25 ? 1 : 0; }
-        else st = pt.meetValid ? "BOTH REACHING" : dist < kCooperateRange ? "TURN TO FACE IT" : "CLOSE IN";
+        else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW DOWN" : "TURN TO FACE IT") : pt.tracking ? "IT POINTS AT YOU" : "CLOSE IN";
         chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
         p.setFont(mono(11)); p.setPen(kLbl);
-        const QString hint = ph == P::Locked ? "Locked. [L] lets go."
+        const QString hint = tooClose && ph == P::Free ? "Their coupling is behind ours: back away."
+                           : ph == P::Locked ? "Locked. [L] lets go."
                            : ph == P::Capture ? "Hold steady: the magnets pull it in and turn it to fit."
                            : "Put the ring and the cross in the middle, then close under 0.5 m/s.";
-        p.drawText(QRectF(x0, 194, a.width() - x0 - 10, 60), Qt::AlignLeft | Qt::TextWordWrap, hint);
+        p.drawText(QRectF(x0, 194, a.width() - x0 - 10, 48), Qt::AlignLeft | Qt::TextWordWrap, hint);
+        // The key: what the scope's marks are
+        const double ky = 252, kx = x0 + 10;
+        p.setFont(mono(11));
+        p.setPen(QPen(kWh, 2)); p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(kx, ky), 7, 7);
+        p.setPen(kLbl); p.drawText(QPointF(kx + 16, ky + 4), "where their coupling is");
+        p.setPen(QPen(kWh, 2));
+        p.drawLine(QPointF(kx - 6, ky + 16), QPointF(kx + 6, ky + 28)); p.drawLine(QPointF(kx + 6, ky + 16), QPointF(kx - 6, ky + 28));
+        p.setPen(kLbl); p.drawText(QPointF(kx + 16, ky + 26), "how far its face is turned");
+        p.setPen(QPen(kWh, 2));
+        for (int k = 0; k < 3; ++k) { const double t = (90 + 120 * k) * kDeg; p.drawLine(QPointF(kx, ky + 44) + QPointF(std::cos(t), -std::sin(t)) * 3, QPointF(kx, ky + 44) + QPointF(std::cos(t), -std::sin(t)) * 8); }
+        p.setPen(kLbl); p.drawText(QPointF(kx + 16, ky + 48), "their petals vs ours (roll)");
     } else {
         p.setFont(mono(12)); p.setPen(kLbl);
         QString msg;

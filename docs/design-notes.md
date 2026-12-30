@@ -4,6 +4,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: The coupling ahead of the cockpit; the tanker points at you; booms move smoothly (boom, third cut)
+
+Kyle flew the second cut: face-to-face locking and the tanker's attitude hold worked as hoped. Four refinements:
+
+- **Our coupling sits ahead of the cockpit** (Kyle: the boom is articulated, so it can be placed in front of the ship rather than straight out). On the Metis it rests on the centreline 3.5 m ahead and 0.8 m above the eye (about 13° above the reticle), facing ahead. Mating becomes: put their coupling in the reticle and close. The mount stays on the right tank: the coupling can't come down below the line of sight from there.
+- **The tanker's coupling points at yours** within 25 m (turning up to 60° from its out pose). Once the magnets hold, its boom moves halfway from where it was toward yours and turns to split the angle; ours closes onto its face. (The fixed meeting worked out from both out poses is gone.)
+- **Supplier booms come out to 75%** of their telescope, leaving room to reach further into the magnets' range.
+- **Every joint ramps:** each joint gains or loses rate over 0.5 s and slows in time to stop on its mark, so nothing jumps entering or leaving the magnets' hold (a sudden jerk would shear a real pole). Reaching for a coupling, joints may move twice the free rate (was six times, instantly).
+- **The resupply display has a key** for its marks, and warns TOO CLOSE when their coupling is behind ours (between our coupling and our ship).
+
 ### 2026-12-30: Couplings meet face to face; suppliers come out on request (boom, second cut)
 
 Kyle flew the first cut: the couplings locked crossed at 90 degrees, the depot's boom never moved to help, and judging the coupling in 3D on a flat screen was hard.

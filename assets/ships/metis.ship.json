@@ -12,7 +12,7 @@
     "note": "The game flies the Metis from core/ShipDesign.h until its data-built spec (flight block + part specs) is switched on."
   },
   "flight": {
-    "resupply_boom": {"stowed": {"boom.base_bend": -90}, "out": {"boom.base_bend": 90, "boom.extension": 0.8}},
+    "resupply_boom": {"stowed": {"boom.base_bend": -90}, "out": {"boom.base_swivel": 45.39, "boom.base_bend": 96.64, "boom.extension": 0.73, "boom.tip_swivel": 83.49, "boom.tip_bend": -45.77}},
     "control": "gimbal",
     "gimbal_root": "gimbal_outer",
     "cockpit": "pod",

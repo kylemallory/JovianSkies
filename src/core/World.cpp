@@ -411,40 +411,66 @@ bool World::supplierWanted(const Tanker& t, bool linked) const {
     return false;
 }
 
-bool World::supplierMeeting(const Tanker& t, bool linked, Frame& meet) const {
+namespace {
+Frame frameFacing(const Vec3& p, const Vec3& z) {
+    const Vec3 x = std::fabs(z.y) < 0.9 ? normalized(cross({0, 1, 0}, z)) : normalized(cross({1, 0, 0}, z));
+    return Frame{p, Quat::fromBasis(x, cross(z, x), z)};
+}
+}
+
+bool World::supplierTarget(Tanker& t, bool linked, Frame& target) {
     const BoomSpec& b = t.ship.spec->boom;
-    if (!b.present() || !t.boom.presented) return false;
+    if (!b.present() || !t.boom.presented) { t.boom.held = false; return false; }
     const Frame bodyW{t.ship.bodyOrigin(), t.ship.q};
-    const Frame theirOut = bodyW * boomFace(b, b.out);
-    const Vec3 theirNow = (bodyW * boomFace(b, t.boom.ch)).p;
-    double best = 1e18;
-    bool found = false;
-    // A receiving coupling (a boom on a port of type Fuel) out near ours: its out face and where its face is now, world
-    auto consider = [&](const ShipSpec& rs, const Frame& rbody, const BoomPose& now, bool coupled) {
-        if (!rs.boom.present() || rs.boom.port < 0 || rs.ports[size_t(rs.boom.port)].type != Port::Type::Fuel) return;
-        const Vec3 rNow = (rbody * boomFace(rs.boom, now)).p;
-        const double d = norm(rNow - theirOut.p);
-        const Frame rOut = rbody * boomFace(rs.boom, rs.boom.out);
-        // On our coupling (held by the magnets or locked: within their reach of it), always; otherwise only when
-        // close and near face to face
-        const bool held = coupled && norm(rNow - theirNow) < kCaptureRange * 1.5;
-        if (!held && (d >= kCooperateRange || boomAimError(rOut.q, theirOut.q) > kCaptureCone + 15)) return;
-        if (d >= best) return;
-        best = d;
-        found = true;
-        const Frame m = boomMeeting(rOut, theirOut);
-        meet = Frame{bodyW.q.conj().rotate(m.p - bodyW.p), bodyW.q.conj() * m.q};
-    };
+    const Frame theirOut = bodyW * boomFace(b, b.out), theirNow = bodyW * boomFace(b, t.boom.ch);
+    // The receiving couplings about: held on ours (captured or locked), or wanting resupply from us (targeting us, boom out)
+    struct Rc { const ShipSpec* spec; Frame body; BoomPose now; bool coupled, wants; };
+    std::vector<Rc> rcs;
+    auto receiving = [](const ShipSpec& rs) { return rs.boom.present() && rs.boom.port >= 0 && rs.ports[size_t(rs.boom.port)].type == Port::Type::Fuel; };
     if (hasBoom() && self.alive)
-        consider(*ship.spec, Frame{ship.bodyOrigin(), ship.q}, boom.ch,
-                 boom.partner == t.id && (boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked));
+        rcs.push_back({ship.spec, Frame{ship.bodyOrigin(), ship.q}, boom.ch,
+                       boom.partner == t.id && (boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked),
+                       focusId == t.id && wantsResupply()});
     for (const RemoteShip& r : remotes) {
-        if (r.drone || !r.st.alive || !r.spec || !r.vis.boomOn) continue;
-        BoomPose now{};
-        for (int k = 0; k < kBoomChannels; ++k) now[size_t(k)] = r.vis.boomCh[size_t(k)];
-        consider(*r.spec, Frame{r.pos, r.q}, now, linked);   // a guest's link to it (a guest's capture isn't sent; it is brief)
+        if (r.drone || !r.st.alive || !r.spec || !r.vis.boomOn || !receiving(*r.spec)) continue;
+        Rc c{r.spec, Frame{r.pos, r.q}, {}, false, r.focus == t.id && r.vis.wantsResupply};
+        for (int k = 0; k < kBoomChannels; ++k) c.now[size_t(k)] = r.vis.boomCh[size_t(k)];
+        // a guest's capture isn't sent (it is brief): its link to us is
+        c.coupled = linked && norm((c.body * boomFace(r.spec->boom, c.now)).p - theirNow.p) < kCaptureRange * 1.5;
+        rcs.push_back(c);
     }
-    return found;
+    const Rc* held = nullptr;
+    const Rc* near = nullptr;
+    double best = kTrackRange;
+    for (const Rc& c : rcs) {
+        if (c.coupled) { held = &c; break; }
+        const double d = norm((c.body * boomFace(c.spec->boom, c.now)).p - theirOut.p);
+        if (c.wants && d < best) { best = d; near = &c; }
+    }
+    auto toBody = [&](const Frame& w) { return Frame{t.ship.q.conj().rotate(w.p - bodyW.p), t.ship.q.conj() * w.q}; };
+    if (held) {
+        // Held: halfway from where it was when the hold began to the receiver's out face, turned to split the angle
+        if (!t.boom.held) { t.boom.held = true; t.boom.ref = boomFace(b, t.boom.ch); }
+        const Frame refW = bodyW * t.boom.ref;
+        const Frame rOut = held->body * boomFace(held->spec->boom, held->spec->boom.out);
+        const Frame rNow = held->body * boomFace(held->spec->boom, held->now);
+        const Vec3 z = normalized(theirNow.q.rotate({0, 0, 1}) - rNow.q.rotate({0, 0, 1}), theirNow.q.rotate({0, 0, 1}));
+        target = toBody(frameFacing((refW.p + rOut.p) * 0.5, z));
+        return true;
+    }
+    t.boom.held = false;
+    if (!near) return false;
+    // Pointing at the receiver's coupling, from its out place, turned at most kTrackLimit from its out pose
+    const Vec3 at = (near->body * boomFace(near->spec->boom, near->now)).p;
+    const Vec3 z0 = theirOut.q.rotate({0, 0, 1});
+    Vec3 z = normalized(at - theirOut.p, z0);
+    const double ang = std::acos(std::clamp(dot(z, z0), -1.0, 1.0));
+    if (ang > kTrackLimit * kDeg) {   // as far as it may turn toward it
+        const Vec3 axis = normalized(cross(z0, z), {1, 0, 0});
+        z = Quat::fromAxisAngle(axis, kTrackLimit * kDeg).rotate(z0);
+    }
+    target = toBody(frameFacing(theirOut.p, z));
+    return true;
 }
 
 bool World::supplierView(int id, SupplierView& v) const {
@@ -556,17 +582,9 @@ BoomPartner World::boomPartner() const {
         pt.face.p = ship.q.conj().rotate(pw - ship.bodyOrigin());
         pt.face.q = ship.q.conj() * v.portQ(k);
         pt.relVel = v.portVel(k) - ship.pointVel(boomFace(bs, boom.ch).p);
-        // The meeting both booms reach for, from both out faces (the supplier works out the same one: supplierMeeting)
-        const Frame bodyW{ship.bodyOrigin(), ship.q};
+        // Their coupling turned to point at ours (they do this within kTrackRange for a pilot who wants resupply)
         const Frame theirOut = Frame{v.origin, v.q} * boomFace(v.spec->boom, v.spec->boom.out);
-        const Frame myOut = bodyW * boomFace(bs, bs.out);
-        const bool held = boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked;
-        pt.meetValid = (held && norm(myFaceW - pw) < kCaptureRange * 1.5)   // on their coupling: always (as supplierMeeting)
-                    || (norm(myFaceW - theirOut.p) < kCooperateRange && boomAimError(myOut.q, theirOut.q) <= kCaptureCone + 15);
-        if (pt.meetValid) {
-            const Frame m = boomMeeting(myOut, theirOut);
-            pt.meet = Frame{ship.q.conj().rotate(m.p - bodyW.p), ship.q.conj() * m.q};
-        }
+        pt.tracking = focusId == id && wantsResupply() && norm(myFaceW - theirOut.p) < kTrackRange;
     }
     return pt;
 }
@@ -773,12 +791,13 @@ void World::stepTankers(double dt) {
             if (hold) c.podTarget = t.hold;
             t.ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
         }
-        // The boom (after the tanker has moved, so it and the pilots are at the same time): out while a pilot close by has it targeted (or is coupled), reaching to meet a receiving coupling
+        // The boom (after the tanker has moved, so it and the pilots are at the same time): out while a pilot close by wants
+        // it (or is coupled), pointing at their coupling, then meeting it
         {
             const bool want = supplierWanted(t, linked);
-            Frame meet;
-            const bool meeting = supplierMeeting(t, linked, meet);
-            if (t.ship.spec->boom.present()) stepSupplierBoom(t.ship.spec->boom, t.boom, want, meeting ? &meet : nullptr, dt);
+            Frame target;
+            const bool reach = supplierTarget(t, linked, target);
+            if (t.ship.spec->boom.present()) stepSupplierBoom(t.ship.spec->boom, t.boom, want, reach ? &target : nullptr, dt);
             else { t.boom.out = want; t.boom.presented = want; }
         }
         r->pos = t.ship.bodyOrigin();

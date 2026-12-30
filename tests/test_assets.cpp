@@ -416,7 +416,8 @@ static void testFuelPorts() {
     for (const sj::Port& p : s.ports) if (p.type == sj::Port::Type::FuelSupply) drogue = &p;
     CHECK(drogue);
     if (!drogue) return;
-    CHECK(drogue->pos.y < -10 && drogue->pos.z < -18);    // the boom out (lowered and extended); stowed it lies along the truss
+    std::printf("  carme coupling out at (%.2f %.2f %.2f)\n", drogue->pos.x, drogue->pos.y, drogue->pos.z);
+    CHECK(drogue->pos.y < -9 && drogue->pos.z < -15);     // the boom out (lowered, telescope at 75%); stowed it lies along the truss
     CHECK(drogue->dir.y < -0.3 && drogue->dir.z < -0.7);
     CHECK(drogue->reach == 20 && drogue->rate == 25);
     // The depot: a station (no drives needed), its boom hanging underneath facing down, all its water to give
@@ -429,7 +430,7 @@ static void testFuelPorts() {
     CHECK(ds.station && ds.cargoWater == ds.propMax && ds.propMax >= 70000);
     const sj::Port* hose = nullptr;
     for (const sj::Port& p : ds.ports) if (p.type == sj::Port::Type::FuelSupply) hose = &p;
-    CHECK(hose && hose->reach == 20 && hose->rate == 40 && hose->dir.y < -0.99 && hose->pos.y < -20);
+    CHECK(hose && hose->reach == 20 && hose->rate == 40 && hose->dir.y < -0.99 && hose->pos.y < -16);   // telescope at 75%
 }
 
 // The resupply boom: the core's chain puts the coupling's face exactly where the assembled mesh does, for random poses
@@ -472,11 +473,12 @@ static void testResupplyBoom() {
                     s.ports[size_t(b.port)].dir.y, s.ports[size_t(b.port)].dir.z, b.extLength);
         CHECK(worst < 1e-4);
         if (m->def->id == "metis") {
-            CHECK(out.q.rotate({0, 0, 1}).z > 0.99 && out.p.z > st.p.z + 3);   // out: straight ahead, in front of the stowed coupling
-            // Reach a point 1 m to the side of the out pose, aimed 20 degrees off ahead
+            // out: facing straight ahead, on the centreline in front of the pod (0.8 m above the eye, 3.5 m ahead)
+            CHECK(out.q.rotate({0, 0, 1}).z > 0.999 && std::fabs(out.p.x) < 0.01 && std::fabs(out.p.y - 0.8) < 0.01 && std::fabs(out.p.z - 3.5) < 0.01);
+            // Reach a point half a metre off the out pose, aimed 10 degrees off ahead
             sj::BoomPose c = b.out;
-            const sj::Vec3 target = out.p + sj::Vec3{1.0, -0.5, -1.0};
-            const sj::Vec3 aim = sj::normalized(sj::Vec3{std::sin(20 * sj::kDeg), 0, std::cos(20 * sj::kDeg)});
+            const sj::Vec3 target = out.p + sj::Vec3{-0.4, 0.2, -0.3};
+            const sj::Vec3 aim = sj::normalized(sj::Vec3{std::sin(10 * sj::kDeg), 0, std::cos(10 * sj::kDeg)});
             double miss = 1;
             for (int k = 0; k < 6 && miss > 1e-3; ++k) miss = sj::boomSolve(b, c, target, aim);
             const sj::Frame got = sj::boomFace(b, c);
@@ -485,7 +487,8 @@ static void testResupplyBoom() {
             CHECK(miss < 0.005 && aimErr < 0.5);
             sj::BoomPose far = b.out;
             const double shortBy = sj::boomSolve(b, far, out.p + sj::Vec3{0, 0, 8}, {0, 0, 1}, 20);
-            CHECK(shortBy > 7 && shortBy < 8.5 && far[sj::kExtension] > 0.99);
+            std::printf("  metis 8 m ahead of out: %.2f m short\n", shortBy);
+            CHECK(shortBy > 6 && shortBy < 8 && far[sj::kExtension] > 0.99);
             // Roll: our coupling against one turned 180 about Y and then 50 degrees: the error is the 50, wrapped to the nearest petal
             const sj::Quat theirs = got.q * sj::Quat::fromAxisAngle({0, 1, 0}, sj::kPi) * sj::Quat::fromAxisAngle({0, 0, 1}, 50 * sj::kDeg);
             const double re = sj::boomRollError(got.q, theirs);

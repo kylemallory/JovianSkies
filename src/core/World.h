@@ -268,11 +268,13 @@ public:
         bool presented() const { return boom >= 0.99; }
     };
     bool supplierView(int id, SupplierView& v) const;
-    // Host: whether a supplier's boom is wanted out (a pilot inside kPresentRange has it targeted, or is coupled), and the
-    // meeting its boom reaches for (its body frame), if a receiving coupling is within kCooperateRange of it.
+    // Host: whether a supplier's boom is wanted out (a pilot inside kPresentRange has it targeted with their boom out, or
+    // is coupled).
     bool supplierWanted(const Tanker& t, bool linked) const;
     bool wantsResupply() const;   // ours: the boom out (or a line asked for with a probe)
-    bool supplierMeeting(const Tanker& t, bool linked, Frame& meet) const;   // linked: a guest is on its line
+    // Host: where a supplier's boom face should go (its body frame, +Z its facing): pointing at a wanting receiver's coupling
+    // within kTrackRange, or meeting a held one halfway. False: hold the out pose. linked: a guest is on its line.
+    bool supplierTarget(Tanker& t, bool linked, Frame& target);
     // Host: a guest's fuel link, as its pilot reports it: the line's pull on that pilot (the supplier takes the
     // opposite until the next report) and what moved since the last one, taken from the supplier's stock
     void remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, double water, int rounds);

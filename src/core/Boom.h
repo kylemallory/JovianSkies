@@ -61,32 +61,32 @@ inline constexpr double kRecoverApart = 1.0;    // m apart...
 inline constexpr double kRecoverTime = 3.0;     // ...for this long, and a free boom straightens back
 inline constexpr double kBoomTurnRate = 30;     // deg/s, free
 inline constexpr double kBoomExtendRate = 0.25; // per s, free (0..1)
-inline constexpr double kBoomFastFactor = 6;    // captured or locked, the hinges follow the coupling this much faster
+inline constexpr double kBoomFastFactor = 2;    // reaching for a coupling, the joints may move this much faster
+inline constexpr double kBoomRampTime = 0.5;    // s from still to full rate (and back): no joint starts or stops at once
 inline constexpr double kCaptureCone = 25;      // deg off face to face: further off and the magnets don't take hold
 inline constexpr double kLockAim = 2;           // deg: the couplings lock only this near face to face
-inline constexpr double kCooperateRange = 3;    // m: a supplier's boom reaches to meet a receiving coupling this close to it
 inline constexpr double kPresentRange = 75;     // m: a supplier's boom comes out for a pilot this close who has it targeted
+inline constexpr double kTrackRange = 25;       // m: within this, a supplier's coupling turns to point at the receiver's
+inline constexpr double kTrackLimit = 60;       // deg it turns from its out pose to do so, at most
 
 double boomAimError(const Quat& mine, const Quat& theirs);   // deg between our face's +Z and their face's -Z (0: face to face)
-// Where two couplings meet, from both booms' out faces in one frame: halfway between them, its +Z on the line both share
-// (the first one's facing). Each boom turns half the difference, so neither has to bend the whole way.
-Frame boomMeeting(const Frame& mine, const Frame& theirs);
-
-// A supplier's boom (tankers, the depot): stowed until a pilot wants it, then out and held there, reaching to meet a
-// receiving coupling once one comes close.
+// A supplier's boom (tankers, the depot): stowed until a pilot wants it, then out. Within kTrackRange its coupling turns to
+// point at the receiver's; once the magnets hold one, it moves halfway to it and turns to split the angle.
 struct SupplierBoom {
-    BoomPose ch{};
+    BoomPose ch{}, vel{};       // pose, and each joint's rate (per s)
     bool out = false;           // wanted out (coming out or out)
-    bool presented = false;     // has reached its out pose: it can be coupled (stays so while it reaches to meet one)
-    bool reaching = false;      // moving to meet a coupling
+    bool presented = false;     // has reached its out pose: it can be coupled (stays so while it moves for one)
+    bool reaching = false;      // moving for a coupling (pointing at it, or meeting it)
+    bool held = false;          // a coupling is held on it (captured or locked)
+    Frame ref;                  // its face when the hold began (body frame): it meets the receiver halfway from here
 };
-// meet: the meeting in the supplier's body frame (its face goes to meet.p, facing meet's -Z); null: hold the out pose.
-void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Frame* meet, double dt);
+// target: where its face should go and face (+Z), in its body frame; null: its out pose (or stowed).
+void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Frame* target, double dt);
 double boomDeployed(const BoomSpec& b, const BoomPose& ch);   // 0 stowed .. 1 out
 
 struct BoomState {
     enum class Phase { Free, Capture, Locked, Recover };
-    BoomPose ch{};
+    BoomPose ch{}, vel{};        // pose, and each joint's rate (per s)
     bool extended = false;       // the pilot wants it out
     Phase phase = Phase::Free;
     double gap = 0;              // m the magnets hold the faces apart (Capture)
@@ -103,8 +103,7 @@ struct BoomPartner {
     int id = -1, port = -1;
     Frame face;
     Vec3 relVel;                 // its face's velocity less ours, m/s
-    bool meetValid = false;      // both booms reach for this meeting (boomMeeting of the two out faces), our body frame
-    Frame meet;
+    bool tracking = false;       // its coupling is turned to point at ours (within kTrackRange)
 };
 struct BoomEvents { bool captured = false, locked = false, lost = false; };
 

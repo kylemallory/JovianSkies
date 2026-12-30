@@ -437,9 +437,10 @@ static void testBoomCapture() {
     CHECK(w.fuel.state == FuelLink::State::Broken && w.fuel.ended == FuelLink::End::Broke);
     w.step(1.0 / 240, c);
     CHECK(w.boom.phase == BoomState::Phase::Recover);
+    for (int i = 0; i < 240 * 1; ++i) w.step(1.0 / 240, c);   // it slows to a stop (no joint stops at once)...
     const BoomPose held = w.boom.ch;
-    for (int i = 0; i < 240 * 2; ++i) w.step(1.0 / 240, c);
-    CHECK(w.boom.ch == held);   // holds where it was until 3 s apart
+    for (int i = 0; i < 240 * 1; ++i) w.step(1.0 / 240, c);
+    CHECK(w.boom.ch == held);   // ...and holds there until 3 s apart
     for (int i = 0; i < 240 * 12; ++i) w.step(1.0 / 240, c);
     std::printf("  then straightened: phase %d, bend %.1f, ext %.2f\n", int(w.boom.phase), w.boom.ch[kBaseBend], w.boom.ch[kExtension]);
     CHECK(w.boom.phase == BoomState::Phase::Free && std::fabs(w.boom.ch[kBaseBend] - 90) < 0.5 && std::fabs(w.boom.ch[kExtension] - 0.8) < 0.01);
@@ -471,12 +472,13 @@ static int stageBoomTanker(QuietWorld& w, const ShipSpec& recv, const ShipSpec& 
     return int(w.tankers.size()) - 1;
 }
 
-// The couplings must come face to face: 60 degrees off, the magnets don't take hold; 30 off, the tanker's boom reaches to
-// meet ours (each turning half), the magnets take hold, and they lock square (within 2 degrees).
+// The couplings must come face to face. The tanker's coupling turns (up to 60 degrees) to point at ours: 100 degrees off,
+// it can't turn far enough and the magnets don't take hold; 30 off, it points at ours, the magnets take hold, both booms
+// meet, and they lock square (within 2 degrees).
 static void testBoomAlign() {
     const ShipSpec& tank = testBoomTanker();
     const ShipSpec& recv = testBoomReceiver();
-    for (double tilt : {60.0, 30.0}) {
+    for (double tilt : {100.0, 30.0}) {
         QuietWorld w;
         const int i = stageBoomTanker(w, recv, tank, 0.6, tilt, 10);
         CHECK(i >= 0);
@@ -484,8 +486,18 @@ static void testBoomAlign() {
         Controls c = holdAttitude(w.ship);
         double aimAtCapture = -1;
         const BoomPose tank0 = w.tankers[size_t(i)].boom.ch;
+        BoomPose v0 = w.boom.vel, tv0 = w.tankers[size_t(i)].boom.vel;
+        double worstAcc = 0;   // the most any joint's rate changed in a second, over its ramp limit (1: at the limit)
+        auto ramp = [&](const BoomPose& a, const BoomPose& b) {
+            for (int k = 0; k < kBoomChannels; ++k) {
+                const double lim = (k == kExtension ? kBoomExtendRate : kBoomTurnRate) * kBoomFastFactor / kBoomRampTime;
+                worstAcc = std::max(worstAcc, std::fabs(b[size_t(k)] - a[size_t(k)]) * 240 / lim);
+            }
+        };
         for (int k = 0; k < 240 * 10 && w.boom.phase != BoomState::Phase::Locked; ++k) {
             w.step(1.0 / 240, c);
+            ramp(v0, w.boom.vel); ramp(tv0, w.tankers[size_t(i)].boom.vel);
+            v0 = w.boom.vel; tv0 = w.tankers[size_t(i)].boom.vel;
             if (aimAtCapture < 0 && w.boom.phase == BoomState::Phase::Capture) aimAtCapture = w.boom.aimErr;
         }
         const Tanker& t = w.tankers[size_t(i)];
@@ -494,9 +506,10 @@ static void testBoomAlign() {
         const Frame me = boomFace(recv.boom, w.boom.ch);
         const Quat theirs = t.ship.q * boomFace(tank.boom, t.boom.ch).q;
         const double aim = boomAimError(w.ship.q * me.q, theirs);
-        std::printf("  tilted %.0f deg: phase %d, aim at capture %.1f, now %.2f deg, tanker boom moved %.1f, reaching %d\n", tilt, int(w.boom.phase),
-                    aimAtCapture, aim, moved, int(t.boom.reaching));
-        if (tilt > 45) CHECK(w.boom.phase == BoomState::Phase::Free && !t.boom.reaching && moved < 1e-9);
+        std::printf("  tilted %.0f deg: phase %d, aim at capture %.1f, now %.2f deg, tanker boom moved %.1f, reaching %d; worst joint acceleration %.2f of its limit\n",
+                    tilt, int(w.boom.phase), aimAtCapture, aim, moved, int(t.boom.reaching), worstAcc);
+        CHECK(worstAcc <= 1.0001);   // no joint jumps: every one ramps its rate up and down
+        if (tilt > 90) CHECK(w.boom.phase == BoomState::Phase::Free && aimAtCapture < 0 && aim > kCaptureCone);
         else {
             CHECK(t.boom.reaching && moved > 2);
             CHECK(aimAtCapture >= 0 && aimAtCapture < kCaptureCone);

@@ -97,14 +97,6 @@ double boomAimError(const Quat& mine, const Quat& theirs) {
     return std::acos(std::clamp(-dot(mine.rotate({0, 0, 1}), theirs.rotate({0, 0, 1})), -1.0, 1.0)) / kDeg;
 }
 
-Frame boomMeeting(const Frame& mine, const Frame& theirs) {
-    const Vec3 a = mine.q.rotate({0, 0, 1}), b = theirs.q.rotate({0, 0, 1});
-    Vec3 z = a - b;
-    z = norm(z) > 1e-9 ? normalized(z) : a;
-    const Vec3 x = std::fabs(z.y) < 0.9 ? normalized(cross({0, 1, 0}, z)) : normalized(cross({1, 0, 0}, z));
-    return Frame{(mine.p + theirs.p) * 0.5, Quat::fromBasis(x, cross(z, x), z)};
-}
-
 double boomDeployed(const BoomSpec& b, const BoomPose& ch) {
     double f = 1;
     for (int k = 0; k < kBoomChannels; ++k) {
@@ -115,28 +107,36 @@ double boomDeployed(const BoomSpec& b, const BoomPose& ch) {
 }
 
 namespace {
-void moveToward(const BoomSpec& b, BoomPose& ch, const BoomPose& want, double dt, double factor) {
+// Each joint toward its wanted value: up to the rate, gaining or losing at most rate / kBoomRampTime per second, and
+// slowing in time to stop there (a real boom can't start or stop at once; a sudden jerk would shear the pole).
+void moveToward(const BoomSpec& b, BoomPose& ch, BoomPose& vel, const BoomPose& want, double dt, double factor) {
     for (int k = 0; k < kBoomChannels; ++k) {
-        const double rate = (k == kExtension ? kBoomExtendRate : kBoomTurnRate) * factor * dt;
-        ch[size_t(k)] = std::clamp(ch[size_t(k)] + std::clamp(want[size_t(k)] - ch[size_t(k)], -rate, rate), b.lo[size_t(k)], b.hi[size_t(k)]);
+        const size_t i = size_t(k);
+        const double rate = (k == kExtension ? kBoomExtendRate : kBoomTurnRate) * factor, acc = rate / kBoomRampTime;
+        const double err = want[i] - ch[i];
+        const double vWant = std::copysign(std::min({rate, std::sqrt(2 * acc * std::fabs(err)), std::fabs(err) / dt}), err);
+        vel[i] += std::clamp(vWant - vel[i], -acc * dt, acc * dt);
+        ch[i] += vel[i] * dt;
+        if (ch[i] < b.lo[i] || ch[i] > b.hi[i]) { ch[i] = std::clamp(ch[i], b.lo[i], b.hi[i]); vel[i] = 0; }
     }
 }
 }
 
-void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Frame* meet, double dt) {
+void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Frame* target, double dt) {
     s.out = wantOut;
-    if (!wantOut) s.presented = false;
-    s.reaching = wantOut && s.presented && meet;
+    if (!wantOut) s.presented = s.held = false;
+    s.reaching = wantOut && s.presented && target;
     BoomPose want = wantOut ? b.out : b.stowed;
     if (s.reaching) {
         want = s.ch;
-        boomSolve(b, want, meet->p, meet->q.rotate({0, 0, -1}));
+        boomSolve(b, want, target->p, target->q.rotate({0, 0, 1}));
         want[kTipRoll] = s.ch[kTipRoll];   // the receiver turns its coupling to fit
     }
-    moveToward(b, s.ch, want, dt, s.reaching ? kBoomFastFactor : 1);
+    moveToward(b, s.ch, s.vel, want, dt, s.reaching ? kBoomFastFactor : 1);
     if (wantOut && !s.presented) {
         bool there = true;
-        for (int k = 0; k < kBoomChannels; ++k) there = there && std::fabs(s.ch[size_t(k)] - b.out[size_t(k)]) < (k == kExtension ? 0.005 : 0.5);
+        for (int k = 0; k < kBoomChannels; ++k)
+            there = there && std::fabs(s.ch[size_t(k)] - b.out[size_t(k)]) < (k == kExtension ? 0.005 : 0.5) && std::fabs(s.vel[size_t(k)]) < (k == kExtension ? 0.01 : 1);
         s.presented = there;
     }
 }
@@ -147,7 +147,7 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
     const double dist = pt.valid ? norm(pt.face.p - me.p) : 1e30;
     switch (s.phase) {
     case BoomState::Phase::Free:
-        moveToward(b, s.ch, s.extended ? b.out : b.stowed, dt, 1);
+        moveToward(b, s.ch, s.vel, s.extended ? b.out : b.stowed, dt, 1);
         if (pt.valid) s.aimErr = boomAimError(me.q, pt.face.q);
         if (s.extended && pt.valid && dist < kCaptureRange && norm(pt.relVel) < kCaptureSpeed && s.aimErr < kCaptureCone) {
             s.phase = BoomState::Phase::Capture;
@@ -161,19 +161,14 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
     case BoomState::Phase::Locked: {
         if (!pt.valid || pt.id != s.partner || pt.port != s.partnerPort) { s.phase = BoomState::Phase::Recover; s.apart = 0; ev.lost = true; break; }
         if (s.phase == BoomState::Phase::Capture) s.gap = std::max(0.0, s.gap - kPullSpeed * dt);
-        // Both booms reach for the meeting (each turning half the difference); without one, ours goes to their face
+        // Ours goes face to face with theirs, the gap apart (theirs meanwhile comes halfway and turns to split the angle)
         const double gap = s.phase == BoomState::Phase::Locked ? 0.0 : s.gap;
         BoomPose want = s.ch;
-        if (pt.meetValid) {   // facing along the meeting's axis, to where their face is (theirs may fall short of the meeting)
-            const Vec3 axis = pt.meet.q.rotate({0, 0, 1});
-            boomSolve(b, want, pt.face.p - axis * gap, axis);
-        } else {
-            const Vec3 n = pt.face.q.rotate({0, 0, 1});
-            boomSolve(b, want, pt.face.p + n * gap, n * -1.0);
-        }
+        const Vec3 n = pt.face.q.rotate({0, 0, 1});
+        boomSolve(b, want, pt.face.p + n * gap, n * -1.0);
         s.rollErr = boomRollError(boomFace(b, want).q, pt.face.q);
         want[kTipRoll] = std::clamp(want[kTipRoll] + s.rollErr, b.lo[kTipRoll], b.hi[kTipRoll]);
-        moveToward(b, s.ch, want, dt, kBoomFastFactor);
+        moveToward(b, s.ch, s.vel, want, dt, kBoomFastFactor);
         const Frame f = boomFace(b, s.ch);
         const double d = norm(pt.face.p - f.p);
         s.rollErr = boomRollError(f.q, pt.face.q);
@@ -185,6 +180,7 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
         break;
     }
     case BoomState::Phase::Recover:
+        moveToward(b, s.ch, s.vel, s.ch, dt, 1);   // coming to a stop where it is (not all at once)
         s.apart = dist > kRecoverApart ? s.apart + dt : 0;
         if (s.apart >= kRecoverTime) { s.phase = BoomState::Phase::Free; s.partner = s.partnerPort = -1; }
         break;

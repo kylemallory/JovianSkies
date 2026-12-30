@@ -534,7 +534,7 @@ void GameWindow::registerCommands() {
                      if (!world_.authority) return QString("error: only the host places tankers");
                      if (a.contains("coupling")) {
                          const int ci = int(a.indexOf("coupling"));
-                         const double d = a.isEmpty() || a[0] == "coupling" || a[0] == "depot" ? 2.0 : std::clamp(a[0].toDouble(), 0.2, 50.0);
+                         const double d = a.isEmpty() || a[0] == "coupling" || a[0] == "depot" ? 2.0 : std::clamp(a[0].toDouble(), -10.0, 50.0);   // negative: behind ours (testing the warning)
                          const int id = world_.addTankerAtCoupling(d, a.contains("depot"), a.value(ci + 1).toDouble(), a.value(ci + 2).toDouble());
                          if (id < 0) return QString("error: needs a boom on our hull and on the supplier");
                          lockTarget(id);   // targeted, so its boom stays out

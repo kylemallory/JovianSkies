@@ -12,7 +12,7 @@
     "cargo_water_kg": 18000
   },
   "flight": {
-    "resupply_boom": {"stowed": {"boom.base_bend": 90}, "out": {"boom.base_bend": 55, "boom.extension": 1}},
+    "resupply_boom": {"stowed": {"boom.base_bend": 90}, "out": {"boom.base_bend": 55, "boom.extension": 0.75}},
     "control": "fixed",
     "cockpit": "pod",
     "g_limits": {
