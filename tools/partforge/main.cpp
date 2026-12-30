@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
         if (cl.isSet(budget)) in.budget = int(number(cl.value(budget)));
         if (cl.isSet(density)) in.density = number(cl.value(density));
         if (cl.isSet(facet)) in.facet = number(cl.value(facet));
-        auto make = [](const Program& p, const QString& id) { return meshPart(p.build(id)); };
+        auto make = [](const Program& p, const QString& id) { return buildPart(p, id); };
         if (pos[1].endsWith(".obj", Qt::CaseInsensitive)) {   // any mesh on the same sheet, to compare with
             if (pos[0] != "sheet") throw Error("only `sheet` takes an .obj");
             Materials own;

@@ -123,6 +123,7 @@ public:
     std::vector<JointRec> joints;
     std::vector<IkRec> iks;
 
+    double coarse = 1;            // see Program::build
     void run(const QString& id) {
         const Program::Component& c = prog_->comps_.at(id);
         out.id = id;
@@ -447,7 +448,8 @@ private:
         k.vis = c.vis;
         if (s.name == "block") {
             const Vec3 z = a.needVec("size");
-            const double ch = a.least0("chamfer", 0);
+            const bool plain = out.density * coarse <= 0.5 && a.num("fixed", 0) == 0;   // the chamfers are most of a block's triangles: 44 against 12
+            const double given = a.least0("chamfer", 0), ch = plain ? 0 : given;
             a.done(false);
             if (std::min({z.x, z.y, z.z}) <= 0) throw Error(s.loc, "size= must be more than 0");
             const MeshData m = gen::chamferBox(float(z.x), float(z.y), float(z.z), float(ch));
@@ -462,9 +464,9 @@ private:
         }
         // As drawn at density 1. A corner-section's sides stay a multiple of four, and nothing round goes below five
         int sides = std::clamp(int(a.num("sides", 12)), 3, 96);
-        if (a.num("fixed", 0) == 0 && out.density != 1) {
+        if (const double dense = out.density * coarse; a.num("fixed", 0) == 0 && dense != 1) {
             const int unit = a.has("corner") ? 4 : 1, least = std::min(sides, a.has("corner") ? 8 : 5);
-            sides = std::clamp(int(std::lround(sides * out.density / unit)) * unit, least, 192);
+            sides = std::clamp(int(std::lround(sides * dense / unit)) * unit, least, 192);
         }
         const bool inside = a.num("inside", 0) != 0;   // seen from within: a well, a duct, a nozzle's bore
         if (s.name == "turn") {
@@ -674,7 +676,7 @@ void Program::read(const QString& file, bool top, const Loc& from) {
     }
 }
 
-PartModel Program::build(const QString& id) const {
+PartModel Program::build(const QString& id, double coarse) const {
     if (!comps_.count(id)) throw Error("no part \"" + id + "\"");
     std::map<QString, Runner::AnchorRec> known;
     std::map<QString, Vec3> pose = in_.pose;
@@ -682,6 +684,7 @@ PartModel Program::build(const QString& id) const {
     auto settle = [&] {
         for (int i = 0;; ++i) {
             Runner r(*this, known, pose, i >= 6);
+            r.coarse = coarse;
             r.run(id);
             bool same = r.anchors.size() == known.size();
             for (const auto& [n, a] : r.anchors) { const auto it = known.find(n); same = same && it != known.end() && norm(it->second.pos - a.pos) < 1e-9; }
@@ -725,6 +728,7 @@ PartModel Program::build(const QString& id) const {
     }
     {   // the final run: any name that still isn't known is an error
         Runner f(*this, known, pose, true);
+        f.coarse = coarse;
         f.run(id);
         if (miss > 1e-3) f.out.warnings.push_back(QString("ik: the tip stops %1 mm short of its target").arg(miss * 1000, 0, 'f', 1));
         for (const auto& [n, v] : in_.pose) if (std::none_of(f.joints.begin(), f.joints.end(), [&n = n](const auto& j) { return j.name == n; })) throw Error("no joint \"" + n + "\" to pose");
@@ -779,6 +783,14 @@ static void addTriangles(Built& b, const std::vector<Mesh::Tri>& tris, const Xf&
     }
 }
 
+int PartModel::fixedTriangles() const {
+    MeshData glass;
+    for (const Screen& q : screens) addScreen(glass, q);
+    int n = glass.count() / 3;
+    for (const Skin& k : skins) n += int(k.tris.size());
+    return n;
+}
+
 Built meshPart(const PartModel& p) {
     Built b;
     b.part = p;
@@ -797,17 +809,15 @@ Built meshPart(const PartModel& p) {
     for (size_t i = 0; i < N; ++i) if (!why[i].empty()) throw Error(p.bodies[i].loc, QString("body %1: %2").arg(p.bodies[i].name, QString::fromStdString(why[i])));
     if (p.budget > 0) {   // over budget: every body gives up the same proportion of its accuracy, a step at a time,
                           // up to about six times its tolerance: beyond that shapes collapse, and the design should change instead
-        MeshData glass;
-        for (const Screen& q : p.screens) addScreen(glass, q);
-        int fixed = glass.count() / 3, total = 0;   // skins and screens have the triangles they were given
-        for (const Skin& k : p.skins) fixed += int(k.tris.size());
+        const int fixed = p.fixedTriangles();
+        int total = 0;
         for (int step = 0;; ++step) {
             total = fixed;
             for (const auto& j : jobs) total += j->triangles();
             if (total <= p.budget || step == 8) break;
             each([&](size_t i) { jobs[i]->loosen(1.25); });
         }
-        if (total > p.budget) b.part.warnings.push_back(QString("over the triangle budget: %1, asked for %2 (%3 of them are in turn, loft, block and screen, which the budget can't reduce)").arg(total).arg(p.budget).arg(fixed));
+        if (total > p.budget) b.part.warnings.push_back(QString("over the triangle budget: %1, asked for %2. This is as coarse as it goes: to go lower, leave things out").arg(total).arg(p.budget));
     }
     std::vector<Mesh> meshes(N);
     each([&](size_t i) { meshes[i] = jobs[i]->finish(); });
@@ -834,6 +844,23 @@ Built meshPart(const PartModel& p) {
     }
     if (first) throw Error("part " + p.id + " has no geometry");
     return b;
+}
+
+Built buildPart(const Program& p, const QString& id) {
+    Built b = meshPart(p.build(id));
+    const int budget = b.part.budget, bodies = b.triangles - b.part.fixedTriangles();
+    if (budget <= 0 || b.triangles <= budget) return b;
+    // The bodies have given what they can. Building the model again is quick (it is the meshing that takes time), so look for the
+    // finest skins that fit
+    PartModel m, best = b.part;
+    int least = b.part.fixedTriangles();
+    for (double coarse : {0.85, 0.7, 0.6, 0.5, 0.42, 0.35, 0.28, 0.22, 0.16, 0.1}) {
+        m = p.build(id, coarse);
+        const int n = m.fixedTriangles();
+        if (n < least) { least = n; best = m; }
+        if (n + bodies <= budget) break;
+    }
+    return least < b.part.fixedTriangles() ? meshPart(best) : b;
 }
 
 } // namespace forge

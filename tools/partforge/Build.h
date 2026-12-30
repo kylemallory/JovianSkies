@@ -50,6 +50,7 @@ struct PartModel {
     std::vector<std::pair<QString, Value>> specs;   // a number, a vector or text
     int budget = 0;                      // most triangles the whole part may have; 0: whatever the tolerances need
     double density = 1;                  // scales every surface's triangles, about in proportion: bodies' tolerances, turns' and lofts' sides
+    int fixedTriangles() const;          // in skins and screens
     double facet = 0;                    // 0: smooth, as drawn. 1: flat facets and chamfers
     struct Slider { QString param; double min = 0, max = 1, step = 0, value = 0; };
     std::vector<Slider> sliders;         // params the part offers for tuning by hand
@@ -77,7 +78,7 @@ public:
     void tune(const BuildInputs& in) { in_ = in; }   // for the next build()
     void load(const QString& file);              // the file to build: its `part`s are the output
     QStringList partIds() const { return parts_; }
-    PartModel build(const QString& id) const;
+    PartModel build(const QString& id, double coarse = 1) const;   // coarse: turns' and lofts' sides times this, to meet a budget
     const Materials& materials() const { return materials_; }   // defined by the files loaded
     const QStringList& files() const { return files_; }         // everything read (the preview watches these)
 
@@ -102,6 +103,7 @@ struct Built {
     int triangles = 0;
     QVector3D lo, hi;
 };
-Built meshPart(const PartModel& p);
+Built meshPart(const PartModel& p);             // the budget reaches bodies only
+Built buildPart(const Program& p, const QString& id);   // the whole job: if bodies can't meet the budget, turns, lofts and blocks give up detail too
 
 } // namespace forge

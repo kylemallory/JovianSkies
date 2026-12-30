@@ -12,7 +12,7 @@ namespace forge {
 
 static const char* kButtons[] = {"Export PNG  [P]", "Export part  [Enter]", "Wireframe  [W]", "Copy settings  [C]", "Next part  [Tab]", "Close  [Esc]"};
 static constexpr int kBar = 48, kRow = 26;
-static constexpr int kMaxBudget = 6000;
+static constexpr double kMinBudget = 100, kMaxBudget = 100000;   // the slider is logarithmic: a small part and a whole engine both need it
 
 PreviewWindow::PreviewWindow(QStringList ids, Load load, std::function<Materials()> own, std::function<QStringList()> files, Materials palette, SheetOptions o, Tuning t,
                              std::function<QString(const Built&, const QImage&)> png, std::function<QString(const Built&)> ex)
@@ -32,7 +32,7 @@ QRect PreviewWindow::track(int i) const {   // two columns; the label sits left 
 }
 double PreviewWindow::sliderAt(int i) const {
     if (i == 0) return std::clamp(std::log2(built_.part.density) / 4 + 0.5, 0.0, 1.0);   // a quarter to four times
-    if (i == 1) return built_.part.budget <= 0 ? 1 : std::clamp(double(built_.part.budget) / kMaxBudget, 0.0, 1.0);
+    if (i == 1) return built_.part.budget <= 0 ? 1 : std::clamp(std::log(built_.part.budget / kMinBudget) / std::log(kMaxBudget / kMinBudget), 0.0, 0.98);
     if (i == 2) return built_.part.facet;
     const auto& s = built_.part.sliders[size_t(i - kOwn)];
     return std::clamp((s.value - s.min) / (s.max - s.min), 0.0, 1.0);
@@ -40,7 +40,10 @@ double PreviewWindow::sliderAt(int i) const {
 void PreviewWindow::setSlider(int i, double at) {
     at = std::clamp(at, 0.0, 1.0);
     if (i == 0) built_.part.density = tuning_.density = std::round(std::exp2((at - 0.5) * 4) * 20) / 20;
-    else if (i == 1) built_.part.budget = tuning_.budget = at > 0.985 ? 0 : std::max(100, int(at * kMaxBudget / 50) * 50);   // the far end: no limit
+    else if (i == 1) {   // two figures are enough. The far end: no limit
+        const double n = kMinBudget * std::pow(kMaxBudget / kMinBudget, at), unit = std::pow(10, std::floor(std::log10(n)) - 1);
+        built_.part.budget = tuning_.budget = at > 0.985 ? 0 : int(std::lround(std::round(n / unit) * unit));
+    }
     else if (i == 2) built_.part.facet = tuning_.facet = std::round(at * 20) / 20;
     else {
         auto& s = built_.part.sliders[size_t(i - kOwn)];
@@ -52,7 +55,7 @@ void PreviewWindow::setSlider(int i, double at) {
 }
 QString PreviewWindow::sliderText(int i) const {
     if (i == 0) return QString("%1 x").arg(built_.part.density, 0, 'g', 3);
-    if (i == 1) return built_.part.budget <= 0 ? QString("no limit") : QString("%1 tris").arg(built_.part.budget);
+    if (i == 1) return built_.part.budget <= 0 ? QString("no limit") : built_.triangles > built_.part.budget && !busy_ ? QString("%1, is %2").arg(built_.part.budget).arg(built_.triangles) : QString("%1 tris").arg(built_.part.budget);
     if (i == 2) return built_.part.facet <= 0 ? QString("smooth") : built_.part.facet >= 1 ? QString("faceted") : QString::number(built_.part.facet, 'g', 2);
     return QString::number(built_.part.sliders[size_t(i - kOwn)].value, 'g', 4);
 }
@@ -141,6 +144,7 @@ void PreviewWindow::paintEvent(QPaintEvent*) {
         const int y = t.center().y(), x = t.x() + int(sliderAt(i) * t.width());
         p.setPen(QColor(190, 196, 204));
         p.drawText(QRect(t.x() - 110, t.y(), 102, t.height()), Qt::AlignVCenter | Qt::AlignLeft, i == 0 ? QString("Density") : i == 1 ? QString("Budget") : i == 2 ? QString("Facets") : built_.part.sliders[size_t(i - kOwn)].param);
+        if (i == 1 && !busy_ && built_.part.budget > 0 && built_.triangles > built_.part.budget) p.setPen(QColor(255, 150, 110));   // can't be met
         p.drawText(QRect(t.right() + 12, t.y(), 110, t.height()), Qt::AlignVCenter | Qt::AlignLeft, sliderText(i));
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(50, 55, 62)); p.drawRoundedRect(QRect(t.x(), y - 2, t.width(), 4), 2, 2);

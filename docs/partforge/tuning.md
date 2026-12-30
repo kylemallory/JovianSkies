@@ -4,19 +4,19 @@
 
 | Control | In the file | Command line | What it does |
 |---|---|---|---|
-| Density | `density 1` | `--density 0.5` | Scales everything: bodies' tolerances, and the sides of turns and lofts. 1 is as drawn |
+| Density | `density 1` | `--density 0.5` | Scales everything: bodies' tolerances, and the sides of turns and lofts. 1 is as drawn. At 0.5 and below, blocks lose their chamfers |
 | Budget | `triangles 1700` | `--triangles 1000` | A ceiling for the part |
 | One body | `tolerance=0.3mm` | | How far its mesh may stray |
 | One turn or loft | `sides=12 steps=2` | | Exact |
 | Keep out of it | `fixed=1` | | Density leaves this one alone |
 
-**Budget.** When the part is over, all its bodies are loosened together until it fits, up to about six times their tolerance. If that isn't enough it stops and warns, because the shape would start to collapse. Turns, lofts, blocks and screens keep what they were given. The file's figure is for density 1 and scales with it; `--triangles` is taken as it is.
+**Budget.** When the part is over, all its bodies are loosened together until it fits, up to about six times their tolerance. If that isn't enough, turns and lofts lose sides and, in the end, blocks lose their chamfers. When nothing more can go it stops and warns; in the preview window the budget turns orange and shows the real count. To go lower, leave things out. Screens, and anything with `fixed=1`, keep what they were given. The file's figure is for density 1 and scales with it; `--triangles` is taken as it is.
 
 **Density isn't quite proportional.** Blocks, screens and small round things have a floor. The side-stick without a budget:
 
 | Density | 0.25 | 0.5 | 1 | 2 |
 |---|---|---|---|---|
-| Triangles | 1,112 | 1,402 | 2,262 | 4,210 |
+| Triangles | 984 | 1,274 | 2,262 | 4,210 |
 
 To go much lower, leave things out. The side-stick's `fine=0` drops its small fittings and comes to 649.
 

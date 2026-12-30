@@ -123,6 +123,16 @@ static void testSkins() {
     // The budget reaches bodies, and says so when it can't be met
     const QByteArray sphere = "part \"t/p\" { triangles 200; body Hull detail=2mm tolerance=0.4mm { sphere r=50mm } }";
     CHECK(meshPart(model(sphere)).triangles <= 200);
+    // buildPart: turns, lofts and blocks give up detail as well, and only when they must
+    const auto whole = [](const QByteArray& text, int budget) {
+        QTemporaryDir d; QFile f(d.filePath("t.forge")); CHECK(f.open(QIODevice::WriteOnly)); f.write(text); f.close();
+        BuildInputs in; in.budget = budget; Program p(in); p.load(f.fileName()); return buildPart(p, "t/p"); };
+    const QByteArray skins = "part \"t/p\" { turn Hull sides=48 { point 0 0; point 30mm 0; point 30mm 50mm; point 0 50mm }; block Hull size=(20mm, 20mm, 20mm) chamfer=2mm }";
+    const int full = whole(skins, 0).triangles;
+    CHECK(whole(skins, full).triangles == full);
+    const Built half = whole(skins, full / 2);
+    CHECK(half.triangles <= full / 2 && half.triangles > full / 4); CHECK(half.part.warnings.isEmpty());
+    CHECK(!whole(skins, 10).part.warnings.isEmpty()); CHECK(whole(skins, 10).triangles < half.triangles);
     CHECK(!meshPart(model("part \"t/p\" { triangles 5; turn Hull { point 0 0; point 30mm 0; point 0 50mm } }")).part.warnings.isEmpty());
 }
 
