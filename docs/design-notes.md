@@ -4,6 +4,12 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: Canopy glass is see-through from outside
+
+- **Glass is drawn last, blended:** it blocks 35% of the light behind it seen straight on, and turns to mirror at grazing angles (Fresnel). It no longer glows: the palette's faint amber stood in for a lit cabin behind opaque glass.
+- **The cockpit's inside is drawn from outside** when the ship is within 120 m of the camera, so the glass shows a seat and screens, not an empty pod. Further out it can't be made out, so it isn't drawn. The live screens show as their dark housing material from outside.
+- **From the seat nothing changes:** your own glass isn't drawn there, as before.
+
 ### 2026-12-29: Part forge: sculpted parts from a declarative language
 
 - **A general part builder,** beside `sj_partgen`, not a replacement for it yet. Parts are written as `.forge` definitions that import and nest components (`partforge/`).

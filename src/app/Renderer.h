@@ -87,6 +87,9 @@ private:
     struct GPart { std::unique_ptr<GpuMesh> mesh; int mat = 0; sj::asset::Vis vis = sj::asset::Vis::Always; };
     struct GpuShip { const sj::asset::ShipModel* model = nullptr; const sj::asset::Library* lib = nullptr; std::vector<std::vector<GPart>> groups; };
     struct DisplayDraw { QMatrix4x4 model; const GpuMesh* mesh; int screen; };
+    // Glass, collected during the ship pass and drawn after everything opaque (blended, so it must come last)
+    struct GlassDraw { QMatrix4x4 model; const GpuMesh* mesh; int mat; const sj::asset::Library* lib; float dist; };
+    std::vector<GlassDraw> glass_;
 public:
     // The cockpit screens' extents in the last frame, in normalised device coordinates (x right, y up, -1..1)
     const std::vector<QRectF>& screenRects() const { return screenRects_; }
