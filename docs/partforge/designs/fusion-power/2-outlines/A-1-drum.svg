@@ -1,0 +1,30 @@
+<!-- title: Drums: the blocks -->
+<!-- scale: 30 -->
+<!-- text: Core: a flat drum, 2.6 m across and 1.1 m thick, a port on each face. -->
+<!-- plus: stacks like coins; the plasma ring glows round its edge -->
+<!-- minus: wide: too fat for a slim ship -->
+<path class="solid" d="M38.5 56H57.5L64.5 63V127L57.5 134H38.5L31.5 127V63z"/>
+<path d="M48 56V134" stroke="#8a3fd1" stroke-width="4" fill="none"/>
+<path d="M30 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M66 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<circle class="solid" cx="125" cy="95" r="39"/>
+<circle cx="125" cy="95" r="29" fill="none" stroke="#8a3fd1" stroke-width="4"/>
+<circle cx="125" cy="95" r="12" fill="#8a3fd1" stroke="#4d555e" stroke-width="2"/>
+<text class="note" x="85" y="152" text-anchor="middle">core: side, end</text>
+<path class="solid" d="M189.5 83H260.5L262.5 85V105L260.5 107H189.5L187.5 105V85z"/>
+<path d="M186 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M264 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="225" y="152" text-anchor="middle">duct</text>
+<path class="solid" d="M278 71H342L352 81V109L342 119H278L268 109V81z"/>
+<path d="M267 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M353 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M298 70H322" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M298 120H322" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="310" y="152" text-anchor="middle">junction</text>
+<path d="M435 81L381 59M435 109L381 131" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="432.5" y="78" width="5" height="34"/>
+<rect class="solid" x="404.75" y="67" width="6.5" height="56"/>
+<rect class="solid" x="377" y="56" width="8" height="78"/>
+<path d="M437 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="410" y="152" text-anchor="middle">nozzle</text>
+<use href="#pilot" transform="translate(440 195) scale(.75)"/>

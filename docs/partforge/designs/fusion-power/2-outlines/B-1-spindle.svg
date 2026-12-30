@@ -1,0 +1,34 @@
+<!-- title: Spindles: the blocks -->
+<!-- scale: 30 -->
+<!-- text: Core: a bar 3.6 m long and 1.6 m across, a port at each end. -->
+<!-- plus: slim; bundles like a revolver; the plasma column shows along it -->
+<!-- minus: long; joins only end to end -->
+<path class="solid" d="M31 77H109L112 80V110L109 113H31L28 110V80z"/>
+<path d="M30 89H110M30 101H110" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="42" y="75" width="8" height="40"/>
+<rect class="solid" x="66" y="75" width="8" height="40"/>
+<rect class="solid" x="90" y="75" width="8" height="40"/>
+<path class="solid" d="M20 70.5H26L30 74.5V115.5L26 119.5H20L16 115.5V74.5z"/>
+<path class="solid" d="M114 70.5H120L124 74.5V115.5L120 119.5H114L110 115.5V74.5z"/>
+<path d="M14 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M126 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<circle class="solid" cx="165" cy="95" r="24.5"/>
+<circle cx="165" cy="95" r="12" fill="#8a3fd1" stroke="#4d555e" stroke-width="2"/>
+<text class="note" x="95" y="152" text-anchor="middle">core: side, end</text>
+<path class="solid" d="M214.5 83H285.5L287.5 85V105L285.5 107H214.5L212.5 105V85z"/>
+<path d="M211 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M289 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="250" y="152" text-anchor="middle">duct</text>
+<path class="solid" d="M318 81L332 55H346V135H332L318 109z"/>
+<path d="M316 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M348 62V80" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M348 86V104" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M348 110V128" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="332" y="152" text-anchor="middle">collector</text>
+<path d="M450 81L396 59M450 109L396 131" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="447.5" y="78" width="5" height="34"/>
+<rect class="solid" x="419.75" y="67" width="6.5" height="56"/>
+<rect class="solid" x="392" y="56" width="8" height="78"/>
+<path d="M452 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="425" y="152" text-anchor="middle">nozzle</text>
+<use href="#pilot" transform="translate(440 195) scale(.75)"/>

@@ -1,0 +1,30 @@
+<!-- title: Bricks: the blocks -->
+<!-- scale: 30 -->
+<!-- text: Core: a round chamber in a 2 m cube frame, a port on all six sides. -->
+<!-- plus: joins any way; the easiest to build ships from -->
+<!-- minus: boxy; the glow only shows through its ports -->
+<path class="solid" d="M29 65H61L75 79V111L61 125H29L15 111V79z"/>
+<circle cx="45" cy="95" r="20" fill="none" stroke="#4d555e" stroke-width="2"/>
+<path d="M14 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M76 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M33 64H57" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M33 126H57" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<circle cx="45" cy="95" r="12" fill="#8a3fd1" stroke="#4d555e" stroke-width="2"/>
+<text class="note" x="45" y="152" text-anchor="middle">core: any side</text>
+<path class="solid" d="M114.5 83H185.5L187.5 85V105L185.5 107H114.5L112.5 105V85z"/>
+<path d="M111 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M189 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="150" y="152" text-anchor="middle">duct</text>
+<path class="solid" d="M239 65H271L285 79V111L271 125H239L225 111V79z"/>
+<path d="M224 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M286 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M243 64H267" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M243 126H267" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="255" y="152" text-anchor="middle">junction</text>
+<path d="M415 81L361 59M415 109L361 131" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="412.5" y="78" width="5" height="34"/>
+<rect class="solid" x="384.75" y="67" width="6.5" height="56"/>
+<rect class="solid" x="357" y="56" width="8" height="78"/>
+<path d="M417 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="390" y="152" text-anchor="middle">nozzle</text>
+<use href="#pilot" transform="translate(440 195) scale(.75)"/>

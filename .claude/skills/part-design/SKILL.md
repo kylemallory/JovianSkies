@@ -108,6 +108,9 @@ For the chosen arrangement only, draw 2 or 3 outlines with real dimensions, side
 (`#pilot`), and with its ports marked. This is where character is decided: chunky or slim, long or stubby, what sticks out.
 Filled shapes and a few lines; no materials. A part should be recognisable from its outline alone.
 
+For a kit, draw each option twice: the loose blocks, then two assemblies. Work out lengths and widths from the drawing instead of
+guessing, and look for blocks that overlap: to scale, a sketch can catch that.
+
 ## Stage 3: grey blocks
 
 Build it in `.forge` from boxes, turns and lofts at about a tenth of the detail, in one or two grey materials, split into the parts

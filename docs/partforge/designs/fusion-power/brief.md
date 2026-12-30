@@ -61,3 +61,5 @@ About 1,500 triangles for a core with its nozzle, to be confirmed. Spend them on
 | Date | Stage | Decided | Why, and what was rejected |
 |---|---|---|---|
 | 2026-12-30 | before the brief | the nine one-piece drives are set aside | nose cone with no purpose; core and nozzle needn't be one unit. The three ways of holding the plasma (torus, mirror, pulse) may still suit the cores |
+| 2026-12-30 | 1, arrangements | A to D: one kit of core, duct, junction and nozzle, sharing one plasma port | E (ring core) fixes core and nozzle together; kept as a later special. F needs game code for nozzles that push sideways |
+| 2026-12-30 | 2, outlines | shown: drums, spindles, bricks. All 0.8 m plasma ports; small nozzle 2.4 m across, big one 4.8 m | waiting for a choice |
