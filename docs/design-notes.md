@@ -4,6 +4,11 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: The alignment zone (Kyle)
+
+- **Within 5 m of each other, both couplings turn to face each other**, continuously, so the pilot sees at once whether they can line up. Each stays where it rests and turns what its joints allow; neither swings its whole pole to do it. Inside 1 m the magnets take over as before. (The tanker's coupling used to point from 25 m; now both use the same 5 m zone.)
+- **Misaligned:** a coupling in the zone that is still more than 8° off the line to the other after 1.5 s (time enough to swing) can't turn that far. The resupply display says MISALIGNED and which coupling can't turn, with what to do: turn the ship (ours), or move round to where theirs points (theirs).
+
 ### 2026-12-30: The coupling ahead of the cockpit; the tanker points at you; booms move smoothly (boom, third cut)
 
 Kyle flew the second cut: face-to-face locking and the tanker's attitude hold worked as hoped. Four refinements:

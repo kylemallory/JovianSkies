@@ -46,7 +46,7 @@ Frame boomFace(const BoomSpec& b, const BoomPose& ch);   // the face, body frame
 BoomPose boomBlend(const BoomSpec& b, double f);          // stowed (0) to out (1)
 // Moves ch (from where it is, so a swivel near straight never spins) to put the face at p facing along n (body frame).
 // Returns how far short the face stays, m (out of reach, or a hinge at its limit).
-double boomSolve(const BoomSpec& b, BoomPose& ch, const Vec3& p, const Vec3& n, int iters = 6);
+double boomSolve(const BoomSpec& b, BoomPose& ch, const Vec3& p, const Vec3& n, int iters = 6, double aimWeight = 1.0);   // aimWeight: m worth a radian of aim
 // Degrees to turn our coupling's roll so its petals meet theirs (they mate face to face, one turned 180 about Y; the petals
 // repeat every 120 degrees): in (-60, 60].
 double boomRollError(const Quat& mine, const Quat& theirs);
@@ -66,7 +66,10 @@ inline constexpr double kBoomRampTime = 0.5;    // s from still to full rate (an
 inline constexpr double kCaptureCone = 25;      // deg off face to face: further off and the magnets don't take hold
 inline constexpr double kLockAim = 2;           // deg: the couplings lock only this near face to face
 inline constexpr double kPresentRange = 75;     // m: a supplier's boom comes out for a pilot this close who has it targeted
-inline constexpr double kTrackRange = 25;       // m: within this, a supplier's coupling turns to point at the receiver's
+inline constexpr double kTrackRange = 5;        // m: within this the couplings turn to face each other (the alignment zone)
+inline constexpr double kAlignTolerance = 8;    // deg: a coupling in the zone facing the other's this far off...
+inline constexpr double kTurnInPlace = 0.15;    // aim weight (m per radian) turning to face: the coupling stays put, turning what it can
+inline constexpr double kAlignTime = 1.5;       // ...for this long can't turn that far (time enough to swing): misaligned
 inline constexpr double kTrackLimit = 60;       // deg it turns from its out pose to do so, at most
 
 double boomAimError(const Quat& mine, const Quat& theirs);   // deg between our face's +Z and their face's -Z (0: face to face)
@@ -81,6 +84,7 @@ struct SupplierBoom {
     Frame ref;                  // its face when the hold began (body frame): it meets the receiver halfway from here
 };
 // target: where its face should go and face (+Z), in its body frame; null: its out pose (or stowed).
+// While it isn't held it turns in place (kTurnInPlace): facing a coupling, it doesn't swing the whole pole to do it.
 void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Frame* target, double dt);
 double boomDeployed(const BoomSpec& b, const BoomPose& ch);   // 0 stowed .. 1 out
 
@@ -94,6 +98,9 @@ struct BoomState {
     double strain = 0;           // m the face falls short of the partner's (Locked: the line takes the rest)
     double rollErr = 0;          // deg
     double aimErr = 0;           // deg off face to face (the nearest supplier coupling, or the partner's)
+    double ourPoint = 0, theirPoint = 0;   // deg each coupling's facing is off the line to the other's (in the alignment zone)
+    double ourOff = 0, theirOff = 0;       // s each has been more than kAlignTolerance off
+    bool ourMisaligned = false, theirMisaligned = false;   // can't turn to face the other (joint limits)
     int partner = -1, partnerPort = -1;
 };
 

@@ -2731,7 +2731,7 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         const double r = radial(m);
         p.drawEllipse(o, r, r);
         p.setFont(mono(9)); p.setPen(kSub);
-        p.drawText(QPointF(o.x() + r * 0.72 + 2, o.y() - r * 0.72 - 2), m < 1 ? QString("0.1") : QString::number(int(m)));
+        p.drawText(QPointF(o.x() + r * 0.72 + 2, o.y() - r * 0.72 - 2), m < 1 ? QString("0.1") : m == 1.0 ? QString("1 MAGNETS") : m == 5.0 ? QString("5 ALIGN") : QString::number(int(m)));
     }
     p.setPen(QPen(kEdge, 1));
     p.drawLine(QPointF(o.x() - R, o.y()), QPointF(o.x() + R, o.y()));
@@ -2785,6 +2785,17 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
             p.setFont(mono(22, true)); p.setPen(kRd);
             p.drawText(QRectF(o.x() - R, o.y() - 22, 2 * R, 44), Qt::AlignCenter, "TOO CLOSE!");
         }
+        // In the alignment zone, a coupling that can't turn to face the other (its joints are at their limits)
+        const bool misaligned = ph == P::Free && (w.boom.ourMisaligned || w.boom.theirMisaligned) && !tooClose;
+        if (misaligned) {
+            p.setFont(mono(20, true)); p.setPen(kRd);
+            p.drawText(QRectF(o.x() - R, o.y() - R + 6, 2 * R, 28), Qt::AlignCenter, "MISALIGNED");
+            p.setFont(mono(11, true));
+            const QString who = w.boom.ourMisaligned && w.boom.theirMisaligned ? QString("neither coupling can turn that far")
+                              : w.boom.ourMisaligned ? QString("ours can't turn that far: %1° off").arg(fmt(w.boom.ourPoint, 0))
+                                                     : QString("theirs can't turn that far: %1° off").arg(fmt(w.boom.theirPoint, 0));
+            p.drawText(QRectF(o.x() - R, o.y() - R + 32, 2 * R, 16), Qt::AlignCenter, who);
+        }
         const double aim = w.boom.aimErr;
         const double roll = ph == P::Free ? boomRollError(me.q, pt.face.q) : w.boom.rollErr;
         const double x0 = 272, cw = (a.width() - x0 - 10 - 8) / 2;
@@ -2797,10 +2808,12 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         int sl = 0;
         if (ph == P::Capture) st = "GAP " + fmt(w.boom.gap, 2) + " m";
         else if (ph == P::Locked) { st = "STRAIN " + fmt(w.boom.strain, 2) + " / 0.4"; sl = w.boom.strain > 0.25 ? 1 : 0; }
-        else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW DOWN" : "TURN TO FACE IT") : pt.tracking ? "IT POINTS AT YOU" : "CLOSE IN";
+        else if (misaligned) { st = "MISALIGNED"; sl = 2; }
+        else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW DOWN" : "TURN TO FACE IT") : dist < kTrackRange ? "ALIGNING" : "CLOSE IN";
         chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
         p.setFont(mono(11)); p.setPen(kLbl);
         const QString hint = tooClose && ph == P::Free ? "Their coupling is behind ours: back away."
+                           : misaligned ? (w.boom.ourMisaligned ? "Turn the ship toward their coupling." : "Move round to where their coupling points (the cross shows how far off you are).")
                            : ph == P::Locked ? "Locked. [L] lets go."
                            : ph == P::Capture ? "Hold steady: the magnets pull it in and turn it to fit."
                            : "Put the ring and the cross in the middle, then close under 0.5 m/s.";

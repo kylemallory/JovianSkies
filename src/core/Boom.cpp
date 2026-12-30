@@ -32,21 +32,20 @@ BoomPose boomBlend(const BoomSpec& b, double f) {
 
 namespace {
 constexpr int kN = 5;               // solved: both hinges and the telescope (the roll is matched separately)
-constexpr double kAimWeight = 1.0;  // m of position worth a radian of the face's aim (face to face matters as much as place)
 
-void residual(const BoomSpec& b, const BoomPose& ch, const Vec3& p, const Vec3& n, double e[6]) {
+void residual(const BoomSpec& b, const BoomPose& ch, const Vec3& p, const Vec3& n, double e[6], double aimWeight) {
     const Frame f = boomFace(b, ch);
-    const Vec3 dp = p - f.p, dr = cross(f.q.rotate({0, 0, 1}), n) * kAimWeight;
+    const Vec3 dp = p - f.p, dr = cross(f.q.rotate({0, 0, 1}), n) * aimWeight;
     e[0] = dp.x; e[1] = dp.y; e[2] = dp.z; e[3] = dr.x; e[4] = dr.y; e[5] = dr.z;
 }
 }
 
-double boomSolve(const BoomSpec& b, BoomPose& ch, const Vec3& p, const Vec3& n, int iters) {
+double boomSolve(const BoomSpec& b, BoomPose& ch, const Vec3& p, const Vec3& n, int iters, double aimWeight) {
     // Damped least squares, in natural units (radians, metres) so the steps are balanced
     const double unit[kN] = {kDeg, kDeg, b.extLength, kDeg, kDeg};   // natural units per channel unit
     for (int it = 0; it < iters; ++it) {
         double e0[6];
-        residual(b, ch, p, n, e0);
+        residual(b, ch, p, n, e0, aimWeight);
         double J[6][kN];
         for (int k = 0; k < kN; ++k) {
             BoomPose c = ch;
@@ -54,7 +53,7 @@ double boomSolve(const BoomSpec& b, BoomPose& ch, const Vec3& p, const Vec3& n, 
             if (ch[size_t(k)] + h > b.hi[size_t(k)]) h = -h;
             c[size_t(k)] += h;
             double e1[6];
-            residual(b, c, p, n, e1);
+            residual(b, c, p, n, e1, aimWeight);
             for (int r = 0; r < 6; ++r) J[r][k] = -(e1[r] - e0[r]) / (h * unit[k]);   // d(face)/d(param): the residual falls as the face moves
         }
         double A[kN][kN + 1] = {};
@@ -129,7 +128,7 @@ void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Fr
     BoomPose want = wantOut ? b.out : b.stowed;
     if (s.reaching) {
         want = s.ch;
-        boomSolve(b, want, target->p, target->q.rotate({0, 0, 1}));
+        boomSolve(b, want, target->p, target->q.rotate({0, 0, 1}), 6, s.held ? 1.0 : kTurnInPlace);
         want[kTipRoll] = s.ch[kTipRoll];   // the receiver turns its coupling to fit
     }
     moveToward(b, s.ch, s.vel, want, dt, s.reaching ? kBoomFastFactor : 1);
@@ -147,10 +146,27 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
     const double dist = pt.valid ? norm(pt.face.p - me.p) : 1e30;
     switch (s.phase) {
     case BoomState::Phase::Free:
-        moveToward(b, s.ch, s.vel, s.extended ? b.out : b.stowed, dt, 1);
+        if (s.extended && pt.valid && dist < kTrackRange && dist > 0.05) {
+            // The alignment zone: our coupling stays where it rests and turns to face theirs (theirs does the same)
+            BoomPose want = s.ch;
+            boomSolve(b, want, boomFace(b, b.out).p, (pt.face.p - me.p) / dist, 6, kTurnInPlace);
+            want[kTipRoll] = s.ch[kTipRoll];
+            moveToward(b, s.ch, s.vel, want, dt, 1);
+        } else moveToward(b, s.ch, s.vel, s.extended ? b.out : b.stowed, dt, 1);
         if (pt.valid) s.aimErr = boomAimError(me.q, pt.face.q);
+        // Each coupling's facing against the line to the other: off too long and it can't turn that far
+        if (s.extended && pt.valid && dist < kTrackRange && dist > 0.05) {
+            const Vec3 line = (pt.face.p - me.p) / dist;
+            s.ourPoint = std::acos(std::clamp(dot(me.q.rotate({0, 0, 1}), line), -1.0, 1.0)) / kDeg;
+            s.theirPoint = std::acos(std::clamp(-dot(pt.face.q.rotate({0, 0, 1}), line), -1.0, 1.0)) / kDeg;
+            s.ourOff = s.ourPoint > kAlignTolerance ? s.ourOff + dt : 0;
+            s.theirOff = s.theirPoint > kAlignTolerance ? s.theirOff + dt : 0;
+        } else s.ourOff = s.theirOff = s.ourPoint = s.theirPoint = 0;
+        s.ourMisaligned = s.ourOff > kAlignTime;
+        s.theirMisaligned = s.theirOff > kAlignTime;
         if (s.extended && pt.valid && dist < kCaptureRange && norm(pt.relVel) < kCaptureSpeed && s.aimErr < kCaptureCone) {
             s.phase = BoomState::Phase::Capture;
+            s.ourMisaligned = s.theirMisaligned = false; s.ourOff = s.theirOff = 0;
             s.gap = dist;
             s.partner = pt.id; s.partnerPort = pt.port;
             s.rollErr = boomRollError(me.q, pt.face.q);

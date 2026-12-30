@@ -509,7 +509,11 @@ static void testBoomAlign() {
         std::printf("  tilted %.0f deg: phase %d, aim at capture %.1f, now %.2f deg, tanker boom moved %.1f, reaching %d; worst joint acceleration %.2f of its limit\n",
                     tilt, int(w.boom.phase), aimAtCapture, aim, moved, int(t.boom.reaching), worstAcc);
         CHECK(worstAcc <= 1.0001);   // no joint jumps: every one ramps its rate up and down
-        if (tilt > 90) CHECK(w.boom.phase == BoomState::Phase::Free && aimAtCapture < 0 && aim > kCaptureCone);
+        const double drift = norm(boomFace(tank.boom, t.boom.ch).p - boomFace(tank.boom, tank.boom.out).p);
+        std::printf("    in the alignment zone: ours %.1f deg off the line (misaligned %d), theirs %.1f (misaligned %d); their coupling %.2f m from its place\n",
+                    w.boom.ourPoint, int(w.boom.ourMisaligned), w.boom.theirPoint, int(w.boom.theirMisaligned), drift);
+        if (tilt > 90) CHECK(drift < 0.3);   // turning to face, it stays put (it doesn't swing the whole pole)
+        if (tilt > 90) CHECK(w.boom.phase == BoomState::Phase::Free && aimAtCapture < 0 && aim > kCaptureCone && w.boom.theirMisaligned && !w.boom.ourMisaligned);
         else {
             CHECK(t.boom.reaching && moved > 2);
             CHECK(aimAtCapture >= 0 && aimAtCapture < kCaptureCone);
@@ -545,6 +549,31 @@ static void testTankerHoldsAttitude() {
     const double off = 2 * std::acos(std::clamp(std::fabs((q0.conj() * t.ship.q).w), 0.0, 1.0)) / kDeg;
     std::printf("  after 30 s: %.3f deg off its held attitude, turning %.4f deg/s\n", off, norm(t.ship.w) / kDeg);
     CHECK(off < 0.5 && norm(t.ship.w) / kDeg < 0.02);
+}
+
+// In the alignment zone our coupling turns to face theirs; one placed where ours can't turn (behind it, off to the side)
+// is flagged misaligned after kAlignTime, and one it can face isn't.
+static void testBoomMisaligned() {
+    const ShipSpec& tank = testBoomTanker();
+    const ShipSpec& recv = testBoomReceiver();
+    QuietWorld w;
+    const int i = stageBoomTanker(w, recv, tank, 3.0, 0, 0);
+    CHECK(i >= 0);
+    if (i < 0) return;
+    Controls c = holdAttitude(w.ship);
+    // 3 m ahead and 1.5 m to the side: ours turns to face it (about 27 degrees), so no alarm
+    Tanker& t = w.tankers[size_t(i)];
+    const Frame out = boomFace(recv.boom, recv.boom.out);
+    const Vec3 side = w.ship.q.rotate(out.q.rotate({1, 0, 0}));
+    t.ship.pos = t.ship.pos + side * 1.5;
+    for (int k = 0; k < 240 * 4; ++k) { t.ship.vel = w.ship.vel; w.step(1.0 / 240, c); }
+    std::printf("  1.5 m across at 3 m: ours %.1f deg off the line (misaligned %d)\n", w.boom.ourPoint, int(w.boom.ourMisaligned));
+    CHECK(w.boom.ourPoint < 3 && !w.boom.ourMisaligned);
+    // Now 4 m to the side and 2 m behind our coupling: ours can't turn that far
+    t.ship.pos = t.ship.pos + side * 2.5 - w.ship.q.rotate(out.q.rotate({0, 0, 1})) * 5.0;
+    for (int k = 0; k < 240 * 4; ++k) { t.ship.vel = w.ship.vel; w.step(1.0 / 240, c); }
+    std::printf("  4 m across, 2 m behind: ours %.1f deg off the line (misaligned %d)\n", w.boom.ourPoint, int(w.boom.ourMisaligned));
+    CHECK(w.boom.ourMisaligned);
 }
 
 // A supplier's boom comes out only for a pilot inside 75 m who has it targeted with their own boom out, and stows when
@@ -2229,6 +2258,7 @@ int main(int argc, char** argv) {
         {"testResupplyRequest", testResupplyRequest, Tier::Fast},
         {"testBoomCapture", testBoomCapture, Tier::Fast},
         {"testBoomAlign", testBoomAlign, Tier::Fast},
+        {"testBoomMisaligned", testBoomMisaligned, Tier::Fast},
         {"testSupplierPresents", testSupplierPresents, Tier::Fast},
         {"testTankerHoldsAttitude", testTankerHoldsAttitude, Tier::Fast},
         {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},
