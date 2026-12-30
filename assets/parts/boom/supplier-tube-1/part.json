@@ -3,7 +3,7 @@
   "id": "boom/supplier-tube-1",
   "name": "Supplier boom: first tube",
   "category": "utility",
-  "description": "The base pivot's outer loop, which turns about X, and the outer tube.",
+  "description": "The base hinge's tongue and the outer tube.",
   "specs": {"mass_kg": 100},
   "geometry": [
     {"mesh": "mesh.obj"}

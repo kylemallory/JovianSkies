@@ -1,14 +1,12 @@
 {
   "format": "sj-part/1",
   "id": "boom/tip-fork",
-  "name": "Boom tip fork",
+  "name": "Boom tip hinge, fork",
   "category": "utility",
-  "description": "The tip pivot's outer loop: turns about X, and carries the coupling.",
+  "attach": "boom.tip",
+  "description": "The tip hinge's armoured fork: swivels on the last tube.",
   "specs": {"mass_kg": 2},
   "geometry": [
     {"mesh": "mesh.obj"}
-  ],
-  "sockets": [
-    {"id": "coupling", "type": "boom.coupling", "pos": [0, 0, 0.165]}
   ]
 }

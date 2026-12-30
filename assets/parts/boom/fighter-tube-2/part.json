@@ -3,7 +3,7 @@
   "id": "boom/fighter-tube-2",
   "name": "Fighter boom: tube 2",
   "category": "utility",
-  "description": "Slides 0.835 m out of tube 1.",
+  "description": "Slides 0.85 m out of tube 1.",
   "specs": {"mass_kg": 6},
   "geometry": [
     {"mesh": "mesh.obj"}

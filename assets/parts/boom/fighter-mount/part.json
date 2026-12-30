@@ -4,12 +4,12 @@
   "name": "Fighter boom: mount",
   "category": "utility",
   "attach": "fuel.probe",
-  "description": "Base plate and stowing hinge. The hull is at y = 0 and the boom points along +Z.",
+  "description": "The foot on the hull (y = 0). The base hinge turns on it.",
   "specs": {"mass_kg": 12},
   "geometry": [
     {"mesh": "mesh.obj"}
   ],
   "sockets": [
-    {"id": "stow", "type": "boom.stow", "pos": [0, 0.2, 0]}
+    {"id": "pivot", "type": "boom.pivot", "pos": [0, 0.2, 0], "rot": [-90, 0, 0]}
   ]
 }

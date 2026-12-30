@@ -57,18 +57,18 @@ Materials: `TrimYellow TrimCyan TrimOrange RibDark HullPad WorkLight`.
 
 ## `boom.forge`: the resupply boom
 
-+Z runs along the boom. The supply line is the hinge: each pivot is a `cross` between two `loop`s of pipe, with both axes through the origin. `k=1` is the tip's size, a 50 mm bore.
++Z runs along the boom. `k=1` is the tip hinge's size.
 
 | Component | What | Params |
 |---|---|---|
-| `loop` | pipe from the yaw swivel round to the axis behind the pivot. Turn it `(0, 180, 90)` for the other half | `k` (1), `tail` (17mm: straight pipe at its end) |
-| `cross` | the elbow between the two swivels | `k` (1) |
-| `swivel` | half a swivel: a ring round the pipe | `k` (1), `r` (38mm), `l` (10mm), `metal` (BoomPin) |
-| `tube` | a telescoping tube with its collar | `r` (70mm), `bore` (61mm: the next tube), `z0` (0), `z1` (1m), `ring` (40mm), `lip` (6mm), `mark` (0: no painted band), `sides` (16) |
-| `mount`, `stow-arm`, `head`, `last-tube`, `tip-fork` | the boom's own pieces | see the file |
+| `hinge-fork` | the cheeks and hub, at the origin, with a collar behind (-Z) | `k` (1), `d` (78mm: hub to slab. More bends further: 100 degrees at 78, 105 or more at 94) |
+| `hinge-tongue` | the half that bends in it, with a collar ahead (+Z) | `k` (1), `d` (78mm) |
+| `hinge-collar` | a swivel collar | `k` (1), `d` (78mm) |
+| `tube` | a telescoping tube with a lit collar | `r` (70mm), `bore` (61mm: the next tube), `z0` (0), `z1` (1m), `ring` (30mm), `lip` (3mm), `sides` (20), `metal` (BoomTube) |
+| `mount`, `head`, `last-tube` | the boom's own pieces | see the file |
 | `coupling` | the magnetic coupling | |
 
-Materials: `BoomTube BoomCollar BoomFork BoomPin BoomMark BoomMagnet`.
+Materials: `BoomShell BoomTube BoomDark BoomField BoomMagnet`.
 
 ## `weapons.forge`: finishes for guns
 
