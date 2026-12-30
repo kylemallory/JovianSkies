@@ -1635,7 +1635,83 @@ QStringList warnings(const HudContext& c) {
         else warn << QString("JUPITER ATMOSPHERE: heating %1 MW, drag %2 g").arg(fmt(a.heatW / 1e6, 0), fmt(a.dragG, 2));
     }
     if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
+    if (w.fuel.state == FuelLink::State::Linked && w.fuel.stretch > w.fuelLine.breakStretch) warn << "FUEL LINE BREAKING — CLOSE IN";
     return warn;
+}
+
+// The fuel line (refuelling 2a), under the banners: while linking, range and relative speed against their limits and the
+// 3 s hold; once linked, the flow, what's been taken and the line's tension; then for 5 s, why it ended.
+static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
+    const World& w = *c.world;
+    const FuelLink& fl = w.fuel;
+    static double endedAt = -1, lastActive = -1;
+    static FuelLink last;
+    if (fl.active()) { lastActive = w.time; last = fl; endedAt = -1; }
+    else if (lastActive >= 0 && endedAt < 0) endedAt = w.time;
+    if (w.time < lastActive) lastActive = endedAt = -1;   // a restart
+    const bool showEnd = !fl.active() && endedAt >= 0 && w.time - endedAt < 5 && last.state == FuelLink::State::Linked;
+    if (!fl.active() && !showEnd) return;
+    const RemoteShip* r = w.remote(fl.supplier);
+    const QString who = r ? QString::fromStdString(r->name) : QString("TANKER");
+    const double W = c.size.width();
+    QStringList lines;
+    std::vector<QColor> cols;
+    double bar = -1;
+    if (showEnd) {
+        using E = FuelLink::End;
+        const QString why = fl.ended == E::Full ? "TANKS FULL" : fl.ended == E::Empty ? who + " EMPTY" : fl.ended == E::Broke ? "FUEL LINE BROKE"
+                          : fl.ended == E::Released ? "FUEL LINE RELEASED" : "FUEL LINE LOST";
+        lines << why << QString("took %1 kg, %2 rounds").arg(fmt(fl.water, 0)).arg(fl.rounds);
+        cols = {fl.ended == E::Broke ? kWarn : kHud, kHudSub};
+    } else {
+        Vec3 dro, pro, rv;
+        if (!w.fuelEnds(dro, pro, &rv)) return;
+        const double range = norm(pro - dro), rel = norm(rv);
+        if (fl.state == FuelLink::State::Linking) {
+            const bool inR = range <= w.fuelLine.length, inV = rel < w.fuelLine.speedTol;
+            const Tanker* tk = nullptr;
+            for (const Tanker& t : w.tankers) if (t.id == fl.supplier) tk = &t;
+            lines << QString("FUEL LINE — %1").arg(who);
+            cols.push_back(kHud);
+            if (tk && tk->boom < 0.99) { lines << "boom coming down"; cols.push_back(kHudSub); }
+            else {
+                lines << QString("RANGE %1 m / %2    REL %3 m/s / %4").arg(fmt(range, range < 100 ? 1 : 0), fmt(w.fuelLine.length, 0), fmt(rel, 2), fmt(w.fuelLine.speedTol, 1));
+                cols.push_back(inR && inV ? kHud : kAmber);
+                lines << (inR && inV ? QString("HOLD %1 s").arg(fmt(std::max(0.0, w.fuelLine.linkHold - fl.count), 1)) : QString(!inR ? "close in" : "match speed"));
+                cols.push_back(inR && inV ? kCyan : kHudSub);
+                bar = fl.count / w.fuelLine.linkHold;
+            }
+        } else {
+            const Ship& s = w.ship;
+            const bool strained = fl.stretch > w.fuelLine.strain;
+            lines << QString("FUEL LINK — %1    +%2 kg/s").arg(who, fmt(w.fuelLine.rate, 0));
+            cols.push_back(kHud);
+            lines << QString("took %1 kg, %2 rounds    PROP %3%").arg(fmt(fl.water, 0)).arg(fl.rounds).arg(fmt(100 * s.prop / s.spec->propMax, 0));
+            cols.push_back(kHudSub);
+            lines << QString("LINE %1 m / %2    TENSION %3 kN%4").arg(fmt(range, 1), fmt(w.fuelLine.length, 0), fmt(fl.tension / 1000, 1), strained ? QString("  STRAINED") : QString());
+            cols.push_back(strained ? kAmber : kHudSub);
+            bar = std::clamp(s.prop / s.spec->propMax, 0.0, 1.0);
+        }
+    }
+    p.setFont(mono(kFine, true));
+    const QFontMetricsF fm(p.font());
+    double tw = 0;
+    for (const QString& l : lines) tw = std::max(tw, fm.horizontalAdvance(l));
+    tw += 28;
+    const double lh = 17, h = lines.size() * lh + (bar >= 0 ? 10 : 0) + 8;
+    const QRectF box(W / 2.0 - tw / 2, top, tw, h);
+    p.setPen(QPen(sty::alpha(kHud, 120), 1.2));
+    p.setBrush(QColor(4, 14, 20, 190));
+    p.drawPolygon(sty::chamfer(box, 6));
+    for (int i = 0; i < lines.size(); ++i) {
+        p.setPen(cols[size_t(i)]);
+        p.drawText(QRectF(box.left(), top + 4 + i * lh, tw, lh), Qt::AlignCenter, lines[i]);
+    }
+    if (bar >= 0) {
+        const QRectF b(box.left() + 14, top + 6 + lines.size() * lh, tw - 28, 4);
+        p.fillRect(b, QColor(40, 60, 70, 200));
+        p.fillRect(QRectF(b.left(), b.top(), b.width() * std::clamp(bar, 0.0, 1.0), b.height()), kCyan);
+    }
 }
 
 // Alerts layer (full screen): who hit us and the drone zone, the status line, warnings, toasts, ejecting.
@@ -1663,6 +1739,7 @@ void taskAlerts(QPainter& p, const QSizeF&, const HudContext& c) {
         p.setPen(caution ? kAmber : kWarn);
         p.drawText(r, Qt::AlignCenter, warn[i]);
     }
+    drawFuelPanel(p, c, y0 + warn.size() * 24 + 4);
     if (c.ejectHold > 0) {
         p.setFont(mono(kBig, true));
         p.setPen(kWarn);

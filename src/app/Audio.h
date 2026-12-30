@@ -12,7 +12,8 @@ enum class VoiceLine {
     TargetDetected, TargetAcquired, TargetDestroyed, ShipDestroyed, HullDamage, HullCritical,
     HeatWarning, HeatCritical, PropellantLow, PropellantCritical, AltitudeWarning,
     RadiatorsDeployed, RadiatorsStowed, IncomingFire, CoilgunEmpty,
-    PilotJoined, PilotLeft, Connected, ConnectionLost, DroneLevelUp, FriendlyFire, DronesInbound, AutopilotOff, AutopilotOn, OffCourse, Count
+    PilotJoined, PilotLeft, Connected, ConnectionLost, DroneLevelUp, FriendlyFire, DronesInbound, AutopilotOff, AutopilotOn, OffCourse,
+    FuelLinked, TanksFull, FuelLineBroken, Count
 };
 
 class Audio {

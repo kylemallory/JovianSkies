@@ -272,12 +272,14 @@ World::Supplier World::nearestSupplier() const {
     return best;
 }
 
-bool World::fuelEnds(Vec3& drogue, Vec3& probe) const {
+bool World::fuelEnds(Vec3& drogue, Vec3& probe, Vec3* relVel) const {
     if (!fuel.active() || !self.alive) return false;
     for (const Tanker& t : tankers)
         if (t.id == fuel.supplier && fuel.supplierPort < int(t.ship.spec->ports.size()) && fuel.receiverPort < int(ship.spec->ports.size())) {
-            drogue = t.ship.pointWorld(t.ship.spec->ports[size_t(fuel.supplierPort)].pos);
-            probe = ship.pointWorld(ship.spec->ports[size_t(fuel.receiverPort)].pos);
+            const Vec3 dp = t.ship.spec->ports[size_t(fuel.supplierPort)].pos, pp = ship.spec->ports[size_t(fuel.receiverPort)].pos;
+            drogue = t.ship.pointWorld(dp);
+            probe = ship.pointWorld(pp);
+            if (relVel) *relVel = ship.pointVel(pp) - t.ship.pointVel(dp);
             return true;
         }
     return false;

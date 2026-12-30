@@ -83,6 +83,10 @@ say radiators_deployed  1.15 "[matter-of-fact]"                        "Radiator
 say radiators_stowed    1.15 "[matter-of-fact]"                        "Radiators stowed."
 say autopilot_on        1.10 "[calm, matter-of-fact]"                  "Autopilot engaged."
 say autopilot_off       1.00 "[calm, relaxed, unhurried]" "Autopilot disengaged. You have control."
+# Refuelling.
+say fuel_linked         1.15 "[calm, matter-of-fact]"                  "Fuel line connected."
+say tanks_full          1.15 "[calm, matter-of-fact]"                  "Tanks full."
+say fuel_line_broken    1.15 "[even, firm]"                            "Fuel line broken."
 # Network.
 say pilot_joined        1.15 "[matter-of-fact]"              "Pilot joined."
 say pilot_left          1.15 "[matter-of-fact]"                        "Pilot left."

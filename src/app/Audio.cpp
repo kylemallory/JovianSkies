@@ -4,7 +4,8 @@ static const char* kVoiceFiles[int(VoiceLine::Count)] = {
     "target_detected", "target_acquired", "target_destroyed", "ship_destroyed", "hull_damage", "hull_critical",
     "heat_warning", "heat_critical", "propellant_low", "propellant_critical", "altitude_warning",
     "radiators_deployed", "radiators_stowed", "incoming_fire", "coilgun_empty",
-    "pilot_joined", "pilot_left", "connected", "connection_lost", "drone_level_up", "friendly_fire", "drones_inbound", "autopilot_off", "autopilot_on", "off_course"};
+    "pilot_joined", "pilot_left", "connected", "connection_lost", "drone_level_up", "friendly_fire", "drones_inbound", "autopilot_off", "autopilot_on", "off_course",
+    "fuel_linked", "tanks_full", "fuel_line_broken"};
 
 QStringList Audio::lineNames() {
     QStringList l;
@@ -372,7 +373,8 @@ static constexpr Cue kCues[int(VoiceLine::Count)] = {
     /* connection_lost     */ {Chime::Warn, false},     /* drone_level_up      */ {Chime::Info, false},
     /* friendly_fire       */ {Chime::Warn, false},     /* drones_inbound      */ {Chime::Warn, false},
     /* autopilot_off       */ {Chime::Warn, false},     /* autopilot_on        */ {Chime::Info, false},
-    /* off_course          */ {Chime::Warn, false},
+    /* off_course          */ {Chime::Warn, false},     /* fuel_linked         */ {Chime::Info, false},
+    /* tanks_full          */ {Chime::Info, false},     /* fuel_line_broken    */ {Chime::Warn, false},
 };
 
 Audio::Audio() : d_(std::make_unique<Impl>()) {

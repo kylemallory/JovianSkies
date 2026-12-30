@@ -221,7 +221,7 @@ public:
     struct Supplier { int id = kNoTarget; int port = -1; double dist = 1e18; double stock = 0; int rounds = 0; };
     Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers; later stations and players' Carmes)
     // Our fuel link's two ends, world (the supplier's drogue and our probe), while it is linking or linked.
-    bool fuelEnds(Vec3& drogue, Vec3& probe) const;
+    bool fuelEnds(Vec3& drogue, Vec3& probe, Vec3* relVel = nullptr) const;   // relVel: the probe's velocity relative to the drogue
     bool tankerStation(Vec3& pos, Vec3& vel) const;   // where the drone tanker keeps station now (false: no zone to trail)
     // Visual-only: an explosion with debris (also used for replicated deaths).
     void explode(const Vec3& pos, const Vec3& vel);

@@ -665,6 +665,26 @@ void GameWindow::updateAlerts(double dt) {
     // Incoming fire
     if (world_.nearMisses > seenNearMisses_ && incomingCooldown_ <= 0) { incomingCooldown_ = 6; say(VoiceLine::IncomingFire, false); }
     seenNearMisses_ = world_.nearMisses;
+    // Refuelling: linked, and why a link ended (released by the pilot needs no call)
+    {
+        const sj::FuelLink& fl = world_.fuel;
+        if (world_.fuelEvents > seenFuelEvents_) {
+            seenFuelEvents_ = world_.fuelEvents;
+            say(VoiceLine::FuelLinked, false, "Fuel line connected");
+            qInfo("refuel: linked to %d (%.0f m line, %.0f kg/s)", fl.supplier, world_.fuelLine.length, world_.fuelLine.rate);
+        }
+        const bool linked = fl.state == sj::FuelLink::State::Linked;
+        if (fuelWasLinked_ && !linked) {
+            using E = sj::FuelLink::End;
+            if (fl.ended == E::Full) say(VoiceLine::TanksFull, false, "Tanks full");
+            else if (fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "FUEL LINE BROKEN");
+            else if (fl.ended == E::Empty) toast("The tanker is empty");
+            const char* why = fl.ended == E::Full ? "full" : fl.ended == E::Empty ? "supplier empty" : fl.ended == E::Broke ? "line broke"
+                            : fl.ended == E::Released ? "released" : "lost";
+            qInfo("refuel: ended (%s) after %.0f kg and %d rounds; propellant %.0f kg", why, fl.water, fl.rounds, s.prop);
+        }
+        fuelWasLinked_ = linked;
+    }
     // Coilgun empty
     if (s.coilDry > seenCoilDry_) say(VoiceLine::CoilgunEmpty, false, "Coilgun empty");
     seenCoilDry_ = s.coilDry;
