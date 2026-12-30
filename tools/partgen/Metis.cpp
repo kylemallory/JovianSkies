@@ -439,22 +439,20 @@ void buildMetis(Out& out) {
             // trim strips floating), and the strips and hood sit on its face
             const float bz = 0.015f, depth = 0.07f;
             QMatrix4x4 bez = m; bez.translate(0, 0, depth / 2 + 0.002f);   // its front face 2 mm behind the glass (+Z runs away from the eye)
-            p.add("Frame", gen::chamferBox(w + 2 * bz, h + 2 * bz, depth, 0.6f * bz), bez);   // housing, 7 cm deep, a narrow dark bezel
+            // A flat screen's housing, trim, hood and glass are their own parts now (cockpit/display-left and -right, made
+            // with tools/partforge and mounted as ship nodes); this draws only what carries them
+            if (!flat) p.add("Frame", gen::chamferBox(w + 2 * bz, h + 2 * bz, depth, 0.6f * bz), bez);   // housing, 7 cm deep, a narrow dark bezel
             auto trim = [&](float x, float y, float sx, float sy) {   // a light strip on the bezel's face
                 QMatrix4x4 t = m; t.translate(x, y, -0.003f);
                 p.add("Tungsten", gen::chamferBox(sx, sy, 0.006f, 0.0015f), t);
             };
             const float in = az > 0 ? -1.f : 1.f, out = -in;
             // a thin light lip on the top and inboard edges only: it catches the light without framing the screen in white
-            trim(in * (w / 2 + bz / 2), 0, 0.005f, h + bz);
-            trim(0, h / 2 + bz / 2, w + bz, 0.005f);
+            if (!flat) {
+                trim(in * (w / 2 + bz / 2), 0, 0.005f, h + bz);
+                trim(0, h / 2 + bz / 2, w + bz, 0.005f);
+            }
             if (flat) {
-                // A shallow glare hood on the housing's top: the screens sit below the eye, so a deeper one would hide the top row
-                QMatrix4x4 hood = m; hood.translate(0, h / 2 + bz + 0.004f, depth / 2 - 0.016f);
-                p.add("Frame", gen::chamferBox(w + 2 * bz, 0.008f, depth + 0.03f, 0.003f), hood);
-                QMatrix4x4 hl = m; hl.translate(0, h / 2 + bz + 0.006f, -0.03f);
-                p.add("Tungsten", gen::chamferBox(w + 2 * bz, 0.006f, 0.006f, 0.0015f), hl);   // a thin light front edge: the outline reads on black
-                trim(out * (w / 2 + bz / 2), 0, 0.008f, h + bz);   // and the outer edge
                 // the arm runs on along the line of sight to the shell, so from the seat the screen hides it
                 const QVector3D back = m.map(QVector3D(0, 0, 0.075f));
                 const QVector3D foot = dir * 1.1f;
@@ -480,7 +478,7 @@ void buildMetis(Out& out) {
                 p.add("Dark", gen::cylinderZ(0.0075f, 0.0075f, (cbase - ctop).length(), 6, true), orientZ((ctop + cbase) / 2, cbase - ctop));
             }
             QMatrix4x4 sm = m; sm.rotate(180, 0, 1, 0); sm.rotate(90, 1, 0, 0);
-            p.add(QString("Display%1").arg(display), gen::quadXZ(w, h), sm);
+            if (!flat) p.add(QString("Display%1").arg(display), gen::quadXZ(w, h), sm);
             const float arm = 1.08f - rr - 0.045f;
             if (!flat && arm > 0.02f) p.add("Tungsten", box(0.04f, 0.04f, arm), orientZ(dir * (rr + 0.045f + arm / 2), dir));   // out to the shell
         };
@@ -693,16 +691,8 @@ void buildMetis(Out& out) {
             p.add("Dark", box(0.12f, 0.08f, 0.46f), T(sx * 0.34f, -0.5f, 0.12f));
             p.add("Armor", box(0.08f, 0.012f, 0.42f), T(sx * 0.34f, -0.458f, 0.11f));   // the pad, in the trough
             for (float ex : {-0.055f, 0.055f}) p.add("Tungsten", box(0.01f, 0.02f, 0.44f), T(sx * 0.34f + ex, -0.452f, 0.12f));   // trough sides, dark metal (light ones read as white stripes)
-            // Side-stick at the armrest's end: boot, shaft, a lighter grip and a lit trigger
-            // Side-stick on the pad's forward end, ~15 cm tall: boot, shaft, a dark grip canted forward and in,
-            // a lit trigger and a hat switch. Its top stays just below the default view
-            p.add("Tungsten", box(0.06f, 0.025f, 0.06f), T(sx * 0.32f, -0.437f, 0.27f));
-            p.add("Pipe", gen::cylinderZ(0.0125f, 0.0125f, 0.04f, 10, true), T(sx * 0.32f, -0.41f, 0.27f) * rotX(-90));
-            const QMatrix4x4 g = T(sx * 0.318f, -0.36f, 0.27f) * rotX(10) * rotZ(sx * 5);   // the cap stays just below the default view
-            p.add("Dark", gen::cylinderZ(0.019f, 0.015f, 0.12f, 12, true), g * T(0, 0.01f, 0) * rotX(-90 + 15));   // grip, tapered, canted forward
-            p.add("Ring", gen::sphere(0.018f, 10, 8), g * T(0, 0.065f, 0.016f));                                   // cap
-            p.add("Ring", box(0.014f, 0.018f, 0.008f), g * T(0, 0.035f, 0.03f));                             // trigger (cyan is the gunsight's)
-            p.add("Ring", gen::cylinderZ(0.008f, 0.008f, 0.012f, 8, true), g * T(0, 0.055f, 0) * rotX(-90));   // hat
+            // The side-stick (right) and throttle (left) are their own parts (cockpit/side-stick, cockpit/throttle, made with
+            // tools/partforge), mounted as ship nodes on this part at the armrests' forward ends
         }
         out.write(p);
     }
