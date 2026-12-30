@@ -418,25 +418,25 @@ Frame frameFacing(const Vec3& p, const Vec3& z) {
 }
 }
 
-bool World::supplierTarget(Tanker& t, bool linked, Frame& target) {
+bool World::supplierTarget(Tanker& t, bool linked, Frame& target, double dt) {
     const BoomSpec& b = t.ship.spec->boom;
     if (!b.present() || !t.boom.presented) { t.boom.held = false; return false; }
     const Frame bodyW{t.ship.bodyOrigin(), t.ship.q};
     const Frame theirOut = bodyW * boomFace(b, b.out), theirNow = bodyW * boomFace(b, t.boom.ch);
     // The receiving couplings about: held on ours (captured or locked), or wanting resupply from us (targeting us, boom out)
-    struct Rc { const ShipSpec* spec; Frame body; BoomPose now; bool coupled, wants; };
+    struct Rc { const ShipSpec* spec; Frame body; BoomPose now; bool coupled, wants, locked = false; };
     std::vector<Rc> rcs;
     auto receiving = [](const ShipSpec& rs) { return rs.boom.present() && rs.boom.port >= 0 && rs.ports[size_t(rs.boom.port)].type == Port::Type::Fuel; };
     if (hasBoom() && self.alive)
         rcs.push_back({ship.spec, Frame{ship.bodyOrigin(), ship.q}, boom.ch,
                        boom.partner == t.id && (boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked),
-                       focusId == t.id && wantsResupply()});
+                       focusId == t.id && wantsResupply(), boom.partner == t.id && boom.phase == BoomState::Phase::Locked});
     for (const RemoteShip& r : remotes) {
         if (r.drone || !r.st.alive || !r.spec || !r.vis.boomOn || !receiving(*r.spec)) continue;
         Rc c{r.spec, Frame{r.pos, r.q}, {}, false, r.focus == t.id && r.vis.wantsResupply};
         for (int k = 0; k < kBoomChannels; ++k) c.now[size_t(k)] = r.vis.boomCh[size_t(k)];
         // a guest's capture isn't sent (it is brief): its link to us is
-        c.coupled = linked && norm((c.body * boomFace(r.spec->boom, c.now)).p - theirNow.p) < kCaptureRange * 1.5;
+        c.coupled = c.locked = linked && norm((c.body * boomFace(r.spec->boom, c.now)).p - theirNow.p) < kCaptureRange * 1.5;
         rcs.push_back(c);
     }
     const Rc* held = nullptr;
@@ -449,13 +449,30 @@ bool World::supplierTarget(Tanker& t, bool linked, Frame& target) {
     }
     auto toBody = [&](const Frame& w) { return Frame{t.ship.q.conj().rotate(w.p - bodyW.p), t.ship.q.conj() * w.q}; };
     if (held) {
-        // Held: halfway from where it was when the hold began to the receiver's out face, turned to split the angle
-        if (!t.boom.held) { t.boom.held = true; t.boom.ref = boomFace(b, t.boom.ch); }
-        const Frame refW = bodyW * t.boom.ref;
-        const Frame rOut = held->body * boomFace(held->spec->boom, held->spec->boom.out);
-        const Frame rNow = held->body * boomFace(held->spec->boom, held->now);
-        const Vec3 z = normalized(theirNow.q.rotate({0, 0, 1}) - rNow.q.rotate({0, 0, 1}), theirNow.q.rotate({0, 0, 1}));
-        target = toBody(frameFacing((refW.p + rOut.p) * 0.5, z));
+        // Held: the couplings meet on the straight line between the two booms' mounts, as far from the receiver's mount as its
+        // coupling rests (its boom straight along the line), facing along it. Ours reaches for this face wherever it gets to,
+        // so what one boom can't reach (a joint at its limit) the other makes up.
+        t.boom.held = true;
+        if (!held->locked) { target = toBody(theirNow); return true; }   // captured: it holds still while the magnets pull in
+        const BoomSpec& rb = held->spec->boom;
+        const Vec3 tm = bodyW.map(b.root.p), rm = held->body.map(rb.root.p);
+        const double span = norm(rm - tm);
+        const Vec3 dir = normalized(rm - tm, theirNow.q.rotate({0, 0, 1}));
+        const double ours = std::min(norm(boomFace(rb, rb.out).p - rb.root.p), span * 0.5);
+        // Where the receiver's boom can get to toward that (its joints have limits): the joint goes there, not past it
+        BoomPose rp = held->now;
+        const Quat rq = held->body.q.conj();
+        boomSolve(rb, rp, rq.rotate(rm - dir * ours - held->body.p), rq.rotate(dir * -1.0), 8);
+        const Frame reach = held->body * boomFace(rb, rp);
+        const Vec3 goalP = reach.p, goalZ = reach.q.rotate({0, 0, -1});
+        // ...slowly (both booms carry the joint together; neither may drag the other): at most kJoinSpeed and kJoinTurn
+        const Vec3 nowZ = theirNow.q.rotate({0, 0, 1});
+        Vec3 dp = goalP - theirNow.p;
+        if (norm(dp) > kJoinSpeed * dt) dp = normalized(dp, {}) * (kJoinSpeed * dt);
+        Vec3 z = goalZ;
+        const double ang = std::acos(std::clamp(dot(nowZ, goalZ), -1.0, 1.0));
+        if (ang > kJoinTurn * kDeg * dt) z = Quat::fromAxisAngle(normalized(cross(nowZ, goalZ), {1, 0, 0}), kJoinTurn * kDeg * dt).rotate(nowZ);
+        target = toBody(frameFacing(theirNow.p + dp, z));
         return true;
     }
     t.boom.held = false;
@@ -796,7 +813,7 @@ void World::stepTankers(double dt) {
         {
             const bool want = supplierWanted(t, linked);
             Frame target;
-            const bool reach = supplierTarget(t, linked, target);
+            const bool reach = supplierTarget(t, linked, target, dt);
             if (t.ship.spec->boom.present()) stepSupplierBoom(t.ship.spec->boom, t.boom, want, reach ? &target : nullptr, dt);
             else { t.boom.out = want; t.boom.presented = want; }
         }

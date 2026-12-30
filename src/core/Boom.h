@@ -69,6 +69,8 @@ inline constexpr double kCaptureCone = 25;      // deg off face to face: further
 inline constexpr double kLockAim = 2;           // deg: the couplings lock only this near face to face
 inline constexpr double kPresentRange = 75;     // m: a supplier's boom comes out for a pilot this close who has it targeted
 inline constexpr double kTrackRange = 5;        // m: within this the couplings turn to face each other (the alignment zone)
+inline constexpr double kJoinSpeed = 0.5;       // m/s: locked, the joined couplings move onto the line between the mounts this fast...
+inline constexpr double kJoinTurn = 10;         // ...turning at most this, deg/s
 inline constexpr double kAlignTolerance = 8;    // deg: a coupling in the zone facing the other's this far off...
 inline constexpr double kTurnInPlace = 0.15;    // aim weight (m per radian) turning to face: the coupling stays put, turning what it can
 inline constexpr double kAlignTime = 1.5;       // ...for this long can't turn that far (time enough to swing): misaligned
@@ -83,7 +85,6 @@ struct SupplierBoom {
     bool presented = false;     // has reached its out pose: it can be coupled (stays so while it moves for one)
     bool reaching = false;      // moving for a coupling (pointing at it, or meeting it)
     bool held = false;          // a coupling is held on it (captured or locked)
-    Frame ref;                  // its face when the hold began (body frame): it meets the receiver halfway from here
 };
 // target: where its face should go and face (+Z), in its body frame; null: its out pose (or stowed).
 // While it isn't held it turns in place (kTurnInPlace): facing a coupling, it doesn't swing the whole pole to do it.

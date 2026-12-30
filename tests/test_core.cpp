@@ -521,6 +521,29 @@ static void testBoomAlign() {
             CHECK(t.boom.reaching && moved > 2);
             CHECK(aimAtCapture >= 0 && aimAtCapture < kCaptureCone);
             CHECK(w.boom.phase == BoomState::Phase::Locked && aim < kLockAim && w.fuel.hold);
+            // Locked, the joined couplings move onto the straight line between the two mounts, as far as the joints let
+            // them (here our base bend reaches its stop), without straining the lock; no swivel spins on the way
+            {
+                auto offLine = [&] {
+                    const Tanker& tt = w.tankers[size_t(i)];
+                    const Vec3 tm = Frame{tt.ship.bodyOrigin(), tt.ship.q}.map(tank.boom.root.p), rm = w.ship.pointWorld(recv.boom.root.p);
+                    const Vec3 j = w.ship.pointWorld(boomFace(recv.boom, w.boom.ch).p), d = normalized(rm - tm, {1, 0, 0});
+                    return norm((j - tm) - d * dot(j - tm, d));
+                };
+                const double off0 = offLine();
+                double maxStrain = 0, swivelTravel = 0, sw0 = w.boom.ch[kTipSwivel];
+                for (int k = 0; k < 240 * 12; ++k) {
+                    w.step(1.0 / 240, c);
+                    maxStrain = std::max(maxStrain, w.boom.strain);
+                    swivelTravel = std::max(swivelTravel, std::fabs(w.boom.ch[kTipSwivel] - sw0));
+                }
+                const double off = offLine();
+                const bool atStop = std::fabs(w.boom.ch[kBaseBend] - recv.boom.hi[kBaseBend]) < 0.5;
+                std::printf("  settled: the joint %.2f m off the line between the mounts (was %.2f; base bend at its stop %d), strain at most %.2f m, tip swivel moved %.1f deg\n",
+                            off, off0, int(atStop), maxStrain, swivelTravel);
+                CHECK(w.boom.phase == BoomState::Phase::Locked && maxStrain < 0.15 && swivelTravel < 20);
+                CHECK(off < 0.3 || (atStop && off < off0 * 0.5));
+            }
             // Locked, the tanker swings 60 degrees (forced, against its attitude hold): its boom keeps reaching with ours
             // and the lock holds
             Tanker& tk = w.tankers[size_t(i)];

@@ -31,6 +31,7 @@ BoomPose boomBlend(const BoomSpec& b, double f) {
 }
 
 namespace {
+constexpr double kSwivelCalm = 6;   // deg of bend within which a swivel is held back
 constexpr int kN = 5;               // solved: both hinges and the telescope (the roll is matched separately)
 
 void residual(const BoomSpec& b, const BoomPose& ch, const Vec3& p, const Vec3& n, double e[6], double aimWeight) {
@@ -60,6 +61,12 @@ double boomSolve(const BoomSpec& b, BoomPose& ch, const Vec3& p, const Vec3& n, 
         for (int i = 0; i < kN; ++i) {
             for (int j = 0; j < kN; ++j) { double s = 0; for (int r = 0; r < 6; ++r) s += J[r][i] * J[r][j]; A[i][j] = s; }
             A[i][i] += 1e-3;
+            // A swivel whose bend is near straight barely moves the face: held still there (the bend goes through zero
+            // instead), or it spins round to no purpose
+            if (i == kBaseSwivel || i == kTipSwivel) {
+                const double near = std::max(0.0, 1 - std::fabs(ch[size_t(i + 1)]) / kSwivelCalm);
+                A[i][i] += 0.1 * near * near;
+            }
             double s = 0; for (int r = 0; r < 6; ++r) s += J[r][i] * e0[r];
             A[i][kN] = s;
         }

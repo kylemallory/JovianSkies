@@ -274,7 +274,7 @@ public:
     bool wantsResupply() const;   // ours: the boom out (or a line asked for with a probe)
     // Host: where a supplier's boom face should go (its body frame, +Z its facing): pointing at a wanting receiver's coupling
     // within kTrackRange, or meeting a held one halfway. False: hold the out pose. linked: a guest is on its line.
-    bool supplierTarget(Tanker& t, bool linked, Frame& target);
+    bool supplierTarget(Tanker& t, bool linked, Frame& target, double dt);
     // Host: a guest's fuel link, as its pilot reports it: the line's pull on that pilot (the supplier takes the
     // opposite until the next report) and what moved since the last one, taken from the supplier's stock
     void remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, double water, int rounds);

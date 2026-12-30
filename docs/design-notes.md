@@ -4,6 +4,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Coupled booms take the straight line between the ships (Kyle)
+
+Kyle's sketch: once connected, the two booms should make the shortest, most direct path between the ships, limited by their joints; if one boom hits a limit, the other bends and telescopes to make up. (The joint used to settle halfway between where the tanker's coupling had been and where ours rests, a dog-leg.)
+
+- **Locked, the joint moves onto the straight line between the two booms' mounts.** It sits as far from the receiver's mount as its coupling rests, and faces along the line, so both booms straighten along it.
+- **Only as far as the receiver's boom can reach:** the target is where our boom's solver can actually get to. Our boom follows the tanker's face wherever it goes, so a limit on either side is made up by the other's joints.
+- **Slowly,** at 0.5 m/s and 10°/s, so neither boom drags the other: peak strain 0.10 m (it breaks at 0.4).
+- **While captured but not yet locked, the tanker holds still** and lets the magnets pull in. Moving it onto the line during capture stopped the lock.
+- **Swivels near a straight bend are damped** (within 6°). A straight tip's swivel turns without moving the coupling, so the solver had spun it 60° and back as the bend passed through zero. Now the bend goes through zero instead.
+
 ### 2026-12-30: Boom joints move together, at the coupling's pace
 
 Kyle: "still some janky movements… this should be standard inverse-kinematics stuff". Measured (a scratch program flying the Metis onto the Carme): no joint hunted back and forth, but (1) joint rates were in degrees, so the Carme's 15 m pole swung its coupling at up to 8 m/s and 46 m/s², and (2) each joint ran to its own target at its own pace, so one finished first and the coupling swung round a curve.
