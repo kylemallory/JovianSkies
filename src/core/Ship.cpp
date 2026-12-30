@@ -57,10 +57,15 @@ bool Ship::checkInhibit(const Vec3& F) const {
     return false;
 }
 
+void Ship::applyForce(const Vec3& f, const Vec3& at) {
+    extF_ += f;
+    extTau_ += cross(at - mp.com, q.conj().rotate(f));
+}
+
 bool Ship::settled(const Controls& c) const {
     // Small residual spin and gimbal error don't count: the attitude hold would only trim them, and
     // demanding exact zero kept warp on the slow full model (the jets limit-cycle against tiny torques).
-    return norm(c.thrustCmd) < 1e-6 && !(c.useWorldThrust && norm(c.thrustWorld) > 1e-6) && !c.fire && c.coilTrigger == coilSeen_ &&
+    return norm(extF_) == 0 && norm(c.thrustCmd) < 1e-6 && !(c.useWorldThrust && norm(c.thrustWorld) > 1e-6) && !c.fire && c.coilTrigger == coilSeen_ &&
            !coilPending_ && norm(w) < 0.02 && angleBetween(qPod, c.gimbalLocked ? q : c.podTarget) < 0.02 &&
            std::fabs((c.radiatorsDeployed ? 1.0 : 0.0) - radExt) < 1e-9;
 }
@@ -278,13 +283,14 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     for (size_t i = th.size(); i < cols.size(); ++i) tR += cols[i].torque * alloc_[i];
 
     const Vec3 fBody = fR + Vec3{0, 0, mainF};
-    const Vec3 tauBody = tR + mainTorque + tauReact;
+    const Vec3 tauBody = tR + mainTorque + tauReact + extTau_;
 
     // --- Integrate: velocity Verlet for translation, Euler's equations for rotation -------------
-    const Vec3 aThrust = q.rotate(fBody) / mp.mass;
-    vel += (gravity(pos) + aThrust) * (0.5 * dt);
+    const Vec3 aThrust = q.rotate(fBody) / mp.mass, aExt = extF_ / mp.mass;
+    vel += (gravity(pos) + aThrust + aExt) * (0.5 * dt);
     pos += vel * dt;
-    vel += (gravity(pos) + aThrust) * (0.5 * dt);
+    vel += (gravity(pos) + aThrust + aExt) * (0.5 * dt);
+    extF_ = extTau_ = {};
     const Vec3 wdot = mp.invInertia * (tauBody - cross(w, mp.inertia * w));
     w += wdot * dt;
     q = (q * Quat::fromRotationVector(w * dt)).normalized();

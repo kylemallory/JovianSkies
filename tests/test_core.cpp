@@ -4,6 +4,7 @@
 #include "core/Conformance.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
+#include "core/FuelLink.h"
 #include "core/LifeSupport.h"
 #include "core/Navigation.h"
 #include "core/Scenarios.h"
@@ -123,6 +124,86 @@ static void testLifeSupport() {
     w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
     CHECK_NEAR(w.ship.o2, kO2Reserve, 1e-12);
     CHECK(w.ship.dose == 0);
+}
+
+// Refuelling 2a: the link's countdown, the tether's pull, breakaway and the flow (design note "Refuelling 2a").
+static void testFuelLink() {
+    TetherSpec t;   // the 50 m hose
+    const PortState sup{{0, 0, 0}, {0, 0, 0}};
+    // Slack inside its length; past it, a pull towards the supplier that grows with stretch; damping never pushes apart.
+    double ten = -1;
+    CHECK(norm(tetherForce(t, sup, {{0, 0, 40}, {}}, &ten)) == 0 && ten == 0);
+    const Vec3 f1 = tetherForce(t, sup, {{0, 0, 51}, {}}, &ten);
+    CHECK_NEAR(f1.z, -t.stiffness, 1e-6);
+    CHECK_NEAR(ten, t.stiffness, 1e-6);
+    CHECK(tetherForce(t, sup, {{0, 0, 51}, {0, 0, 1}}).z < f1.z);         // opening: damping adds to the pull
+    CHECK(tetherForce(t, sup, {{0, 0, 51}, {0, 0, -10}}).z == 0);         // closing fast: never a push
+
+    // Linking: 3 s within reach and under 0.5 m/s; a fast pass restarts the count.
+    FuelLink l;
+    l.state = FuelLink::State::Linking;
+    const FuelNeeds needs{1000, 18000, 2, 40};
+    const double dt = 1.0 / 240;
+    int linkedEvents = 0;
+    for (int i = 0; i < 240 * 2; ++i) linkedEvents += stepFuelLink(l, t, sup, {{0, 0, 30}, {0, 0, 0.2}}, needs, dt).linkedNow;
+    CHECK(l.state == FuelLink::State::Linking && l.count > 1.9);
+    stepFuelLink(l, t, sup, {{0, 0, 30}, {0, 0, 0.8}}, needs, dt);       // too fast
+    CHECK(l.count == 0);
+    stepFuelLink(l, t, sup, {{0, 0, 60}, {}}, needs, dt);                 // out of reach
+    CHECK(l.count == 0 && l.state == FuelLink::State::Linking);
+    for (int i = 0; i < 240 * 3 + 2; ++i) linkedEvents += stepFuelLink(l, t, sup, {{0, 0, 30}, {}}, needs, dt).linkedNow;
+    CHECK(l.state == FuelLink::State::Linked && linkedEvents == 1);
+
+    // Flow: 25 kg/s until the receiver is full; a round every 4 s.
+    double water = 0; int rounds = 0;
+    FuelNeeds n = needs;
+    for (int i = 0; i < 240 * 60 && l.state == FuelLink::State::Linked; ++i) {
+        const FuelFlow f = stepFuelLink(l, t, sup, {{0, 0, 30}, {}}, n, dt);
+        water += f.water; rounds += f.rounds;
+        n.room -= f.water; n.stock -= f.water; n.roundsRoom -= f.rounds; n.roundsStock -= f.rounds;
+    }
+    std::printf("  hose: %.0f kg and %d rounds, ended %d\n", water, rounds, int(l.ended));
+    CHECK_NEAR(water, 1000, 1e-6);
+    CHECK(rounds == 2);
+    CHECK(l.state == FuelLink::State::Idle && l.ended == FuelLink::End::Full);
+    CHECK_NEAR(n.stock, 17000, 1e-6);
+
+    // Breakaway: past 3 m for half a second (a single late packet's worth doesn't), or past 6 m at once.
+    FuelLink b; b.state = FuelLink::State::Linked;
+    for (int i = 0; i < 24; ++i) stepFuelLink(b, t, sup, {{0, 0, 54}, {}}, needs, dt);   // 0.1 s over
+    stepFuelLink(b, t, sup, {{0, 0, 51}, {}}, needs, dt);
+    CHECK(b.state == FuelLink::State::Linked && b.over == 0);
+    bool broke = false;
+    for (int i = 0; i < 240 && !broke; ++i) broke = stepFuelLink(b, t, sup, {{0, 0, 54}, {}}, needs, dt).brokeNow;
+    CHECK(broke && b.state == FuelLink::State::Broken && b.ended == FuelLink::End::Broke);
+    FuelLink c; c.state = FuelLink::State::Linked;
+    CHECK(stepFuelLink(c, t, sup, {{0, 0, 57}, {}}, needs, dt).brokeNow);
+
+    // Two ships on the line: the receiver drifting off at 0.4 m/s is caught by the line, and the pull is shared, so the
+    // pair's momentum is kept (no gravity, attitude held).
+    Ship a, r;
+    a.reset({0, 0, 0}, {0, 0, 0}, Quat{});
+    r.reset({0, 0, 48}, {0, 0, 0.4}, Quat{});
+    const auto none = [](const Vec3&) { return Vec3{}; };
+    Controls ca = holdAttitude(a), cr = holdAttitude(r);
+    FuelLink m; m.state = FuelLink::State::Linked;
+    const double p0 = a.mp.mass * a.vel.z + r.mp.mass * r.vel.z;
+    double maxStretch = 0;
+    for (int i = 0; i < 240 * 20; ++i) {
+        const PortState ps{a.pointWorld(a.mp.com), a.pointVel(a.mp.com)}, pr{r.pointWorld(r.mp.com), r.pointVel(r.mp.com)};
+        const FuelFlow f = stepFuelLink(m, t, ps, pr, {1e6, 1e6, 0, 0}, dt);   // water only: the line stays up
+        r.applyForce(f.force, r.mp.com);
+        a.applyForce(-f.force, a.mp.com);
+        a.step(dt, ca, none); r.step(dt, cr, none);
+        maxStretch = std::max(maxStretch, m.stretch);
+    }
+    const double p1 = a.mp.mass * a.vel.z + r.mp.mass * r.vel.z;
+    std::printf("  tethered pair: stretch peaked at %.2f m; closing at %.2f m/s after 20 s; momentum %.0f -> %.0f kg m/s\n",
+                maxStretch, r.vel.z - a.vel.z, p0, p1);
+    CHECK(m.state == FuelLink::State::Linked);
+    CHECK(maxStretch > 0.05 && maxStretch < t.strain);
+    CHECK(r.vel.z - a.vel.z < 0.4);
+    CHECK_NEAR(p1, p0, 0.02 * p0);
 }
 
 static void testOrbitStaysCircular() {
@@ -1479,6 +1560,7 @@ int main(int argc, char** argv) {
     const Test tests[] = {
         {"testQuaternions", testQuaternions, Tier::Fast},
         {"testLifeSupport", testLifeSupport, Tier::Fast},
+        {"testFuelLink", testFuelLink, Tier::Fast},
         {"testMoons", testMoons, Tier::Fast},
         {"testTerrain", testTerrain, Tier::Fast},
         {"testWaitingIsCheap", testWaitingIsCheap, Tier::Fast},

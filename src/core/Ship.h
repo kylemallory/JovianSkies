@@ -77,6 +77,12 @@ public:
     double maxAccel() const { return spec->thrust(exhaustVel) / mp.mass; }
     double deltaV() const { return exhaustVel * std::log(mp.mass / (mp.mass - prop)); }
     bool checkInhibit(const Vec3& fwdWorld) const;
+    // A point in the body frame (ports, sockets: relative to the pod centre at rest) in the world, and its velocity there.
+    Vec3 pointWorld(const Vec3& body) const { return bodyOrigin() + q.rotate(body); }
+    Vec3 pointVel(const Vec3& body) const { return vel + q.rotate(cross(w, body - mp.com)); }
+    // An outside force (a fuel line's pull), world N, acting at a body-frame point. Applied by the next step() and then
+    // cleared; settled() is false while one is set, so time warp doesn't coast past it.
+    void applyForce(const Vec3& forceWorld, const Vec3& atBody);
 
     const ShipSpec* spec;   // what this ship is (never null)
 
@@ -99,6 +105,7 @@ public:
 
 private:
     std::vector<double> alloc_;
+    Vec3 extF_, extTau_;           // outside force (world, N) and its torque about the CoM (body, N m), for the next step
     double fireCD_ = 0;
     int nextMuzzle_ = 0;
     int inhibitTick_ = 0;
