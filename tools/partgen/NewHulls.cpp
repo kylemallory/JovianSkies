@@ -221,7 +221,8 @@ void buildAdrastea(Out& out) {
         // Pivot pins through the yoke's bosses (x 1.38), carrying the coilguns outboard of them
         // The coilguns hang 0.57 m below the pins on drop brackets, so their barrels sit under the side panes' eye line
         for (float sx : {-1.f, 1.f}) {
-            p.add("Pipe", gen::cylinderZ(0.12f, 0.12f, 0.55f, 12, true), T(sx * 1.42f, 0, 0) * rotY(90));
+            // exterior only: the pin's inner end sits at 1.145 m, just inside the 1.16 m inner wall, and showed as a fleck
+            p.add("Pipe", gen::cylinderZ(0.12f, 0.12f, 0.55f, 12, true), T(sx * 1.42f, 0, 0) * rotY(90), Vis::Exterior);
             p.add("Armor", gen::box(0.16f, 0.72f, 0.3f), T(sx * 1.62f, -0.3f, 0.05f), Vis::Exterior);
         }
         p.socket("coilgun_L", "weapon.coilgun", {2.05f, -0.57f, 0.4f});

@@ -113,7 +113,7 @@
       "part": "fuel/water-tank",
       "socket": "tank_ventral"
     },
-    {"id": "coilgun_L", "parent": "arm_L", "part": "weapons/coil-gun", "socket": "coilgun"},
+    {"id": "coilgun_L", "parent": "arm_L", "part": "weapons/coil-lance", "socket": "coilgun"},
     {"id": "radiator_L", "parent": "arm_L", "part": "cooling/droplet-emitter", "socket": "radiator"},
     {
       "id": "radiator_struts_L",
@@ -156,7 +156,7 @@
       "part": "fuel/water-tank",
       "socket": "tank_ventral"
     },
-    {"id": "coilgun_R", "parent": "arm_R", "part": "weapons/coil-gun", "socket": "coilgun"},
+    {"id": "coilgun_R", "parent": "arm_R", "part": "weapons/coil-lance", "socket": "coilgun"},
     {"id": "radiator_R", "parent": "arm_R", "part": "cooling/droplet-emitter", "socket": "radiator"},
     {
       "id": "radiator_struts_R",
@@ -215,11 +215,11 @@
       "part": "cockpit/gimbal/pod",
       "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "gimbal.roll", "maxRate": 300}
     },
-    {"id": "repeater_L", "parent": "pod", "part": "weapons/plasma-repeater", "socket": "repeater_L"},
+    {"id": "repeater_L", "parent": "pod", "part": "weapons/plasma-claw", "socket": "repeater_L"},
     {
       "id": "repeater_R",
       "parent": "pod",
-      "part": "weapons/plasma-repeater",
+      "part": "weapons/plasma-claw",
       "socket": "repeater_R",
       "mirror": "x"
     },

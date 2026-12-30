@@ -236,10 +236,10 @@
         "maxRate": 60
       }
     },
-    {"id": "coilgun_L", "parent": "turret", "part": "weapons/coil-gun", "socket": "coilgun_L"},
-    {"id": "repeater_L", "parent": "turret", "part": "weapons/plasma-repeater", "socket": "repeater_L"},
-    {"id": "coilgun_R", "parent": "turret", "part": "weapons/coil-gun", "socket": "coilgun_R", "mirror": "x"},
-    {"id": "repeater_R", "parent": "turret", "part": "weapons/plasma-repeater", "socket": "repeater_R", "mirror": "x"},
+    {"id": "coilgun_L", "parent": "turret", "part": "weapons/coil-lance", "socket": "coilgun_L"},
+    {"id": "repeater_L", "parent": "turret", "part": "weapons/plasma-claw", "socket": "repeater_L", "visible": "exterior"},
+    {"id": "coilgun_R", "parent": "turret", "part": "weapons/coil-lance", "socket": "coilgun_R", "mirror": "x"},
+    {"id": "repeater_R", "parent": "turret", "part": "weapons/plasma-claw", "socket": "repeater_R", "mirror": "x", "visible": "exterior"},
     {"id": "interior", "parent": "turret", "part": "cockpit/gimbal/interior", "pos": [ 0, 0, 0 ], "visible": "interior"},
     {"id": "stick", "parent": "interior", "part": "cockpit/side-stick", "pos": [ -0.33, -0.452, 0.25 ], "rot": [ 0, 0, -3 ], "scale": 0.8, "visible": "interior"},
     {"id": "throttle", "parent": "interior", "part": "cockpit/throttle", "pos": [ 0.33, -0.452, 0.25 ], "rot": [ 0, 0, 3 ], "scale": 0.8, "visible": "interior"},
