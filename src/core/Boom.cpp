@@ -106,14 +106,33 @@ double boomDeployed(const BoomSpec& b, const BoomPose& ch) {
 }
 
 namespace {
-// Each joint toward its wanted value: up to the rate, gaining or losing at most rate / kBoomRampTime per second, and
-// slowing in time to stop there (a real boom can't start or stop at once; a sudden jerk would shear the pole).
+// Each joint toward its wanted value: up to its rate, gaining or losing at most rate / kBoomRampTime per second, and slowing in
+// time to stop there or at its limit (a real boom can't start or stop at once; a sudden jerk would shear the pole). A joint's
+// rate is also held to what moves the coupling kBoomFaceSpeed: its lever (metres of face travel per unit) sets it.
 void moveToward(const BoomSpec& b, BoomPose& ch, BoomPose& vel, const BoomPose& want, double dt, double factor) {
+    const Vec3 f0 = boomFace(b, ch).p;
+    double rate[kBoomChannels], goal[kBoomChannels], slowest = 0;
     for (int k = 0; k < kBoomChannels; ++k) {
         const size_t i = size_t(k);
-        const double rate = (k == kExtension ? kBoomExtendRate : kBoomTurnRate) * factor, acc = rate / kBoomRampTime;
-        const double err = want[i] - ch[i];
-        const double vWant = std::copysign(std::min({rate, std::sqrt(2 * acc * std::fabs(err)), std::fabs(err) / dt}), err);
+        rate[k] = (k == kExtension ? kBoomExtendRate : kBoomTurnRate) * factor;
+        if (k != kTipRoll) {   // the roll turns the face about its own axis: no lever
+            BoomPose c = ch;
+            const double h = k == kExtension ? 0.002 : 0.2;
+            c[i] += c[i] + h > b.hi[i] ? -h : h;
+            const double lever = norm(boomFace(b, c).p - f0) / h;   // m per channel unit
+            if (lever > 1e-6) rate[k] = std::min(rate[k], kBoomFaceSpeed * factor / lever);
+        }
+        goal[k] = std::clamp(want[i], b.lo[i], b.hi[i]);   // never aim past a limit: it stops there in time
+        if (k != kTipRoll) slowest = std::max(slowest, std::fabs(goal[k] - ch[i]) / rate[k]);
+    }
+    for (int k = 0; k < kBoomChannels; ++k) {
+        const size_t i = size_t(k);
+        const double acc = rate[k] / kBoomRampTime;
+        const double err = goal[k] - ch[i];
+        // Coordinated: every joint (but the roll) paced to arrive with the slowest, so the coupling moves on a straight
+        // path rather than one joint finishing first and the face swinging round a curve
+        const double cruise = k != kTipRoll && slowest > 1e-9 ? std::max(std::fabs(err) / slowest, 0.05 * rate[k]) : rate[k];
+        const double vWant = std::copysign(std::min({cruise, rate[k], std::sqrt(2 * acc * std::fabs(err)), std::fabs(err) / dt}), err);
         vel[i] += std::clamp(vWant - vel[i], -acc * dt, acc * dt);
         ch[i] += vel[i] * dt;
         if (ch[i] < b.lo[i] || ch[i] > b.hi[i]) { ch[i] = std::clamp(ch[i], b.lo[i], b.hi[i]); vel[i] = 0; }

@@ -394,7 +394,10 @@ static void testBoomCapture() {
     w.tankerHull = &tank;
     Controls c = holdAttitude(w.ship);
     CHECK(w.hasBoom() && w.resupplyExtend() == "extending" && w.resupplyExtend() == "already out");
-    for (int i = 0; i < 240 * 8; ++i) w.step(1.0 / 240, c);
+    double outAt = -1;
+    for (int i = 0; i < 240 * 20 && outAt < 0; ++i) { w.step(1.0 / 240, c); if (w.boom.ch == recv.boom.out) outAt = (i + 1) / 240.0; }
+    std::printf("  boom out after %.2f s\n", outAt);
+    CHECK(outAt > 0 && outAt < 9);
     const Frame out = boomFace(recv.boom, w.boom.ch);
     CHECK(norm(out.p - boomFace(recv.boom, recv.boom.out).p) < 1e-6 && out.q.rotate({0, 0, 1}).z > 0.999);
     // The tanker, placed so its coupling faces ours 0.6 m ahead (face to face, one turned 180 about Y, then 40 of roll)

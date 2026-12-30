@@ -4,6 +4,15 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Boom joints move together, at the coupling's pace
+
+Kyle: "still some janky movements… this should be standard inverse-kinematics stuff". Measured (a scratch program flying the Metis onto the Carme): no joint hunted back and forth, but (1) joint rates were in degrees, so the Carme's 15 m pole swung its coupling at up to 8 m/s and 46 m/s², and (2) each joint ran to its own target at its own pace, so one finished first and the coupling swung round a curve.
+
+- **Each joint's rate is capped by how fast it moves the coupling**: 1.5 m/s free, 3 m/s reaching. A long pole's base turns slowly, the short tip joints quickly.
+- **Coordinated motion:** all joints but the roll are paced to arrive together, so the coupling moves on a straight path.
+- Peak coupling acceleration is now about 10 m/s² for both booms. Deploying takes 7.5 s (was about 4).
+- Tried and dropped: making our locked boom follow theirs exactly each step. Its solver jumped between postures (2,000°/s² spikes).
+
 ### 2026-12-30: The alignment zone (Kyle)
 
 - **Within 5 m of each other, both couplings turn to face each other**, continuously, so the pilot sees at once whether they can line up. Each stays where it rests and turns what its joints allow; neither swings its whole pole to do it. Inside 1 m the magnets take over as before. (The tanker's coupling used to point from 25 m; now both use the same 5 m zone.)

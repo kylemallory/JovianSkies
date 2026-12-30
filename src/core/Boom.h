@@ -63,6 +63,8 @@ inline constexpr double kBoomTurnRate = 30;     // deg/s, free
 inline constexpr double kBoomExtendRate = 0.25; // per s, free (0..1)
 inline constexpr double kBoomFastFactor = 2;    // reaching for a coupling, the joints may move this much faster
 inline constexpr double kBoomRampTime = 0.5;    // s from still to full rate (and back): no joint starts or stops at once
+inline constexpr double kBoomFaceSpeed = 1.5;   // m/s the coupling may move from any one joint (free; times kBoomFastFactor reaching):
+                                                // a long pole's base turns slowly, the short tip joints quickly
 inline constexpr double kCaptureCone = 25;      // deg off face to face: further off and the magnets don't take hold
 inline constexpr double kLockAim = 2;           // deg: the couplings lock only this near face to face
 inline constexpr double kPresentRange = 75;     // m: a supplier's boom comes out for a pilot this close who has it targeted
