@@ -150,7 +150,7 @@
       }
     },
     {"id": "tank_L", "parent": "fuselage", "part": "fuel/water-tank", "socket": "tank_L"},
-    {"id": "repeater_L", "parent": "fuselage", "part": "weapons/plasma-repeater", "socket": "repeater_L"},
+    {"id": "repeater_L", "parent": "fuselage", "part": "weapons/plasma-claw", "socket": "repeater_L"},
     {
       "id": "fin_L",
       "parent": "fuselage",
@@ -174,7 +174,7 @@
     {"id": "rcs_fore_L", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [ 0.78, 0, 3.3 ]},
     {"id": "rcs_aft_L", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [ 0.9, -0.05, -3.7 ]},
     {"id": "tank_R", "parent": "fuselage", "part": "fuel/water-tank", "socket": "tank_R"},
-    {"id": "repeater_R", "parent": "fuselage", "part": "weapons/plasma-repeater", "socket": "repeater_R", "mirror": "x"},
+    {"id": "repeater_R", "parent": "fuselage", "part": "weapons/plasma-claw", "socket": "repeater_R", "mirror": "x"},
     {
       "id": "fin_R",
       "parent": "fuselage",
@@ -198,7 +198,7 @@
     },
     {"id": "rcs_fore_R", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [ -0.78, 0, 3.3 ], "mirror": "x"},
     {"id": "rcs_aft_R", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [ -0.9, -0.05, -3.7 ], "mirror": "x"},
-    {"id": "coilgun", "parent": "fuselage", "part": "weapons/coil-gun", "socket": "coilgun"},
+    {"id": "coilgun", "parent": "fuselage", "part": "weapons/coil-lance", "socket": "coilgun"},
     {"id": "coil", "parent": "fuselage", "part": "shields/deflector-coil", "pos": [ 0, 0.1, 3 ], "scale": 0.55},
     {"id": "interior", "parent": "fuselage", "part": "cockpit/gimbal/interior", "pos": [ 0, 0.8, 2.5 ], "visible": "interior", "scale": 0.6},
     {"id": "stick", "parent": "interior", "part": "cockpit/side-stick", "pos": [ -0.33, -0.452, 0.25 ], "rot": [ 0, 0, -3 ], "scale": 0.8, "visible": "interior"},
