@@ -143,5 +143,11 @@ QString keyName(int qtKey);
 // of their own here (kKeypad + digit). GameWindow sends them as KP_n, falling back to the plain digit when KP_n is unbound
 inline constexpr int kKeypad = 0x7e000000;
 int keyCode(const QString& name);   // 0 if unknown
+// Mouse buttons by number, in Qt's order: MOUSE1 left, 2 right, 3 middle, 4 back, 5 forward, then the extras (a many-button
+// mouse's others). Empty for no button. The wheels are keys too, one press per notch: MWHEELUP, MWHEELDOWN, and a
+// second (horizontal) wheel's MWHEELLEFT and MWHEELRIGHT
+QString mouseButtonName(int qtButton);
+bool validKey(const QString& name);   // a key, mouse button or wheel notch (no context prefix)
+QString prettyKey(const QString& name);   // for menus: "Left mouse", "Mouse 4 (back)", "Wheel up", "Pgup"
 
 } // namespace sj::cmd

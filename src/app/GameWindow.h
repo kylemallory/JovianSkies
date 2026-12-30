@@ -95,7 +95,7 @@ private:
     void updateAudio(double dt);
     void updateHeadMotion(double dt);
     void updateFocus();
-    void cycleTarget();
+    void lockTarget(int id);
     void processEvents();
     void updateAlerts(double dt);
     void toast(const QString& text, double seconds = 4.0);
@@ -165,7 +165,8 @@ private:
     bool fovSeenCockpit_ = true;
     double exhaustKms_ = 50, convergeRange_ = 1500;
     int coilTrigger_ = 0;
-    bool focusLocked_ = false;   // T picked a target: keep it until it dies or T is pressed again
+    QPointF wheelAcc_;           // wheel notches not yet whole (fine-grained wheels, touchpads), x the second wheel
+    bool focusLocked_ = false;   // the pilot picked a target (target.*): keep it until it dies or is released
     bool gimbalLocked_ = false;  // Z: pod held forward, the whole ship points at the aim
     double ejectHold_ = 0;       // seconds Backspace has been held
     double trauma_ = 0;          // damage shake, 0..1 (decays)

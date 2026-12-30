@@ -4,6 +4,17 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Target commands by kind; every mouse button and both wheels bind (user)
+
+- **Commands (Kyle's names):** `target.next`, `target.prev`, `target.nearest` and `target.reticule`, each with an optional kind: `hostile`, `friendly` or `neutral` (none: any ship). `target.clear` releases; `target.cycle` stays as `target.next` for old binds.
+  - `next`/`prev` step by range, nearest first, and wrap. From nothing (or from a ship of another kind) `next` takes the nearest and `prev` the farthest.
+  - `nearest` is the nearest by distance from our pod. `reticule` is the least angle off the reticule's line of sight (the pod's forward), at any range.
+  - With no kind, the order is by range alone: the earlier "hostiles first" rule is gone, because `target.next hostile` now does that job.
+- **Friendly ships can be locked:** a wingman gets the same rendezvous readouts as a tanker, in green.
+- **Defaults:** T `target.next`; Mouse 4 (back) `target.reticule`. The Keys tab lists the common variants (nearest hostile, next neutral, and so on).
+- **Mouse:** buttons are named by number in Qt's order: `MOUSE1` left, 2 right, 3 middle, 4 back, 5 forward, then a many-button mouse's extras. Each wheel notch is a key (`MWHEELUP`, `MWHEELDOWN`, and a second wheel's `MWHEELLEFT`, `MWHEELRIGHT`), with fine-grained wheels added up to whole notches. An unbound vertical wheel still zooms.
+- **Joysticks and gamepads** come after the binding work has been tried and refuelling checked off (user, 2026-12-30).
+
 ### 2026-12-30: Tankers and the depot can be targeted: a rendezvous, not a fight (user)
 
 - **Why:** in the first hand-flown refuelling test the pilot couldn't lock the tanker, so had no closure or relative speed, and ran the tank dry trying to reach it (175 s from spawn, no line ever asked).

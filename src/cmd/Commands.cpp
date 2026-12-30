@@ -492,11 +492,10 @@ void System::addBuiltins() {
         if (!f.open(QIODevice::ReadOnly)) return err("cannot read " + a[0]);
         return execute(QString::fromUtf8(f.readAll()));
     });
-    addCommand("bind", "<key> [command]", "Bind a key (e.g. W, F6, MOUSE1, hangar:S) to commands; with no command, show it.",
+    addCommand("bind", "<key> [command]", "Bind a key (e.g. W, F6, MOUSE4, MWHEELUP, hangar:S) to commands; with no command, show it.",
                [this](const QStringList& a) {
         if (a.isEmpty()) return err("usage: bind <key> [command]");
-        if (keyName(keyCode(a[0].section(':', -1))).isEmpty() && !a[0].section(':', -1).startsWith("MOUSE", Qt::CaseInsensitive))
-            return err("unknown key " + a[0]);
+        if (!validKey(a[0].section(':', -1))) return err("unknown key " + a[0]);
         const QString k = a[0].section(':', -1).toUpper();
         if (k == "ESCAPE" || k == "`") return err(k + " is reserved for the menu and console");
         if (a.size() == 1) { const QString b = bindingFor(a[0]); return b.isEmpty() ? a[0] + " is not bound" : a[0] + " = " + b; }
@@ -558,6 +557,37 @@ int keyCode(const QString& name) {
     if (n.size() == 4 && n.startsWith("KP_") && n[3] >= '0' && n[3] <= '9') return kKeypad + (n[3].unicode() - '0');
     for (const KeyName& k : kKeys) if (n == k.name) return k.code;
     return 0;
+}
+
+QString mouseButtonName(int b) {
+    if (b <= 0 || (b & (b - 1))) return {};   // one button
+    int i = 0;
+    while ((1 << i) != b) ++i;
+    return QString("MOUSE%1").arg(i + 1);
+}
+
+bool validKey(const QString& name) {
+    const QString n = name.toUpper();
+    if (keyCode(n)) return true;
+    if (n == "MWHEELUP" || n == "MWHEELDOWN" || n == "MWHEELLEFT" || n == "MWHEELRIGHT") return true;
+    if (n.startsWith("MOUSE")) { bool ok = false; const int i = n.mid(5).toInt(&ok); return ok && i >= 1 && i <= 27; }
+    return false;
+}
+
+QString prettyKey(const QString& name) {
+    const QString k = name.toUpper();
+    if (k == "MOUSE1") return "Left mouse";
+    if (k == "MOUSE2") return "Right mouse";
+    if (k == "MOUSE3") return "Middle mouse";
+    if (k == "MOUSE4") return "Mouse 4 (back)";
+    if (k == "MOUSE5") return "Mouse 5 (forward)";
+    if (k.startsWith("MOUSE")) return "Mouse " + k.mid(5);
+    if (k == "MWHEELUP") return "Wheel up";
+    if (k == "MWHEELDOWN") return "Wheel down";
+    if (k == "MWHEELLEFT") return "Wheel left";
+    if (k == "MWHEELRIGHT") return "Wheel right";
+    if (k.startsWith("KP_")) return "Keypad " + k.mid(3);
+    return k.size() <= 1 ? k : k.at(0) + k.mid(1).toLower();
 }
 
 } // namespace sj::cmd

@@ -513,21 +513,11 @@ void GameWindow::updateAudio(double) {
     seenSlugs_ = world_.slugsFired;
 }
 
-// Focus: the hostile nearest the aim (within 15 degrees); otherwise keep the current one while it lives,
-// else the nearest hostile.
-void GameWindow::cycleTarget() {
-    // Live hostiles nearest first, then the neutrals (tankers, the depot) nearest first: in a fight the next press is
-    // still a hostile, and a pilot heading for fuel steps past them to the tanker. T steps to the next one and locks it.
-    const Vec3 pod = world_.ship.bodyOrigin();
-    std::vector<std::pair<double, int>> list;
-    for (const RemoteShip& r : world_.remotes)
-        if (world_.targetable(r.id)) list.push_back({norm(r.pos - pod) + (world_.hostile(r.id) ? 0 : 1e12), r.id});
-    if (list.empty()) return;
-    std::sort(list.begin(), list.end());
-    size_t next = 0;
-    for (size_t i = 0; i < list.size(); ++i)
-        if (list[i].second == world_.focusId && focusLocked_) { next = (i + 1) % list.size(); break; }
-    world_.focusId = list[next].second;
+// Focus: a target the pilot locked (target.* commands) stays until it dies or is released. Otherwise the hostile nearest
+// the aim (within 15 degrees); otherwise keep the current one while it lives, else the nearest hostile.
+void GameWindow::lockTarget(int id) {
+    if (id == sj::kNoTarget) return;
+    world_.focusId = id;
     focusLocked_ = true;
     // No toast: it sat over the readouts at every lock, all through a fight. The target box and its label show the change
 }
@@ -1303,15 +1293,15 @@ void GameWindow::mousePressEvent(QMouseEvent* e) {
     if (hangar_) { orbiting_ = true; lastMouse_ = e->position(); return; }
     if (e->button() == Qt::LeftButton && !captured_) { setCaptured(true); help_ = false; return; }
     if (e->button() == Qt::RightButton && !captured_) { orbiting_ = true; lastMouse_ = e->position(); return; }
-    const QString b = e->button() == Qt::LeftButton ? "MOUSE1" : e->button() == Qt::RightButton ? "MOUSE2" : e->button() == Qt::MiddleButton ? "MOUSE3" : QString();
-    if (!b.isEmpty()) cmd_.keyEvent(b, true, bindContext());   // captured: buttons are binds (fire, coilgun)
+    const QString b = sj::cmd::mouseButtonName(int(e->button()));
+    if (!b.isEmpty()) cmd_.keyEvent(b, true, bindContext());   // captured: buttons are binds (fire, coilgun, target under the reticule)
 }
 
 void GameWindow::mouseReleaseEvent(QMouseEvent* e) {
     if (menu_.isOpen()) { menu_.mouseRelease(); return; }
     if (hangar_) { orbiting_ = false; return; }
     if (e->button() == Qt::RightButton) orbiting_ = false;
-    const QString b = e->button() == Qt::LeftButton ? "MOUSE1" : e->button() == Qt::RightButton ? "MOUSE2" : e->button() == Qt::MiddleButton ? "MOUSE3" : QString();
+    const QString b = sj::cmd::mouseButtonName(int(e->button()));
     if (!b.isEmpty()) cmd_.keyEvent(b, false, bindContext());
 }
 
@@ -1364,6 +1354,23 @@ QString GameWindow::silenceAlarms() {
 void GameWindow::wheelEvent(QWheelEvent* e) {
     const double steps = e->angleDelta().y() / 120.0;
     if (menu_.isOpen()) { menu_.wheel(steps); return; }
+    // The wheels' notches are keys (MWHEELUP ... MWHEELRIGHT): a bound notch runs its bind. Fine-grained wheels and touchpads
+    // send fractions of a notch, so they add up to whole ones. An unbound vertical wheel zooms, as it always has
+    wheelAcc_ += QPointF(e->angleDelta().x(), e->angleDelta().y()) / 120.0;
+    bool bound = false;
+    auto notches = [&](double& acc, const char* plus, const char* minus) {
+        while (std::fabs(acc) >= 1) {
+            const QString k = acc > 0 ? plus : minus;
+            acc -= acc > 0 ? 1 : -1;
+            if (cmd_.keyEvent(k, true, bindContext())) { cmd_.keyEvent(k, false, bindContext()); bound = true; }
+        }
+    };
+    double ax = wheelAcc_.x(), ay = wheelAcc_.y();
+    notches(ay, "MWHEELUP", "MWHEELDOWN");
+    const bool vBound = bound;
+    notches(ax, "MWHEELLEFT", "MWHEELRIGHT");
+    wheelAcc_ = QPointF(ax, ay);
+    if (vBound || e->angleDelta().y() == 0) return;
     if (cockpit_ || (e->modifiers() & Qt::ControlModifier)) {
         double& f = cockpit_ ? fovCockpit_ : fovChase_;
         f = std::clamp(f - steps * 5, 20.0, 120.0);

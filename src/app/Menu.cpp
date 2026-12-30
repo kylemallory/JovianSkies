@@ -201,7 +201,7 @@ void Menu::mousePress(const QPointF& pos, int button) {
         auto& v = items();
         const int row = capture_;
         capture_ = -1;
-        const QString name = button == Qt::LeftButton ? "MOUSE1" : button == Qt::RightButton ? "MOUSE2" : button == Qt::MiddleButton ? "MOUSE3" : QString();
+        const QString name = sj::cmd::mouseButtonName(button);
         if (!name.isEmpty() && size_t(row) < v.size() && v[size_t(row)].setKey) v[size_t(row)].setKey(name);
         return;
     }

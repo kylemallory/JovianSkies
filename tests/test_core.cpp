@@ -321,6 +321,37 @@ static void testRendezvous() {
     CHECK(zd.valid && !zd.supplier && zd.cpaTime == 0 && std::fabs(zd.closing) < 1e-9);
 }
 
+// Choosing targets: next and previous by range (wrapping, from nothing to the nearest or the farthest), filtered by kind;
+// the nearest; and the one nearest the line of sight whatever its range.
+static void testTargetSelection() {
+    const ShipSpec& tank = testTanker();
+    QuietWorld w;
+    w.tankerHull = &tank;
+    using K = World::TargetKind;
+    CHECK(w.targetStep(K::All, kNoTarget, +1) == kNoTarget && w.targetNearest(K::Hostile) == kNoTarget);
+    const Vec3 o = w.ship.bodyOrigin(), v = w.ship.vel;
+    const Vec3 F = w.ship.podForward(), U = normalized(norm(cross(F, Vec3{0, 0, 1})) > 0.3 ? cross(F, Vec3{0, 0, 1}) : cross(F, Vec3{1, 0, 0}));
+    const int nearD = w.addDrone(o + U * 800, v, F);                  // a hostile, 800 m off to the side
+    const int farD = w.addDrone(o + F * 5000 + U * 100, v, F);        // a hostile, 5 km nearly dead ahead
+    const int tanker = w.addTanker(o + F * 2000 + U * 1500, v, F);    // a neutral, 2.5 km
+    RemoteShip mate;                                                  // a wingman, 300 m behind
+    mate.id = 7; mate.name = "Mate"; mate.faction = w.localFaction; mate.st.alive = true; mate.pos = o - F * 300; mate.vel = v;
+    w.remotes.push_back(mate);
+    CHECK(w.isKind(7, K::Friendly) && !w.isKind(7, K::Hostile) && w.isKind(tanker, K::Neutral) && w.isKind(farD, K::Hostile));
+    const std::vector<int> all = w.targetsByRange(K::All);
+    CHECK((all == std::vector<int>{7, nearD, tanker, farD}));
+    CHECK(w.targetStep(K::All, kNoTarget, +1) == 7 && w.targetStep(K::All, kNoTarget, -1) == farD);
+    CHECK(w.targetStep(K::All, 7, +1) == nearD && w.targetStep(K::All, farD, +1) == 7 && w.targetStep(K::All, 7, -1) == farD);
+    CHECK(w.targetStep(K::Hostile, nearD, +1) == farD && w.targetStep(K::Hostile, 7, +1) == nearD);   // from another kind: its nearest
+    CHECK(w.targetStep(K::Neutral, tanker, +1) == tanker && w.targetStep(K::Friendly, kNoTarget, -1) == 7);
+    CHECK(w.targetNearest(K::All) == 7 && w.targetNearest(K::Hostile) == nearD && w.targetNearest(K::Neutral) == tanker);
+    CHECK(w.targetAlongSight(K::All, o, F) == farD);           // the far one, nearly on the line, beats the near ones off it
+    CHECK(w.targetAlongSight(K::All, o, -F) == 7);             // behind us: the wingman
+    CHECK(w.targetAlongSight(K::Neutral, o, F) == tanker && w.targetAlongSight(K::Friendly, o, F) == 7);
+    w.focusId = 7;
+    CHECK(w.focusValid() && w.focusFriendly() && !w.focusAlive() && !w.focusNeutral() && w.rendezvous().valid);
+}
+
 // Multiplayer refuelling: a guest links against its mirror of the host's tanker (carried on its velocity between frames)
 // and takes from the stock the host last gave; the host takes a guest's report from its tanker and gives it the pull.
 static void testGuestRefuel() {
@@ -1796,6 +1827,7 @@ int main(int argc, char** argv) {
         {"testFuelLink", testFuelLink, Tier::Fast},
         {"testTankerRefuel", testTankerRefuel, Tier::Fast},
         {"testRendezvous", testRendezvous, Tier::Fast},
+        {"testTargetSelection", testTargetSelection, Tier::Fast},
         {"testGuestRefuel", testGuestRefuel, Tier::Fast},
         {"testTankerStation", testTankerStation, Tier::Fast},
         {"testMoons", testMoons, Tier::Fast},

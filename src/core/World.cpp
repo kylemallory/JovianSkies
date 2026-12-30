@@ -107,9 +107,58 @@ Vec3 World::focusVel() const { const RemoteShip* r = remote(focusId); return r ?
 bool World::focusAlive() const { return hostile(focusId); }
 bool World::targetable(int id) const {
     const RemoteShip* r = remote(id);
-    return r && r->st.alive && r->faction != localFaction;
+    return r && r->st.alive && id != localId;
 }
 bool World::focusNeutral() const { const RemoteShip* r = remote(focusId); return r && r->st.alive && r->faction == kNeutralFaction; }
+bool World::focusFriendly() const { const RemoteShip* r = remote(focusId); return r && r->st.alive && r->faction == localFaction; }
+
+bool World::isKind(int id, TargetKind k) const {
+    if (!targetable(id)) return false;
+    const int f = remote(id)->faction;
+    switch (k) {
+    case TargetKind::All: return true;
+    case TargetKind::Hostile: return hostile(id);
+    case TargetKind::Friendly: return f == localFaction;
+    case TargetKind::Neutral: return f == kNeutralFaction;
+    }
+    return false;
+}
+
+std::vector<int> World::targetsByRange(TargetKind k) const {
+    const Vec3 pod = ship.bodyOrigin();
+    std::vector<std::pair<double, int>> l;
+    for (const RemoteShip& r : remotes) if (isKind(r.id, k)) l.push_back({norm(r.pos - pod), r.id});
+    std::sort(l.begin(), l.end());
+    std::vector<int> ids;
+    for (const auto& e : l) ids.push_back(e.second);
+    return ids;
+}
+
+int World::targetStep(TargetKind k, int current, int dir) const {
+    const std::vector<int> l = targetsByRange(k);
+    if (l.empty()) return kNoTarget;
+    const auto it = std::find(l.begin(), l.end(), current);
+    if (it == l.end()) return dir >= 0 ? l.front() : l.back();   // from nothing (or another kind): the nearest, or going back, the farthest
+    const int n = int(l.size()), i = int(it - l.begin());
+    return l[size_t(((i + (dir >= 0 ? 1 : -1)) % n + n) % n)];
+}
+
+int World::targetNearest(TargetKind k) const {
+    const std::vector<int> l = targetsByRange(k);
+    return l.empty() ? kNoTarget : l.front();
+}
+
+int World::targetAlongSight(TargetKind k, const Vec3& from, const Vec3& dir) const {
+    int best = kNoTarget;
+    double bestCos = -2;
+    const Vec3 d = normalized(dir);
+    for (const RemoteShip& r : remotes) {
+        if (!isKind(r.id, k)) continue;
+        const double c = dot(normalized(r.pos - from), d);
+        if (c > bestCos) { bestCos = c; best = r.id; }
+    }
+    return best;
+}
 
 World::Rendezvous World::rendezvous() const {
     Rendezvous z;

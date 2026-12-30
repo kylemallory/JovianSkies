@@ -424,7 +424,7 @@ std::vector<Row> navRows(const World& w, RefFrame ref) {
     const double g = w.heightAboveGround(s.pos);
     return {
         {"Hull", QString("%1 %").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText},
-        {"Target", nav ? QString(kBodyInfo[w.navBody].name) : focusName(w), nav ? kCyan : w.focusNeutral() ? kNeutral : kRed},
+        {"Target", nav ? QString(kBodyInfo[w.navBody].name) : focusName(w), nav ? kCyan : w.focusNeutral() ? kNeutral : w.focusFriendly() ? QColor(110, 235, 140) : kRed},
         {"Target range", w.focusValid() ? fmtDist(norm(w.focusPos() - s.pos))
                          : nav ? fmtDist(norm(w.bodyPos(w.navBody) - s.pos) - kBodyInfo[w.navBody].radius) : QString("—")},
         {"Reference [V]", refFrameName(ref, &w), kCyan},
@@ -856,10 +856,9 @@ void drawMarkers(QPainter& p, const HudContext& c) {
     // A locked neutral (a tanker, the depot): a rendezvous, not a fight. A bold lavender square with the numbers for flying
     // to it (closure, relative speed, the closest approach if nothing changes), an arrow at the edge when it's out of view,
     // and its drogue marked with the range and speed from our probe. The velocity markers are against it too (ref TARGET)
-    auto rendezvousMark = [&](const RemoteShip& r, const QString& name) {
+    auto rendezvousMark = [&](const RemoteShip& r, const QString& name, const QColor& col) {
         const World::Rendezvous z = w.rendezvous();
         if (!z.valid) return;
-        const QColor col = kNeutral;
         if (!pr.toScreen(r.pos, sp)) { edgeArrow(p, c.size, sp, col, name); return; }
         const double rr = 15;
         p.setPen(QPen(QColor(0, 0, 0, 150), 4));
@@ -890,8 +889,9 @@ void drawMarkers(QPainter& p, const HudContext& c) {
     for (const RemoteShip& r : w.remotes) {
         if (!r.st.alive) continue;
         const QString nm = QString::fromStdString(r.name).toUpper();
-        if (r.faction == w.localFaction) ally(r.pos, r.st.health, nm);
-        else if (r.faction == kNeutralFaction && r.id == w.focusId) rendezvousMark(r, nm);
+        if (r.faction == w.localFaction && r.id == w.focusId) rendezvousMark(r, nm, QColor(110, 235, 140));   // a wingman: fly to them
+        else if (r.faction == w.localFaction) ally(r.pos, r.st.health, nm);
+        else if (r.faction == kNeutralFaction && r.id == w.focusId) rendezvousMark(r, nm, kNeutral);
         else if (r.faction == kNeutralFaction) ally(r.pos, r.st.health, nm, true);
         else hostile(r.id, r.pos, r.vel, r.st.health, kShipHealth, nm);
     }
@@ -1370,9 +1370,9 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
     } else {
         rs = w.focusAlive() ? std::vector<Row>{} : pick(navRows(w, c.ref), {"Speed vs", "Rel. velocity", "Altitude", "Periapsis", "Apoapsis"});
         for (Row& r : rs) if (r.k.startsWith("Altitude")) r.k = "Altitude";
-        if (const World::Rendezvous z = w.rendezvous(); z.valid && w.focusNeutral()) {   // flying to a tanker: closure and the miss
+        if (const World::Rendezvous z = w.rendezvous(); z.valid && !w.focusAlive()) {   // flying to a tanker or a wingman: closure and the miss
             rs.clear();
-            rs.push_back({focusName(w), fmtDist(z.range), kNeutral});
+            rs.push_back({focusName(w), fmtDist(z.range), w.focusNeutral() ? kNeutral : QColor(110, 235, 140)});
             rs.push_back({z.closing >= 0 ? "Closing" : "Opening", fmt(std::fabs(z.closing), 1) + " m/s"});
             rs.push_back({"Rel. speed", fmt(z.relSpeed, z.relSpeed < 10 ? 2 : 1) + " m/s"});
             if (z.supplier && z.range < 5000 && z.boom > 0.99) rs.push_back({"Drogue", fmtDist(z.probeDist) + "  " + fmt(z.probeRel, 2) + " m/s"});
@@ -2729,12 +2729,14 @@ void navRendezvous(QPainter& p, const QSizeF& a, const HudContext& c) {
     const Ship& s = w.ship;
     const RemoteShip* tgt = w.remote(w.focusId);
     const World::Rendezvous z = w.rendezvous();
-    const QColor ed(120, 110, 180), hi(196, 186, 255), sub(160, 152, 200);
+    const bool fr = w.focusFriendly();   // a wingman in green; a tanker or the depot in lavender
+    const QColor ed = fr ? QColor(70, 150, 95) : QColor(120, 110, 180), hi = fr ? QColor(110, 235, 140) : QColor(196, 186, 255),
+                 sub = fr ? QColor(130, 190, 150) : QColor(160, 152, 200);
     panelBase(p, a, 0);
     panelHeader(p, a, "TARGETING", "RENDEZVOUS", 0, "vs " + refFrameName(shownRef(w, c.ref), &w));
     const QRectF tb(14, 50, a.width() - 28, 150);
     p.setPen(QPen(ed, 1.5));
-    p.setBrush(QColor(150, 140, 255, 14));
+    p.setBrush(fr ? QColor(110, 235, 140, 12) : QColor(150, 140, 255, 14));
     p.drawPolygon(chamfer(tb, 10));
     p.setBrush(Qt::NoBrush);
     const QRectF view(tb.left() + 6, tb.top() + 6, 190, tb.height() - 12);
@@ -2742,7 +2744,7 @@ void navRendezvous(QPainter& p, const QSizeF& a, const HudContext& c) {
     const double x0 = view.right() + 12, iw = tb.right() - 12 - x0;
     p.setFont(mono(10));
     p.setPen(sub);
-    p.drawText(QRectF(x0, tb.top() + 6, iw, 14), Qt::AlignLeft | Qt::AlignVCenter, "NEUTRAL // SUPPLY");
+    p.drawText(QRectF(x0, tb.top() + 6, iw, 14), Qt::AlignLeft | Qt::AlignVCenter, fr ? "FRIENDLY" : z.supplier ? "NEUTRAL // SUPPLY" : "NEUTRAL");
     const QString name = focusName(w);
     glowText(p, QRectF(x0, tb.top() + 20, iw, 26), Qt::AlignLeft | Qt::AlignVCenter, name, fitFont(name, 21, iw), hi);
     const QString cls = tgt && tgt->spec ? QString::fromStdString(tgt->spec->name).toUpper() : QString();
@@ -2796,7 +2798,7 @@ void taskTargeting(QPainter& p, const QSizeF& a, const HudContext& c) {
     using namespace sty;
     const World& w = *c.world;
     if (w.focusAlive() && w.remote(w.focusId)) { navFight(p, a, c); return; }
-    if (w.focusNeutral()) { navRendezvous(p, a, c); return; }
+    if (w.focusValid() && w.remote(w.focusId)) { navRendezvous(p, a, c); return; }   // a tanker, the depot or a wingman
     gBlinkClock = c.wallClock;
     panelBase(p, a, 0);
     panelHeader(p, a, "TARGETING", "TAC // SEARCH", 0);
@@ -2808,7 +2810,7 @@ void taskTargeting(QPainter& p, const QSizeF& a, const HudContext& c) {
     glowText(p, nb.adjusted(16, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, "NO TARGET", mono(24, true), QColor(159, 188, 203));
     p.setFont(mono(13));
     p.setPen(kSub);
-    p.drawText(nb.adjusted(0, 0, -16, 0), Qt::AlignRight | Qt::AlignVCenter, "[T] locks a hostile, or a tanker");
+    p.drawText(nb.adjusted(0, 0, -16, 0), Qt::AlignRight | Qt::AlignVCenter, "[T] next target   [Mouse 4] under the reticule");
     contactRows(p, a, c, 112, 6, false);
 }
 

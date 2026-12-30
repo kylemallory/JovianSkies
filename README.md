@@ -28,6 +28,7 @@ Keyboard and mouse. Press **F1** in the game for the controls and a legend of ev
 - **The cockpit** is the default view (**Tab** for the chase view). Its screens are live instruments:
   - **SYSTEMS:** heat, hull, radiation dose and oxygen dials, g-load, propellant and Δv.
   - **TARGETING:** the locked ship drawn as you see it, with its range, closing speed and hull, and the other contacts.
+    A tanker or a wingman shows a rendezvous page instead: relative speed, the closest approach, and the drogue.
   - **NAVIGATION:** your orbit about the body you're near, and the trip.
   - **ARMAMENT:** each weapon, its rounds or heat. **RADAR:** a wide scope. **SHIP:** your hull and pod against your aim.
   - The **status strip** overhead holds the master caution lamp, six caution tiles and the log of recent events.
@@ -38,6 +39,12 @@ Keyboard and mouse. Press **F1** in the game for the controls and a legend of ev
   until it's fixed; `alarm.silence` (unbound) quiets it until the value worsens.
 - **The HUD** over the gunsight is kept light: `hud.readouts` and `hud.target_label` are `lean` by default (`full` or
   `off` in the console).
+- **Targets:** **T** locks the next ship by range, **Mouse 4** (back) the one under the reticule. In the console,
+  `target.next`, `target.prev`, `target.nearest` and `target.reticule` each take `hostile`, `friendly` or `neutral`
+  (none: any ship); `target.clear` releases. Bind them to any key, mouse button (`MOUSE1`–`MOUSE5` and up) or wheel notch
+  (`MWHEELUP`, `MWHEELDOWN`, and a second wheel's `MWHEELLEFT`, `MWHEELRIGHT`).
+- **Refuelling:** lock a tanker or the depot (`target.next neutral`), fly to its drogue (marked, with range and speed from
+  your probe), and press **L**. Hold within reach and under 0.5 m/s for 3 s and the line links.
 - **Ships:** `ship.hull <id>` picks your hull (metis, thebe, adrastea, amalthea, carme, himalia, elara).
 - **Navigation and autopilot:** **J** picks a destination (Jupiter or a moon), **U** flies there, and time warp
   (**.** and **,**) works when you're alone and no hostiles are near.
@@ -111,7 +118,7 @@ leave) and **K** for the scoreboard.
 ## Testing helpers
 
 `./build/jovian-skies --screenshot out.png --frames 150 [--chase] [--cmd "..."]` simulates at a fixed 60 Hz, saves a
-frame, and exits; `--cmd` runs any console commands first (for example `drone.place 6 1800 -12; target.cycle` stages a
+frame, and exits; `--cmd` runs any console commands first (for example `drone.place 6 1800 -12; target.next` stages a
 target). Screenshot runs never touch your settings. `SJ_SCREEN_DUMP=<dir>` also saves each cockpit screen as an image.
 A running game can be driven and watched over the ship bus with `tools/jsbus.py`.
 On Wayland the client runs through XWayland (mouse capture needs cursor warping).

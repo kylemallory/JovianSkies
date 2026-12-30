@@ -49,10 +49,10 @@ One message per line (UTF-8, `\n`).
 
 **Commands** are everything the console offers. `list` or `help` in the console shows them all.
 - Variables: `video.*`, `audio.*`, `controls.*`, `player.*`, `ui.*`, `view.*`, `ship.*`, `hangar.*`, `bus.*`.
-- Commands: `menu`, `hangar.open`, `target.cycle`, `coilgun.fire`, `net.join`, `screenshot`, `ship.status`, …
+- Commands: `menu`, `hangar.open`, `target.next`, `coilgun.fire`, `net.join`, `screenshot`, `ship.status`, …
 - Held actions: `+thrust.forward` … `-thrust.forward`, `+fire`, `+match`, `+aim.left`, …
 
-**Flight input** means held actions, flight commands (`coilgun.fire`, `target.cycle`, …) and ship variables (`ship.radiators`, `ship.gimbal_lock`, `ship.exhaust_kms`). It follows `bus.flight_input`:
+**Flight input** means held actions, flight commands (`coilgun.fire`, `target.next`, …) and ship variables (`ship.radiators`, `ship.gimbal_lock`, `ship.exhaust_kms`). It follows `bus.flight_input`:
 - `solo` (default): allowed only when no other human is in the game;
 - `always`;
 - `never`.

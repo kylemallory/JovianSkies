@@ -254,9 +254,17 @@ public:
     Vec3 focusPos() const;
     Vec3 focusVel() const;
     bool focusAlive() const;                   // the focus is a live hostile (a fight)
-    bool targetable(int id) const;             // alive and not ours: hostiles, and neutrals (tankers, the depot) to fly to
+    bool targetable(int id) const;             // any live ship but ours: hostiles, friends, and neutrals (tankers, the depot)
     bool focusValid() const { return targetable(focusId); }
     bool focusNeutral() const;                 // the focus is a live neutral: a rendezvous, not a fight
+    bool focusFriendly() const;                // the focus is a live ship of our faction
+    // Choosing a target (the target.* commands). Kinds filter; All takes every targetable ship.
+    enum class TargetKind { All, Hostile, Friendly, Neutral };
+    bool isKind(int id, TargetKind k) const;
+    std::vector<int> targetsByRange(TargetKind k) const;            // nearest first, from our pod
+    int targetStep(TargetKind k, int current, int dir) const;       // next (+1) or previous (-1) by range, wrapping; kNoTarget if none
+    int targetNearest(TargetKind k) const;
+    int targetAlongSight(TargetKind k, const Vec3& from, const Vec3& dir) const;   // the least angle off the line, at any range
     // Flying to the focus: closure, the straight-line closest approach (good for the minutes of a rendezvous, before the
     // orbits pull the two apart), and for a supplier its nearest fuel supply port (the drogue) against our probe
     struct Rendezvous {

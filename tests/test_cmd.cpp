@@ -204,6 +204,17 @@ static void testKeyNames() {
     CHECK(keyName(Qt::Key_PageUp) == "PGUP" && keyCode("pgup") == Qt::Key_PageUp);
     CHECK(keyName(Qt::Key_Equal) == "=" && keyCode("=") == Qt::Key_Equal);
     CHECK(keyCode("nope") == 0);
+    // Mouse buttons by number in Qt's order, and the wheels' notches
+    CHECK(mouseButtonName(Qt::LeftButton) == "MOUSE1" && mouseButtonName(Qt::MiddleButton) == "MOUSE3");
+    CHECK(mouseButtonName(Qt::BackButton) == "MOUSE4" && mouseButtonName(Qt::ForwardButton) == "MOUSE5");
+    CHECK(mouseButtonName(Qt::ExtraButton3) == "MOUSE6" && mouseButtonName(Qt::NoButton).isEmpty());
+    CHECK(validKey("mouse5") && validKey("MOUSE12") && validKey("MWHEELUP") && validKey("mwheelright") && validKey("KP_7"));
+    CHECK(!validKey("MOUSE0") && !validKey("MOUSE") && !validKey("MWHEEL") && !validKey("nope"));
+    CHECK(prettyKey("MOUSE4") == "Mouse 4 (back)" && prettyKey("MWHEELDOWN") == "Wheel down" && prettyKey("PGUP") == "Pgup");
+    Fixture f;
+    CHECK(f.s.execute("bind MOUSE5 \"toggle ui.hud\"").isEmpty() && f.s.execute("bind MWHEELLEFT \"toggle ui.hud\"").isEmpty());
+    f.s.keyEvent("MWHEELLEFT", true);
+    CHECK(!f.hud);   // it starts shown
 }
 
 int main() {

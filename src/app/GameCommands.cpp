@@ -26,7 +26,7 @@ bind W +thrust.forward; bind S +thrust.back; bind A +thrust.left; bind D +thrust
 bind LEFT +aim.left; bind RIGHT +aim.right; bind UP +aim.up; bind DOWN +aim.down; bind Q +roll.left; bind E +roll.right
 bind B +match; bind SPACE +fire; bind MOUSE1 +fire; bind C coilgun.fire; bind MOUSE2 coilgun.fire
 bind ALT +freelook; bind BACKSPACE +eject
-bind L refuel; bind T target.cycle; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
+bind L refuel; bind T target.next; bind MOUSE4 target.reticule; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
 bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
 bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
 bind F3 "display.cycle cockpit.left systems navigation"; bind F4 "display.cycle cockpit.right targeting navigation"
@@ -373,7 +373,51 @@ void GameWindow::registerCommands() {
     c.addCommand("hangar.next", "", "Next ship in the hangar.", [this](const QStringList&) { return cmd_.execute("cycle hangar.ship"); });
     c.addCommand("hangar.prev", "", "Previous ship in the hangar.", [this](const QStringList&) { return cmd_.execute("cycle hangar.ship -1"); });
     c.addCommand("hangar.skin.next", "", "Next skin for the hangar ship.", [this](const QStringList&) { return cmd_.execute("cycle hangar.skin"); });
-    c.addCommand("target.cycle", "", "Lock the next target: hostiles nearest first, then tankers and the depot.", [this](const QStringList&) { cycleTarget(); return QString(); });
+    {   // Targets: next and previous by range, the nearest, and the one nearest the line of sight. A kind narrows each
+        using Kind = World::TargetKind;
+        auto kindOf = [](const QStringList& a, Kind& k) {
+            const QString v = a.value(0).toLower();
+            if (v.isEmpty() || v == "all") k = Kind::All;
+            else if (v == "hostile" || v == "hostiles" || v == "enemy") k = Kind::Hostile;
+            else if (v == "friendly" || v == "friend" || v == "friends") k = Kind::Friendly;
+            else if (v == "neutral" || v == "neutrals") k = Kind::Neutral;
+            else return false;
+            return true;
+        };
+        auto result = [this](int id) {
+            if (id == sj::kNoTarget) return QString("no target");
+            lockTarget(id);
+            const RemoteShip* r = world_.remote(id);
+            return QString("%1, %2").arg(QString::fromStdString(r->name), fmtDist(norm(r->pos - world_.ship.bodyOrigin())));
+        };
+        const QString kinds = "[hostile|friendly|neutral]";
+        auto step = [this, kindOf, result](int dir) {
+            return [this, kindOf, result, dir](const QStringList& a) {
+                Kind k;
+                if (!kindOf(a, k)) return QString("error: kinds are hostile, friendly or neutral (none: all)");
+                return result(world_.targetStep(k, focusLocked_ ? world_.focusId : sj::kNoTarget, dir));
+            };
+        };
+        c.addCommand("target.next", kinds, "Lock the next target by range, nearest first (no kind: any ship).", step(+1));
+        c.addCommand("target.prev", kinds, "Lock the previous target by range (no kind: any ship).", step(-1));
+        c.addCommand("target.cycle", kinds, "The same as target.next (kept for old binds).", step(+1));
+        c.addCommand("target.nearest", kinds, "Lock the nearest ship (no kind: any ship).", [this, kindOf, result](const QStringList& a) {
+            Kind k;
+            if (!kindOf(a, k)) return QString("error: kinds are hostile, friendly or neutral (none: all)");
+            return result(world_.targetNearest(k));
+        });
+        c.addCommand("target.reticule", kinds, "Lock the ship nearest the reticule's line of sight, at any range (no kind: any ship).",
+                     [this, kindOf, result](const QStringList& a) {
+            Kind k;
+            if (!kindOf(a, k)) return QString("error: kinds are hostile, friendly or neutral (none: all)");
+            return result(world_.targetAlongSight(k, world_.ship.bodyOrigin(), world_.ship.podForward()));
+        });
+        c.addCommand("target.clear", "", "Release the locked target.", [this](const QStringList&) {
+            focusLocked_ = false;
+            world_.focusId = sj::kNoTarget;
+            return QString();
+        });
+    }
     // Refuelling (design note "Refuelling 2a"): ask the nearest tanker for a line, or let go of it
     c.addCommand("refuel", "", "Ask the nearest tanker or depot for a fuel line (again to let go). It links after 3 s within reach and under 0.5 m/s.",
                  [this](const QStringList&) {
@@ -943,7 +987,10 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
             {"Aim left", "+aim.left"}, {"Aim right", "+aim.right"}, {"Aim up", "+aim.up"}, {"Aim down", "+aim.down"},
             {"Roll left", "+roll.left"}, {"Roll right", "+roll.right"}, {"Match velocity (hold)", "+match"},
             {"Fire repeaters", "+fire"}, {"Fire coilgun", "coilgun.fire"}, {"Look around (hold)", "+freelook"},
-            {"Eject (hold)", "+eject"}, {"Cycle target", "target.cycle"}, {"Lock gimbal forward", "toggle ship.gimbal_lock"},
+            {"Eject (hold)", "+eject"}, {"Next target", "target.next"}, {"Previous target", "target.prev"},
+            {"Target under the reticule", "target.reticule"}, {"Nearest target", "target.nearest"}, {"Nearest hostile", "target.nearest hostile"},
+            {"Next hostile", "target.next hostile"}, {"Next friendly", "target.next friendly"}, {"Next neutral (tankers)", "target.next neutral"},
+            {"Release target", "target.clear"}, {"Lock gimbal forward", "toggle ship.gimbal_lock"},
             {"Radiators", "toggle ship.radiators"}, {"Velocity reference", "cycle view.ref"}, {"Cockpit / chase view", "toggle view.cockpit"},
             {"Zoom in", "view.zoom -5"}, {"Zoom out", "view.zoom 5"}, {"Exhaust velocity up", "inc ship.exhaust_kms 10"},
             {"Exhaust velocity down", "inc ship.exhaust_kms -10"}, {"Reset camera", "view.home"}, {"Help", "toggle ui.help"},
@@ -951,12 +998,7 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
             {"Mute", "toggle audio.mute"}, {"Pause (solo)", "toggle game.paused"}, {"Change faction", "cycle player.faction"},
             {"Restart (solo)", "game.restart"},
         };
-        auto pretty = [](QString k) {
-            if (k == "MOUSE1") return QStringLiteral("Left mouse");
-            if (k == "MOUSE2") return QStringLiteral("Right mouse");
-            if (k == "MOUSE3") return QStringLiteral("Middle mouse");
-            return k.at(0) + k.mid(1).toLower();
-        };
+        auto pretty = [](const QString& k) { return sj::cmd::prettyKey(k); };
         for (const auto& [label, command] : kActions) {
             const QString cmdText = command, name = label;
             v.push_back(Item::keyBind(name,
@@ -969,8 +1011,9 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
                     // The key moves here from whatever had it. A keyboard key replaces this action's other
                     // keyboard keys; mouse buttons are added alongside (fire on Space and the left button).
                     const QString was = cmd_.bindingFor(key);
-                    if (!key.startsWith("MOUSE"))
-                        for (const QString& k : cmd_.keysFor(cmdText)) if (!k.startsWith("MOUSE")) cmd_.unbind(k);
+                    auto isMouse = [](const QString& k) { return k.startsWith("MOUSE") || k.startsWith("MWHEEL"); };
+                    if (!isMouse(key))
+                        for (const QString& k : cmd_.keysFor(cmdText)) if (!isMouse(k)) cmd_.unbind(k);
                     cmd_.bind(key, cmdText);
                     if (!was.isEmpty() && was != cmdText) toast(QString("%1 now: %2 (it was: %3)").arg(key, name, was), 4.0);
                     saveSettings();
