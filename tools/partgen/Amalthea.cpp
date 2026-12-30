@@ -70,10 +70,10 @@ void buildAmalthea(Out& out) {
         // hidden behind the screens' lower edge (about 27 deg below the eye), so the view ahead and the HUD radar are untouched
         p.add("Dark", gen::box(1.7f, 0.6f, 0.04f), T(0, -0.59f, 3.6f), Vis::Interior);    // behind the screens, just inside the glass
         p.add("Frame", gen::box(1.7f, 0.04f, 0.08f), T(0, -0.29f, 3.58f), Vis::Interior);   // its top rail
-        // A footwell deck 1.05 m under the eye, from the seat to the knee panel, and frame bands round the wall: the floor
-        // closes the last glare under the consoles, and the bands break up a long bare tube
+        // A footwell deck 1.05 m under the eye, from the seat to the knee panel: it closes the last glare under the consoles.
+        // The wall's frames and the aft bulkhead are their own parts (cockpit/frames-amalthea, cockpit/bulkhead-amalthea, and
+        // -carme, made with tools/partforge)
         p.add("Dark", gen::box(1.5f, 0.04f, 1.7f), T(0, -0.8f, 2.75f), Vis::Interior);
-        for (float z : {0.8f, 1.5f, 2.2f}) p.add("Frame", inward(lathe8({{1.085f, z}, {1.085f, z + 0.07f}})), QMatrix4x4(), Vis::Interior);
         // Cheek panels on the lower side faces, tops on the same line: Io showed past the panel's ends
         for (float sx : {-1.f, 1.f}) p.add("Dark", gen::box(0.5f, 0.6f, 0.04f), T(sx * 0.92f, -0.5f, 3.4f) * rotY(sx * 40) * rotZ(sx * 35), Vis::Interior);
         p.add("Armor", lathe8({{1.18f, 0.42f}, {1.27f, 0.6f}, {1.27f, 2.3f}, {1.18f, 2.46f}}));
