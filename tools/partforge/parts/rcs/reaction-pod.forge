@@ -2,7 +2,7 @@
 # plumbing outside and no bell to knock off: each throat is a ring electrode, lit while the pod is armed.
 # Origin: the pod's centre. Nozzles up, down, outboard (+X), fore and aft, 0.2 m out, where the flight model puts them. It mounts
 # by its inboard face (-X), and mirrors for the other side. Drop-ins for rcs/thruster-block and rcs/station: the same figures.
-material RcsShell  color="#6c737a" metal=0.85 rough=0.22
+material RcsShell  color="#c3c8cc" metal=0.35 rough=0.2
 material RcsSeam   color="#23272c" metal=0.6  rough=0.45
 material RcsRim    color="#8d949c" metal=0.95 rough=0.18
 material RcsThroat color="#4a4038" metal=0.9  rough=0.3
