@@ -36,6 +36,10 @@ public:
     std::vector<Violation> shot(const ShipSpec& spec, const ShotEvent& e);
 
     // Envelope figures, exposed for tests and the log
+    // Refuelling (design note "Refuelling 2a"): water taken earns back its share of a tank's delta-v, and while a fuel
+    // line pulls (force, N, as the pilot reports it; capped at what the line carries) its pull is allowed for 0.5 s
+    void refuelled(const ShipSpec& s, double waterKg);
+    void tethered(double t, double forceN);
     static double maxAccel(const ShipSpec& s);    // m/s^2: the most thrust in any one direction (drives at the lowest exhaust velocity, RCS), dry
     static double maxDeltaV(const ShipSpec& s);   // m/s: a full tank at the highest exhaust velocity (rocket equation)
 
@@ -50,6 +54,7 @@ private:
     bool have_ = false, alive_ = false;
     unsigned life_ = 0;
     double t_ = 0, dvUsed_ = 0, lastCoil_ = -1e9;
+    double tetherN_ = 0, tetherUntil_ = -1e9;
     Vec3 pos_, vel_;
     Quat q_, qPod_;
     std::deque<std::pair<double, Weapon>> shots_;   // recent shot times by weapon (fire rate)

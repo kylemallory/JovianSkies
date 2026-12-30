@@ -108,6 +108,9 @@ struct RemoteShip {
     bool drone = false;
     const ShipSpec* spec = &defaultShipSpec();   // its hull, as agreed over the network (Net.cpp: id + fingerprint)
     std::string hullWarned;                      // a hull we lack that we've already told the player about
+    double at = -1;                              // the game time pos refers to (a guest's mirrors; -1: now)
+    double cargo = 0;                            // a supplier's water to give, kg, and rounds (tankers; from the host)
+    int rounds = 0;
 };
 
 // AI pilot state for one drone (host only).
@@ -219,7 +222,22 @@ public:
     // Returns what happened, for a toast: "linking", "released", or why it can't ("no supplier in range", ...).
     std::string refuelToggle();
     struct Supplier { int id = kNoTarget; int port = -1; double dist = 1e18; double stock = 0; int rounds = 0; };
-    Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers; later stations and players' Carmes)
+    Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers and the depot; later players' Carmes)
+    // A supplier as we see it: the host flies it (tankers), a guest mirrors it (a neutral remote with a supply port)
+    struct SupplierView {
+        const ShipSpec* spec = nullptr;
+        Vec3 origin, vel; Quat q;        // body origin, velocity, attitude (world)
+        const Ship* ship = nullptr;      // the host's own simulation of it (gives port velocities with its spin)
+        double boom = 0, cargo = 0;      // boom deployed 0..1; water to give, kg
+        double age = 0;                  // s since a guest's mirror was last placed (carried on its velocity since)
+        int rounds = 0;
+        Vec3 portPos(int k) const;
+        Vec3 portVel(int k) const;
+    };
+    bool supplierView(int id, SupplierView& v) const;
+    // Host: a guest's fuel link, as its pilot reports it: the line's pull on that pilot (the supplier takes the
+    // opposite until the next report) and what moved since the last one, taken from the supplier's stock
+    void remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, double water, int rounds);
     // Our fuel link's two ends, world (the supplier's drogue and our probe), while it is linking or linked.
     bool fuelEnds(Vec3& drogue, Vec3& probe, Vec3* relVel = nullptr) const;   // relVel: the probe's velocity relative to the drogue
     bool tankerStation(Vec3& pos, Vec3& vel) const;   // where the drone tanker keeps station now (false: no zone to trail)
@@ -261,6 +279,9 @@ public:
     FuelLink fuel;                             // our ship's link, as receiver
     TetherSpec fuelLine;                       // its line (reach and rate from the supplier's port)
     int fuelEvents = 0;                        // counter: links made, for sound and the HUD (with fuel.ended for why one ended)
+    Vec3 fuelForce;                            // the line's pull on us last step, N (a guest reports it to the host)
+    struct RemotePull { int receiver, supplier, port; Vec3 force; double until; };   // force: on the supplier's port
+    std::vector<RemotePull> remotePulls;       // host: guests' lines
 
     // Drones (host)
     std::vector<Drone> drones;
@@ -323,7 +344,6 @@ private:
     void stepTankers(double dt);
     Controls tankerControls(const Tanker& t, bool hold) const;
     void stepFuel(double dt);                  // our link: before the ships step, so the pull acts this step
-    Ship* supplierShip(int id);
     Controls droneControls(Drone& d, const RemoteShip& self, double dt);
     Drone* drone(int id);
 };

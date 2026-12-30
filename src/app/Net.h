@@ -122,6 +122,11 @@ private:
         double lastRefused = -1e9;   // when we last told them their ship was refused
         std::shared_ptr<sj::Conformance> cf;   // their flight, checked against their hull
         std::deque<double> strikes;            // when they failed a check (host clock)
+        double fuelUntil = 0;                  // on a fuel line until (host clock): snapshots go at 60 a second
+        bool fuelLinked = false;
+        int fuelSup = -1;                      // their link's supplier, and what they'd reported taken over it
+        double fuelWater = 0;
+        int fuelRounds = 0;
     };
     struct Ban { QString name; QHostAddress addr; };
     struct OutReport { sj::HitReport h; quint32 seq; int sendsLeft; };

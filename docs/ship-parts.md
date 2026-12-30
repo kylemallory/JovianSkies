@@ -110,7 +110,7 @@ Swap keys are a material's full name or its short name (`ScorchedPaint`). Textur
 | `rate_hz`, `bolt_speed_km_s`, `life_s`, `waste_W` | plasma repeaters | fired from the `muzzle` socket |
 | `slug_kg`, `muzzle_velocity_km_s`, `rounds`, `recharge_s`, `heat_J`, `life_s` | coilguns | fired from the `muzzle` socket; slugs left add mass |
 | `rejection_W` | radiators | heat rejected when fully deployed (scaled by `radiator.extension`) |
-| `port: "dock"` or `"fuel"` | docking collars, refuelling points | a port at the `face` socket (or the origin), facing the part's +Z |
+| `port: "dock"`, `"fuel"` or `"fuel-supply"` | docking collars, fuel probes, booms and hoses | a port at the `face` socket (or the origin), facing the part's +Z. `fuel` takes water in (every flyable hull has one); `fuel-supply` gives it, with `reach_m` (the line's length) and `transfer_kg_s` (water per second). Ports on moving parts are measured in the working pose (every non-`control.` channel at its maximum: the boom lowered). |
 
 The hull for hits and contact is each part's exterior bounding box. Parts on joints driven by `radiator.extension` move with it, for the mass model.
 - `attach` is the socket type this part fits. Mounting a part on a socket of a different type is a warning, not an error. A real compatibility matrix comes with the workshop.
@@ -168,11 +168,14 @@ The hull for hits and contact is each part's exterior bounding box. Parts on joi
 - A node without `part` is just a frame, for example an extra gimbal axis.
 - `visible` on a node applies to its part and everything below it.
 
+**Ship specs.** A ship's own `specs` (length, stated masses) are declared only, except `cargo_water_kg`: the part of its tanks' water it can give to others through a `fuel-supply` port (the Carme 18 t, the depot 72 t). What's left is its own propellant.
+
 **Flight.** How the whole ship flies, for what isn't a part's figure (all optional except `cockpit`; defaults are the Metis's):
 
 ```json
 "flight": {
-  "control": "gimbal",            // gimbal (aim the pod; the body swings the drives), fixed (aim the hull) or turret
+  "control": "gimbal",            // gimbal (aim the pod; the body swings the drives), fixed (aim the hull) or turret;
+                                  // or station: a supplier that never flies (the depot): no drives, cockpit or RCS needed, not offered as a hull
   "gimbal_root": "gimbal_outer",  // gimbal only: everything under this node rides the gimbal (mass, not body inertia)
   "cockpit": "pod",               // the cockpit node: carries the jacket, sets the pod size
   "eye": [0, 0, 0],               // pilot's eye, cockpit frame

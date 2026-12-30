@@ -1,4 +1,5 @@
 #include "core/Conformance.h"
+#include "core/FuelLink.h"
 
 #include <algorithm>
 #include <cmath>
@@ -79,6 +80,16 @@ bool Conformance::due(Check c, double t) {
     return true;
 }
 
+void Conformance::refuelled(const ShipSpec& s, double waterKg) {
+    if (s.propMax > 0 && waterKg > 0) dvUsed_ = std::max(0.0, dvUsed_ - maxDeltaV(s) * waterKg / s.propMax);
+}
+
+void Conformance::tethered(double t, double forceN) {
+    const TetherSpec line;
+    tetherN_ = std::clamp(forceN, 0.0, 2 * line.breakStretch * line.stiffness);
+    tetherUntil_ = t + 0.5;
+}
+
 std::vector<Violation> Conformance::state(const ShipSpec& spec, double t, const Vec3& pos, const Vec3& vel, const Quat& q,
                                           const Quat& qPod, bool alive, unsigned life) {
     std::vector<Violation> out;
@@ -100,7 +111,8 @@ std::vector<Violation> Conformance::state(const ShipSpec& spec, double t, const 
         const Vec3 g = gravity_((pos + pos_) * 0.5, t_ + dt * 0.5);
         const Vec3 dv = vel - vel_ - g * dt;                    // what thrust (and recoil) did
         const double a = std::max(0.0, norm(dv) - kick) / dt;
-        const double aLim = aMax * kAccelMargin + kAccelSlack;
+        const double tether = t < tetherUntil_ ? tetherN_ / dryMass(spec) : 0.0;   // a fuel line's pull
+        const double aLim = aMax * kAccelMargin + kAccelSlack + tether;
         if (a > aLim && due(Check::Accel, t))
             out.push_back({Check::Accel, a, aLim, fmt("acceleration %.0f m/s^2, limit %.0f", a, aLim)});
         dvUsed_ += std::max(0.0, norm(dv) - kick);

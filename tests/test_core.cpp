@@ -283,6 +283,64 @@ static void testTankerRefuel() {
     CHECK(w.refuelToggle() == "released" && w.fuel.ended == FuelLink::End::Released);
 }
 
+// Multiplayer refuelling: a guest links against its mirror of the host's tanker (carried on its velocity between frames)
+// and takes from the stock the host last gave; the host takes a guest's report from its tanker and gives it the pull.
+static void testGuestRefuel() {
+    const ShipSpec& tank = testTanker();
+    const ShipSpec& recv = testReceiver();
+    QuietWorld g;   // the guest
+    g.authority = false;
+    g.ship.setSpec(recv);
+    g.ship.reset(g.ship.pos, g.ship.vel, g.ship.q);
+    g.ship.prop = recv.propMax - 300;
+    RemoteShip r;
+    r.id = 900; r.name = "TANKER"; r.drone = true; r.faction = kNeutralFaction; r.spec = &tank;
+    r.q = g.ship.q; r.vel = g.ship.vel; r.vis.boom = 1; r.cargo = 200; r.rounds = 0; r.st.alive = true;
+    const Vec3 offset = Vec3{0, 0, 10} - tank.ports[0].pos;   // its drogue 10 m ahead of our probe
+    r.pos = g.ship.pointWorld(recv.ports[0].pos) + offset;
+    r.at = g.time;
+    g.remotes.push_back(r);
+    CHECK_NEAR(g.nearestSupplier().dist, 10, 0.01);
+    CHECK(g.refuelToggle() == "linking");
+    Controls c = holdAttitude(g.ship);
+    double gap = 0;
+    for (int i = 0; i < 240 * 30 && g.fuel.active(); ++i) {
+        g.step(1.0 / 240, c);
+        if (i % 4 == 3) {   // the net layer places the mirror once a frame (60 Hz): here, on the same free-fall path as us
+            RemoteShip& m = g.remotes[0];
+            m.pos = g.ship.pointWorld(recv.ports[0].pos) + offset;
+            m.vel = g.ship.vel;
+            m.at = g.time;
+        }
+        Vec3 d, p;
+        if (g.fuelEnds(d, p)) gap = std::max(gap, std::fabs(norm(d - p) - 10));
+    }
+    std::printf("  guest: took %.0f kg of the host's 200; the mirror's drogue stayed within %.3f m of 10 m; ended %d\n", g.fuel.water, gap, int(g.fuel.ended));
+    CHECK_NEAR(g.fuel.water, 200, 1e-6);
+    CHECK(g.fuel.ended == FuelLink::End::Empty && g.remotes[0].cargo < 1e-6);
+    CHECK(gap < 0.05);   // carried forward between frames, it doesn't jump with the orbit (~1.7 km/s)
+    // A mirror with no word for over a second: the link is lost, not broken
+    CHECK(g.refuelToggle() == "linking");
+    g.remotes[0].cargo = 50;
+    for (int i = 0; i < 240 * 2 && g.fuel.active(); ++i) g.step(1.0 / 240, c);
+    CHECK(g.fuel.ended == FuelLink::End::Lost);
+
+    // The host's books: a guest's report takes water and rounds from the tanker, and its pull moves the tanker
+    QuietWorld h;
+    h.tankerHull = &tank;
+    const int id = h.addTanker(h.ship.pos + Vec3{0, 0, 100}, h.ship.vel, {0, 0, 1});
+    const double p0 = h.tankers[0].ship.prop;
+    const Vec3 v0 = h.tankers[0].ship.vel;
+    h.remoteFuel(7, id, 0, Vec3{0, 0, 10e3}, 120, 2);   // the line pulls the guest +z, so the tanker -z
+    CHECK_NEAR(p0 - h.tankers[0].ship.prop, 120, 1e-6);
+    CHECK(h.tankers[0].rounds == kTankerRounds - 2 && h.remote(id)->cargo == 0);   // mirrored at the next step
+    for (int i = 0; i < 24; ++i) h.step(1.0 / 240, holdAttitude(h.ship));
+    CHECK_NEAR(h.remote(id)->cargo, h.tankers[0].ship.prop - (tank.propMax - tank.cargoWater), 1e-6);
+    CHECK(dot(h.tankers[0].ship.vel - v0 - (h.ship.vel - v0), Vec3{0, 0, -1}) > 0);   // pulled toward the guest
+    for (int i = 0; i < 240; ++i) h.step(1.0 / 240, holdAttitude(h.ship));
+    CHECK(h.remotePulls.empty());   // a report's pull lapses without the next one
+}
+
 // The drone tanker comes with the first wave and keeps station 12.5 km beyond the zone's edge on the pilots' side; pushed
 // off station, it flies back.
 static void testTankerStation() {
@@ -1461,6 +1519,33 @@ static void testConformanceCheats() {
         for (int i = 60; i < 120; ++i) { v += Vec3{0, 0, 2.5 * aMax} * dt; p += v * dt; fast |= flags(cf.state(sp, i * dt, p, v, q, q, true), Check::Accel); }
         CHECK(fast);
     }
+    {   // refuelling: a fuel line's pull is allowed while reported, and water taken earns back delta-v
+        Conformance cf = fresh();
+        Vec3 p{}, v{};
+        const double pull = 100e3 / Ship(sp).mp.mass;   // 100 kN from the line (it breaks past 120 kN held)
+        cf.state(sp, 0, p, v, q, q, true);
+        bool any = false, control = false;   // near the margin, plus the pull: allowed only while tethered
+        Conformance un = fresh();
+        un.state(sp, 0, p, v, q, q, true);
+        for (int i = 1; i < 30; ++i) {
+            cf.tethered(i * dt, 100e3);
+            v += Vec3{0, 0, 1.24 * aMax + pull} * dt; p += v * dt;
+            any |= flags(cf.state(sp, i * dt, p, v, q, q, true), Check::Accel);
+            control |= flags(un.state(sp, i * dt, p, v, q, q, true), Check::Accel);
+        }
+        CHECK(!any && control);
+        Conformance dv = fresh();   // burn 1.5 tanks' worth, refuelling a full tank halfway: no flag
+        Vec3 p2{}, v2{};
+        const double a = 0.9 * aMax, tBurn = 1.5 * Conformance::maxDeltaV(sp) / a;
+        bool over = false;
+        dv.state(sp, 0, p2, v2, q, q, true);
+        for (int i = 1; i * dt < tBurn; ++i) {
+            if (i == int(0.5 * tBurn / dt)) dv.refuelled(sp, sp.propMax);
+            v2 += Vec3{0, 0, a} * dt; p2 += v2 * dt;
+            over |= flags(dv.state(sp, i * dt, p2, v2, q, q, true), Check::DeltaV);
+        }
+        CHECK(!over);
+    }
     {   // teleport with an honest velocity
         Conformance cf = fresh();
         cf.state(sp, 0, {}, {}, q, q, true);
@@ -1672,6 +1757,7 @@ int main(int argc, char** argv) {
         {"testLifeSupport", testLifeSupport, Tier::Fast},
         {"testFuelLink", testFuelLink, Tier::Fast},
         {"testTankerRefuel", testTankerRefuel, Tier::Fast},
+        {"testGuestRefuel", testGuestRefuel, Tier::Fast},
         {"testTankerStation", testTankerStation, Tier::Fast},
         {"testMoons", testMoons, Tier::Fast},
         {"testTerrain", testTerrain, Tier::Fast},

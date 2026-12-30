@@ -1669,11 +1669,10 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
         const double range = norm(pro - dro), rel = norm(rv);
         if (fl.state == FuelLink::State::Linking) {
             const bool inR = range <= w.fuelLine.length, inV = rel < w.fuelLine.speedTol;
-            const Tanker* tk = nullptr;
-            for (const Tanker& t : w.tankers) if (t.id == fl.supplier) tk = &t;
+            World::SupplierView sv;
             lines << QString("FUEL LINE — %1").arg(who);
             cols.push_back(kHud);
-            if (tk && tk->boom < 0.99) { lines << "boom coming down"; cols.push_back(kHudSub); }
+            if (w.supplierView(fl.supplier, sv) && sv.boom < 0.99) { lines << "boom coming down"; cols.push_back(kHudSub); }
             else {
                 lines << QString("RANGE %1 m / %2    REL %3 m/s / %4").arg(fmt(range, range < 100 ? 1 : 0), fmt(w.fuelLine.length, 0), fmt(rel, 2), fmt(w.fuelLine.speedTol, 1));
                 cols.push_back(inR && inV ? kHud : kAmber);

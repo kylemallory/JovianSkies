@@ -245,11 +245,6 @@ int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir, bool
     return t.id;
 }
 
-Ship* World::supplierShip(int id) {
-    for (Tanker& t : tankers) if (t.id == id) return &t.ship;
-    return nullptr;
-}
-
 namespace {
 int fuelProbe(const ShipSpec& s) {
     for (size_t k = 0; k < s.ports.size(); ++k) if (s.ports[k].type == Port::Type::Fuel) return int(k);
@@ -257,32 +252,75 @@ int fuelProbe(const ShipSpec& s) {
 }
 }
 
+Vec3 World::SupplierView::portPos(int k) const { return origin + q.rotate(spec->ports[size_t(k)].pos); }
+Vec3 World::SupplierView::portVel(int k) const { return ship ? ship->pointVel(spec->ports[size_t(k)].pos) : vel; }   // a mirror's spin is unknown (and slow)
+
+bool World::supplierView(int id, SupplierView& v) const {
+    for (const Tanker& t : tankers)
+        if (t.id == id) {
+            v = SupplierView{};
+            v.spec = t.ship.spec; v.origin = t.ship.bodyOrigin(); v.vel = t.ship.vel; v.q = t.ship.q; v.ship = &t.ship;
+            v.boom = t.boom; v.cargo = cargoLeft(t.ship); v.rounds = t.rounds;
+            return true;
+        }
+    if (authority) return false;   // the host knows its tankers; a guest goes by the mirrors
+    const RemoteShip* r = remote(id);
+    if (!r || !r->drone || r->faction != kNeutralFaction || !r->spec) return false;
+    v = SupplierView{};
+    // Carried on to now: a mirror is placed once a frame, but the line steps at 240 Hz (in orbit, 16 ms is ~28 m)
+    const double ahead = r->at >= 0 ? std::max(0.0, time - r->at) : 0.0;
+    v.spec = r->spec; v.origin = r->pos + r->vel * ahead; v.vel = r->vel; v.q = r->q; v.age = ahead;
+    v.boom = r->vis.boom; v.cargo = r->cargo; v.rounds = r->rounds;
+    return true;
+}
+
 World::Supplier World::nearestSupplier() const {
     Supplier best;
     const int probe = fuelProbe(*ship.spec);
     if (!self.alive || probe < 0) return best;
     const Vec3 at = ship.pointWorld(ship.spec->ports[size_t(probe)].pos);
-    for (const Tanker& t : tankers)
-        for (size_t k = 0; k < t.ship.spec->ports.size(); ++k) {
-            const Port& p = t.ship.spec->ports[k];
-            if (p.type != Port::Type::FuelSupply) continue;
-            const double d = norm(t.ship.pointWorld(p.pos) - at);
-            if (d < best.dist) best = {t.id, int(k), d, cargoLeft(t.ship), t.rounds};
+    std::vector<int> ids;
+    for (const Tanker& t : tankers) ids.push_back(t.id);
+    if (!authority) for (const RemoteShip& r : remotes) if (r.drone && r.faction == kNeutralFaction) ids.push_back(r.id);
+    for (int id : ids) {
+        SupplierView v;
+        if (!supplierView(id, v)) continue;
+        for (size_t k = 0; k < v.spec->ports.size(); ++k) {
+            if (v.spec->ports[k].type != Port::Type::FuelSupply) continue;
+            const double d = norm(v.portPos(int(k)) - at);
+            if (d < best.dist) best = {id, int(k), d, v.cargo, v.rounds};
         }
+    }
     return best;
 }
 
 bool World::fuelEnds(Vec3& drogue, Vec3& probe, Vec3* relVel) const {
     if (!fuel.active() || !self.alive) return false;
-    for (const Tanker& t : tankers)
-        if (t.id == fuel.supplier && fuel.supplierPort < int(t.ship.spec->ports.size()) && fuel.receiverPort < int(ship.spec->ports.size())) {
-            const Vec3 dp = t.ship.spec->ports[size_t(fuel.supplierPort)].pos, pp = ship.spec->ports[size_t(fuel.receiverPort)].pos;
-            drogue = t.ship.pointWorld(dp);
-            probe = ship.pointWorld(pp);
-            if (relVel) *relVel = ship.pointVel(pp) - t.ship.pointVel(dp);
-            return true;
-        }
-    return false;
+    SupplierView v;
+    if (!supplierView(fuel.supplier, v) || fuel.supplierPort >= int(v.spec->ports.size()) || fuel.receiverPort >= int(ship.spec->ports.size()))
+        return false;
+    const Vec3 pp = ship.spec->ports[size_t(fuel.receiverPort)].pos;
+    drogue = v.portPos(fuel.supplierPort);
+    probe = ship.pointWorld(pp);
+    if (relVel) *relVel = ship.pointVel(pp) - v.portVel(fuel.supplierPort);
+    return true;
+}
+
+void World::remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, double water, int rounds) {
+    for (Tanker& t : tankers) {
+        if (t.id != supplier || supplierPort < 0 || supplierPort >= int(t.ship.spec->ports.size())) continue;
+        t.ship.prop -= std::clamp(water, 0.0, cargoLeft(t.ship));
+        t.rounds = std::max(0, t.rounds - std::max(0, rounds));
+        // The pull, at most what the line can carry before it snaps (a report can't shove the tanker about)
+        const TetherSpec line;
+        const double cap = 2 * line.breakStretch * line.stiffness;
+        Vec3 f = forceOnReceiver * -1.0;
+        if (norm(f) > cap) f = normalized(f) * cap;
+        for (RemotePull& p : remotePulls)
+            if (p.receiver == receiver) { p = {receiver, supplier, supplierPort, f, time + 0.25}; return; }
+        remotePulls.push_back({receiver, supplier, supplierPort, f, time + 0.25});
+        return;
+    }
 }
 
 std::string World::refuelToggle() {
@@ -292,8 +330,9 @@ std::string World::refuelToggle() {
     if (probe < 0) return "this ship has no fuel probe";
     const Supplier s = nearestSupplier();
     if (s.id == kNoTarget || s.dist > 5000) return "no tanker or depot within 5 km";
-    const Ship* sup = supplierShip(s.id);
-    const Port& sp = sup->spec->ports[size_t(s.port)];
+    SupplierView v;
+    if (!supplierView(s.id, v)) return "no tanker or depot within 5 km";
+    const Port& sp = v.spec->ports[size_t(s.port)];
     fuel = FuelLink{};
     fuel.supplier = s.id; fuel.receiver = localId;
     fuel.supplierPort = s.port; fuel.receiverPort = probe;
@@ -305,34 +344,45 @@ std::string World::refuelToggle() {
 }
 
 void World::stepFuel(double dt) {
+    fuelForce = {};
     if (!fuel.active()) return;
-    Ship* sup = supplierShip(fuel.supplier);
     const ShipSpec& me = *ship.spec;
-    if (!self.alive || !sup || fuel.receiverPort >= int(me.ports.size()) || fuel.supplierPort >= int(sup->spec->ports.size())) {
+    SupplierView v;
+    // Lost: gone, or no word of it for a second (a network stall: not the pilot's doing, so not a break)
+    if (!self.alive || !supplierView(fuel.supplier, v) || v.age > 1.0 || fuel.receiverPort >= int(me.ports.size()) || fuel.supplierPort >= int(v.spec->ports.size())) {
         fuel.state = FuelLink::State::Idle; fuel.ended = FuelLink::End::Lost; return;
     }
-    Tanker* tk = nullptr;
-    for (Tanker& t : tankers) if (t.id == fuel.supplier) tk = &t;
-    if (tk && tk->boom < 0.99 && fuel.state == FuelLink::State::Linking) { fuel.count = 0; return; }   // the boom isn't down yet
-    const Port& sp = sup->spec->ports[size_t(fuel.supplierPort)];
+    if (v.boom < 0.99 && fuel.state == FuelLink::State::Linking) { fuel.count = 0; return; }   // the boom isn't down yet
     const Port& rp = me.ports[size_t(fuel.receiverPort)];
-    const PortState a{sup->pointWorld(sp.pos), sup->pointVel(sp.pos)}, b{ship.pointWorld(rp.pos), ship.pointVel(rp.pos)};
+    // A guest links against its mirror of the supplier (moving slowly and smoothly, so the mirror's lag barely shows)
+    const PortState a{v.portPos(fuel.supplierPort), v.portVel(fuel.supplierPort)}, b{ship.pointWorld(rp.pos), ship.pointVel(rp.pos)};
     FuelNeeds n;
     n.room = std::max(0.0, me.propMax - ship.prop);
-    n.stock = cargoLeft(*sup);
+    n.stock = v.cargo;
     for (int a2 : ship.ammo) n.roundsRoom += std::max(0, me.coilguns.rounds - a2);
-    n.roundsStock = tk ? tk->rounds : 0;
+    n.roundsStock = v.rounds;
     const FuelFlow f = stepFuelLink(fuel, fuelLine, a, b, n, dt);
     if (f.linkedNow) ++fuelEvents;
     ship.applyForce(f.force, rp.pos);
-    sup->applyForce(f.force * -1.0, sp.pos);
+    fuelForce = f.force;
     ship.prop += f.water;
-    sup->prop -= f.water;
+    int moved = 0;
     for (int k = 0; k < f.rounds && !ship.ammo.empty(); ++k) {
         auto low = std::min_element(ship.ammo.begin(), ship.ammo.end());
         if (*low >= me.coilguns.rounds) break;
         ++*low;
-        if (tk) --tk->rounds;
+        ++moved;
+    }
+    // The supplier's side: the host's own tanker directly; a guest's mirror until the host's next word on its stock
+    Tanker* tk = nullptr;
+    for (Tanker& t : tankers) if (t.id == fuel.supplier) tk = &t;
+    if (tk) {
+        tk->ship.applyForce(f.force * -1.0, v.spec->ports[size_t(fuel.supplierPort)].pos);
+        tk->ship.prop -= f.water;
+        tk->rounds -= moved;
+    } else if (RemoteShip* r = remote(fuel.supplier)) {
+        r->cargo = std::max(0.0, r->cargo - f.water);
+        r->rounds = std::max(0, r->rounds - moved);
     }
 }
 
@@ -380,6 +430,8 @@ Controls World::tankerControls(const Tanker& t, bool hold) const {
 }
 
 void World::stepTankers(double dt) {
+    remotePulls.erase(std::remove_if(remotePulls.begin(), remotePulls.end(), [this](const RemotePull& p) { return p.until <= time; }),
+                      remotePulls.end());
     const std::vector<Vec3> humans = humanPositions();
     for (size_t i = 0; i < tankers.size();) {
         Tanker& t = tankers[i];
@@ -388,7 +440,12 @@ void World::stepTankers(double dt) {
         // Boom down while a pilot is near: about 7 s to lower and extend it (the joints' rates), the same to stow
         double nearest = 1e18;
         for (const Vec3& h : humans) nearest = std::min(nearest, norm(h - t.ship.bodyOrigin()));
-        const bool linked = fuel.active() && fuel.supplier == t.id;
+        bool linked = fuel.active() && fuel.supplier == t.id;
+        for (const RemotePull& p : remotePulls)
+            if (p.supplier == t.id && p.until > time && p.port < int(t.ship.spec->ports.size())) {
+                linked = true;
+                t.ship.applyForce(p.force, t.ship.spec->ports[size_t(p.port)].pos);
+            }
         Controls c;
         if (t.depot) {   // free fall, hose out
             c.podTarget = t.ship.qPod;
@@ -404,6 +461,8 @@ void World::stepTankers(double dt) {
         r->qPod = t.ship.qPod;
         r->vis = visualOf(t.ship, true, c.convergeRange);
         r->vis.boom = float(t.boom);
+        r->cargo = cargoLeft(t.ship);
+        r->rounds = t.rounds;
         const bool burnedUp = applyAtmosphere(t.ship, t.burn, dt).burn >= 1;
         if (insideBody(t.ship.pos) >= 0 || burnedUp) {   // gone: no wreck, no credit
             explode(r->pos, r->vel);

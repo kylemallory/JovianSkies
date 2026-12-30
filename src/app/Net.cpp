@@ -24,7 +24,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3130;   // "SJ10": community ships (packages over TCP, HullApproved); SJ09 notices and removal
+constexpr quint32 kMagic = 0x534A3131;   // "SJ11": refuelling (boom, supplier stock, fuel links); SJ10 community ships
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are interpolated a measured delay (Interp::target) behind the shared (host-synchronised) game clock, using the
@@ -75,13 +75,13 @@ void writeTime(QDataStream& s, double t) { s << qint64(std::llround(t * 1e6)); }
 double readTime(QDataStream& s) { qint64 us; s >> us; return us / 1e6; }
 void writeVis(QDataStream& s, const ShipVisual& v) {
     s << quint8((v.burning ? 1 : 0) | (v.firing ? 2 : 0) | (v.coilAligning ? 4 : 0))
-      << v.throttle << v.radExt << v.exhaustVel << v.convergeRange;
+      << v.throttle << v.radExt << v.exhaustVel << v.convergeRange << v.boom;
     for (unsigned char c : v.rcs) s << quint8(c);
 }
 ShipVisual readVis(QDataStream& s) {
     ShipVisual v;
     quint8 f;
-    s >> f >> v.throttle >> v.radExt >> v.exhaustVel >> v.convergeRange;
+    s >> f >> v.throttle >> v.radExt >> v.exhaustVel >> v.convergeRange >> v.boom;
     v.burning = f & 1; v.firing = f & 2; v.coilAligning = f & 4;
     for (unsigned char& c : v.rcs) { quint8 b; s >> b; c = b; }
     return v;
@@ -650,6 +650,10 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         const ShipVisual vis = readVis(s);
         s >> alive >> faction >> life;
         const HullId hull = readHull(s);
+        quint8 fuelSt;
+        qint32 fuelSup = -1; quint8 fuelPort = 0; float fuelWater = 0; quint16 fuelRounds = 0; Vec3 fuelF;
+        s >> fuelSt;
+        if (fuelSt) { s >> fuelSup >> fuelPort >> fuelWater >> fuelRounds; fuelF = readVec(s); }
         quint8 nShots;
         s >> nShots;
         std::vector<ShotEvent> shots;
@@ -666,6 +670,25 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
                 w_.integrityLog.push_back("REFUSED SHIP: " + it->second.name.toStdString() + ": " + why.toStdString());
             }
             return;
+        }
+        {   // refuelling: take what moved from the supplier, give it the pull, and allow the line's pull and the water
+            Guest& g = it->second;
+            g.fuelUntil = fuelSt == 1 || fuelSt == 2 ? now + 0.5 : 0;
+            const bool wasLinked = g.fuelLinked;
+            g.fuelLinked = fuelSt == 2;
+            if (g.fuelLinked && !wasLinked) qInfo("refuel: %s linked to %d", qPrintable(g.name), int(fuelSup));
+            // A new link (another supplier, or totals starting again) starts the count afresh
+            if (!fuelSt || fuelSup != g.fuelSup || fuelWater < g.fuelWater || int(fuelRounds) < g.fuelRounds) { g.fuelWater = 0; g.fuelRounds = 0; }
+            g.fuelSup = fuelSt ? fuelSup : -1;
+            if ((fuelSt == 2 || fuelSt == 3) && std::isfinite(fuelWater) && std::isfinite(fuelF.x + fuelF.y + fuelF.z)) {
+                const double dW = std::max(0.0, double(fuelWater) - g.fuelWater);
+                const int dR = std::max(0, int(fuelRounds) - g.fuelRounds);
+                g.fuelWater = fuelWater; g.fuelRounds = fuelRounds;
+                if (fuelSt == 2 || dW > 0 || dR > 0) w_.remoteFuel(id, fuelSup, fuelPort, fuelSt == 2 ? fuelF : Vec3{}, dW, dR);
+                g.cf->refuelled(*hullSpec, dW);
+                if (fuelSt == 2) g.cf->tethered(smp.t, norm(fuelF));
+            }
+            if (wasLinked && !g.fuelLinked) qInfo("refuel: %s's link to %d ended after %.0f kg and %d rounds", qPrintable(g.name), g.fuelSup, g.fuelWater, g.fuelRounds);
         }
         std::vector<sj::Violation> bad = it->second.cf->state(*hullSpec, smp.t, smp.pos, smp.vel, smp.q, smp.qPod, alive, life);
         for (const ShotEvent& e : shots)
@@ -745,6 +768,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             const ShipVisual vis = readVis(s);
             s >> health >> kills >> deaths;
             const HullId hull = readHull(s);
+            float cargo = 0; quint16 rounds = 0;
+            if ((flags & 4) && faction == kNeutralFaction) s >> cargo >> rounds;
             if (s.status() != QDataStream::Ok) return;
             const bool alive = flags & 1;
             if (id == w_.localId) {
@@ -785,6 +810,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             r->vis = vis;
             r->faction = faction;
             r->drone = flags & 4;
+            r->cargo = cargo; r->rounds = rounds;
             if (r->st.alive && !alive) w_.explode(r->pos, r->vel);
             r->st.health = health; r->st.alive = alive; r->st.kills = kills; r->st.deaths = deaths;
             smp.t = hostTime;
@@ -905,7 +931,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
 void NetSession::sendSnapshot() {
     ++snapSeq_;
     const bool names = snapSeq_ % 30 == 1;   // names once a second
-    struct Entry { qint32 id; QString name; Vec3 pos, vel; Quat q, qPod; ShipVisual vis; double health; bool alive; int kills, deaths; int faction; bool drone; const ShipSpec* spec; };
+    struct Entry { qint32 id; QString name; Vec3 pos, vel; Quat q, qPod; ShipVisual vis; double health; bool alive; int kills, deaths; int faction; bool drone; const ShipSpec* spec;
+                   double cargo = 0; int rounds = 0; };
     std::vector<Entry> all;
     const Ship& me = w_.ship;
     all.push_back({qint32(w_.localId), name_, me.bodyOrigin(), me.vel, me.q, me.qPod, w_.localVisual(convergeRange_),
@@ -913,7 +940,7 @@ void NetSession::sendSnapshot() {
     for (const RemoteShip& r : w_.remotes)
         if (r.st.respawnIn < 1e8 || r.st.alive)
             all.push_back({qint32(r.id), QString::fromStdString(r.name), r.pos, r.vel, r.q, r.qPod, r.vis,
-                           r.st.health, r.st.alive, r.st.kills, r.st.deaths, r.faction, r.drone, r.spec});
+                           r.st.health, r.st.alive, r.st.kills, r.st.deaths, r.faction, r.drone, r.spec, r.cargo, r.rounds});
     const Vec3 origin = me.bodyOrigin();
     const int chunks = int((all.size() + kPlayersPerChunk - 1) / kPlayersPerChunk);
     for (int c = 0; c < chunks; ++c) {
@@ -936,6 +963,7 @@ void NetSession::sendSnapshot() {
             writeVis(s, en.vis);
             s << float(en.health) << quint16(en.kills) << quint16(en.deaths);
             writeHull(s, *en.spec);
+            if (en.drone && en.faction == kNeutralFaction) s << float(en.cargo) << quint16(std::clamp(en.rounds, 0, 65535));   // a supplier's stock
         }
         if (c == 0) {
             s << qint16(w_.wave) << quint16(w_.dronesDestroyed) << w_.zoneActive;
@@ -982,6 +1010,17 @@ void NetSession::sendShipState() {
     writeVis(s, w_.localVisual(convergeRange_));
     s << w_.self.alive << quint8(w_.localFaction) << quint32(w_.lives);
     writeHull(s, *me.spec);
+    {   // our fuel link: the host keeps the supplier's books and gives it the line's pull
+        const sj::FuelLink& fl = w_.fuel;
+        // 3: ended, with its final totals (what moved in the step it ended is otherwise never reported)
+        const quint8 st = fl.state == sj::FuelLink::State::Linked ? 2 : fl.state == sj::FuelLink::State::Linking ? 1
+                        : fl.supplier >= 0 && fl.ended != sj::FuelLink::End::None ? 3 : 0;
+        s << st;
+        if (st) {
+            s << qint32(fl.supplier) << quint8(fl.supplierPort) << float(fl.water) << quint16(fl.rounds);
+            writeVec(s, w_.fuelForce);
+        }
+    }
     const size_t n = std::min<size_t>(myShots_.size(), 24);
     s << quint8(n);
     for (size_t i = 0; i < n; ++i) { writeShot(s, myShots_[i].e); --myShots_[i].sendsLeft; }
@@ -1071,7 +1110,7 @@ void NetSession::applyInterpolation(double now) {
         in.delay += std::clamp(in.target() - in.delay, -kInterpEase * dt, kInterpEase * dt);
         const double t = w_.time - in.delay;   // shared game clock, not packet arrival time
         // Carried forward on its own velocity: what it does in those 0.12 s isn't known yet (a 7 g burn: 0.5 m)
-        if (sample(in, t, smp)) { r.pos = smp.pos + smp.vel * (w_.time - smp.t); r.vel = smp.vel; r.q = smp.q; r.qPod = smp.qPod; }
+        if (sample(in, t, smp)) { r.pos = smp.pos + smp.vel * (w_.time - smp.t); r.vel = smp.vel; r.q = smp.q; r.qPod = smp.qPod; r.at = w_.time; }
     }
     if (role_ == Role::Guest) {
         // Pilots no longer in snapshots have left the game.
@@ -1120,7 +1159,11 @@ void NetSession::update(double now, double convergeRange) {
                 ++it;
             }
         }
-        if (now - lastSend_ >= kSendInterval) { lastSend_ = now; if (!guests_.empty()) { sendSnapshot(); sendShots(); } else relay_.clear(); }
+        {   // 60 a second while any guest is on a fuel line (its mirror of the tanker stays fresh), else 30
+            bool fuelling = false;
+            for (const auto& [id, g] : guests_) fuelling |= g.fuelUntil > now;
+            if (now - lastSend_ >= (fuelling ? kSendInterval / 2 : kSendInterval)) { lastSend_ = now; if (!guests_.empty()) { sendSnapshot(); sendShots(); } else relay_.clear(); }
+        }
         break;
     case Role::Joining:
         if (now - joinSentAt_ > 0.5) {
@@ -1135,7 +1178,7 @@ void NetSession::update(double now, double convergeRange) {
         break;
     case Role::Guest:
         if (now - lastHostHeard_ > kTimeout) { becomeHost("Connection to the host lost; hosting your own game", int(VoiceLine::ConnectionLost)); break; }
-        if (now - lastSend_ >= kSendInterval) { lastSend_ = now; sendShipState(); }
+        if (now - lastSend_ >= (w_.fuel.active() ? kSendInterval / 2 : kSendInterval)) { lastSend_ = now; sendShipState(); }   // 60 a second on a fuel line
         break;
     }
     applyInterpolation(now);

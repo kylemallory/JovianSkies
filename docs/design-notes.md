@@ -23,8 +23,14 @@ Roadmap item 2a. Docking with contact and a latch is 2b; salvage canisters moved
   - Each client applies the pull to its own ship, from its partner's state carried forward to the present, so the forces are equal and opposite up to network delay.
 - **Network, only while linked:**
   - Both partners send their state at 60 Hz instead of 30, and the host relays them at once.
-  - The host decides connect and breakaway. A breakaway needs the over-stretch to last about 0.5 s, so a late packet doesn't snap the line.
-  - The wire format changes, so the protocol version is bumped.
+  - A breakaway needs the over-stretch to last about 0.5 s, so a late packet doesn't snap the line.
+  - The wire format changes, so the protocol version is bumped (SJ11).
+  - **As built (step 6), the receiver runs the link and the host keeps the books.** This replaces "the host decides connect and breakaway".
+    - The receiving pilot counts down, links, pulls and breaks against its own copy of the supplier, carried forward on its velocity to the present. It reports the link, the pull on itself, and the water and rounds taken.
+    - The host takes what was reported from the supplier's stock (never more than it holds) and applies the opposite pull to the supplier, capped at what the line carries. It sends every supplier's stock, so an emptied tanker ends links everywhere.
+    - **Why:** the tanker is massive and moves smoothly, so the receiver's copy of it is accurate to centimetres. A round trip through the host for every link decision would add exactly the latency Kyle asked to avoid.
+    - The conformance checker allows a reported line's pull and credits refuelled water's delta-v, so refuelling never reads as cheating.
+    - A copy with no news for a second ends the link as "lost", not "broke": a network stall isn't the pilot's fault.
 - **What flows:** water, at the supplier's `transfer_kg_s` (Carme 25 kg/s), plus coilgun rounds at a slower rate. Flow stops when the receiver is full, the supplier is empty, the receiver asks again (the refuel key toggles), or the link breaks.
 - **Shown and heard:** the countdown, then flow rate, the amount taken and line tension. Warnings for a strained line and a break. Voice lines for linked, tanks full and link broken.
 - **Out of scope:** contact between hulls and the latch (2b), piloting aids for docking by hand (deferred), salvage canisters (damage milestone), faction stations (milestone 5), and drones attacking tankers.

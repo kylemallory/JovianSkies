@@ -18,6 +18,7 @@ The order of work, set by the user on 2026-12-28. Work top to bottom. Each numbe
      - New needs it brings, each a small decision then: turret-mounted point defence, and torpedo tubes (not simulated yet).
 2. **Refuelling support,** in phases (user, 2026-12-28):
    - **a. Rendezvous and hose:** match orbits, hold within ~50 m, and a boom or hose transfers water. Decided 2026-12-29 (design note "Refuelling 2a"): the Carme's boom (~15 m), flown by players or as a drone tanker trailing the fight at 10–15 km, and a simple depot with a 50 m hose. A tether that pulls and breaks away safely, an automatic link after 3 s in tolerance, water and coilgun rounds. Salvage canisters moved to the damage milestone.
+     - Built 2026-12-29, all six steps: the link in the core, probes on every hull, the drone tanker and the depot, the HUD panel and voice, and multiplayer (SJ11). Next: a player-flown Carme as a supplier (a boom command), other pilots' lines drawn, the line as a lit tube, and a co-op playtest.
    - **b. Physical docking capability:** physics and collisions between ships, contact, and a latch, plus a common docking-collar part retrofitted into the current hulls. An **auto-dock** tests it. Docking will matter for more than refuelling, so it lands now.
    - **Deferred, its own effort:** the manual docking interface (piloting aids, approach displays).
    - Item 1's ship-definition architecture must already carry docking ports and refuelling points.
