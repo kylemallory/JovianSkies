@@ -1,0 +1,53 @@
+# The pilot's own arms, seen from the seat, cut where the controls move them.
+#   side-stick   cockpit/glove on the grip, cockpit/sleeve on the interior
+#   left stick   the same two, with "mirror": "x"
+#   throttle     cockpit/throttle-arm on the lever, cockpit/upper-arm on the interior
+# A glove or throttle-arm is a child of its control and has the control's origin. The others are about the pilot's eye.
+import "../lib/pilot.forge"
+
+component arm-part { category cockpit; attach "cockpit.interior" }
+
+part "cockpit/glove" {
+  name "Glove"
+  description "Right hand round the side-stick, with a cuff that covers the wrist as it moves. Mirror it for the left."
+  use arm-part; spec mass_kg=0
+  triangles 420
+  group at=(0, -20mm, 0) { use stick-hand cuff=1 fine=1.2mm }
+}
+part "cockpit/sleeve" {
+  name "Sleeve"
+  description "Right arm from the shoulder to the wrist, resting on the armrest. Mirror it for the left."
+  use arm-part; spec mass_kg=0
+  triangles 230
+  use stick-hand-place as=on
+  body SuitCloth name=sleeve detail=4mm tolerance=1.8mm facet=0 {
+    use sleeve-form s=(-0.19m, -0.242m, -0.056m) e=(-0.36m, -0.40m, -0.08m) w=@on.wrist
+    paint SuitPanel { sphere r=72mm at=(-0.36m, -0.40m, -0.08m) }
+    paint SuitAccent { use band a=(-0.19m, -0.242m, -0.056m) b=(-0.36m, -0.40m, -0.08m) t=0.45 }
+  }
+}
+part "cockpit/throttle-arm" {
+  name "Throttle hand and forearm"
+  description "Left hand over the throttle and the forearm behind it. Slides with the lever; its elbow runs inside the upper arm's."
+  use arm-part; spec mass_kg=0
+  triangles 560
+  use throttle-hand as=lh fine=1.2mm
+  # the elbow, from the pilot's eye into the lever's own frame
+  group at=(0, -32mm, 0) rot=(0, 0, -3) scale=1.25 { group at=(-0.33m, 0.452m, -0.25m) { anchor elbow at=(0.36m, -0.40m, -0.08m) } }
+  body SuitCloth name=forearm detail=4mm tolerance=1.8mm facet=0 {
+    capsule from=@elbow to=(@elbow * 0.1 + @lh.wrist * 0.9) r=60mm r2=42mm
+    paint SuitPanel { sphere r=88mm at=@elbow }
+  }
+}
+part "cockpit/upper-arm" {
+  name "Upper arm"
+  description "Left arm from the shoulder to the elbow, for the throttle hand. The elbow is long enough to hide the forearm's travel."
+  use arm-part; spec mass_kg=0
+  triangles 200
+  body SuitCloth name=upper-arm detail=4mm tolerance=1.8mm facet=0 {
+    capsule from=(0.19m, -0.242m, -0.056m) to=(0.36m, -0.40m, -0.08m) r=68mm r2=52mm
+    capsule from=(0.36m, -0.40m, -0.12m) to=(0.36m, -0.40m, -0.03m) r=54mm blend=30mm
+    paint SuitPanel { capsule r=74mm from=(0.36m, -0.40m, -0.12m) to=(0.36m, -0.40m, -0.03m) }
+    paint SuitAccent { use band a=(0.19m, -0.242m, -0.056m) b=(0.36m, -0.40m, -0.08m) t=0.35 }
+  }
+}

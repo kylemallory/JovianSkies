@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/flight-seat",
+  "name": "Flight seat",
+  "category": "cockpit",
+  "attach": "cockpit.interior",
+  "description": "Flight seat with a side-stick base on the right armrest and a throttle track on the left. The grips are separate.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

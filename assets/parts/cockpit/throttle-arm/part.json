@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/throttle-arm",
+  "name": "Throttle hand and forearm",
+  "category": "cockpit",
+  "attach": "cockpit.interior",
+  "description": "Left hand over the throttle and the forearm behind it. Slides with the lever; its elbow runs inside the upper arm's.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

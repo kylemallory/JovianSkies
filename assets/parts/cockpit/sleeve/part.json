@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/sleeve",
+  "name": "Sleeve",
+  "category": "cockpit",
+  "attach": "cockpit.interior",
+  "description": "Right arm from the shoulder to the wrist, resting on the armrest. Mirror it for the left.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

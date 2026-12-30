@@ -58,7 +58,7 @@ Inside a `part`, in any order:
 | `triangles 1700`, `density 1`, `facet 0` | see [Tuning](tuning.md) |
 | `slider "r" min=6mm max=20mm step=1mm` | a param to offer in the preview window. The name goes in quotes |
 
-When a part is used inside another part, only its shape counts.
+These lines may also be in a component the part uses, so parts of a family can share them (sliders, `density` and `facet` can't). A figure given twice takes the later value. When a whole part is used inside another part, only its shape counts.
 
 ## Params, choices and copies
 

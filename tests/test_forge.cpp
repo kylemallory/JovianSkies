@@ -60,6 +60,9 @@ static Built body(const QByteArray& inside, const QByteArray& attrs = "detail=1.
 static void testLanguage() {
     const PartModel p = model("let a=2 # comment\npart \"t/p\" {\n param w=(a * 10mm)\n let v=((1, 2, 3) * 2mm + (0, 0, w))\n spec x=(v.z) y=if(a > 1, 5, 6) z=-3 s=(sin(30) - -1)\n body Hull { sphere r=(w) }\n}\n");
     CHECK(p.specs.size() == 4);
+    // Figures and labels in a component count for the part that uses it; those of a part inside a part don't
+    const PartModel m = model("component about { category cockpit; spec mass_kg=5 nozzles=2 }\npart \"t/p\" { use about; spec mass_kg=7; use \"t/q\" }\npart \"t/q\" { category weapon; spec mass_kg=9; block Hull size=(1, 1, 1) }");
+    CHECK(m.category == "cockpit"); CHECK(m.specs.size() == 2 && m.specs[0].second == 7 && m.specs[1].second == 2);
     CHECK(near(p.specs[0].second, 0.026, 1e-9)); CHECK(p.specs[1].second == 5); CHECK(p.specs[2].second == -3); CHECK(near(p.specs[3].second, 1.5, 1e-9));
     // Mistakes are errors that name the line
     CHECK(errorOf("part \"t/p\" {\n body Hull {\n  sphere r=1 colour=2\n } }").contains("t.forge:3: sphere has no \"colour=\""));

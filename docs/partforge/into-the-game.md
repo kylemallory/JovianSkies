@@ -34,6 +34,29 @@ To replace a part, keep its `attach`, sockets, `spec` figures and general size. 
 
 **Screens.** `screen 0` shows whatever the ship file's `screens` puts on display 0. Match the glass to the shape of the image there.
 
+### Controls that move
+
+`cockpit/flight-seat` has the fixed bases of the controls. The grips and hands are parts of their own, so joints can show what is commanded. Everything goes under the cockpit `interior` node, with `"visible": "interior"`:
+
+| node | parent | part | place and joint |
+|---|---|---|---|
+| seat | interior | `cockpit/flight-seat` | none |
+| stick mount | interior | none | `pos [-0.33, -0.452, 0.25]`, `rot [0, 0, -3]`, `scale 0.8` |
+| pitch | stick mount | none | `pos [0, 0.02, 0]`, revolute X, 8 degrees each way; + is forward |
+| roll | pitch | none | revolute Z, 8 degrees |
+| stick | roll | `cockpit/stick-grip` | revolute Y, 10 degrees: the yaw twist |
+| glove | stick | `cockpit/glove` | none |
+| sleeve | interior | `cockpit/sleeve` | none |
+| throttle mount | interior | none | `pos [0.33, -0.452, 0.25]`, `rot [0, 0, 3]`, `scale 0.8` |
+| throttle | throttle mount | `cockpit/throttle-lever` | `pos [0, 0.032, 0]`, prismatic Z, -0.056 to 0.056 |
+| throttle arm | throttle | `cockpit/throttle-arm` | none |
+| upper arm | interior | `cockpit/upper-arm` | none |
+
+- **Twin sticks:** use `cockpit/flight-seat-twin`, and a second stick on the throttle's mount with `cockpit/stick-grip-left`, the glove and the sleeve, both with `"mirror": "x"`. It tilts for fore-aft and sideways and slides on Y for up and down.
+- **Keep to these limits.** The cuffs and the elbow hide the breaks in the arms only that far.
+- **The whole pilot** (`cockpit/pilot`, `cockpit/pilot-twin`) is one fixed pose for the hangar and outside views. Don't show it with the arms.
+- **The old interior has its own seat, legs and armrests** (`cockpit/gimbal/interior`). They overlap the new seat and pilot, so take them out of a hull that gets these.
+
 ## 3. Check it
 
 ```sh

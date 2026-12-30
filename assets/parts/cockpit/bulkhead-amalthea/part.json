@@ -2,8 +2,10 @@
   "format": "sj-part/1",
   "id": "cockpit/bulkhead-amalthea",
   "name": "Aft bulkhead (Amalthea)",
-  "category": "",
+  "category": "cockpit",
+  "attach": "cockpit.bulkhead",
   "description": "Octagonal pressure bulkhead behind the seat: a dogged hatch on eight beams, lockers and vents. Seen from inside only.",
+  "specs": {"mass_kg": 0},
   "geometry": [
     {"mesh": "mesh.interior.obj", "visible": "interior"}
   ]

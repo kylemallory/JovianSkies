@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/stick-grip",
+  "name": "Side-stick grip",
+  "category": "cockpit",
+  "attach": "cockpit.control",
+  "description": "The moving part of the right-hand side-stick: tilts for pitch and roll, twists for yaw.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

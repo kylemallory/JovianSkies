@@ -1,0 +1,41 @@
+# Materials of cockpit/throttle-arm. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl GloveLeather
+Kd 0.0189 0.0210 0.0242
+Ks 0.5 0.5 0.5
+Ns 62.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.75
+Pm 0
+d 1
+illum 2
+
+newmtl SuitAccent
+Kd 0.3297 0.0385 0.0023
+Ks 0.5 0.5 0.5
+Ns 40.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.8
+Pm 0
+d 1
+illum 2
+
+newmtl SuitCloth
+Kd 0.0658 0.0697 0.0478
+Ks 0.5 0.5 0.5
+Ns 10.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.9
+Pm 0
+d 1
+illum 2
+
+newmtl SuitPanel
+Kd 0.0290 0.0342 0.0399
+Ks 0.5 0.5 0.5
+Ns 10.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.9
+Pm 0
+d 1
+illum 2
