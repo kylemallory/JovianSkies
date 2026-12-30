@@ -1,4 +1,4 @@
-# The tip of every resupply boom: the tip hinge, and the magnetic coupling. One coupling design for all: the three parts differ only
+# The tip of every resupply boom: the tip hinge, and the magnetic coupling. One coupling design for all: the parts differ only
 # in what they supply and in the figures of the boom they end.
 import "../lib/boom.forge"
 
@@ -40,4 +40,16 @@ part "boom/supplier-coupling-depot" {
   description "Mates with any other coupling, face to face. Gives 40 kg/s."
   use coupling-part
   spec port="fuel-supply" reach_m=20 transfer_kg_s=40 boom_min_m=5.1 boom_max_m=20 base_pivot=(0, 0.4, 0)
+}
+part "boom/fighter-short-coupling" {
+  name "Magnetic coupling, short boom"
+  description "Mates with any other coupling, face to face. The receiving end of the short boom."
+  use coupling-part
+  spec port="fuel" boom_min_m=1.1 boom_max_m=2.5 base_pivot=(0, 0.2, 0)
+}
+part "boom/supplier-short-coupling" {
+  name "Magnetic coupling, short tanker boom"
+  description "Mates with any other coupling, face to face. Gives 25 kg/s from the short boom."
+  use coupling-part
+  spec port="fuel-supply" reach_m=10 transfer_kg_s=25 boom_min_m=3 boom_max_m=10 base_pivot=(0, 0.4, 0)
 }

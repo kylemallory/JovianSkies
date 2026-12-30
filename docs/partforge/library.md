@@ -68,9 +68,24 @@ Materials: `TrimYellow TrimCyan TrimOrange RibDark HullPad WorkLight`.
 | `lug` | a plate with a rounded end, about the origin; its square end is at z = -`to` | `r` (60mm), `half` (9mm: half its thickness), `to` (92mm), `metal` (BoomShell) |
 | `tube` | an eight-sided telescoping tube with a lit end | `r` (70mm), `bore` (61mm: the next tube), `z0` (0), `z1` (1m), `line` (12mm: its lit end), `metal` (BoomTube) |
 | `mount`, `head`, `last-tube` | the boom's own pieces | see the file |
+| `petals` | three petals on a twelve-sided rim | `k` (1: a rim of 147 mm), `kz` (1: how far they reach), `face` (75mm) |
 | `coupling` | the magnetic coupling | |
 
 Materials: `BoomShell BoomTube BoomDark BoomField BoomMagnet`.
+
+## `passage.forge`: the docking passage
+
++Z points out of the hull. Twelve-sided, in `boom.forge`'s materials, and it imports that file.
+
+| Component | What | Params |
+|---|---|---|
+| `mating-ring` | the magnetic ring and petals, the same on both ships | `face` (0.2m: where its face is), `deep` (0.1m) |
+| `foot` | the flare on the hull | `r` (0.66m), `top` (0.1m) |
+| `cheek` | a pivot's rounded cheek with its hub, at x | `x` (0.63m), `r` (90mm), `half` (25mm), `to` (0.12m) |
+| `gimbal-frame` | the frame between a pivot's two axes | `rin` (0.53m), `rout` (0.58m), `half` (45mm) |
+| `passage-tube` | a tube with an inside | `r` (0.5m), `bore` (0.485m), `z0`, `z1`, `metal` |
+| `hatch` | a dished door with dogs and a handwheel | `r` (0.355m) |
+| `band` | one band of a twelve-sided surface | `r0`, `z0` to `r1`, `z1`, `metal` |
 
 ## `weapons.forge`: finishes for guns
 

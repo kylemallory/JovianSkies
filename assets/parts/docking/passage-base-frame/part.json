@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-base-frame",
+  "name": "Docking passage: base pivot frame",
+  "category": "docking",
+  "attach": "dock.pivot",
+  "description": "Tips about X in the mount's cheeks; the tubes tip about Y in it.",
+  "specs": {"mass_kg": 30},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

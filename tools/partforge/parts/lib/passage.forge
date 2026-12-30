@@ -1,0 +1,64 @@
+# The docking passage: a way through for people between two ships, in the resupply boom's style. +Z points out of the hull (z = 0).
+# The bore is 0.72 m across, to go round any bulkhead's hatch (pressure-hull.forge: radius 0.27 to 0.35 m).
+# Everything is twelve-sided, with a flat to each side, like the boom's coupling.
+import "boom.forge"
+
+component band {   # a band of the outside, from (r0, z0) to (r1, z1). Listed the other way round, it is a band of the inside
+  param r0=0.5m z0=0 r1=0.5m z1=0.1m metal=BoomDark
+  use ring sides=12 r0=(r0) z0=(z0) r1=(r1) z1=(z1) metal=(metal)
+}
+# The mating ring: the same on both ships. The face is at z = face, the back `deep` behind it.
+component mating-ring {
+  param face=0.2m deep=0.1m
+  use band r0=0.60m z0=(face - deep) r1=0.60m z1=(face - deep + 20mm) metal=BoomMagnet
+  use band r0=0.60m z0=(face - deep + 20mm) r1=0.60m z1=(face) metal=BoomShell
+  use band r0=0.60m z0=(face) r1=0.55m z1=(face) metal=BoomShell
+  use band r0=0.55m z0=(face) r1=0.43m z1=(face) metal=BoomMagnet
+  use band r0=0.43m z0=(face) r1=0.375m z1=(face) metal=BoomShell
+  use band r0=0.375m z0=(face) r1=0.375m z1=(face - deep) metal=BoomDark
+  use petals k=4.082 kz=2 face=(face)
+}
+# The foot on the hull, and the throat round the hatch
+component foot {
+  param r=0.66m top=0.1m
+  use band r0=0.74m z0=0 r1=0.74m z1=25mm metal=BoomField
+  use band r0=0.74m z0=25mm r1=(r) z1=(top)
+}
+# A pivot's cheek with its hub, standing at x: the round end at z = 0, the root at z = -to
+component cheek {
+  param x=0.63m r=90mm half=25mm to=0.12m
+  use lug r=(r) half=(half) to=(to) at=(x, 0, 0)
+  group at=(x + half, 0, 0) rot=(0, 90, 0) {
+    use ring r0=(r * 0.85) z0=0 r1=(r * 0.74) z1=(r * 0.12)
+    use ring r0=(r * 0.74) z0=(r * 0.12) r1=(r * 0.58) z1=(r * 0.12) metal=BoomField
+    use ring r0=(r * 0.58) z0=(r * 0.12) r1=0 z1=(r * 0.16) metal=BoomShell
+  }
+}
+# The frame between a pivot's two axes: it tips about X in one pair of cheeks, and the next piece tips about Y in it
+component gimbal-frame {
+  param rin=0.53m rout=0.58m half=45mm
+  use band r0=(rout) z0=(-half) r1=(rout) z1=(half) metal=BoomTube
+  use band r0=(rout) z0=(half) r1=(rin) z1=(half) metal=BoomField
+  use band r0=(rin) z0=(half) r1=(rin) z1=(-half)
+  use band r0=(rin) z0=(-half) r1=(rout) z1=(-half)
+}
+# One tube, with its inside: people go through it
+component passage-tube {
+  param r=0.5m bore=0.485m z0=0 z1=0.5m metal=BoomTube
+  use band r0=(r) z0=(z0) r1=(r) z1=(z1 - 15mm) metal=(metal)
+  use band r0=(r) z0=(z1 - 15mm) r1=(r) z1=(z1) metal=BoomField
+  use band r0=(r) z0=(z1) r1=(bore) z1=(z1)
+  use band r0=(r - 12mm) z0=(z1) r1=(r - 12mm) z1=(z0) metal=BoomShell
+}
+# The hatch, as the bulkheads' from outside: a dished door, dogs and a handwheel. About +Z, its back at z = 0
+component hatch {
+  param r=0.355m
+  use band r0=(r) z0=0 r1=(r) z1=25mm
+  use band r0=(r) z0=25mm r1=(r * 0.82) z1=25mm metal=BoomShell
+  use band r0=(r * 0.82) z0=25mm r1=(r * 0.76) z1=12mm metal=BoomDark
+  use band r0=(r * 0.76) z0=12mm r1=0 z1=38mm metal=BoomShell
+  repeat 6 as=i { group rot=(0, 0, 30 + i * 60) { block BoomDark name=dog size=(80mm, 30mm, 16mm) at=(r - 45mm, 0, 30mm) } }
+  use ring r0=0.11m z0=50mm r1=0.08m z1=50mm metal=BoomField      # the handwheel, on its hub
+  use ring r0=0.11m z0=30mm r1=0.11m z1=50mm
+  use ring r0=0.08m z0=50mm r1=0 z1=44mm
+}

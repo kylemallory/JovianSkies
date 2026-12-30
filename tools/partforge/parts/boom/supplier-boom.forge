@@ -49,3 +49,36 @@ part "boom/supplier-tube-5" {
   use last-tube r=80mm z0=0.371m z1=4.713m line=24mm tip=4.913m
   socket tip type="boom.tip" at=(0, 0, 4.913m)
 }
+
+# The short one, half the reach: 3 to 10 m, each tube sliding 1.75 m. It shares the mount, the hinges' forks and the tip.
+part "boom/supplier-short-tube-1" {
+  name "Short supplier boom: first tube"; category utility
+  description "The base hinge's tongue and the outer tube."
+  spec mass_kg=55
+  use head k=2 r=160mm bore=140mm z1=2.413m line=24mm
+}
+part "boom/supplier-short-tube-2" {
+  name "Short supplier boom: tube 2"; category utility
+  description "Slides 1.75 m out of tube 1."
+  spec mass_kg=28
+  use tube bore=120mm r=140mm z0=0.299m z1=2.463m line=24mm
+}
+part "boom/supplier-short-tube-3" {
+  name "Short supplier boom: tube 3"; category utility
+  description "Slides 1.75 m out of tube 2."
+  spec mass_kg=22
+  use tube bore=100mm r=120mm z0=0.323m z1=2.513m line=24mm
+}
+part "boom/supplier-short-tube-4" {
+  name "Short supplier boom: tube 4"; category utility
+  description "Slides 1.75 m out of tube 3."
+  spec mass_kg=15
+  use tube bore=80mm r=100mm z0=0.347m z1=2.563m line=24mm
+}
+part "boom/supplier-short-tube-5" {
+  name "Short supplier boom: last tube"; category utility
+  description "Slides 1.75 m out of tube 4; carries the tip hinge."
+  spec mass_kg=10
+  use last-tube r=80mm z0=0.371m z1=2.613m line=24mm tip=2.813m
+  socket tip type="boom.tip" at=(0, 0, 2.813m)
+}

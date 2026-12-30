@@ -49,3 +49,36 @@ part "boom/fighter-tube-5" {
   use last-tube r=34mm z0=0.203m z1=1.228m line=12mm tip=1.413m
   socket tip type="boom.tip" at=(0, 0, 1.413m)
 }
+
+# The short one, half the reach: 1.1 to 2.5 m, each tube sliding 0.35 m. It shares the mount, the hinges' forks and the tip.
+part "boom/fighter-short-tube-1" {
+  name "Short fighter boom: first tube"; category utility
+  description "The base hinge's tongue and the outer tube."
+  spec mass_kg=6
+  use head k=1.1 r=70mm bore=61mm z1=0.628m line=12mm
+}
+part "boom/fighter-short-tube-2" {
+  name "Short fighter boom: tube 2"; category utility
+  description "Slides 0.35 m out of tube 1."
+  spec mass_kg=3.5
+  use tube bore=52mm r=61mm z0=0.167m z1=0.653m line=12mm
+}
+part "boom/fighter-short-tube-3" {
+  name "Short fighter boom: tube 3"; category utility
+  description "Slides 0.35 m out of tube 2."
+  spec mass_kg=3
+  use tube bore=43mm r=52mm z0=0.179m z1=0.678m line=12mm
+}
+part "boom/fighter-short-tube-4" {
+  name "Short fighter boom: tube 4"; category utility
+  description "Slides 0.35 m out of tube 3."
+  spec mass_kg=2.5
+  use tube bore=34mm r=43mm z0=0.191m z1=0.703m line=12mm
+}
+part "boom/fighter-short-tube-5" {
+  name "Short fighter boom: last tube"; category utility
+  description "Slides 0.35 m out of tube 4; carries the tip hinge."
+  spec mass_kg=2
+  use last-tube r=34mm z0=0.203m z1=0.728m line=12mm tip=0.913m
+  socket tip type="boom.tip" at=(0, 0, 0.913m)
+}

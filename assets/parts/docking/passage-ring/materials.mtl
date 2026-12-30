@@ -1,0 +1,41 @@
+# Materials of docking/passage-ring. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl BoomDark
+Kd 0.0050 0.0072 0.0104
+Ks 0.5 0.5 0.5
+Ns 360.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.4
+Pm 0.6
+d 1
+illum 2
+
+newmtl BoomField
+Kd 0.0001 0.0006 0.0014
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.1579 0.9376 1.6000
+Pr 0.5
+Pm 0
+d 1
+illum 2
+
+newmtl BoomMagnet
+Kd 0.0001 0.0006 0.0014
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.2963 1.0200 1.5000
+Pr 0.5
+Pm 0
+d 1
+illum 2
+
+newmtl BoomShell
+Kd 0.2716 0.3066 0.3537
+Ks 0.5 0.5 0.5
+Ns 490.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.3
+Pm 0.35
+d 1
+illum 2

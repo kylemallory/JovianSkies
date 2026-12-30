@@ -1,0 +1,14 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-tube-6",
+  "name": "Docking passage: tube 6",
+  "category": "docking",
+  "description": "Slides 0.42 m out of tube 5. Carries the tip pivot.",
+  "specs": {"mass_kg": 40},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "tip", "type": "dock.pivot", "pos": [0, 0, 0.25]}
+  ]
+}

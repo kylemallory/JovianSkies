@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/fighter-short-tube-1",
+  "name": "Short fighter boom: first tube",
+  "category": "utility",
+  "description": "The base hinge's tongue and the outer tube.",
+  "specs": {"mass_kg": 6},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

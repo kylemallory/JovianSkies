@@ -96,6 +96,55 @@ There is a hinge at each end. Each one swivels on its collar, bends about its hu
 - **Lights:** the magnet and the ring on the coupling's back are the material `BoomMagnet`, used nowhere else, so the game can light it by name. The hinges' and tubes' lines are `BoomField`.
 - **`--check-assets`** tries only the ends of each channel's range on a ship with this many, and takes several seconds more for each such ship. It doesn't test a part against the one it is mounted on, so it can't see a hinge bent too far. To test a boom's travel, make a copy of the ship with the other joints fixed.
 
+**The short booms** reach half as far. They use the same mount, fork, tip hinge and channels: swap only the tubes and the coupling, and set each tube's `scale` and `max`. The limits on the Metis and Carme are the same.
+
+| | short fighter | short supplier |
+|---|---|---|
+| reach | 1.1 to 2.5 m | 3 to 10 m |
+| parts | `boom/fighter-short-tube-1` to `-5`, `boom/fighter-short-coupling` | `boom/supplier-short-tube-1` to `-5`, `boom/supplier-short-coupling` (25 kg/s) |
+| each tube's `scale` and `max` | 0.35 | 1.75 |
+| mass | 49 kg | 293 kg |
+
+### The docking passage
+
+`parts/docking/passage.forge` makes a way through for people between two ships, with a 0.72 m bore. Try it: `sj_partforge preview tools/partforge/parts/examples/docking-passage.forge`.
+
+- **The small ship** has `docking/passage-collar`: a mating ring round a hatch, 0.2 m proud of the hull. 155 kg and 508 triangles with its door.
+- **The large ship** has the same ring on six nested tubes: 0.9 m from the hull to the ring's face drawn in, 3 m extended. 683 kg and 2,028 triangles with its door. A pivot at each end tips 5 degrees each way about X and Y. Nothing swivels.
+- **To dock:** extend, tip the ring to face the collar, let the magnets take hold, bring the tips back to 0, then retract to pull the ship in. The faces are then 0.9 m from the large hull and the two hulls 1.1 m apart.
+
+This is the large side on the Elara, in place of its `docking/collar`:
+
+```json
+{"id": "dock_mount", "parent": "hull", "part": "docking/passage-mount", "socket": "collar", "dir": [0, 1, 0]},
+{"id": "dock_door", "parent": "dock_mount", "part": "docking/passage-door", "socket": "door"},
+{"id": "dock_base_frame", "parent": "dock_mount", "part": "docking/passage-base-frame", "pos": [0, 0, 0.46], "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "dock.base_pitch", "scale": 1, "min": -5, "max": 5}},
+{"id": "dock_tube_1", "parent": "dock_base_frame", "part": "docking/passage-tube-1", "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "dock.base_yaw", "scale": 1, "min": -5, "max": 5}},
+{"id": "dock_tube_2", "parent": "dock_tube_1", "part": "docking/passage-tube-2", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "dock.extension", "scale": 0.42, "min": 0, "max": 0.42}},
+{"id": "dock_tube_3", "parent": "dock_tube_2", "part": "docking/passage-tube-3", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "dock.extension", "scale": 0.42, "min": 0, "max": 0.42}},
+{"id": "dock_tube_4", "parent": "dock_tube_3", "part": "docking/passage-tube-4", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "dock.extension", "scale": 0.42, "min": 0, "max": 0.42}},
+{"id": "dock_tube_5", "parent": "dock_tube_4", "part": "docking/passage-tube-5", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "dock.extension", "scale": 0.42, "min": 0, "max": 0.42}},
+{"id": "dock_tube_6", "parent": "dock_tube_5", "part": "docking/passage-tube-6", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "dock.extension", "scale": 0.42, "min": 0, "max": 0.42}},
+{"id": "dock_tip_frame", "parent": "dock_tube_6", "part": "docking/passage-tip-frame", "pos": [0, 0, 0.25], "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "dock.tip_pitch", "scale": 1, "min": -5, "max": 5}},
+{"id": "dock_ring", "parent": "dock_tip_frame", "part": "docking/passage-ring", "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "dock.tip_yaw", "scale": 1, "min": -5, "max": 5}}
+```
+
+- **The small side:** `{"part": "docking/passage-collar"}` with its origin on the hull and +Z outward, and `docking/passage-door` on its `door` socket.
+- **Tilting the arm:** `base_pitch` turns about the mount's X, `base_yaw` about its Y. To face the ring squarely along the mount's axis again, give the tip the opposite angles: that moves the ring up to 0.2 m sideways without turning it. This is exact with one axis tilted, and within half a degree with both.
+- **Limits.** 5 degrees on every axis is clear at both ends of the travel, all together. 6 clips.
+- **Roll.** The rings mate as the boom's couplings do: within 1 degree of true or of a third of a turn from it, and the petals pass when up to 36 degrees off as the tips meet, 0.19 m apart. There is no roll joint, so the ship has to roll into line, or be turned by the petals.
+- **The doors** hinge at their edge, about their own Y at the `door` socket, and swing into the ship from 0 to 110 degrees. For a door that opens, give its node a revolute joint about (0, 1, 0) on a channel of its own.
+- **With the bulkheads.** The bore goes round any bulkhead's hatch, so put the collar on the hatch's axis. But the bulkheads stand inside the hull, with a space behind them, so the collar goes on the outer skin:
+
+| hull | parent, position (turned `[0, 180, 0]`) | from the bulkhead to the skin | room behind |
+|---|---|---|---|
+| Himalia | `cab`, (0, 0, -1.6) | 0.56 m | clear |
+| Adrastea | `turret`, (0, 0, -1.3) | 0.41 m | clear, with the turret facing forward |
+| Amalthea | `pod`, (0, 0, 0) | 1.11 m | blocked by the spine and tanks |
+| Carme | `pod`, (0, 0, 0) | 1.11 m | the collar fits, but the truss meets the large ship's mount |
+
+"Clear" means the drawn-in passage misses the small ship. The rest of the large ship hasn't been tried. The hatches themselves are 0.7 m across on the Amalthea and Carme, and 0.56 and 0.54 m on the Himalia and Adrastea. The space between a bulkhead and the skin has no tunnel yet, and the bulkheads' own doors are part of their meshes and don't open.
+
 ## 3. Check it
 
 ```sh

@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/fighter-short-coupling",
+  "name": "Magnetic coupling, short boom",
+  "category": "utility",
+  "attach": "boom.coupling",
+  "description": "Mates with any other coupling, face to face. The receiving end of the short boom.",
+  "specs": {"mass_kg": 10, "tip_pivot_to_face_m": 0.187, "base_limit_deg": 105, "tip_limit_deg": 90, "port": "fuel", "boom_min_m": 1.1, "boom_max_m": 2.5, "base_pivot": [0, 0.2, 0]},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "face", "type": "fuel", "pos": [0, 0, 0.075]}
+  ]
+}

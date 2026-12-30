@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/supplier-short-tube-2",
+  "name": "Short supplier boom: tube 2",
+  "category": "utility",
+  "description": "Slides 1.75 m out of tube 1.",
+  "specs": {"mass_kg": 28},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}
