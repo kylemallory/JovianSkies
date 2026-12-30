@@ -217,6 +217,38 @@ static void testKeyNames() {
     CHECK(!f.hud);   // it starts shown
 }
 
+// Key combinations: names, canonical order, the combination's bind over the plain key's, the plain key's when unbound,
+// releases to whichever bind the press ran; and "bind <command>" asking for a key.
+static void testCombos() {
+    CHECK(comboName("t", ModShift | ModCtrl) == "CTRL+SHIFT+T" && comboName("SHIFT", ModShift | ModAlt) == "ALT+SHIFT");
+    CHECK(keyBase("ctrl+mouse4") == "MOUSE4" && keyMods("shift+ctrl+t") == (ModCtrl | ModShift));
+    CHECK(keyBase("CTRL++") == "+" && keyMods("CTRL++") == ModCtrl && keyBase("+") == "+" && keyMods("+") == 0);
+    CHECK(validKey("ctrl+t") && validKey("SHIFT+MWHEELUP") && validKey("ALT+MOUSE5") && validKey("CTRL++") && validKey("ALT"));
+    CHECK(!validKey("CTRL+SHIFT") && !validKey("BOGUS+T") && !validKey("CTRL+NOPE") && !validKey("CTRL+"));
+    CHECK(prettyKey("shift+ctrl+mouse4") == "Ctrl+Shift+Mouse 4 (back)" && prettyKey("ALT") == "Alt");
+    Fixture f;
+    f.s.addAction("fire", "Fire.", [&](bool d) { d ? ++f.pressed : ++f.released; });
+    CHECK(f.s.execute("bind shift+ctrl+h \"toggle ui.hud\"").isEmpty());
+    CHECK(f.s.bindingFor("CTRL+SHIFT+H") == "toggle ui.hud" && f.s.keysFor("toggle ui.hud") == QStringList{"CTRL+SHIFT+H"});
+    f.s.bind("H", "+fire");
+    f.s.keyEvent("H", true, {}, ModCtrl | ModShift);   // the combination
+    CHECK(!f.hud && f.pressed == 0);
+    f.s.keyEvent("H", false, {}, 0);                   // modifiers let go first: still the combination's release
+    CHECK(f.released == 0);
+    f.s.keyEvent("H", true, {}, ModShift);             // Shift+H unbound: the plain key
+    CHECK(f.pressed == 1);
+    f.s.keyEvent("H", false, {}, 0);
+    CHECK(f.released == 1);
+    CHECK(f.s.execute("bind CTRL+SHIFT quit").startsWith("error"));
+    // bind <command>: asks for a key when a window can capture one; a typo is still an unknown key
+    QString asked;
+    CHECK(f.s.execute("bind toggle ui.hud").startsWith("error"));   // no window: as before
+    f.s.onCaptureBind = [&](const QString& c) { asked = c; };
+    CHECK(!f.s.execute("bind toggle ui.hud").startsWith("error") && asked == "toggle ui.hud");
+    CHECK(!f.s.execute("bind +fire").startsWith("error") && asked == "+fire");
+    CHECK(f.s.execute("bind NOTAKEY quit").startsWith("error"));
+}
+
 int main() {
     testParse();
     testVariables();
@@ -225,6 +257,7 @@ int main() {
     testGuardAndChanges();
     testArchiveRoundTrip();
     testKeyNames();
+    testCombos();
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
     std::printf("All command tests passed.\n");
     return 0;

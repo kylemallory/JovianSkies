@@ -4,6 +4,18 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Press to bind, and key combinations (user)
+
+- **Combinations:** a bind's key can carry modifiers, written `CTRL+ALT+SHIFT+META+<key>` in that order (`CTRL+T`, `SHIFT+MOUSE4`, `ALT+MWHEELUP`; `CTRL++` is Ctrl and the + key). A modifier alone is still a key (`ALT` is look-around), but not the last part of a combination.
+  - A combination's bind wins over the plain key's. Unbound, the plain key's bind runs, so holding Shift doesn't stop W thrusting.
+  - The release goes to whichever bind the press ran, even if the modifiers were let go first.
+  - A bound modifier still runs as you hold it (Alt+T also looks around); the capture prompt says so.
+  - Shifted symbols are named by their key (Shift+1 is `SHIFT+1`, not `!`), for a US layout.
+- **Press to bind:** `bind <command>` with no key, or Enter/click on a Keys-tab row, opens a prompt. It waits for the next key, mouse button, wheel notch or combination (a modifier pressed and released alone is caught on its own), then shows it with what it does now, and offers Confirm (Enter), Retry (Backspace) or Cancel (Esc). The pointer is let go for the buttons and taken back afterwards.
+  - `bind <key> [command]` is unchanged. `bind <words>` asks for a key only when its first word is a command, variable, alias or action, so a mistyped key is still an error.
+  - The Keys tab keeps its rule (a keyboard key replaces the action's other keyboard keys; mouse buttons are added alongside), and the prompt names what will be replaced.
+- **Testing:** `input.send <key|combination> [x y]` hands the window a synthetic press and release, so binds and the prompt can be driven over the ship bus.
+
 ### 2026-12-30: Target commands by kind; every mouse button and both wheels bind (user)
 
 - **Commands (Kyle's names):** `target.next`, `target.prev`, `target.nearest` and `target.reticule`, each with an optional kind: `hostile`, `friendly` or `neutral` (none: any ship). `target.clear` releases; `target.cycle` stays as `target.next` for old binds.

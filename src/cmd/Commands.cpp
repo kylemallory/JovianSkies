@@ -336,11 +336,19 @@ QString System::commonPrefix(const QStringList& words) {
     return p;
 }
 
+bool System::isCommandText(const QString& text) const {
+    const QVector<QStringList> cmds = parse(text);
+    if (cmds.isEmpty() || cmds[0].isEmpty()) return false;
+    QString w = cmds[0][0];
+    if (w.startsWith('+') || w.startsWith('-')) return actions_.count(w.mid(1)) > 0;
+    return cmds_.count(w) || vars_.count(w) || aliases_.count(w);
+}
+
 QString System::keyId(const QString& key, const QString& context) {
     QString k = key.toUpper(), ctx = context.toLower();
     const int colon = k.indexOf(':');
     if (colon > 0) { ctx = k.left(colon).toLower(); k = k.mid(colon + 1); }
-    return ctx + ":" + k;
+    return ctx + ":" + comboName(keyBase(k), keyMods(k));
 }
 
 void System::bind(const QString& key, const QString& command, const QString& context) { binds_[keyId(key, context)] = command; }
@@ -359,17 +367,23 @@ QStringList System::keysFor(const QString& command, const QString& context) cons
     return out;
 }
 
-bool System::keyEvent(const QString& key, bool down, const QString& context) {
-    const QString id = keyId(key, context);
-    if (!down) {   // release whatever this key pressed, even if its bind changed meanwhile
+bool System::keyEvent(const QString& key, bool down, const QString& context, int mods) {
+    const QString plain = keyId(key, context);
+    if (!down) {   // release whatever this key's press ran, even if its bind (or the modifiers) changed meanwhile
+        QString id = plain;
+        if (auto pa = pressedAs_.find(plain); pa != pressedAs_.end()) { id = pa->second; pressedAs_.erase(pa); }
         auto h = heldBy_.find(id);
         if (h == heldBy_.end()) return binds_.count(id) > 0;
         for (const QString& a : h->second) runOne({"-" + a});
         heldBy_.erase(h);
         return true;
     }
+    QString id = plain;
+    const QString ctxPart = plain.left(plain.indexOf(':') + 1), base = plain.mid(ctxPart.size());
+    if (const QString combo = ctxPart + comboName(base, mods); combo != plain && binds_.count(combo)) id = combo;
     auto it = binds_.find(id);
     if (it == binds_.end()) return false;
+    pressedAs_[plain] = id;
     QStringList held;
     for (const QStringList& t : parse(it->second))
         if (!t.isEmpty() && t[0].startsWith('+') && actions_.count(t[0].mid(1))) held << t[0].mid(1);
@@ -492,10 +506,15 @@ void System::addBuiltins() {
         if (!f.open(QIODevice::ReadOnly)) return err("cannot read " + a[0]);
         return execute(QString::fromUtf8(f.readAll()));
     });
-    addCommand("bind", "<key> [command]", "Bind a key (e.g. W, F6, MOUSE4, MWHEELUP, hangar:S) to commands; with no command, show it.",
+    addCommand("bind", "<key> [command] | <command>", "Bind a key (e.g. W, F6, CTRL+T, MOUSE4, MWHEELUP, hangar:S) to commands; with no command, show it. "
+               "With only a command, press the key (or button, wheel, combination) to bind it to.",
                [this](const QStringList& a) {
-        if (a.isEmpty()) return err("usage: bind <key> [command]");
-        if (!validKey(a[0].section(':', -1))) return err("unknown key " + a[0]);
+        if (a.isEmpty()) return err("usage: bind <key> [command]  or  bind <command> (then press the key)");
+        if (!validKey(a[0].section(':', -1))) {
+            const QString command = a.join(' ');
+            if (onCaptureBind && isCommandText(command)) { onCaptureBind(command); return QString("press the key to bind to: %1").arg(command); }
+            return err("unknown key " + a[0]);
+        }
         const QString k = a[0].section(':', -1).toUpper();
         if (k == "ESCAPE" || k == "`") return err(k + " is reserved for the menu and console");
         if (a.size() == 1) { const QString b = bindingFor(a[0]); return b.isEmpty() ? a[0] + " is not bound" : a[0] + " = " + b; }
@@ -559,6 +578,45 @@ int keyCode(const QString& name) {
     return 0;
 }
 
+int modOfKey(const QString& base) {
+    const QString b = base.toUpper();
+    return b == "CTRL" ? ModCtrl : b == "ALT" ? ModAlt : b == "SHIFT" ? ModShift : b == "META" ? ModMeta : 0;
+}
+
+namespace {
+// "CTRL+SHIFT+T" -> {"CTRL","SHIFT"}, "T"; "CTRL++" -> {"CTRL"}, "+"; "+" -> {}, "+"
+void splitCombo(const QString& name, QStringList& mods, QString& base) {
+    const QString n = name.toUpper();
+    mods.clear();
+    if (n == "+" || !n.contains('+')) { base = n; return; }
+    QString pre;
+    if (n.endsWith("++")) { base = "+"; pre = n.left(n.size() - 2); }
+    else { const int i = n.lastIndexOf('+'); base = n.mid(i + 1); pre = n.left(i); }
+    mods = pre.split('+');
+}
+}
+
+QString keyBase(const QString& name) { QStringList m; QString b; splitCombo(name, m, b); return b; }
+
+int keyMods(const QString& name) {
+    QStringList m; QString b;
+    splitCombo(name, m, b);
+    int bits = 0;
+    for (const QString& x : m) bits |= modOfKey(x);
+    return bits;
+}
+
+QString comboName(const QString& base, int mods) {
+    const QString b = base.toUpper();
+    mods &= ~modOfKey(b);
+    QString out;
+    if (mods & ModCtrl) out += "CTRL+";
+    if (mods & ModAlt) out += "ALT+";
+    if (mods & ModShift) out += "SHIFT+";
+    if (mods & ModMeta) out += "META+";
+    return out + b;
+}
+
 QString mouseButtonName(int b) {
     if (b <= 0 || (b & (b - 1))) return {};   // one button
     int i = 0;
@@ -567,7 +625,10 @@ QString mouseButtonName(int b) {
 }
 
 bool validKey(const QString& name) {
-    const QString n = name.toUpper();
+    QStringList mods; QString n;
+    splitCombo(name, mods, n);
+    for (const QString& m : mods) if (!modOfKey(m)) return false;
+    if (!mods.isEmpty() && modOfKey(n)) return false;   // "CTRL+SHIFT": hold one, bind the other on its own
     if (keyCode(n)) return true;
     if (n == "MWHEELUP" || n == "MWHEELDOWN" || n == "MWHEELLEFT" || n == "MWHEELRIGHT") return true;
     if (n.startsWith("MOUSE")) { bool ok = false; const int i = n.mid(5).toInt(&ok); return ok && i >= 1 && i <= 27; }
@@ -575,7 +636,13 @@ bool validKey(const QString& name) {
 }
 
 QString prettyKey(const QString& name) {
-    const QString k = name.toUpper();
+    QStringList mods; QString k;
+    splitCombo(name, mods, k);
+    if (!mods.isEmpty()) {
+        QString out;
+        for (const QString& m : {"CTRL", "ALT", "SHIFT", "META"}) if (keyMods(name) & modOfKey(m)) out += prettyKey(m) + "+";
+        return out + prettyKey(k);
+    }
     if (k == "MOUSE1") return "Left mouse";
     if (k == "MOUSE2") return "Right mouse";
     if (k == "MOUSE3") return "Middle mouse";

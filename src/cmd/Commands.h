@@ -97,8 +97,14 @@ public:
     void unbind(const QString& key, const QString& context = {});
     QString bindingFor(const QString& key, const QString& context = {}) const;
     QStringList keysFor(const QString& command, const QString& context = {}) const;
-    // A key went down or up in a context. Returns false if nothing is bound there.
-    bool keyEvent(const QString& key, bool down, const QString& context = {});
+    // A key went down or up in a context, with the modifiers held (Mod bits). A combination's bind ("CTRL+T") wins over
+    // the plain key's; unbound, the plain key's bind runs, so Shift held doesn't stop W thrusting. The release goes to
+    // whichever bind the press ran, even if the modifiers were let go first. Returns false if nothing is bound there.
+    bool keyEvent(const QString& key, bool down, const QString& context = {}, int mods = 0);
+    // Interactive binding: "bind <command>" with no key asks the window to capture one (it shows a prompt, then calls
+    // bind). Unset (headless, tests): "bind <command>" is an unknown key, as before.
+    std::function<void(const QString& command)> onCaptureBind;
+    bool isCommandText(const QString& text) const;   // its first word names a command, variable, alias or action
 
     // Saved state: archived variables and every bind, as commands (config.cfg).
     QString archiveText() const;
@@ -129,6 +135,7 @@ private:
     std::map<QString, QString> aliases_;
     std::map<QString, QString> binds_;              // "context:KEY" (context may be empty) -> command
     std::map<QString, QStringList> heldBy_;         // key id -> actions it pressed
+    std::map<QString, QString> pressedAs_;          // plain key id -> the bind id its press ran (a combination's or its own)
     std::vector<std::function<void(const QString&)>> listeners_;
     std::vector<std::function<void(const Var&)>> changeListeners_;
     Guard guard_;
@@ -147,7 +154,14 @@ int keyCode(const QString& name);   // 0 if unknown
 // mouse's others). Empty for no button. The wheels are keys too, one press per notch: MWHEELUP, MWHEELDOWN, and a
 // second (horizontal) wheel's MWHEELLEFT and MWHEELRIGHT
 QString mouseButtonName(int qtButton);
-bool validKey(const QString& name);   // a key, mouse button or wheel notch (no context prefix)
-QString prettyKey(const QString& name);   // for menus: "Left mouse", "Mouse 4 (back)", "Wheel up", "Pgup"
+// Combinations: modifiers then the key, "CTRL+ALT+SHIFT+META+<key>" in that order ("CTRL++" is Ctrl and the + key).
+// A modifier on its own is a key too ("ALT"), but not the last part of a combination.
+enum Mod { ModCtrl = 1, ModAlt = 2, ModShift = 4, ModMeta = 8 };
+int modOfKey(const QString& base);                   // SHIFT -> ModShift ...; 0 for any other key
+QString keyBase(const QString& name);                // "CTRL+MOUSE4" -> "MOUSE4"
+int keyMods(const QString& name);                    // "CTRL+MOUSE4" -> ModCtrl
+QString comboName(const QString& base, int mods);    // canonical: modifiers in order, upper case; a modifier key drops its own bit
+bool validKey(const QString& name);   // a key, mouse button or wheel notch, or a combination of one (no context prefix)
+QString prettyKey(const QString& name);   // for menus: "Left mouse", "Mouse 4 (back)", "Wheel up", "Pgup", "Ctrl+T"
 
 } // namespace sj::cmd

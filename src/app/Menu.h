@@ -29,7 +29,8 @@ public:
         std::function<double()> getValue; std::function<void(double)> setValue;
         std::function<QString(double)> format;
         std::function<QString()> text;                                   // Info (live text; label used if empty); KeyBind: the keys
-        std::function<void(const QString& key)> setKey;                  // KeyBind: a key name ("W", "F6", "MOUSE2")
+        std::function<void(const QString& key)> setKey;                  // KeyBind: a key name ("W", "F6", "MOUSE2", "CTRL+T")
+        QString bindCommand;                                             // KeyBind: the command it binds (for the capture's notes)
 
         static Item button(const QString& label, std::function<void()> f, const QString& hint = {});
         static Item toggle(const QString& label, std::function<bool()> get, std::function<void(bool)> set, const QString& hint = {});
@@ -56,6 +57,8 @@ public:
     using Builder = std::function<Page(const QString& id)>;
 
     void setBuilder(Builder b) { builder_ = std::move(b); }
+    // KeyBind rows hand their capture to this (the window's press-to-bind prompt); unset, the row waits for one key itself
+    std::function<void(const Item& row)> onCaptureKey;
     bool isOpen() const { return !stack_.empty(); }
     QString page() const { return stack_.empty() ? QString() : stack_.back(); }
     void open(const QString& id);    // push a page

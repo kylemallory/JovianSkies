@@ -10,7 +10,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHostInfo>
+#include <QCoreApplication>
 #include <QJsonDocument>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QTimer>
+#include <QWheelEvent>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QScreen>
@@ -411,6 +416,38 @@ void GameWindow::registerCommands() {
             Kind k;
             if (!kindOf(a, k)) return QString("error: kinds are hostile, friendly or neutral (none: all)");
             return result(world_.targetAlongSight(k, world_.ship.bodyOrigin(), world_.ship.podForward()));
+        });
+        c.addCommand("input.send", "<key|combination> [x y]",
+                     "Testing: the window gets a press and release of a key, mouse button or wheel notch, as if from the hardware "
+                     "(a mouse button at x y in HUD pixels, default the centre).", [this](const QStringList& a) {
+            if (a.isEmpty() || !sj::cmd::validKey(a[0])) return QString("error: give a key, e.g. T, CTRL+T, MOUSE4, MWHEELUP");
+            const QString base = sj::cmd::keyBase(a[0]);
+            const int m = sj::cmd::keyMods(a[0]);
+            const Qt::KeyboardModifiers qm = (m & sj::cmd::ModCtrl ? Qt::ControlModifier : Qt::NoModifier) | (m & sj::cmd::ModAlt ? Qt::AltModifier : Qt::NoModifier)
+                                             | (m & sj::cmd::ModShift ? Qt::ShiftModifier : Qt::NoModifier) | (m & sj::cmd::ModMeta ? Qt::MetaModifier : Qt::NoModifier);
+            const QPointF at = a.size() >= 3 ? QPointF(a[1].toDouble(), a[2].toDouble()) * uiScale() : QPointF(width() / 2.0, height() / 2.0);
+            QTimer::singleShot(0, this, [this, base, qm, at] {   // after this command returns: the window's handlers may run commands
+                if (base.startsWith("MWHEEL")) {
+                    const QPoint d = base == "MWHEELUP" ? QPoint(0, 120) : base == "MWHEELDOWN" ? QPoint(0, -120) : base == "MWHEELLEFT" ? QPoint(120, 0) : QPoint(-120, 0);
+                    QWheelEvent w(at, mapToGlobal(at), QPoint(), d, Qt::NoButton, qm, Qt::NoScrollPhase, false);
+                    QCoreApplication::sendEvent(this, &w);
+                } else if (base.startsWith("MOUSE")) {
+                    const Qt::MouseButton b = Qt::MouseButton(1 << (base.mid(5).toInt() - 1));
+                    QMouseEvent down(QEvent::MouseButtonPress, at, mapToGlobal(at), b, b, qm);
+                    QCoreApplication::sendEvent(this, &down);
+                    QMouseEvent up(QEvent::MouseButtonRelease, at, mapToGlobal(at), b, Qt::NoButton, qm);
+                    QCoreApplication::sendEvent(this, &up);
+                } else {
+                    int k = sj::cmd::keyCode(base);
+                    Qt::KeyboardModifiers km = qm;
+                    if (k >= sj::cmd::kKeypad && k <= sj::cmd::kKeypad + 9) { k = Qt::Key_0 + (k - sj::cmd::kKeypad); km |= Qt::KeypadModifier; }
+                    QKeyEvent down(QEvent::KeyPress, k, km);
+                    QCoreApplication::sendEvent(this, &down);
+                    QKeyEvent up(QEvent::KeyRelease, k, km);
+                    QCoreApplication::sendEvent(this, &up);
+                }
+            });
+            return QString();
         });
         c.addCommand("target.clear", "", "Release the locked target.", [this](const QStringList&) {
             focusLocked_ = false;
@@ -1001,7 +1038,7 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
         auto pretty = [](const QString& k) { return sj::cmd::prettyKey(k); };
         for (const auto& [label, command] : kActions) {
             const QString cmdText = command, name = label;
-            v.push_back(Item::keyBind(name,
+            Item row = Item::keyBind(name,
                 [this, cmdText, pretty] {
                     QStringList k;
                     for (const QString& key : cmd_.keysFor(cmdText)) k << pretty(key);
@@ -1011,14 +1048,16 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
                     // The key moves here from whatever had it. A keyboard key replaces this action's other
                     // keyboard keys; mouse buttons are added alongside (fire on Space and the left button).
                     const QString was = cmd_.bindingFor(key);
-                    auto isMouse = [](const QString& k) { return k.startsWith("MOUSE") || k.startsWith("MWHEEL"); };
+                    auto isMouse = [](const QString& k) { const QString b = sj::cmd::keyBase(k); return b.startsWith("MOUSE") || b.startsWith("MWHEEL"); };
                     if (!isMouse(key))
                         for (const QString& k : cmd_.keysFor(cmdText)) if (!isMouse(k)) cmd_.unbind(k);
                     cmd_.bind(key, cmdText);
                     if (!was.isEmpty() && was != cmdText) toast(QString("%1 now: %2 (it was: %3)").arg(key, name, was), 4.0);
                     saveSettings();
                 },
-                QString("Enter or click, then press the new key. Console: bind <key> \"%1\"").arg(cmdText)));
+                QString("Enter or click, then press the new key or combination, and confirm. Console: bind \"%1\"").arg(cmdText));
+            row.bindCommand = cmdText;
+            v.push_back(row);
         }
         v.push_back(Item::button("Restore default keys", [this] { cmd_.execute("unbindall default"); saveSettings(); toast("Keys restored to the defaults", 3.0); }));
         page.lists.push_back(v);

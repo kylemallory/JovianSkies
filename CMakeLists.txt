@@ -130,6 +130,7 @@ if(SJ_BUILD_APP)
     src/app/Hud.cpp
     src/app/Surfaces.cpp
     src/app/Menu.cpp
+    src/app/BindCapture.cpp
     src/app/Mesh.cpp
     src/app/Net.cpp
     src/app/CommunityShips.cpp

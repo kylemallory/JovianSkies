@@ -137,7 +137,7 @@ void Menu::change(Item& it, int dir) {
     }
     case Item::Slider: it.setValue(std::clamp(it.getValue() + dir * it.step, it.min, it.max)); break;
     case Item::Button: if (dir > 0) { auto f = it.activate; f(); } break;   // a copy: the page may be rebuilt inside
-    case Item::KeyBind: if (dir > 0) capture_ = focus_; break;
+    case Item::KeyBind: if (dir > 0) { if (onCaptureKey) { const Item row = it; onCaptureKey(row); } else capture_ = focus_; } break;
     case Item::Info: break;
     }
 }
@@ -220,7 +220,7 @@ void Menu::mousePress(const QPointF& pos, int button) {
         case Item::Slider:
             if (c.adjusted(-8, -10, 8, 10).contains(pos)) { drag_ = int(i); sliderAt(it, pos.x()); }
             return;
-        case Item::KeyBind: capture_ = int(i); return;
+        case Item::KeyBind: if (onCaptureKey) { const Item row = it; onCaptureKey(row); } else capture_ = int(i); return;
         case Item::Info: return;
         }
     }

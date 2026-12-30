@@ -32,7 +32,64 @@ constexpr double kKeyAimRate = 70 * kDeg;  // rad/s
 constexpr double kHeadYawMax = 110 * kDeg, kHeadPitchDown = 80 * kDeg, kHeadPitchUp = 65 * kDeg;
 QString fmt1(double v) { return QString::number(v, 'f', 1); }
 constexpr double kDetectRange = 30000, kAcquireRange = 8000;
+
+// Held modifiers as the bind system's Mod bits (the keypad flag isn't one: KP_n are keys of their own)
+int modsOf(Qt::KeyboardModifiers m) {
+    return (m & Qt::ControlModifier ? cmd::ModCtrl : 0) | (m & Qt::AltModifier ? cmd::ModAlt : 0) | (m & Qt::ShiftModifier ? cmd::ModShift : 0)
+           | (m & Qt::MetaModifier ? cmd::ModMeta : 0);
+}
+// Qt names the symbol a shifted key types (Shift+1 is "!"): back to the key itself (a US layout), so Shift+1 is SHIFT+1 and
+// a key's release matches its press whichever way Shift went meanwhile. + stays itself: it's a key of its own (zoom)
+int unshifted(int k) {
+    switch (k) {
+    case Qt::Key_Exclam: return Qt::Key_1; case Qt::Key_At: return Qt::Key_2; case Qt::Key_NumberSign: return Qt::Key_3;
+    case Qt::Key_Dollar: return Qt::Key_4; case Qt::Key_Percent: return Qt::Key_5; case Qt::Key_AsciiCircum: return Qt::Key_6;
+    case Qt::Key_Ampersand: return Qt::Key_7; case Qt::Key_Asterisk: return Qt::Key_8; case Qt::Key_ParenLeft: return Qt::Key_9;
+    case Qt::Key_ParenRight: return Qt::Key_0; case Qt::Key_Underscore: return Qt::Key_Minus; case Qt::Key_BraceLeft: return Qt::Key_BracketLeft;
+    case Qt::Key_BraceRight: return Qt::Key_BracketRight; case Qt::Key_Bar: return Qt::Key_Backslash; case Qt::Key_Colon: return Qt::Key_Semicolon;
+    case Qt::Key_QuoteDbl: return Qt::Key_Apostrophe; case Qt::Key_Less: return Qt::Key_Comma; case Qt::Key_Greater: return Qt::Key_Period;
+    case Qt::Key_Question: return Qt::Key_Slash;
+    default: return k;
+    }
+}
+// A key event's bind name: a number-pad digit as KP_n (NumLock on), else the key (unshifted)
+QString keyNameOf(const QKeyEvent* e) {
+    const int k = e->key();
+    if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9) return cmd::keyName(cmd::kKeypad + (k - Qt::Key_0));
+    return cmd::keyName(unshifted(k));
+}
 } // namespace
+
+void GameWindow::startBindCapture(const QString& what, const QString& command, std::function<void(const QString&)> confirm, bool keysTab) {
+    if (console_.isOpen()) toggleConsole();
+    cmd_.releaseAllActions();   // nothing stays held under the prompt
+    bindCapture_.start(what, std::move(confirm), [this, command, keysTab](const QString& key) {
+        // What the caught key does now, what it takes over from, and what else runs when it's pressed
+        auto isMouse = [](const QString& k) { const QString b = cmd::keyBase(k); return b.startsWith("MOUSE") || b.startsWith("MWHEEL"); };
+        QStringList notes, dropped;
+        if (keysTab && !isMouse(key))
+            for (const QString& k : cmd_.keysFor(command)) if (!isMouse(k) && cmd::comboName(cmd::keyBase(k), cmd::keyMods(k)) != key) dropped << cmd::prettyKey(k);
+        const QString was = cmd_.bindingFor(key);
+        if (!command.isEmpty() && was == command) notes << "Already bound to this.";
+        else if (!was.isEmpty()) notes << "Now: " + was + "   (this replaces it)";
+        if (!dropped.isEmpty()) notes << QString("Replaces %1 for this (one keyboard key per action here).").arg(dropped.join(", "));
+        else if (was.isEmpty() && cmd::keyMods(key) && !cmd_.bindingFor(cmd::keyBase(key)).isEmpty())
+            notes << QString("%1 alone stays: %2").arg(cmd::prettyKey(cmd::keyBase(key)), cmd_.bindingFor(cmd::keyBase(key)));
+        for (const char* m : {"CTRL", "ALT", "SHIFT", "META"})
+            if ((cmd::keyMods(key) & cmd::modOfKey(m)) && !cmd_.bindingFor(m).isEmpty())
+                notes << QString("%1 is bound too (%2): it runs as you hold it.").arg(cmd::prettyKey(m), cmd_.bindingFor(m));
+        return notes.join('\n');
+    });
+    afterBindCapture();
+}
+
+void GameWindow::afterBindCapture() {
+    if (bindCapture_.caught() && captured_) { setCaptured(false); bindRecapture_ = true; }   // a pointer for the buttons
+    if (!bindCapture_.active() && bindRecapture_) {
+        bindRecapture_ = false;
+        if (!menu_.isOpen() && !console_.isOpen() && !hangar_) setCaptured(true);
+    }
+}
 
 GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2), help_(opt.help) {
     setTitle("Jovian Skies");
@@ -40,6 +97,20 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2),
     hud_ = opt.hud;
     orbitPitch_ = opt.orbitPitchDeg * kDeg;
     menu_.setBuilder([this](const QString& id) { return buildMenu(id); });
+    menu_.onCaptureKey = [this](const Menu::Item& row) {   // a Keys-tab row: press to bind, then confirm
+        const auto set = row.setKey;
+        startBindCapture(row.bindCommand.isEmpty() ? row.label : QString("%1   (%2)").arg(row.label, row.bindCommand), row.bindCommand,
+                         [set](const QString& key) { if (set) set(key); }, true);
+    };
+    cmd_.onCaptureBind = [this](const QString& command) {   // "bind <command>" in the console
+        startBindCapture(command, command, [this, command](const QString& key) {
+            const QString was = cmd_.bindingFor(key);
+            cmd_.bind(key, command);
+            toast(was.isEmpty() || was == command ? QString("%1: %2").arg(sj::cmd::prettyKey(key), command)
+                                                  : QString("%1: %2 (it was: %3)").arg(sj::cmd::prettyKey(key), command, was), 4.0);
+            saveSettings();
+        });
+    };
     cmd_.addListener([this](const QString& t) { console_.print(t); });
     {   // Ship assets: embedded, or from disk with --assets (for iterating on parts in Blender)
         const QString root = opt.assets.isEmpty() ? QStringLiteral(":/assets") : opt.assets;
@@ -1101,12 +1172,13 @@ void GameWindow::paintGL() {
         const qreal dpr = devicePixelRatio();
         renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation, settings_.terrainDetail});
         renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);
-        if (hud_ || menu_.isOpen() || console_.isOpen()) {
+        if (hud_ || menu_.isOpen() || console_.isOpen() || bindCapture_.active()) {
             QPainter p(this);
             if (hud_ && !menu_.isOpen()) drawHangar(p);
             p.scale(uiScale(), uiScale());
             menu_.draw(p, uiSize());
             console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
+            bindCapture_.draw(p, uiSize());
         }
         savePendingShot();
         ++frame_;
@@ -1177,7 +1249,7 @@ void GameWindow::paintGL() {
     const qreal dpr = devicePixelRatio();
     renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation, settings_.terrainDetail});
         renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);
-    if (hud_ || menu_.isOpen() || console_.isOpen()) {
+    if (hud_ || menu_.isOpen() || console_.isOpen() || bindCapture_.active()) {
         QPainter p(this);
         p.scale(uiScale(), uiScale());
         hc.screenRects.clear();   // the cockpit screens just drawn, in HUD pixels: the HUD keeps its labels off them
@@ -1187,6 +1259,7 @@ void GameWindow::paintGL() {
         if (hud_) surfaces_.drawHud(p, hc);
         menu_.draw(p, uiSize());
         console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
+        bindCapture_.draw(p, uiSize());
     }
     {   // A changed field of view pops up over the view and fades over a second: the vertical angle (what the setting
         // means) and the horizontal one it gives at this window's shape, so players can quote what they actually see
@@ -1247,6 +1320,11 @@ bool GameWindow::event(QEvent* e) {
 
 void GameWindow::keyPressEvent(QKeyEvent* e) {
     const int k = e->key();
+    if (bindCapture_.active()) {   // the press-to-bind prompt has the keyboard (Esc cancels it; ` is refused)
+        if (!e->isAutoRepeat()) bindCapture_.keyPress(keyNameOf(e), modsOf(e->modifiers()));
+        afterBindCapture();
+        return;
+    }
     // Fixed keys: backquote (console) and Escape (menu) can never be rebound, so nobody gets locked out.
     if (k == Qt::Key_QuoteLeft || k == Qt::Key_AsciiTilde) { if (!e->isAutoRepeat()) toggleConsole(); return; }
     if (console_.isOpen()) { console_.key(e); return; }   // typing repeats
@@ -1269,22 +1347,29 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
         if (k == Qt::Key_L) { cmd_.print(cmd_.execute("net.leave")); return; }
     }
     // A number-pad digit (NumLock on) runs its KP_n bind; unbound, it acts as the plain digit
+    const int mods = modsOf(e->modifiers());
     if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9
-        && cmd_.keyEvent(sj::cmd::keyName(sj::cmd::kKeypad + (k - Qt::Key_0)), true, bindContext())) return;
-    const QString name = sj::cmd::keyName(k);
-    if (!name.isEmpty()) cmd_.keyEvent(name, true, bindContext());
+        && cmd_.keyEvent(sj::cmd::keyName(sj::cmd::kKeypad + (k - Qt::Key_0)), true, bindContext(), mods)) return;
+    const QString name = sj::cmd::keyName(unshifted(k));
+    if (!name.isEmpty()) cmd_.keyEvent(name, true, bindContext(), mods);
 }
 
 void GameWindow::keyReleaseEvent(QKeyEvent* e) {
     if (e->isAutoRepeat()) return;
+    if (bindCapture_.active()) { bindCapture_.keyRelease(keyNameOf(e)); afterBindCapture(); return; }
     const int k = e->key();
     if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9
         && cmd_.keyEvent(sj::cmd::keyName(sj::cmd::kKeypad + (k - Qt::Key_0)), false, bindContext())) return;
-    const QString name = sj::cmd::keyName(k);
+    const QString name = sj::cmd::keyName(unshifted(k));
     if (!name.isEmpty()) cmd_.keyEvent(name, false, bindContext());
 }
 
 void GameWindow::mousePressEvent(QMouseEvent* e) {
+    if (bindCapture_.active()) {
+        bindCapture_.mousePress(e->position() / uiScale(), sj::cmd::mouseButtonName(int(e->button())), modsOf(e->modifiers()));
+        afterBindCapture();
+        return;
+    }
     if (menu_.isOpen()) {
         menu_.mousePress(e->position() / uiScale(), int(e->button()));
         if (!menu_.isOpen()) closeMenu();
@@ -1294,10 +1379,11 @@ void GameWindow::mousePressEvent(QMouseEvent* e) {
     if (e->button() == Qt::LeftButton && !captured_) { setCaptured(true); help_ = false; return; }
     if (e->button() == Qt::RightButton && !captured_) { orbiting_ = true; lastMouse_ = e->position(); return; }
     const QString b = sj::cmd::mouseButtonName(int(e->button()));
-    if (!b.isEmpty()) cmd_.keyEvent(b, true, bindContext());   // captured: buttons are binds (fire, coilgun, target under the reticule)
+    if (!b.isEmpty()) cmd_.keyEvent(b, true, bindContext(), modsOf(e->modifiers()));   // captured: buttons are binds (fire, coilgun, target under the reticule)
 }
 
 void GameWindow::mouseReleaseEvent(QMouseEvent* e) {
+    if (bindCapture_.active()) return;
     if (menu_.isOpen()) { menu_.mouseRelease(); return; }
     if (hangar_) { orbiting_ = false; return; }
     if (e->button() == Qt::RightButton) orbiting_ = false;
@@ -1352,6 +1438,11 @@ QString GameWindow::silenceAlarms() {
 }
 
 void GameWindow::wheelEvent(QWheelEvent* e) {
+    if (bindCapture_.active()) {
+        bindCapture_.wheel(e->angleDelta().x() / 120.0, e->angleDelta().y() / 120.0, modsOf(e->modifiers()));
+        afterBindCapture();
+        return;
+    }
     const double steps = e->angleDelta().y() / 120.0;
     if (menu_.isOpen()) { menu_.wheel(steps); return; }
     // The wheels' notches are keys (MWHEELUP ... MWHEELRIGHT): a bound notch runs its bind. Fine-grained wheels and touchpads
@@ -1362,7 +1453,7 @@ void GameWindow::wheelEvent(QWheelEvent* e) {
         while (std::fabs(acc) >= 1) {
             const QString k = acc > 0 ? plus : minus;
             acc -= acc > 0 ? 1 : -1;
-            if (cmd_.keyEvent(k, true, bindContext())) { cmd_.keyEvent(k, false, bindContext()); bound = true; }
+            if (cmd_.keyEvent(k, true, bindContext(), modsOf(e->modifiers()))) { cmd_.keyEvent(k, false, bindContext()); bound = true; }
         }
     };
     double ax = wheelAcc_.x(), ay = wheelAcc_.y();

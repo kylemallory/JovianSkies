@@ -42,7 +42,9 @@ Keyboard and mouse. Press **F1** in the game for the controls and a legend of ev
 - **Targets:** **T** locks the next ship by range, **Mouse 4** (back) the one under the reticule. In the console,
   `target.next`, `target.prev`, `target.nearest` and `target.reticule` each take `hostile`, `friendly` or `neutral`
   (none: any ship); `target.clear` releases. Bind them to any key, mouse button (`MOUSE1`–`MOUSE5` and up) or wheel notch
-  (`MWHEELUP`, `MWHEELDOWN`, and a second wheel's `MWHEELLEFT`, `MWHEELRIGHT`).
+  (`MWHEELUP`, `MWHEELDOWN`, and a second wheel's `MWHEELLEFT`, `MWHEELRIGHT`), with modifiers if you like (`CTRL+T`).
+- **Binding keys:** in the menu's Keys tab, pick an action and press what you want (a key, mouse button, wheel or
+  combination), then confirm. In the console, `bind <command>` does the same; `bind <key> <command>` still works.
 - **Refuelling:** lock a tanker or the depot (`target.next neutral`), fly to its drogue (marked, with range and speed from
   your probe), and press **L**. Hold within reach and under 0.5 m/s for 3 s and the line links.
 - **Ships:** `ship.hull <id>` picks your hull (metis, thebe, adrastea, amalthea, carme, himalia, elara).

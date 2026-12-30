@@ -8,6 +8,7 @@
 #include "app/Console.h"
 #include "app/Hud.h"
 #include "app/Surfaces.h"
+#include "app/BindCapture.h"
 #include "app/Menu.h"
 #include "app/CommunityShips.h"
 #include "app/Net.h"
@@ -144,6 +145,11 @@ private:
     Settings settings_;
     bool settingsWritable_ = true;   // false for --screenshot runs (deterministic, never saved)
     Menu menu_;
+    BindCapture bindCapture_;      // press-to-bind (Keys tab, "bind <command>"): takes all input while open
+    bool bindRecapture_ = false;   // the pointer was let go for its buttons: take it back when it closes
+    // keysTab: a Keys-tab row, where a keyboard key replaces the action's other keyboard keys (the console's bind adds one)
+    void startBindCapture(const QString& what, const QString& command, std::function<void(const QString&)> confirm, bool keysTab = false);
+    void afterBindCapture();
     sj::asset::Library lib_;
     Surfaces surfaces_;   // where each display task is drawn: HUD layouts and the ship's cockpit screens
     const sj::ShipSpec* screensFor_ = nullptr;   // the hull whose cockpit screens surfaces_ holds
