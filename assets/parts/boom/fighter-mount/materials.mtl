@@ -19,13 +19,3 @@ Pr 0.5
 Pm 0
 d 1
 illum 2
-
-newmtl BoomShell
-Kd 0.2716 0.3066 0.3537
-Ks 0.5 0.5 0.5
-Ns 490.0
-Ke 0.0000 0.0000 0.0000
-Pr 0.3
-Pm 0.35
-d 1
-illum 2

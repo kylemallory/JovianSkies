@@ -9,119 +9,103 @@ material BoomDark   color="#171b20" metal=0.6  rough=0.4
 material BoomField  color="#04090d" metal=0 rough=0.5 emissive="#59c8ff" glow=1.6   # the hinges' and tubes' lit lines
 material BoomMagnet color="#04090d" metal=0 rough=0.5 emissive="#7ad6ff" glow=1.5   # used only on the coupling's magnet
 
+# It is drawn for about 1,000 triangles a boom: eight-sided tubes and collars, plates instead of sculpted bodies, and nothing
+# too small to see from the cockpit. An eight-sided `ring` has a flat on top.
+component ring {   # a band of the boom's outside, from radius r0 at z0 to r1 at z1
+  param r0=60mm z0=0 r1=60mm z1=10mm sides=8 metal=BoomDark
+  turn (metal) name="ring" sides=(sides) flat=1 rot=(0, 0, 180 / sides) open=1 { point (r0) (z0); point (r1) (z1) }
+}
+# A plate with a rounded end: half of a hinge, seen from the side. The round end is about the origin, the square one at z = -to
+component lug {
+  param r=60mm half=9mm to=92mm metal=BoomShell
+  loft (metal) name="lug" sides=4 power=20 steps=1 crease=20 up=(0, 1, 0) {
+    key at=(0, 0, -to) size=(half, r)
+    key at=(0, 0, r * 0.35) size=(half, r)
+    key at=(0, 0, r * 0.8) size=(half, r * 0.66)
+    key at=(0, 0, r) size=(half, r * 0.28)
+  }
+}
 # The wide end of a hinge half, along +Z from its slab at z = d to its swivel face, 34 mm on
 component hinge-collar {
   param k=1 d=78mm
-  turn BoomDark name=collar sides=20 open=1 { point (k * 50mm) (d + k * 14mm); point (k * 64mm) (d + k * 14mm); point (k * 64mm) (d + k * 21mm) }
-  turn BoomField name=line sides=20 open=1 { point (k * 64mm) (d + k * 21mm); point (k * 64mm) (d + k * 24mm) }
-  turn BoomDark name=rim sides=20 open=1 { point (k * 64mm) (d + k * 24mm); point (k * 64mm) (d + k * 32mm); point (k * 62mm) (d + k * 34mm); point (k * 40mm) (d + k * 34mm) }
+  use ring r0=(k * 64mm) z0=(d + k * 16mm) r1=(k * 64mm) z1=(d + k * 26mm)
+  use ring r0=(k * 64mm) z0=(d + k * 26mm) r1=(k * 64mm) z1=(d + k * 34mm) metal=BoomField
 }
 # The fork: its cheeks round the hub at the origin, its collar behind (-Z). `d` is from the hub to the slab that joins the
-# cheeks: it sets how far the hinge bends, 100 degrees at 78 mm and 112 at 94 (at k=1).
+# cheeks: it sets how far the hinge bends, 100 degrees at 78 mm and 105 or more at 94 (at k=1).
 component hinge-fork {
   param k=1 d=78mm
-  body BoomShell name=cheeks detail=(k * 3mm) tolerance=(k * 0.8mm) facet=1 {
-    mirror x {
-      cylinder r=(k * 60mm) length=(k * 18mm) at=(k * 39mm, 0, 0) rot=(0, 90, 0) chamfer=(k * 5mm)
-      box size=(k * 18mm, k * 120mm, d + k * 14mm) at=(k * 39mm, 0, -(d + k * 14mm) / 2) chamfer=(k * 5mm)
-    }
-    box size=(k * 96mm, k * 120mm, k * 16mm) at=(0, 0, -d - k * 8mm) chamfer=(k * 5mm)
-    cut { mirror y { plane at=(0, k * 60mm, -d) dir=(0, -1, 0.7) } }                                     # shoulders
-    cut { mirror x { repeat 3 as=i { box size=(k * 8mm, k * 6mm, k * 13mm) at=(k * 49mm, k * (i - 1) * 14mm, -d + k * 2mm) } } }   # vents
-    paint BoomDark { mirror x { box size=(k * 8mm, k * 46mm, k * 18mm) at=(k * 48mm, 0, -d + k * 2mm) } }
-  }
   mirror x {
-    group at=(k * 48mm, 0, 0) rot=(0, 90, 0) {   # the hub: a broad dark bearing, a lit race, a stepped cap
-      turn BoomDark name=bearing sides=24 open=1 { point (k * 53mm) (k * -1mm); point (k * 51mm) (k * 6mm); point (k * 41mm) (k * 7mm); point (k * 39mm) (k * 3mm) }
-      turn BoomField name=race sides=24 open=1 { point (k * 39mm) (k * 3mm); point (k * 34mm) (k * 3mm) }
-      turn BoomShell name=cap sides=20 open=1 { point (k * 34mm) (k * 2mm); point (k * 32mm) (k * 10mm); point (k * 22mm) (k * 12mm); point (k * 20mm) (k * 9mm); point 0 (k * 9mm) }
-      repeat 4 as=i { block BoomDark name=slot size=(k * 9mm, k * 2mm, k * 1mm) at=(k * 12mm * cos(45 + i * 90), k * 12mm * sin(45 + i * 90), k * 9.2mm) rot=(0, 0, 45 + i * 90) }
+    use lug r=(k * 60mm) half=(k * 9mm) to=(d) at=(k * 39mm, 0, 0)
+    group at=(k * 48mm, 0, 0) rot=(0, 90, 0) {   # the hub: a broad dark bearing, a lit race, a cap
+      use ring r0=(k * 53mm) z0=0 r1=(k * 46mm) z1=(k * 8mm)
+      use ring r0=(k * 46mm) z0=(k * 8mm) r1=(k * 37mm) z1=(k * 8mm) metal=BoomField
+      use ring r0=(k * 37mm) z0=(k * 8mm) r1=0 z1=(k * 11mm) metal=BoomShell
     }
   }
+  block BoomShell name=slab size=(k * 96mm, k * 120mm, k * 16mm) at=(0, 0, -d - k * 8mm)
   group rot=(0, 180, 0) { use hinge-collar k=(k) d=(d) }
 }
-# The tongue: a drum round the hub between the cheeks, widening to its own slab and collar ahead (+Z)
+# The tongue: a drum round the hub between the cheeks, running to its own slab and collar ahead (+Z)
 component hinge-tongue {
   param k=1 d=78mm
-  body BoomTube name=tongue detail=(k * 3mm) tolerance=(k * 0.8mm) facet=1 {
-    cylinder r=(k * 58mm) length=(k * 58mm) rot=(0, 90, 0)
-    box size=(k * 58mm, k * 104mm, d + k * 6mm) at=(0, 0, (d + k * 6mm) / 2)
-    box size=(k * 96mm, k * 120mm, k * 16mm) at=(0, 0, d + k * 8mm) chamfer=(k * 5mm)
-    cut { mirror y { plane at=(0, k * 60mm, d) dir=(0, -1, -0.7) } }
-    paint BoomShell { box size=(k * 100mm, k * 130mm, k * 17mm) at=(0, 0, d + k * 8mm) }
-  }
-  mirror x { turn BoomField name=drum_line sides=24 rot=(0, 90, 0) at=(k * 14mm, 0, 0) open=1 { point (k * 58.5mm) (k * -1.5mm); point (k * 58.5mm) (k * 1.5mm) } }
+  use lug r=(k * 58mm) half=(k * 29mm) to=(d) metal=BoomTube rot=(0, 180, 0)
+  block BoomShell name=slab size=(k * 96mm, k * 120mm, k * 16mm) at=(0, 0, d + k * 8mm)
   use hinge-collar k=(k) d=(d)
 }
-# One tube, drawn where it sits with the boom retracted: from z0 to z1, a flush dark collar with a lit line at z1. `bore` is the
-# next tube's radius.
+# One tube, drawn where it sits with the boom retracted: from z0 to z1, a lit line at its end. `bore` is the next tube's radius.
 component tube {
-  param r=70mm bore=61mm z0=0 z1=1m ring=30mm lip=3mm sides=20 metal=BoomTube
-  turn (metal) name=tube sides=(sides) open=1 { point (r) (z0); point (r) (z1 - ring) }
-  turn BoomDark name=collar sides=(sides) open=1 { point (r) (z1 - ring); point (r + lip) (z1 - ring + lip); point (r + lip) (z1 - ring * 0.45) }
-  turn BoomField name=line sides=(sides) open=1 { point (r + lip) (z1 - ring * 0.45); point (r + lip) (z1 - ring * 0.25) }
-  turn BoomDark name=end sides=(sides) open=1 { point (r + lip) (z1 - ring * 0.25); point (r + lip) (z1 - lip); point (r) (z1); point (bore + 1mm) (z1) }
+  param r=70mm bore=61mm z0=0 z1=1m line=12mm metal=BoomTube
+  use ring r0=(r) z0=(z0) r1=(r) z1=(z1 - line) metal=(metal)
+  use ring r0=(r) z0=(z1 - line) r1=(r) z1=(z1) metal=BoomField
+  use ring r0=(r) z0=(z1) r1=(bore + 1mm) z1=(z1)
 }
 # The mount: a flared foot on the hull (y = 0). The base hinge's fork turns on it; the hub is at height h
 component mount {
   param k=1.1 h=0.2m d=94mm span=0   # span: a plate this wide under the foot, to lie across a truss's rails; its underside is at y = -30 mm
   let top=(h - k * (d + 34mm))
-  if (span) { block BoomDark name=plate size=(span, 40mm, 0.44m) at=(0, -10mm, 0) chamfer=10mm }
+  if (span) { block BoomDark name=plate size=(span, 40mm, 0.44m) at=(0, -10mm, 0) }
   group rot=(-90, 0, 0) {
-    turn BoomDark name=skirt sides=20 open=1 { point (k * 116mm) 0; point (k * 116mm) (k * 6mm); point (k * 108mm) (k * 12mm); point (k * 78mm) (max(top - k * 14mm, k * 14mm)) }
-    turn BoomShell name=neck sides=20 open=1 { point (k * 78mm) (max(top - k * 14mm, k * 14mm)); point (k * 66mm) (top - k * 1mm); point (k * 40mm) (top - k * 1mm) }
-    turn BoomField name=skirt_line sides=20 open=1 { point (k * 117mm) (k * 1.5mm); point (k * 117mm) (k * 4.5mm) }
+    use ring r0=(k * 116mm) z0=0 r1=(k * 116mm) z1=(k * 8mm) metal=BoomField
+    use ring r0=(k * 116mm) z0=(k * 8mm) r1=(k * 66mm) z1=(top)
   }
 }
 # The base hinge's tongue with the first tube
 component head {
-  param k=1.1 r=70mm bore=61mm z1=1m ring=30mm lip=3mm d=94mm
+  param k=1.1 r=70mm bore=61mm z1=1m line=12mm d=94mm
   use hinge-tongue k=(k) d=(k * d)
-  turn BoomShell name=root sides=20 open=1 { point (k * 60mm) (k * (d + 33mm)); point (r) (k * (d + 41mm)) }
-  use tube r=(r) bore=(bore) z0=(k * (d + 41mm)) z1=(z1) ring=(ring) lip=(lip) metal=BoomShell
+  use ring r0=(k * 64mm) z0=(k * (d + 34mm)) r1=(r) z1=(k * (d + 41mm)) metal=BoomShell
+  use tube r=(r) bore=(bore) z0=(k * (d + 41mm)) z1=(z1) line=(line) metal=BoomShell
 }
 # The last tube flares or tapers to the tip hinge's collar. `tip` is the hub's place
 component last-tube {
-  param r=34mm z0=0 z1=1m tip=1.185m ring=30mm lip=3mm
-  use tube r=(r) bore=20mm z0=(z0) z1=(z1) ring=(ring) lip=(lip)
-  turn BoomShell name=nose sides=20 open=1 { point (r - 1mm) (z1 - 1mm); point (r) (z1 + 8mm); point 64mm (tip - 0.122m); point 64mm (tip - 0.113m); point 40mm (tip - 0.113m) }
+  param r=34mm z0=0 z1=1m tip=1.185m line=12mm
+  use ring r0=(r) z0=(z0) r1=(r) z1=(z1 - line)  metal=BoomTube
+  use ring r0=(r) z0=(z1 - line) r1=(r) z1=(z1) metal=BoomField
+  use ring r0=(r) z0=(z1) r1=64mm z1=(tip - 0.112m) metal=BoomShell
 }
 # The magnetic coupling, the same on every boom. Any two mate face to face: the magnets pull them in, and the three slim petals of
 # one slide between the other's and turn it into line. Origin: its seat on the tip hinge's collar; the face is 75 mm ahead.
 component coupling {
-  let face=75mm out=48mm
-  turn BoomShell name=rim sides=24 rot=(0, 0, 7.5) open=1 {
-    point 0.142m 28mm; point 0.147m 33mm; point 0.147m (face - 6mm); point 0.142m face; point 0.124m face; point 0.124m (face - 10mm)
-    point 80mm (face - 10mm); point 80mm face; point 52mm face; point 50mm (face - 30mm)
-  }
-  # its back turns on the tip hinge's collar
-  turn BoomDark name=back sides=24 rot=(0, 0, 7.5) open=1 { point 62mm 0; point 64mm 7mm; point 0.112m 22mm; point 0.143m 30mm }
-  # a lit ring on the back too: the pilot flies their own coupling from behind it
-  turn BoomMagnet name=back_ring sides=24 rot=(0, 0, 7.5) open=1 { point 0.118m 19mm; point 0.128m 19mm; point 0.131m 26.6mm }
-  # the petals: curved plates that hug the rim, 57 degrees wide at the face and 20 at the tip, leaning out a little
-  body BoomShell name=petals detail=2.5mm tolerance=0.7mm crease=30 {
-    revolve { point 0.144m 24mm; point 0.149m (face - 4mm); point 0.155m (face + out); point 0.160m (face + out); point 0.160m (face - 4mm); point 0.156m 24mm }
-    cut { cylinder r=0.1445m length=0.4m }
-    common {
-      repeat 3 as=i {
-        group rot=(0, 0, i * 120) {
-          extrude depth=60mm at=(0.155m, 0, 0) rot=(90, 0, 90) {
-            point -60mm 24mm; point 60mm 24mm; point 73mm 38mm; point 73mm (face); point 27mm (face + out); point -27mm (face + out); point -73mm (face); point -73mm 38mm
-          }
-        }
-      }
-    }
-    paint BoomField { cylinder r=0.3m length=8mm at=(0, 0, face + out) }
-  }
-  # the magnet: a lit ring, with three dark clamps across it
-  turn BoomMagnet name=magnet sides=30 open=1 { point 0.123m (face - 4mm); point 0.118m (face - 1mm); point 86mm (face - 1mm); point 81mm (face - 4mm) }
-  repeat 3 as=i { group rot=(0, 0, 60 + i * 120) { block BoomDark name=clamp size=(42mm, 16mm, 8mm) at=(0.102m, 0, face - 4.5mm) chamfer=2mm } }
-  # the valve in its well
-  turn Copper name=valve sides=16 open=1 { point 50mm (face - 28mm); point 36mm (face - 26mm); point 33mm (face - 8mm); point 26mm (face - 8mm); point 22mm (face - 18mm); point 0 (face - 14mm) }
+  let face=75mm
+  use ring sides=12 r0=62mm z0=0 r1=0.120m z1=22mm
+  use ring sides=12 r0=0.120m z0=22mm r1=0.147m z1=28mm metal=BoomMagnet   # lit on the back too: the pilot flies it from behind
+  use ring sides=12 r0=0.147m z0=28mm r1=0.147m z1=(face) metal=BoomShell
+  use ring sides=12 r0=0.147m z0=(face) r1=0.122m z1=(face) metal=BoomShell
+  use ring sides=12 r0=0.122m z0=(face) r1=80mm z1=(face) metal=BoomMagnet
+  use ring sides=12 r0=80mm z0=(face) r1=50mm z1=(face) metal=BoomShell
+  use ring sides=12 r0=50mm z0=(face) r1=0 z1=(face - 22mm) metal=Copper   # the valve, in its well
   repeat 3 as=i {
-    group rot=(0, 0, i * 120) {
-      block BoomShell name=rib size=(46mm, 10mm, 20mm) at=(92mm, 0, 19mm) rot=(0, -14, 0) chamfer=3mm
-      block BoomMagnet name=tick size=(6mm, 60mm, 3mm) at=(0.1505m, 0, 23.5mm)
+    group rot=(0, 0, i * 120) {   # the petals: plates against the rim's flats, wide at the face and narrow at the tip
+      loft BoomShell name=petal sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) open=end {
+        key at=(0.1445m, 0, 29mm) size=(66mm, 3.5mm)   # its root is sunk in the rim
+        key at=(0.1465m, 0, face) size=(76mm, 3.5mm)
+        key at=(0.153m, 0, face + 42mm) size=(33mm, 3mm)
+      }
+      loft BoomField name=tip sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) open=start {
+        key at=(0.153m, 0, face + 42mm) size=(33mm, 3mm)
+        key at=(0.154m, 0, face + 48mm) size=(27mm, 3mm)
+      }
     }
   }
 }

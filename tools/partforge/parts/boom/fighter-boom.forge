@@ -22,30 +22,30 @@ part "boom/fighter-tube-1" {
   name "Fighter boom: first tube"; category utility
   description "The base hinge's tongue and the outer tube."
   spec mass_kg=10
-  use head k=1.1 r=70mm bore=61mm z1=1.128m ring=24mm lip=3mm
+  use head k=1.1 r=70mm bore=61mm z1=1.128m line=12mm
 }
 part "boom/fighter-tube-2" {
   name "Fighter boom: tube 2"; category utility
   description "Slides 0.85 m out of tube 1."
   spec mass_kg=6
-  use tube bore=52mm r=61mm z0=0.167m z1=1.153m ring=24mm lip=3mm
+  use tube bore=52mm r=61mm z0=0.167m z1=1.153m line=12mm
 }
 part "boom/fighter-tube-3" {
   name "Fighter boom: tube 3"; category utility
   description "Slides 0.85 m out of tube 2."
   spec mass_kg=5
-  use tube bore=43mm r=52mm z0=0.179m z1=1.178m ring=24mm lip=3mm
+  use tube bore=43mm r=52mm z0=0.179m z1=1.178m line=12mm
 }
 part "boom/fighter-tube-4" {
   name "Fighter boom: tube 4"; category utility
   description "Slides 0.85 m out of tube 3."
   spec mass_kg=4
-  use tube bore=34mm r=43mm z0=0.191m z1=1.203m ring=24mm lip=3mm
+  use tube bore=34mm r=43mm z0=0.191m z1=1.203m line=12mm
 }
 part "boom/fighter-tube-5" {
   name "Fighter boom: last tube"; category utility
   description "Slides 0.85 m out of tube 4; carries the tip hinge."
   spec mass_kg=3
-  use last-tube r=34mm z0=0.203m z1=1.228m ring=24mm lip=3mm tip=1.413m
+  use last-tube r=34mm z0=0.203m z1=1.228m line=12mm tip=1.413m
   socket tip type="boom.tip" at=(0, 0, 1.413m)
 }

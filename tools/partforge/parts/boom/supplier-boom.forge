@@ -22,30 +22,30 @@ part "boom/supplier-tube-1" {
   name "Supplier boom: first tube"; category utility
   description "The base hinge's tongue and the outer tube."
   spec mass_kg=100
-  use head k=2 r=160mm bore=140mm z1=4.513m ring=48mm lip=5mm
+  use head k=2 r=160mm bore=140mm z1=4.513m line=24mm
 }
 part "boom/supplier-tube-2" {
   name "Supplier boom: tube 2"; category utility
   description "Slides 3.725 m out of tube 1."
   spec mass_kg=52
-  use tube bore=120mm r=140mm z0=0.299m z1=4.563m ring=48mm lip=5mm
+  use tube bore=120mm r=140mm z0=0.299m z1=4.563m line=24mm
 }
 part "boom/supplier-tube-3" {
   name "Supplier boom: tube 3"; category utility
   description "Slides 3.725 m out of tube 2."
   spec mass_kg=40
-  use tube bore=100mm r=120mm z0=0.323m z1=4.613m ring=48mm lip=5mm
+  use tube bore=100mm r=120mm z0=0.323m z1=4.613m line=24mm
 }
 part "boom/supplier-tube-4" {
   name "Supplier boom: tube 4"; category utility
   description "Slides 3.725 m out of tube 3."
   spec mass_kg=28
-  use tube bore=80mm r=100mm z0=0.347m z1=4.663m ring=48mm lip=5mm
+  use tube bore=80mm r=100mm z0=0.347m z1=4.663m line=24mm
 }
 part "boom/supplier-tube-5" {
   name "Supplier boom: last tube"; category utility
   description "Slides 3.725 m out of tube 4; carries the tip hinge."
   spec mass_kg=17
-  use last-tube r=80mm z0=0.371m z1=4.713m ring=48mm lip=5mm tip=4.913m
+  use last-tube r=80mm z0=0.371m z1=4.713m line=24mm tip=4.913m
   socket tip type="boom.tip" at=(0, 0, 4.913m)
 }

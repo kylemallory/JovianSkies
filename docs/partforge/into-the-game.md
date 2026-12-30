@@ -85,7 +85,7 @@ There is a hinge at each end. Each one swivels on its collar, bends about its hu
 | each tube's `scale` and `max` | 0.85 | 3.725 |
 | base hinge on the mount | (0, 0.2, 0) | (0, 0.4, 0) |
 | mass | 60 kg | 400 kg |
-| triangles | 6,834 | 6,872 |
+| triangles | 1,068 | 1,080 |
 
 - **The mount** sits on the hull at y = 0, with +Y away from it. At `base_bend` 0 the boom stands straight out from the hull (+Y); at 90 it points along the mount's +Z; at -90, along -Z.
 - **Aiming.** To point the arm at a direction d in the mount's frame: bend = acos(d.y), swivel = atan2(d.x, d.z). Swivel + 180 with the bend's sign changed reaches the same place, so take whichever is nearer. Near straight the swivel hardly matters, so hold it there, or it will spin. The tip works the same way about the last tube: bend = acos(d.z), swivel = atan2(d.x, -d.y), with d in the last tube's frame.
