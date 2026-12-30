@@ -72,6 +72,13 @@ public:
     QString word(int i, const QString& what) { if (i >= count()) throw Error(s_.loc, s_.name + " needs " + what); usedArgs_ = std::max(usedArgs_, i + 1); return text(s_.args[size_t(i)], what); }
     double value(int i, const QString& what) { if (i >= count()) throw Error(s_.loc, s_.name + " needs " + what); usedArgs_ = std::max(usedArgs_, i + 1); return number(s_.args[size_t(i)], what); }
     Value any(const Expr& e) { return eval(e, sc_, anchor_); }
+    // A spec's figure: a number, a vector, or text in quotes (a bare word is more likely a mistyped name)
+    Value figure(const QString& k, const Expr& e) {
+        used_.insert(k);
+        const Value v = any(e);
+        if (v.t != Value::Vec && !(v.t == Value::Str && e.op == Expr::Const)) return Value(number(e, k));
+        return v;
+    }
     void allow(const QString& k) { used_.insert(k); }
     void done(bool block) const {
         for (const auto& [k, e] : s_.attrs) if (!used_.contains(k)) throw Error(e.loc, s_.name + " has no \"" + k + "=\"");
@@ -345,7 +352,7 @@ private:
             }
             if (n == "triangles") { const int v = int(a.value(0, "a number")); a.done(false); if (x.meta) out.budget = v; return; }
             if (n == "spec") {
-                for (const auto& [k, e] : s.attrs) { const double v = a.num(k, 0); if (x.meta) spec(k, v); }
+                for (const auto& [k, e] : s.attrs) { const Value v = a.figure(k, e); if (x.meta) spec(k, v); }
                 a.done(false);
                 return;
             }
@@ -359,7 +366,7 @@ private:
         throw Error(s.loc, "unknown statement \"" + n + "\"");
     }
 
-    void spec(const QString& k, double v) {   // a later figure replaces an earlier one, so a part can override a component's
+    void spec(const QString& k, const Value& v) {   // a later figure replaces an earlier one, so a part can override a component's
         for (auto& [name, old] : out.specs) if (name == k) { old = v; return; }
         out.specs.push_back({k, v});
     }

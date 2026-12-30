@@ -62,8 +62,12 @@ static void testLanguage() {
     CHECK(p.specs.size() == 4);
     // Figures and labels in a component count for the part that uses it; those of a part inside a part don't
     const PartModel m = model("component about { category cockpit; spec mass_kg=5 nozzles=2 }\npart \"t/p\" { use about; spec mass_kg=7; use \"t/q\" }\npart \"t/q\" { category weapon; spec mass_kg=9; block Hull size=(1, 1, 1) }");
-    CHECK(m.category == "cockpit"); CHECK(m.specs.size() == 2 && m.specs[0].second == 7 && m.specs[1].second == 2);
-    CHECK(near(p.specs[0].second, 0.026, 1e-9)); CHECK(p.specs[1].second == 5); CHECK(p.specs[2].second == -3); CHECK(near(p.specs[3].second, 1.5, 1e-9));
+    CHECK(m.category == "cockpit"); CHECK(m.specs.size() == 2 && m.specs[0].second.n[0] == 7 && m.specs[1].second.n[0] == 2);
+    CHECK(near(p.specs[0].second.n[0], 0.026, 1e-9)); CHECK(p.specs[1].second.n[0] == 5); CHECK(p.specs[2].second.n[0] == -3); CHECK(near(p.specs[3].second.n[0], 1.5, 1e-9));
+    // A spec can be text (in quotes) or a vector; a bare word that isn't a variable is a mistake
+    const PartModel q = model("part \"t/p\" { spec port=\"fuel-supply\" pivot=(0, 1cm, 2) }");
+    CHECK(q.specs[0].second.s == "fuel-supply"); CHECK(q.specs[1].second.t == Value::Vec && near(q.specs[1].second.n[1], 0.01, 1e-9));
+    CHECK(errorOf("part \"t/p\" {\n spec mass_kg=heavy }").contains("t.forge:2"));
     // Mistakes are errors that name the line
     CHECK(errorOf("part \"t/p\" {\n body Hull {\n  sphere r=1 colour=2\n } }").contains("t.forge:3: sphere has no \"colour=\""));
     CHECK(errorOf("part \"t/p\" {\n body Hull { sphere r=wide } }").contains("t.forge:2"));

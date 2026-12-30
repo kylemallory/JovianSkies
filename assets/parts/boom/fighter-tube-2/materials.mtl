@@ -1,0 +1,31 @@
+# Materials of boom/fighter-tube-2. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl BoomCollar
+Kd 0.0127 0.0161 0.0210
+Ks 0.5 0.5 0.5
+Ns 302.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.45
+Pm 0.6
+d 1
+illum 2
+
+newmtl BoomMark
+Kd 0.5860 0.2428 0.0210
+Ks 0.5 0.5 0.5
+Ns 160.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.6
+Pm 0.1
+d 1
+illum 2
+
+newmtl BoomTube
+Kd 0.2632 0.2932 0.3250
+Ks 0.5 0.5 0.5
+Ns 518.4
+Ke 0.0000 0.0000 0.0000
+Pr 0.28
+Pm 0.85
+d 1
+illum 2

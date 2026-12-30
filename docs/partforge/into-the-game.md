@@ -57,6 +57,46 @@ To replace a part, keep its `attach`, sockets, `spec` figures and general size. 
 - **The whole pilot** (`cockpit/pilot`, `cockpit/pilot-twin`) is one fixed pose for the hangar and outside views. Don't show it with the arms.
 - **The old interior has its own seat, legs and armrests** (`cockpit/gimbal/interior`). They overlap the new seat and pilot, so take them out of a hull that gets these.
 
+### The resupply boom
+
+`parts/boom/` makes two telescoping booms, the fighter's (1.55 to 5 m, from the base pivot to the coupling's face) and the supplier's (5.1 to 20 m), and the one magnetic coupling that ends both. Try them with their joints: `sj_partforge preview tools/partforge/parts/examples/resupply-boom.forge --part examples/fighter-boom`.
+
+![The coupling](images/coupling.png)
+
+Every moving piece is a part, in one chain. This is the fighter's on the Metis, in place of its probe:
+
+```json
+{"id": "boom_mount", "parent": "body", "part": "boom/fighter-mount", "pos": [-2.75, 1.05, 0.6]},
+{"id": "boom_stow", "parent": "boom_mount", "part": "boom/fighter-stow-arm", "socket": "stow", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.stow", "scale": 180, "min": -180, "max": 0, "offset": -180}},
+{"id": "boom_yaw", "parent": "boom_stow", "part": "boom/fighter-cross", "socket": "pivot", "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "boom.base_yaw", "scale": 1, "min": -45, "max": 45}},
+{"id": "boom_pitch", "parent": "boom_yaw", "part": "boom/fighter-tube-1", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.base_pitch", "scale": 1, "min": -45, "max": 10}},
+{"id": "boom_tube_2", "parent": "boom_pitch", "part": "boom/fighter-tube-2", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.8625, "min": 0, "max": 0.8625}},
+{"id": "boom_tube_3", "parent": "boom_tube_2", "part": "boom/fighter-tube-3", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.8625, "min": 0, "max": 0.8625}},
+{"id": "boom_tube_4", "parent": "boom_tube_3", "part": "boom/fighter-tube-4", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.8625, "min": 0, "max": 0.8625}},
+{"id": "boom_tube_5", "parent": "boom_tube_4", "part": "boom/fighter-tube-5", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.8625, "min": 0, "max": 0.8625}},
+{"id": "boom_tip_yaw", "parent": "boom_tube_5", "part": "boom/tip-cross", "socket": "tip", "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "boom.tip_yaw", "scale": 1, "min": -60, "max": 60}},
+{"id": "boom_tip_pitch", "parent": "boom_tip_yaw", "part": "boom/tip-fork", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.tip_pitch", "scale": 1, "min": -60, "max": 60}},
+{"id": "boom_coupling", "parent": "boom_tip_pitch", "part": "boom/fighter-coupling", "socket": "coupling", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_roll", "scale": 1, "min": -60, "max": 60}}
+```
+
+| | fighter | supplier |
+|---|---|---|
+| parts | `boom/fighter-...` | `boom/supplier-...`, but the same `boom/tip-cross` and `boom/tip-fork` |
+| coupling | `boom/fighter-coupling` (`fuel`) | `boom/supplier-coupling` (25 kg/s), `boom/supplier-coupling-depot` (40 kg/s) |
+| each tube's `scale` and `max` | 0.8625 | 3.725 |
+| base pivot on the mount, deployed | (0, 0.2, 0.22) | (0, 0.36, 0.506) |
+| mass | 60 kg | 400 kg |
+| triangles | 4,046 | 4,052 |
+
+- **The mount** sits on the hull at y = 0, with +Y away from it. The boom points along its +Z.
+- **Stowing.** The fighter's folds back over the mount (`scale` 180, `offset` -180: up and over, not through the hull). It needs 1.85 m of clear hull behind the mount. The Carme's mount goes at (0, -0.95, -4.6) turned `[180, 0, 0]`; its `boom.stow` has `scale` -35, `min` -35, `max` 0. The depot's goes on `truss_aft` at (0, -1, 5), turned the same, with the stow joint fixed at -90: always lowered.
+- **Signs:** + `base_pitch` and + `tip_pitch` turn the boom toward the mount's side (-Y); + yaw turns it to the left (+X).
+- **Limits.** The pivots themselves are clear to 45 degrees at the base and 60 at the tip, both axes at once. The hulls are not: on the Metis `base_pitch` must stop at 10 (15 meets the nacelle), on the Carme at 30 (45 meets a drive nozzle). The depot is clear throughout. Swing the base only when `boom.stow` is 1.
+- **Mating.** Two couplings meet face to face with one turned `[0, 180, 0]`. The three guides pass between the other's if the roll is within 20 degrees of true, or of a third of a turn from it. `boom.tip_roll` (optional) turns the coupling on its neck: 60 degrees each way covers any roll.
+- **Lights:** the magnet and the ring on the coupling's back are the material `BoomMagnet`, used nowhere else, so the game can light it by name.
+- **The painted bands** on the tubes show only near full extension.
+- **`--check-assets`** tries only the ends of each channel's range on a ship with this many, and takes several seconds more for each such ship. To test a boom's travel, make a copy of the ship with the other joints fixed.
+
 ## 3. Check it
 
 ```sh

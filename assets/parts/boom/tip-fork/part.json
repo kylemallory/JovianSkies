@@ -1,0 +1,14 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/tip-fork",
+  "name": "Boom tip fork",
+  "category": "utility",
+  "description": "The tip pivot's outer fork: turns about X, and carries the coupling.",
+  "specs": {"mass_kg": 2},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "coupling", "type": "boom.coupling", "pos": [0, 0, 0.11]}
+  ]
+}

@@ -60,12 +60,19 @@ QStringList exportPart(const Built& b, const Materials& palette, const Materials
     }
     files.push_back({"materials.mtl", mtl});
 
+    auto figure = [](const Value& v) {
+        if (v.t == Value::Str) return str(v.s);
+        if (v.t == Value::Num) return num(v.n[0]);
+        QByteArray a = "[";
+        for (size_t i = 0; i < v.n.size(); ++i) a += (i ? ", " : "") + num(v.n[i]);
+        return a + "]";
+    };
     QByteArray j = "{\n  \"format\": \"sj-part/1\",\n  \"id\": " + str(p.id) + ",\n  \"name\": " + str(p.name) + ",\n  \"category\": " + str(p.category) + ",\n";
     if (!p.attach.isEmpty()) j += "  \"attach\": " + str(p.attach) + ",\n";
     j += "  \"description\": " + str(p.description) + ",\n";
     if (!p.specs.empty()) {
         j += "  \"specs\": {";
-        for (size_t i = 0; i < p.specs.size(); ++i) j += (i ? ", " : "") + str(p.specs[i].first) + ": " + num(p.specs[i].second);
+        for (size_t i = 0; i < p.specs.size(); ++i) j += (i ? ", " : "") + str(p.specs[i].first) + ": " + figure(p.specs[i].second);
         j += "},\n";
     }
     j += "  \"geometry\": [" + geo + "\n  ]";

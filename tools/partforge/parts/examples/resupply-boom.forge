@@ -1,0 +1,88 @@
+# The resupply booms put together with their joints, to try in the preview: sj_partforge preview <this file> --part examples/fighter-boom
+# The signs and limits are those the ship files use. The tanker is lowered from its truss: 35 degrees up from flat on the mount.
+import "../boom/fighter-boom.forge"
+import "../boom/supplier-boom.forge"
+import "../boom/coupling.forge"
+
+part "examples/fighter-boom" {
+  name "Fighter boom, moving"; category utility
+  description "The fighter boom put together, to try its joints with the sliders. Not a game part."
+  param stow=1 base_yaw=0 base_pitch=0 extension=0.5 tip_yaw=0 tip_pitch=0 tip_roll=0
+  slider "stow" min=0 max=1 step=0.05
+  slider "extension" min=0 max=1 step=0.05
+  slider "base_yaw" min=-45 max=45 step=5
+  slider "base_pitch" min=-45 max=45 step=5
+  slider "tip_yaw" min=-60 max=60 step=5
+  slider "tip_pitch" min=-60 max=60 step=5
+  slider "tip_roll" min=-60 max=60 step=5
+  use "boom/fighter-mount"
+  joint stow_hinge at=(0, 0.2m, 0) axis=(1, 0, 0) min=-180 max=0 rest=((stow - 1) * 180) {
+    use "boom/fighter-stow-arm"
+    joint yaw at=(0, 0, 0.22m) axis=(0, 1, 0) min=-45 max=45 rest=(base_yaw) {
+      use "boom/fighter-cross"
+      joint pitch axis=(1, 0, 0) min=-45 max=45 rest=(base_pitch) {
+        use "boom/fighter-tube-1"
+        joint slide_2 type=slide axis=(0, 0, 1) min=0 max=0.8625 rest=(extension * 0.8625) {
+          use "boom/fighter-tube-2"
+          joint slide_3 type=slide axis=(0, 0, 1) min=0 max=0.8625 rest=(extension * 0.8625) {
+            use "boom/fighter-tube-3"
+            joint slide_4 type=slide axis=(0, 0, 1) min=0 max=0.8625 rest=(extension * 0.8625) {
+              use "boom/fighter-tube-4"
+              joint slide_5 type=slide axis=(0, 0, 1) min=0 max=0.8625 rest=(extension * 0.8625) {
+                use "boom/fighter-tube-5"
+                joint end_yaw at=(0, 0, 1.365m) axis=(0, 1, 0) min=-60 max=60 rest=(tip_yaw) {
+                  use "boom/tip-cross"
+                  joint end_pitch axis=(1, 0, 0) min=-60 max=60 rest=(tip_pitch) {
+                    use "boom/tip-fork"
+                    joint end_roll at=(0, 0, 0.11m) axis=(0, 0, 1) min=-60 max=60 rest=(tip_roll) { use "boom/fighter-coupling" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+part "examples/supplier-boom" {
+  name "Supplier boom, moving"; category utility
+  description "The supplier boom put together, to try its joints with the sliders. Not a game part."
+  param stow=1 base_yaw=0 base_pitch=0 extension=0.5 tip_yaw=0 tip_pitch=0 tip_roll=0
+  slider "stow" min=0 max=1 step=0.05
+  slider "extension" min=0 max=1 step=0.05
+  slider "base_yaw" min=-45 max=45 step=5
+  slider "base_pitch" min=-45 max=45 step=5
+  slider "tip_yaw" min=-60 max=60 step=5
+  slider "tip_pitch" min=-60 max=60 step=5
+  slider "tip_roll" min=-60 max=60 step=5
+  use "boom/supplier-mount"
+  joint stow_hinge at=(0, 0.36m, 0) axis=(1, 0, 0) min=-35 max=0 rest=(stow * -35) {
+    use "boom/supplier-stow-arm"
+    joint yaw at=(0, 0, 0.506m) axis=(0, 1, 0) min=-45 max=45 rest=(base_yaw) {
+      use "boom/supplier-cross"
+      joint pitch axis=(1, 0, 0) min=-45 max=45 rest=(base_pitch) {
+        use "boom/supplier-tube-1"
+        joint slide_2 type=slide axis=(0, 0, 1) min=0 max=3.725 rest=(extension * 3.725) {
+          use "boom/supplier-tube-2"
+          joint slide_3 type=slide axis=(0, 0, 1) min=0 max=3.725 rest=(extension * 3.725) {
+            use "boom/supplier-tube-3"
+            joint slide_4 type=slide axis=(0, 0, 1) min=0 max=3.725 rest=(extension * 3.725) {
+              use "boom/supplier-tube-4"
+              joint slide_5 type=slide axis=(0, 0, 1) min=0 max=3.725 rest=(extension * 3.725) {
+                use "boom/supplier-tube-5"
+                joint end_yaw at=(0, 0, 4.915m) axis=(0, 1, 0) min=-60 max=60 rest=(tip_yaw) {
+                  use "boom/tip-cross"
+                  joint end_pitch axis=(1, 0, 0) min=-60 max=60 rest=(tip_pitch) {
+                    use "boom/tip-fork"
+                    joint end_roll at=(0, 0, 0.11m) axis=(0, 0, 1) min=-60 max=60 rest=(tip_roll) { use "boom/supplier-coupling" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

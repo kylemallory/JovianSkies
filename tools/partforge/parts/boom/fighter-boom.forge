@@ -1,0 +1,59 @@
+# The fighters' resupply boom: 1.55 m from the base pivot to the coupling's face retracted, 5 m extended. Five tubes; each slides
+# 0.8625 m out of the one before. Each moving piece is a part of its own, for the ship file's joints: docs/partforge/into-the-game.md.
+# The tubes are drawn where they sit retracted, from the base pivot, so their nodes need no position.
+import "../lib/boom.forge"
+
+part "boom/fighter-mount" {
+  name "Fighter boom: mount"; category utility
+  description "Base plate and stowing hinge. The hull is at y = 0 and the boom points along +Z."
+  attach "fuel.probe"
+  spec mass_kg=12
+  use mount s=1 h=0.2m
+  socket stow type="boom.stow" at=(0, 0.2m, 0)
+}
+part "boom/fighter-stow-arm" {
+  name "Fighter boom: stowing arm"; category utility
+  description "Turns on the mount to stow the boom; carries the base pivot."
+  attach "boom.stow"
+  spec mass_kg=5
+  use stow-arm s=1 reach=0.22m
+  socket pivot type="boom.pivot" at=(0, 0, 0.22m)
+}
+part "boom/fighter-cross" {
+  name "Fighter boom: base pivot"; category utility
+  description "The base pivot's cross: turns about Y in the stowing arm."
+  attach "boom.pivot"
+  spec mass_kg=2
+  use cross s=1
+}
+part "boom/fighter-tube-1" {
+  name "Fighter boom: first tube"; category utility
+  description "The base pivot's outer fork, which turns about X, and the outer tube."
+  spec mass_kg=10
+  use head s=1 r=70mm bore=61mm z1=1.160m ring=40mm lip=6mm
+}
+part "boom/fighter-tube-2" {
+  name "Fighter boom: tube 2"; category utility
+  description "Slides 0.8625 m out of tube 1."
+  spec mass_kg=6
+  use tube bore=52mm r=61mm z0=0.162m z1=1.185m ring=40mm lip=6mm mark=0.3175m
+}
+part "boom/fighter-tube-3" {
+  name "Fighter boom: tube 3"; category utility
+  description "Slides 0.8625 m out of tube 2."
+  spec mass_kg=5
+  use tube bore=43mm r=52mm z0=0.174m z1=1.210m ring=40mm lip=6mm mark=0.3425m
+}
+part "boom/fighter-tube-4" {
+  name "Fighter boom: tube 4"; category utility
+  description "Slides 0.8625 m out of tube 3."
+  spec mass_kg=4
+  use tube bore=34mm r=43mm z0=0.186m z1=1.235m ring=40mm lip=6mm mark=0.3675m
+}
+part "boom/fighter-tube-5" {
+  name "Fighter boom: last tube"; category utility
+  description "Slides 0.8625 m out of tube 4; carries the tip pivot."
+  spec mass_kg=3
+  use last-tube r=34mm z0=0.198m z1=1.260m ring=40mm lip=6mm mark=0.3925m tip=1.365m
+  socket tip type="boom.tip" at=(0, 0, 1.365m)
+}

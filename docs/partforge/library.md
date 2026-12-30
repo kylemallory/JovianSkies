@@ -55,6 +55,20 @@ About the Z axis. Radii are to the *corners* of the hull's section: `sides` says
 
 Materials: `TrimYellow TrimCyan TrimOrange RibDark HullPad WorkLight`.
 
+## `boom.forge`: the resupply boom
+
++Z runs along the boom. Each pivot is a `cross` between two `fork`s, with both axes through the origin. `s=1` is the fighter's size.
+
+| Component | What | Params |
+|---|---|---|
+| `fork` | two prongs above and below the pivot. Turn it `(0, 180, 90)` for the other half | `s` (1), `back` (s x 115mm) |
+| `cross` | the pivot's cross | `s` (1) |
+| `tube` | a telescoping tube with its collar | `r` (70mm), `bore` (61mm: the next tube), `z0` (0), `z1` (1m), `ring` (40mm), `lip` (6mm), `mark` (0: no painted band), `sides` (16) |
+| `mount`, `stow-arm`, `head`, `last-tube`, `tip-fork` | the boom's own pieces | see the file |
+| `coupling` | the magnetic coupling | |
+
+Materials: `BoomTube BoomCollar BoomFork BoomPin BoomMark BoomMagnet`.
+
 ## `weapons.forge`: finishes for guns
 
 `bar`: a straight bar along Z. Params: `z0` (0), `z1` (1m), `x`, `y` (0), `w`, `h` (20mm), `chamfer` (0), `metal` (GunDark).

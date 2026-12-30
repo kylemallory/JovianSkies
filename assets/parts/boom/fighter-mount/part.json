@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/fighter-mount",
+  "name": "Fighter boom: mount",
+  "category": "utility",
+  "attach": "fuel.probe",
+  "description": "Base plate and stowing hinge. The hull is at y = 0 and the boom points along +Z.",
+  "specs": {"mass_kg": 12},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "stow", "type": "boom.stow", "pos": [0, 0.2, 0]}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/fighter-tube-5",
+  "name": "Fighter boom: last tube",
+  "category": "utility",
+  "description": "Slides 0.8625 m out of tube 4; carries the tip pivot.",
+  "specs": {"mass_kg": 3},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "tip", "type": "boom.tip", "pos": [0, 0, 1.365]}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/supplier-cross",
+  "name": "Supplier boom: base pivot",
+  "category": "utility",
+  "attach": "boom.pivot",
+  "description": "The base pivot's cross: turns about Y in the stowing arm.",
+  "specs": {"mass_kg": 15},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

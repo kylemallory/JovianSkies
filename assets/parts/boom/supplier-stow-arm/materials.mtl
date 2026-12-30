@@ -1,0 +1,21 @@
+# Materials of boom/supplier-stow-arm. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl BoomFork
+Kd 0.1087 0.1247 0.1480
+Ks 0.5 0.5 0.5
+Ns 336.4
+Ke 0.0000 0.0000 0.0000
+Pr 0.42
+Pm 0.55
+d 1
+illum 2
+
+newmtl BoomPin
+Kd 0.4045 0.4313 0.4647
+Ks 0.5 0.5 0.5
+Ns 640.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.2
+Pm 0.95
+d 1
+illum 2
