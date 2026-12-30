@@ -2,6 +2,7 @@
 material GunArmor  color="#4a5058" metal=0.45 rough=0.5
 material GunDark   color="#1b1e22" metal=0.35 rough=0.65
 material GunEdge   color="#9aa0a8" metal=0.85 rough=0.34
+material GunSteel  color="#343a42" metal=0.8  rough=0.38
 material GunCoil   color="#a5562a" metal=0.8  rough=0.36
 material GunMark   color="#b8922a" metal=0.1  rough=0.6
 material PlasmaCore color="#06090c" metal=0 rough=0.5 emissive="#58c8ff" glow=0.8
