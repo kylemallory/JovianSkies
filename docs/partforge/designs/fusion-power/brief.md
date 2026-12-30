@@ -53,7 +53,7 @@
 
 ## Budget
 
-About 1,500 triangles for a core with its nozzle, to be confirmed. Spend them on the core.
+Kyle: about 1,200 triangles for any ship part, more for key ones like the core. Spend them on the core.
 
 ## Decision log
 

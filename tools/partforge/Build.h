@@ -50,6 +50,7 @@ struct PartModel {
     std::vector<std::pair<QString, Value>> specs;   // a number, a vector or text
     int budget = 0;                      // most triangles the whole part may have; 0: whatever the tolerances need
     double density = 1;                  // scales every surface's triangles, about in proportion: bodies' tolerances, turns' and lofts' sides
+    bool solid = false;                  // leave out what can't be seen from outside: see dropHidden
     int fixedTriangles() const;          // in skins and screens
     double facet = 0;                    // 0: smooth, as drawn. 1: flat facets and chamfers
     struct Slider { QString param; double min = 0, max = 1, step = 0, value = 0; };
@@ -70,6 +71,7 @@ struct BuildInputs {
     double density = 0;                  // instead of the part's own; 0: as the part says
     double facet = -1;                   // likewise, 0 to 1; -1: as the part says
     int budget = -1;                     // likewise for its triangle budget; -1: as the part says
+    int solid = -1;                      // likewise, 0 or 1
 };
 
 class Program {
@@ -100,10 +102,11 @@ struct Built {
     std::map<QString, MeshData> geo[3];
     struct Stat { QString name; int triangles = 0, dense = 0, open = 0; double deviation = 0, tolerance = 0, detail = 0; };
     std::vector<Stat> stats;
-    int triangles = 0;
+    int triangles = 0, hidden = 0;       // hidden: how many were left out
     QVector3D lo, hi;
 };
 Built meshPart(const PartModel& p);             // the budget reaches bodies only
+int dropHidden(Built& b, bool quick = false);   // quick: for a count, a few too many. Removes triangles that can't be seen from anywhere outside; returns how many
 Built buildPart(const Program& p, const QString& id);   // the whole job: if bodies can't meet the budget, turns, lofts and blocks give up detail too
 
 } // namespace forge

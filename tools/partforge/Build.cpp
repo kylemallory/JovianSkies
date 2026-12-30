@@ -141,6 +141,7 @@ public:
         block(c.body.kids, x);
         out.budget = int(std::lround(out.budget * out.density));   // the part's own figure is for density 1
         if (prog_->in_.budget >= 0) out.budget = prog_->in_.budget;
+        if (prog_->in_.solid >= 0) out.solid = prog_->in_.solid;
         for (const JointRec& j : joints) out.joints.push_back({j.name, j.type, j.value, j.lo, j.hi});
         for (const auto& [n, a] : anchors) out.anchors[n] = a.pos;
     }
@@ -336,7 +337,7 @@ private:
             iks.push_back(k);
             return;
         }
-        if (QStringList{"name", "category", "attach", "description", "spec", "triangles", "density", "facet", "slider"}.contains(n)) {
+        if (QStringList{"name", "category", "attach", "description", "spec", "triangles", "density", "facet", "slider", "solid"}.contains(n)) {
             if (n == "density" || n == "facet") { a.value(0, "a number"); a.done(false); return; }   // read before anything else, in run()
             if (n == "slider") {
                 PartModel::Slider q;
@@ -352,6 +353,7 @@ private:
                 return;
             }
             if (n == "triangles") { const int v = int(a.value(0, "a number")); a.done(false); if (x.meta) out.budget = v; return; }
+            if (n == "solid") { const bool v = a.value(0, "0 or 1") != 0; a.done(false); if (x.meta) out.solid = v; return; }
             if (n == "spec") {
                 for (const auto& [k, e] : s.attrs) { const Value v = a.figure(k, e); if (x.meta) spec(k, v); }
                 a.done(false);
@@ -462,10 +464,11 @@ private:
             out.skins.push_back(std::move(k));
             return;
         }
-        // As drawn at density 1. A corner-section's sides stay a multiple of four, and nothing round goes below five
+        // As drawn at density 1. A corner-section's sides stay a multiple of four. So do the sides of anything round that has a
+        // multiple of four (or of two): otherwise two halves, one the other's mirror image, no longer meet corner to corner
         int sides = std::clamp(int(a.num("sides", 12)), 3, 96);
         if (const double dense = out.density * coarse; a.num("fixed", 0) == 0 && dense != 1) {
-            const int unit = a.has("corner") ? 4 : 1, least = std::min(sides, a.has("corner") ? 8 : 5);
+            const int unit = a.has("corner") || sides % 4 == 0 ? 4 : sides % 2 == 0 ? 2 : 1, least = std::min(sides, unit == 4 ? 8 : unit == 2 ? 6 : 5);
             sides = std::clamp(int(std::lround(sides * dense / unit)) * unit, least, 192);
         }
         const bool inside = a.num("inside", 0) != 0;   // seen from within: a well, a duct, a nozzle's bore
@@ -473,6 +476,7 @@ private:
             const bool smooth = a.num("smooth", 0) != 0, open = a.num("open", 0) != 0, flat = a.num("flat", 0) != 0;
             const double arc = std::clamp(a.num("arc", 45), 5.0, 90.0), crease = creaseOf(a.num("crease", 50), a.num("facet", out.facet));
             const int steps = std::clamp(int(a.num("steps", 3)), 1, 32);
+            if (a.num("half", 0) != 0) k.frame = k.frame * Xf::turn(axisTurn({0, 0, 1}, 180.0 / sides));   // a flat faces +X and +Y, however many sides it ends up with
             a.done(true);
             std::vector<OutlinePoint> pts;
             c.points = &pts;
@@ -847,20 +851,49 @@ Built meshPart(const PartModel& p) {
 }
 
 Built buildPart(const Program& p, const QString& id) {
-    Built b = meshPart(p.build(id));
-    const int budget = b.part.budget, bodies = b.triangles - b.part.fixedTriangles();
+    // One try, with hidden triangles gone if the part asks for it
+    const auto attempt = [](PartModel m, bool quick) {
+        const int budget = m.budget;
+        if (m.solid) m.budget = 0;   // bodies mustn't give up detail for triangles that are about to go
+        Built b = meshPart(m);
+        if (!m.solid) return b;
+        const int before = b.triangles;
+        b.hidden = dropHidden(b, quick);
+        if (budget > 0 && b.triangles > budget && !m.bodies.empty()) {
+            m.budget = int(double(budget) * before / std::max(1, b.triangles));
+            b = meshPart(m);
+            b.hidden = dropHidden(b, quick);
+        }
+        b.part.budget = budget;
+        b.part.warnings = m.warnings;
+        if (budget > 0 && b.triangles > budget) b.part.warnings.push_back(QString("over the triangle budget: %1, asked for %2. This is as coarse as it goes: to go lower, leave things out").arg(b.triangles).arg(budget));
+        return b;
+    };
+    static constexpr double kCoarse[] = {0.85, 0.7, 0.6, 0.5, 0.42, 0.35, 0.28, 0.22, 0.16, 0.1};
+    Built b = attempt(p.build(id), false);
+    const int budget = b.part.budget;
     if (budget <= 0 || b.triangles <= budget) return b;
-    // The bodies have given what they can. Building the model again is quick (it is the meshing that takes time), so look for the
-    // finest skins that fit
-    PartModel m, best = b.part;
-    int least = b.part.fixedTriangles();
-    for (double coarse : {0.85, 0.7, 0.6, 0.5, 0.42, 0.35, 0.28, 0.22, 0.16, 0.1}) {
-        m = p.build(id, coarse);
-        const int n = m.fixedTriangles();
-        if (n < least) { least = n; best = m; }
-        if (n + bodies <= budget) break;
+    // The bodies have given what they can: look for the finest skins that fit. Building the model again is quick. Meshing and
+    // looking for hidden triangles take longer, so without them the count is worked out first
+    const int fixed = b.part.fixedTriangles(), bodies = b.triangles - fixed;
+    if (b.part.solid) {
+        for (double coarse : kCoarse) {
+            if (coarse != kCoarse[std::size(kCoarse) - 1] && attempt(p.build(id, coarse), true).triangles > budget) continue;   // a quick look first
+            Built c = attempt(p.build(id, coarse), false);
+            if (c.triangles < b.triangles) b = std::move(c);
+            if (b.triangles <= budget) break;
+        }
+        return b;
     }
-    return least < b.part.fixedTriangles() ? meshPart(best) : b;
+    PartModel best = b.part;
+    int least = fixed;
+    for (double coarse : kCoarse) {
+        PartModel m = p.build(id, coarse);
+        const int n = m.fixedTriangles();
+        if (n < least) { least = n; best = std::move(m); }
+        if (least + bodies <= budget) break;
+    }
+    return least < fixed ? meshPart(best) : b;
 }
 
 } // namespace forge

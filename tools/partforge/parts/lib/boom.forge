@@ -13,7 +13,7 @@ material BoomMagnet color="#04090d" metal=0 rough=0.5 emissive="#7ad6ff" glow=1.
 # too small to see from the cockpit. An eight-sided `ring` has a flat on top.
 component ring {   # a band of the boom's outside, from radius r0 at z0 to r1 at z1
   param r0=60mm z0=0 r1=60mm z1=10mm sides=8 metal=BoomDark
-  turn (metal) name="ring" sides=(sides) flat=1 rot=(0, 0, 180 / sides) open=1 { point (r0) (z0); point (r1) (z1) }
+  turn (metal) name="ring" sides=(sides) flat=1 half=1 open=1 { point (r0) (z0); point (r1) (z1) }
 }
 # A plate with a rounded end: half of a hinge, seen from the side. The round end is about the origin, the square one at z = -to
 component lug {

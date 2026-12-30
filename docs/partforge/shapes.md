@@ -25,6 +25,7 @@ An outline turned about Z.
 | `sides=` | 12 | 3 to 96 |
 | `open=1` | 0 | don't join the last point to the first |
 | `flat=1` | 0 | flat sides, as on a hex nut |
+| `half=1` | 0 | starts half a side round, so that flats face +X and +Y when `sides` is a multiple of four |
 | `inside=1` | 0 | faces inward: a bore, a well, a nozzle |
 | `smooth=1`, `steps=` | 0, 3 | a curve through the points, `steps` pieces to a span |
 | `arc=` | 45 | degrees per piece at a point with `round=` |

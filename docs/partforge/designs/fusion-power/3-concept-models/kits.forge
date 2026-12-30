@@ -17,8 +17,8 @@ component pipe {   # a straight pipe between two points
   loft (metal) name=pipe sides=10 steps=1 { key at=(a) size=(r); key at=(b) size=(r) }
 }
 component hoop {   # a pipe bent into a ring round the axis
-  param at_r=1m r=30mm metal=Foil s=40
-  turn (metal) name=hoop sides=(s) { point (at_r + r) 0; point (at_r + r * 0.7) (r * 0.7); point (at_r) (r); point (at_r - r * 0.7) (r * 0.7); point (at_r - r) 0; point (at_r - r * 0.7) (-r * 0.7); point (at_r) (-r); point (at_r + r * 0.7) (-r * 0.7) }
+  param at_r=1m r=30mm metal=Foil s=48
+  turn (metal) name=hoop sides=(s) half=1 { point (at_r + r) 0; point (at_r + r * 0.7) (r * 0.7); point (at_r) (r); point (at_r - r * 0.7) (r * 0.7); point (at_r - r) 0; point (at_r - r * 0.7) (-r * 0.7); point (at_r) (-r); point (at_r + r * 0.7) (-r * 0.7) }
 }
 component magnet {   # an armoured ring with its copper winding showing in a groove round it
   param rin=0.5m rout=0.8m half=0.1m s=24
@@ -179,7 +179,7 @@ component drum {   # 2.6 m across, ports at z = +-0.55 m. Its service pack is on
   } } }
   if (apart == 0) { use drive-band s=(s) r0=1.17m z0=-60mm r1=1.17m z1=60mm metal=DrivePlasma }     # narrow windows
   if (apart > 0) {
-    turn DrivePlasma name=plasma sides=(s) smooth=1 { point 1.02m 0; point 0.98m 0.17m; point 0.84m 0.22m; point 0.72m 0.13m; point 0.69m 0; point 0.72m -0.13m; point 0.84m -0.22m; point 0.98m -0.17m }
+    turn DrivePlasma name=plasma sides=(s) half=1 smooth=1 { point 1.02m 0; point 0.98m 0.17m; point 0.84m 0.22m; point 0.72m 0.13m; point 0.69m 0; point 0.72m -0.13m; point 0.84m -0.22m; point 0.98m -0.17m }
     use drive-band s=32 r0=0.38m z0=-0.42m r1=0.38m z1=0.42m metal=BoomTube
   }
   repeat (n) as=i { group rot=(0, 0, (i + 0.5) * 360 / n) {     # the ring magnets

@@ -8,6 +8,7 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 - New parts are designed as blocks for new ships with their own design language, not around the existing ships. Blocks are assembled first, then a hull is designed to enclose them.
 - Parts go through stages, with a choice by the user at each: overview, how it works (its place in the ship, then its sub-components), conceptual mockup, refined mockup, final build. The process is the `part-design` skill; each design is kept in `docs/partforge/designs/`.
+- Triangle budget: about 1,200 for a ship part; key components, such as a fusion core, may have more.
 - Features with no use in space (nose cones, streamlining) are dropped. A power source need not be joined to its nozzle.
 
 ### 2026-12-30: Refuelling 2b: telescoping booms that couple magnetically, and close-quarters flight aids (user)

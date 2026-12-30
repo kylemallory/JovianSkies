@@ -10,8 +10,8 @@
 
 namespace forge {
 
-// What the sliders have changed: 0 density, -1 facet and -1 budget mean the part's own.
-struct Tuning { double density = 0, facet = -1; int budget = -1; std::map<QString, double> set; };
+// What the sliders have changed: 0 density, -1 facet, -1 budget and -1 solid mean the part's own.
+struct Tuning { double density = 0, facet = -1; int budget = -1, solid = -1; std::map<QString, double> set; };
 
 // The preview: the contact sheet on screen, re-made when a source file changes. Nothing is written until it is approved:
 // P saves the sheet as a PNG, Enter exports the part.
@@ -38,8 +38,8 @@ private:
     void drawn(const QImage& sheet);
     void act(int button);
     QRect button(int i) const;
-    // Sliders: triangle density, triangle budget, smooth to faceted, then whatever params the part offers (`slider` in its definition)
-    static constexpr int kOwn = 3;
+    // Sliders: triangle density, triangle budget, smooth to faceted, solid (hidden triangles left out), then whatever params the part offers (`slider` in its definition)
+    static constexpr int kOwn = 4;
     int sliderCount() const { return kOwn + int(built_.part.sliders.size()); }
     QRect track(int i) const;
     double sliderAt(int i) const;                  // 0..1

@@ -86,8 +86,8 @@ flight model reads (`docs/ship-parts.md`), and what comparable parts weigh and g
    only works if the blocks agree. Say too what a hull must leave clear: exhaust, heat, access, swing.
 6. **Fixed or free?** Separate true limits (what the flight model reads, principles in AGENTS.md) from habits (an old part's size,
    its mounting place, being one object).
-7. **Budget.** Triangles for the whole assembly as it would be used, and where to spend them. Roughly 1,000 to 1,500 has suited
-   a large part. Ask early: it decides how round things are.
+7. **Budget.** Triangles: **about 1,200 for a ship part** (the user's figure), and more for a key part that is a ship's centrepiece,
+   agreed with the user. Say where they will be spent. It decides how round things are.
 
 ### Arrangements
 
@@ -168,7 +168,8 @@ exhaust. If the pilot would see it, look from where the cockpit would be.
 
 ## Stage 5: final build
 
-Finish **one** size of **one** variant within the triangle budget. Spend triangles where the function shows: the thing that glows,
+Finish **one** size of **one** variant within the triangle budget. Set `solid 1`, which leaves out triangles buried inside the part, and look
+at it from several sides with it on and off. Spend triangles where the function shows: the thing that glows,
 moves, grips or connects. Leave broad surfaces plain. Reuse the components and finishes in `tools/partforge/parts/lib/`, so ships look
 like one technology. Compare it with the breakdown and the brief's inheritance check: detail tends to bring back habits. Show the
 sheet, a picture in an assembly, and the triangle count against the budget.

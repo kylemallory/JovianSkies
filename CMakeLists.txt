@@ -104,6 +104,7 @@ if(SJ_BUILD_APP)
     tools/partforge/Field.cpp
     tools/partforge/Mesher.cpp
     tools/partforge/Skin.cpp
+    tools/partforge/Hidden.cpp
     tools/partforge/Build.cpp
     tools/partforge/Export.cpp
     tools/partforge/Preview.cpp

@@ -136,6 +136,30 @@ static void testSkins() {
     CHECK(!meshPart(model("part \"t/p\" { triangles 5; turn Hull { point 0 0; point 30mm 0; point 0 50mm } }")).part.warnings.isEmpty());
 }
 
+// Two halves, one turned round to face the other, meet corner to corner at any density
+static void testHalves() {
+    for (int sides : {48, 40, 24, 10}) for (double d : {0.9, 0.6, 0.35, 0.28, 0.22, 0.16, 0.1}) for (int half : {0, 1}) {
+        BuildInputs in; in.density = d;
+        const Built b = meshPart(model(QString("part \"t/p\" { repeat 2 as=k { group rot=(0, k * 180, 0) { turn Hull sides=%1 open=1 half=%2 { point 1 0; point 1 1 } } } }").arg(sides).arg(half).toUtf8(), in));
+        std::vector<QVector3D> front, back;   // the corners each half has on the seam, z = 0
+        const MeshData& m = b.geo[0].at("Hull");
+        for (size_t i = 0, n = m.data.size() / 2; i < m.data.size(); i += 8) if (std::fabs(m.data[i + 2]) < 1e-5f) (i < n ? front : back).push_back({m.data[i], m.data[i + 1], 0});
+        CHECK(!front.empty() && front.size() == back.size());
+        for (const QVector3D& p : front) CHECK(std::any_of(back.begin(), back.end(), [&](const QVector3D& q) { return (p - q).length() < 1e-4f; }));
+    }
+}
+
+// `solid 1` leaves out what can't be seen from outside, and nothing else
+static void testHidden() {
+    const auto count = [](const QByteArray& shapes) { Built b = meshPart(model("part \"t/p\" { " + shapes + " }")); const int all = b.triangles, gone = dropHidden(b); CHECK(b.triangles == all - gone); return gone; };
+    CHECK(count("block Hull size=(1, 1, 1)") == 0);
+    CHECK(count("block Hull size=(1, 1, 1); block Gold size=(0.5, 0.5, 0.5)") == 12);                       // buried
+    CHECK(count("block Hull size=(1, 1, 1); block Gold size=(0.2, 0.2, 0.4) at=(0, 0, 0.6)") == 2);         // half sunk: its foot
+    CHECK(count("block Glass size=(1, 1, 1); block Gold size=(0.5, 0.5, 0.5)") == 0);                       // seen through glass
+    CHECK(count("turn Hull sides=16 open=1 { point 0.5 0; point 0.5 1 }; block Gold size=(0.2, 0.2, 0.2) at=(0, 0, 0.5)") == 0);   // down an open tube
+    CHECK(count("mirror z { group at=(0, 0, 0.501) { block Hull size=(1, 1, 1) } }") == 0);                 // a 2 mm gap shows a sliver
+}
+
 // One figure tunes the triangles of every kind of surface, and outside settings replace the part's own
 static void testDensity() {
     const QByteArray t = "part \"t/p\" { density 1; triangles 100000; param r=50mm; slider \"r\" min=10mm max=90mm; body Hull detail=2mm tolerance=0.3mm { sphere r=(r) }\n"
@@ -252,7 +276,7 @@ int main(int argc, char** argv) {
     QTemporaryDir d; dir = &d;
     const QString only = argc > 1 ? argv[1] : "";
     try {
-        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testDensity(); testFacets(); testScreen(); testJoints(); testExport(); }
+        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testHalves(); testHidden(); testDensity(); testFacets(); testScreen(); testJoints(); testExport(); }
         if (only != "units") testParts();
     } catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++failures; }
     std::printf(failures ? "%d failure(s)\n" : "forge tests OK\n", failures);
