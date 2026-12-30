@@ -220,6 +220,9 @@ public:
     int addDrone(const Vec3& pos, const Vec3& vel, const Vec3& look);
     // Host: a drone tanker of hull tankerHull at pos (nose toward look). Returns its id, or -1 without a hull.
     int addTanker(const Vec3& pos, const Vec3& vel, const Vec3& look, bool depot = false);
+    // Testing and staging: a tanker (or depot) placed so its presented coupling faces our boom's, out, d metres ahead of it,
+    // turned rollDeg off a petal match, moving with us. Needs a boom. Returns its id, or -1.
+    int addTankerAtCoupling(double d, bool depot, double rollDeg);
     // Refuelling (receiver side, our ship): the refuel key. Asks for a link to the nearest supplier, or ends ours.
     // Returns what happened, for a toast: "linking", "released", or why it can't ("no supplier in range", ...).
     std::string refuelToggle();

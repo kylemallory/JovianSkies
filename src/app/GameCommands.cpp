@@ -526,9 +526,18 @@ void GameWindow::registerCommands() {
                  }).flags = sj::cmd::Flight;
     c.addCommand("refuel", "", "Old name for \"resupply toggle\".", [this](const QStringList&) {
         return cmd_.execute("resupply toggle"); }).flags = sj::cmd::Flight;
-    c.addCommand("refuel.tanker", "[metres] [depot]", "Testing, solo or host: a drone tanker (or with \"depot\", a depot) this far ahead (default 300 m), moving with us.",
+    c.addCommand("refuel.tanker", "[metres] [depot] [coupling [roll]]", "Testing, solo or host: a drone tanker (or with \"depot\", a depot) this far ahead (default 300 m), moving with us. "
+                 "With \"coupling\": placed so its coupling faces our boom's (out) this far ahead of it, turned roll degrees.",
                  [this](const QStringList& a) {
                      if (!world_.authority) return QString("error: only the host places tankers");
+                     if (a.contains("coupling")) {
+                         const int ci = int(a.indexOf("coupling"));
+                         const double d = a.isEmpty() || a[0] == "coupling" || a[0] == "depot" ? 2.0 : std::clamp(a[0].toDouble(), 0.2, 50.0);
+                         const int id = world_.addTankerAtCoupling(d, a.contains("depot"), a.value(ci + 1).toDouble());
+                         if (id < 0) return QString("error: needs a boom on our hull and on the supplier");
+                         qInfo("refuel: %s %d placed, its coupling %.1f m from our boom's", a.contains("depot") ? "depot" : "tanker", id, d);
+                         return QString("supplier %1, coupling %2 m ahead of ours").arg(id).arg(d, 0, 'f', 1);
+                     }
                      const double d = a.isEmpty() ? 300 : std::clamp(a[0].toDouble(), 15.0, 20000.0);
                      const bool depot = a.value(1) == "depot";
                      const sj::Vec3 fwd = world_.ship.bodyForward();
@@ -579,6 +588,13 @@ void GameWindow::registerCommands() {
     c.addCommand("view.zoom", "<degrees>", "Change the current view's field of view by this much (negative zooms in).", [this](const QStringList& a) {
         const double d = a.value(0, "-5").toDouble();
         return cmd_.execute(QString("inc %1 %2").arg(cockpit_ ? "video.fov_cockpit" : "video.fov_chase").arg(d));
+    });
+    c.addCommand("view.orbit", "<yaw> <pitch> [dist]", "Swing the chase camera round the ship: degrees of yaw and pitch, and metres away (testing and shots).",
+                 [this](const QStringList& a) {
+        if (a.size() < 2) return QString("usage: view.orbit <yaw> <pitch> [dist]");
+        orbitYaw_ = a[0].toDouble() * sj::kDeg; orbitPitch_ = a[1].toDouble() * sj::kDeg;
+        if (a.size() > 2) chaseDist_ = std::clamp(a[2].toDouble(), 2.0, 2000.0);
+        return QString();
     });
     c.addCommand("view.home", "", "Reset the chase camera (and the hangar turntable).", [this](const QStringList&) {
         orbitYaw_ = orbitPitch_ = 0;

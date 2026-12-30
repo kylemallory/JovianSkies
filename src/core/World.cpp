@@ -346,6 +346,27 @@ int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir, bool
 }
 
 
+int World::addTankerAtCoupling(double d, bool depot, double rollDeg) {
+    if (!hasBoom()) return -1;
+    const ShipSpec* hull = depot ? depotHull : tankerHull;
+    if (!hull || !hull->boom.present()) return -1;
+    const Frame out = boomFace(ship.spec->boom, ship.spec->boom.out);
+    const Vec3 myFace = ship.pointWorld(out.p), fwd = ship.q.rotate(out.q.rotate({0, 0, 1}));
+    const Quat want = ship.q * out.q * Quat::fromAxisAngle({0, 1, 0}, kPi) * Quat::fromAxisAngle({0, 0, 1}, rollDeg * kDeg);
+    const int id = addTanker(myFace + fwd * 30.0, ship.vel, fwd, depot);
+    if (id < 0) return -1;
+    for (Tanker& t : tankers) {
+        if (t.id != id) continue;
+        t.boom = 1;
+        const Frame tf = boomFace(hull->boom, hull->boom.out);
+        t.ship.q = t.ship.qPod = want * tf.q.conj();
+        t.ship.pos = t.ship.pos + (myFace + fwd * d) - t.ship.pointWorld(tf.p);
+        t.ship.vel = ship.vel;
+        t.ship.w = {};
+    }
+    return id;
+}
+
 Vec3 World::SupplierView::portBody(int k) const {
     if (spec->boom.present() && k == spec->boom.port) return boomFace(spec->boom, ch).p;
     return spec->ports[size_t(k)].pos;

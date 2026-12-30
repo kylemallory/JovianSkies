@@ -4,6 +4,17 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: The boom as built (refuelling 2b, first cut)
+
+- **The core copies the boom's joint chain from the assembly,** so its coupling is exactly where the mesh draws it; a damped least-squares solver aims it from where it is (so a swivel near straight never spins).
+- **Out is not fully extended:** a fighter's boom goes out at 0.8 of its telescope (about 4.3 m on the Metis), leaving travel both ways for the magnets to reach.
+- **Only the receiving boom moves to meet:** the supplier presents its coupling and holds it; ours swivels, bends, telescopes and rolls. A supplier that also gives way can come later.
+- **Capture:** inside 1 m and under 0.5 m/s; the magnets close the gap at 0.25 m/s while the coupling rolls to the nearest petal match, and lock at 0.1 m when the roll is within 1°.
+- **Locked:** the link holds after the request is filled (and flows again when there's room); the booms take up the motion, and a stiff spring takes what they can't, breaking away past 0.4 m of strain held 0.5 s (0.8 m at once).
+- **After a break or a pull-out:** the boom holds its pose until the ships are more than 1 m apart for 3 s, then straightens back out. `retract` lets go and stows at once.
+- **Only the Metis, Carme and depot have booms so far;** the other hulls keep the probe and line until their mounts are fitted. A player's Carme keeps its probe to receive (its boom supplies).
+- **Words:** everything the player reads or hears says resupply (Kyle: "resupply, not refuel, or fuel").
+
 ### 2026-12-30: One resupply command, for every inventory (user)
 
 - **`resupply extend|retract|request [...]|give [...]|ack|nak`** is the whole interface, for the boom and for agreeing what moves (Kyle's suggestion). `toggle` was added so one key (L) can reach out and let go. `refuel` stays as the old name for `resupply toggle`.

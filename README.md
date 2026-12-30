@@ -45,10 +45,12 @@ Keyboard and mouse. Press **F1** in the game for the controls and a legend of ev
   (`MWHEELUP`, `MWHEELDOWN`, and a second wheel's `MWHEELLEFT`, `MWHEELRIGHT`), with modifiers if you like (`CTRL+T`).
 - **Binding keys:** in the menu's Keys tab, pick an action and press what you want (a key, mouse button, wheel or
   combination), then confirm. In the console, `bind <command>` does the same; `bind <key> <command>` still works.
-- **Resupply:** lock a tanker or the depot (`target.next neutral`), fly to its drogue (marked, with range and speed from
-  your probe), and press **L** (`resupply toggle`). Hold within reach and under 0.5 m/s for 3 s and the line links. It
-  carries water, coilgun rounds and oxygen; `resupply request water 2000 rounds` asks for only those (amounts optional),
-  and `resupply retract` lets go.
+- **Resupply:** lock a tanker or the depot (`target.next neutral`) and press **L** (`resupply toggle`): the Metis puts its
+  boom out straight ahead. Fly its coupling to the supplier's (marked, with range and speed): inside 1 m and under
+  0.5 m/s the magnets take hold, pull the two together, turn the coupling to fit, and lock. The line carries water,
+  coilgun rounds and oxygen and stays locked until you press **L** again (or pull it apart). `resupply request water 2000
+  rounds` asks for only those (amounts optional). Hulls without a boom yet ask for a line and link after 3 s within reach
+  and under 0.5 m/s.
 - **Flying close:** **X** toggles relative dampeners: with a target locked you hold still against it, and thrust moves
   you relative to it. Within 500 m of a locked target, taps on the thrusters are fine nudges and longer holds ramp up to a
   gentle cap (`ship.proximity_assist`). The thrust limit (`ship.thrust_limit`, the second wheel or **[** **]**) shows on
