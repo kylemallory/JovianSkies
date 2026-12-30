@@ -1,0 +1,208 @@
+# Fusion power: concept models of the three kits (drums, spindles, bricks), loose and built up. For choosing a direction only:
+# not game parts, no triangle budget. Sizes are those of ../2-outlines. +Z is forward; the exhaust leaves along -Z.
+#   ./build/sj_partforge preview docs/partforge/designs/fusion-power/2b-concept-models/kits.forge --part concept/drums-big
+import "../../../../../tools/partforge/parts/lib/drive.forge"
+
+# ---- What all three kits share ----
+
+material Suit color="#d9a441" metal=0 rough=0.7
+
+# The plasma port, 0.8 m across, on every block. Its face is at z = 0 and looks along +Z
+component port {
+  param s=24
+  use drive-band s=(s) r0=0.50m z0=-0.12m r1=0.50m z1=0 metal=HullLight
+  use drive-band s=(s) r0=0.50m z0=0 r1=0.42m z1=0
+  use drive-band s=(s) r0=0.42m z0=0 r1=0.36m z1=0 metal=BoomField
+  use drive-band s=(s) r0=0.36m z0=0 r1=0.36m z1=-70mm metal=DriveCoil
+  use drive-band s=(s) r0=0.36m z0=-50mm r1=0 z1=-20mm metal=BoomTube      # an iris, shut until something is joined on
+  repeat 6 as=i { group rot=(0, 0, i * 60) { block BoomShell name=blade size=(26mm, 0.31m, 24mm) at=(0.13m, 0.09m, -34mm) rot=(0, 5, 0) } }
+  repeat 6 as=i { group rot=(0, 0, i * 60) { block BoomDark name=latch size=(70mm, 0.16m, 0.13m) at=(0.51m, 0, -65mm) chamfer=15mm } }
+}
+# A magnet: an armoured ring with a copper winding showing in a groove round it
+component magnet {
+  param rin=0.5m rout=0.8m half=0.1m s=24
+  use drive-band s=(s) r0=(rin) z0=(-half) r1=(rout - 30mm) z1=(-half)
+  use drive-band s=(s) r0=(rout - 30mm) z0=(-half) r1=(rout) z1=(-half + 30mm) metal=HullLight
+  use drive-band s=(s) r0=(rout) z0=(-half + 30mm) r1=(rout) z1=(-half * 0.35) metal=HullLight
+  use drive-band s=(s) r0=(rout - 12mm) z0=(-half * 0.35) r1=(rout - 12mm) z1=(half * 0.35) metal=DriveCoil
+  use drive-band s=(s) r0=(rout) z0=(half * 0.35) r1=(rout) z1=(half - 30mm) metal=HullLight
+  use drive-band s=(s) r0=(rout) z0=(half - 30mm) r1=(rout - 30mm) z1=(half) metal=HullLight
+  use drive-band s=(s) r0=(rout - 30mm) z0=(half) r1=(rin) z1=(half)
+}
+# The magnetic nozzle: rings on struts. Its port is at z = 0, looking forward. `len` long, `rt` at the throat, `rm` at the mouth
+component nozzle {
+  param len=1.8m rt=0.47m rm=1.2m n=3 struts=6 s=24
+  use port
+  use drive-band s=(s) r0=(rt + 80mm) z0=-0.30m r1=0.46m z1=-0.10m
+  use drive-band s=(s) r0=(rt - 60mm) z0=-0.34m r1=0 z1=-0.20m metal=BoomDark
+  use drive-band s=(s) r0=0 z0=-0.30m r1=(rt - 40mm) z1=-0.36m metal=DrivePlasma
+  repeat (n) as=i {
+    let u=(i / (n - 1))
+    let r=(lerp(rt, rm, u))
+    let w=(0.10m + 60mm * u)
+    use field-coil s=(s) rin=(r - w * 0.7) rout=(r + w * 0.3) z0=(-0.34m - (len - 0.34m) * u) z1=(-0.34m - (len - 0.34m) * u + 0.13m + 80mm * u) outside=HullLight
+  }
+  repeat (struts) as=i { group rot=(0, 0, (i + 0.5) * 360 / struts) {
+    loft BoomTube name=strut sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) {
+      key at=(rt + 50mm, 0, -0.18m) size=(80mm, 50mm)
+      key at=(lerp(rt, rm, 0.5) + 70mm, 0, -0.10m - len * 0.5) size=(55mm, 65mm)
+      key at=(rm + 40mm, 0, 0.10m - len) size=(40mm, 35mm)
+    }
+    block HullLight name=mount size=(0.16m, 0.22m, 0.26m) at=(rt + 0.12m, 0, -0.24m) chamfer=30mm    # the push goes into the frame here
+  } }
+}
+component small-nozzle { use nozzle }
+component big-nozzle { use nozzle len=3.2m rt=0.8m rm=2.4m n=5 struts=8 s=32 }
+# A duct, 2.5 m from port to port, centred
+component duct {
+  param s=24
+  use port at=(0, 0, 1.25m)
+  use port at=(0, 0, -1.25m) rot=(0, 180, 0)
+  use drive-band s=(s) r0=0.30m z0=-1.15m r1=0.30m z1=1.15m metal=DrivePlasma
+  repeat 6 as=i { group at=(0, 0, (i - 2.5) * 0.36m) { use magnet rin=0.29m rout=0.42m half=0.12m } }
+  repeat 3 as=i { group rot=(0, 0, 90 + i * 120) { block BoomTube name=rail size=(70mm, 0.12m, 2.3m) at=(0.43m, 0, 0) } }
+}
+# A pilot, 1.8 m, standing at the origin
+component pilot {
+  mirror x {
+    loft Suit name=leg sides=10 steps=2 { key at=(0.10m, 0.08m, 0) size=70mm; key at=(0.10m, 0.48m, 10mm) size=75mm; key at=(90mm, 0.90m, 0) size=95mm }
+    block Dark name=boot size=(0.12m, 0.12m, 0.30m) at=(0.10m, 60mm, 40mm) chamfer=25mm
+    loft Suit name=arm sides=10 steps=2 { key at=(0.22m, 1.42m, 0) size=75mm; key at=(0.29m, 1.12m, 0) size=58mm; key at=(0.30m, 0.82m, 60mm) size=48mm }
+  }
+  loft Suit name=torso sides=12 steps=2 cap=1 up=(0, 0, 1) { key at=(0, 0.85m, 0) size=(0.17m, 0.12m); key at=(0, 1.15m, 0) size=(0.17m, 0.13m); key at=(0, 1.46m, 0) size=(0.20m, 0.12m) }
+  block HullLight name=pack size=(0.32m, 0.46m, 0.16m) at=(0, 1.22m, -0.18m) chamfer=30mm
+  body HullLight detail=12mm { ellipsoid r=(0.135m, 0.155m, 0.15m) at=(0, 1.65m, 0); paint Glass { box size=(0.21m, 0.13m, 0.2m) at=(0, 1.66m, 0.13m) round=40mm } }
+}
+
+# ---- A. Drums: a flat ring of plasma ----
+
+component drum {   # 2.6 m across, ports at z = +-0.55 m
+  param s=48 n=12
+  use drive-band s=(s) r0=1.17m z0=-0.30m r1=1.17m z1=0.30m metal=DrivePlasma      # the plasma, through the open rim
+  repeat 2 as=k { group rot=(0, k * 180, 0) {
+    use drive-band s=(s) r0=1.17m z0=0.15m r1=1.25m z1=0.15m
+    use drive-band s=(s) r0=1.25m z0=0.15m r1=1.25m z1=0.32m metal=HullLight
+    use drive-band s=(s) r0=1.25m z0=0.32m r1=1.12m z1=0.43m metal=HullLight
+    use drive-band s=(s) r0=1.12m z0=0.43m r1=0.74m z1=0.43m metal=Hull
+    use drive-band s=(s) r0=0.74m z0=0.43m r1=0.70m z1=0.43m metal=BoomField
+    use drive-band s=(s) r0=0.70m z0=0.43m r1=0.48m z1=0.50m
+    use port at=(0, 0, 0.55m)
+    repeat (n) as=i { group rot=(0, 0, i * 360 / n) {
+      block HullLight name=arm size=(0.56m, 0.20m, 0.12m) at=(0.90m, 0, 0.465m) chamfer=25mm
+      block DriveCoil name=winding size=(0.40m, 0.26m, 60mm) at=(0.93m, 0, 0.445m)
+    } }
+  } }
+  repeat (n) as=i { group rot=(0, 0, i * 360 / n) {     # the coils close round the rim
+    block DriveCoil name=winding size=(80mm, 0.27m, 0.78m) at=(1.24m, 0, 0)
+    block HullLight name=clamp size=(0.12m, 0.20m, 0.94m) at=(1.24m, 0, 0) chamfer=35mm
+    block BoomField name=lamp size=(10mm, 50mm, 0.30m) at=(1.30m, 0, 0)
+  } }
+}
+component drum-junction {   # 2.8 m long, 1.6 m across: a port at each end, one above and one below
+  repeat 2 as=k { group rot=(0, k * 180, 0) {
+    use port at=(0, 0, 1.40m)
+    use drive-band s=8 r0=0.80m z0=1.14m r1=0.54m z1=1.32m
+    use drive-band s=8 r0=0.80m z0=0.62m r1=0.80m z1=1.14m metal=HullLight
+    use drive-band s=8 r0=0.80m z0=0.56m r1=0.80m z1=0.62m metal=BoomField
+  } }
+  use drive-band s=8 r0=0.80m z0=-0.56m r1=0.80m z1=0.56m metal=Hull
+  mirror y { group at=(0, 0.80m, 0) rot=(-90, 0, 0) { use port } }
+  mirror x { block DriveCoil name=winding size=(0.10m, 0.46m, 0.80m) at=(0.74m, 0, 0) chamfer=20mm; block HullLight name=cover size=(0.12m, 0.30m, 0.94m) at=(0.76m, 0, 0) chamfer=30mm }
+}
+
+# ---- B. Spindles: a bright column of plasma ----
+
+component spindle {   # 3.6 m long, 1.6 m across, ports at z = +-1.8 m
+  param s=32
+  use drive-band s=(s) r0=0.40m z0=-1.40m r1=0.40m z1=1.40m metal=DrivePlasma
+  repeat 2 as=k { group rot=(0, k * 180, 0) {
+    use port at=(0, 0, 1.80m)
+    use drive-band s=(s) r0=0.70m z0=1.62m r1=0.48m z1=1.72m
+    group at=(0, 0, 1.40m) { use magnet rin=0.38m rout=0.80m half=0.22m s=(s) }
+    use drive-band s=(s) r0=0.40m z0=1.10m r1=0.62m z1=1.18m
+  } }
+  repeat 5 as=i { group at=(0, 0, (i - 2) * 0.42m) { use magnet rin=0.38m rout=0.60m half=85mm s=(s) } }
+  repeat 4 as=i { group rot=(0, 0, 45 + i * 90) {
+    use spine r=0.58m z0=-1.24m z1=1.24m wide=90mm high=0.13m slope=0.14m
+    block BoomField name=lamp size=(10mm, 40mm, 0.5m) at=(0.71m, 0, 0)
+  } }
+}
+component collector {   # n cores, 1.77 m out from the axis, into one port. Their ports are at z = 1.2 m
+  param n=6 s=24
+  use port rot=(0, 180, 0)
+  turn Hull name=hub sides=32 open=1 { point 0.46m 0.08m; point 0.80m 0.30m; point 0.80m 0.62m; point 0.50m 0.86m; point 0 0.92m }
+  use drive-band s=32 r0=0.81m z0=0.42m r1=0.81m z1=0.50m metal=BoomField
+  repeat (n) as=i { group rot=(0, 0, (i + 0.5) * 360 / n) {
+    use port at=(1.77m, 0, 1.20m)
+    loft BoomTube name=branch sides=16 steps=5 up=(0, 1, 0) { key at=(0.45m, 0, 0.40m) size=0.30m; key at=(1.20m, 0, 0.56m) size=0.34m; key at=(1.72m, 0, 0.86m) size=0.38m; key at=(1.77m, 0, 1.12m) size=0.42m }
+    group at=(1.02m, 0, 0.50m) dir=(1, 0, 0.22) { use magnet rin=0.30m rout=0.43m half=80mm }
+    group at=(1.50m, 0, 0.70m) dir=(1, 0, 0.75) { use magnet rin=0.33m rout=0.46m half=80mm }
+  } }
+}
+
+# ---- C. Bricks: a round chamber where lasers burn one pellet after another, in a 2 m frame ----
+
+component brick-frame {   # a cube with its edges cut off, and a port on each side
+  repeat 4 as=i {
+    group rot=(0, 0, i * 90) { use brick-edge }
+    group rot=(i * 90, 0, 0) { group rot=(0, 90, 0) { use brick-edge } }
+    group rot=(0, i * 90, 0) { group rot=(90, 0, 0) { use brick-edge } }
+  }
+  repeat 4 as=i { group rot=(0, i * 90, 0) { group at=(0, 0, 1m) { use port } } }
+  mirror y { group at=(0, 1m, 0) rot=(-90, 0, 0) { use port } }
+}
+component brick-edge {
+  group rot=(0, 0, 45) {
+    block HullLight name=edge size=(0.10m, 0.34m, 1.26m) at=(1.14m, 0, 0) chamfer=30mm
+    block Hull name=inner size=(80mm, 0.20m, 1.36m) at=(1.07m, 0, 0)
+  }
+}
+component brick {
+  use brick-frame
+  turn Hull name=chamber sides=32 smooth=1 steps=3 { point 0 -0.80m; point 0.566m -0.566m; point 0.80m 0; point 0.566m 0.566m; point 0 0.80m }
+  repeat 3 as=k { group rot=(if(k == 1, 90, 0), if(k == 2, 90, 0), 0) {
+    use drive-band s=32 r0=0.47m z0=-0.92m r1=0.47m z1=0.92m metal=BoomTube
+    use drive-band s=32 r0=0.815m z0=-50mm r1=0.815m z1=50mm metal=DrivePlasma
+  } }
+  repeat 4 as=i { mirror y { group rot=(0, 45 + i * 90, 0) { group rot=(-35.26, 0, 0) {    # a laser at each corner
+    use drive-band s=16 r0=0.20m z0=0.74m r1=0.20m z1=1.10m metal=DriveCoil
+    use drive-band s=16 r0=0.24m z0=1.10m r1=0.24m z1=1.24m metal=HullLight
+    use drive-band s=16 r0=0.24m z0=1.24m r1=0.15m z1=1.30m metal=HullLight
+    use drive-band s=16 r0=0.15m z0=1.30m r1=0 z1=1.30m metal=BoomField
+  } } } }
+}
+component brick-junction {
+  use brick-frame
+  repeat 3 as=k { group rot=(if(k == 1, 90, 0), if(k == 2, 90, 0), 0) {
+    use drive-band s=24 r0=0.44m z0=-0.92m r1=0.44m z1=0.92m metal=BoomTube
+    repeat 2 as=j { group at=(0, 0, (j * 2 - 1) * 0.66m) { use magnet rin=0.40m rout=0.54m half=90mm } }
+  } }
+}
+
+# ---- The pictures ----
+
+part "concept/drums-loose" { name "Drums: blocks"; category structure
+  use drum at=(5.0m, 1.3m, 0); use duct at=(2.7m, 0.55m, 0); use drum-junction at=(0.6m, 0.85m, 0); use small-nozzle at=(-2.2m, 1.27m, 0.9m); use pilot at=(-4.3m, 0, 0.3m) }
+part "concept/drums-small" { name "Drums: two stacked"; category structure
+  use small-nozzle at=(0, 1.35m, 0); use drum at=(0, 1.35m, 0.55m); use drum at=(0, 1.35m, 1.65m); use pilot at=(-0.7m, 0, 3.5m) }
+part "concept/drums-big" { name "Drums: three round a junction"; category structure
+  group at=(0, 2.6m, 0) { use big-nozzle; use drum-junction at=(0, 0, 1.40m); use drum at=(0, 0, 3.35m)
+    mirror y { group at=(0, 1.35m, 1.40m) rot=(-90, 0, 0) { use drum } } }
+  use pilot at=(-3.0m, 0, 2.6m) }
+part "concept/spindles-loose" { name "Spindles: blocks"; category structure
+  use spindle at=(5.2m, 0.8m, 0); use duct at=(3.3m, 0.55m, 0); use collector at=(0, 2.4m, -0.6m); use small-nozzle at=(-3.9m, 1.27m, 0.9m); use pilot at=(-5.8m, 0, 0.3m) }
+part "concept/spindles-small" { name "Spindles: one to one"; category structure
+  use small-nozzle at=(0, 1.35m, 0); use spindle at=(0, 1.35m, 1.80m); use pilot at=(-0.7m, 0, 4.9m) }
+part "concept/spindles-big" { name "Spindles: a bundle of six"; category structure
+  group at=(0, 2.6m, 0) { use big-nozzle; use collector
+    repeat 6 as=i { group rot=(0, 0, (i + 0.5) * 60) { use spindle at=(1.77m, 0, 3.0m) } } }
+  use pilot at=(-3.9m, 0, 3.2m) }
+part "concept/bricks-loose" { name "Bricks: blocks"; category structure
+  use brick at=(5.0m, 1m, 0); use duct at=(3.0m, 0.55m, 0); use brick-junction at=(0.8m, 1m, 0); use small-nozzle at=(-2.0m, 1.27m, 0.9m); use pilot at=(-4.1m, 0, 0.3m) }
+part "concept/bricks-small" { name "Bricks: one to one"; category structure
+  use small-nozzle at=(0, 1.35m, 0); use brick at=(0, 1.35m, 1m); use pilot at=(-0.7m, 0, 3.3m) }
+part "concept/bricks-big" { name "Bricks: five round a junction"; category structure
+  group at=(0, 3m, 0) { use big-nozzle; use brick-junction at=(0, 0, 1m); use brick at=(0, 0, 3m)
+    mirror y { use brick at=(0, 2m, 1m) }
+    mirror x { use brick at=(2m, 0, 1m) } }
+  use pilot at=(-4.2m, 0, 2.6m) }

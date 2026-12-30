@@ -5,7 +5,7 @@ description: Design Jovian Skies ship parts from scratch with partforge, as buil
 
 # Part design
 
-Work from cheap to expensive: words, then diagrams, then outlines, then grey blocks, then the finished part, then the kit. The user
+Work from cheap to expensive: words, then diagrams, then outlines, then quick concept models, then grey blocks, then the finished part, then the kit. The user
 picks a direction while changing it still costs minutes.
 
 **Parts are building blocks for new ships.** Blocks are assembled first, and then a hull is designed to enclose them. So a part is
@@ -26,6 +26,7 @@ hides one, because people start talking about the finish.
 | 0 | Brief | half a page of words | is this the right problem? |
 | 1 | Arrangements | 4 to 6 flat diagrams on one sheet | what the pieces are and where they go |
 | 2 | Outlines | 2 or 3 outlines of the chosen arrangement, to scale | the shape and proportions |
+| 2b | Concept models | quick 3D models of every option still open, loose and assembled | which one to build |
 | 3 | Grey blocks | rough `.forge` blocks joined to their neighbours, no hull, joints moving | does the assembly work, and could a hull go round it? |
 | 4 | One finished part | detail, materials, triangle budget | is this the look? |
 | 5 | The kit | sizes, variants, sample assemblies, docs | which blocks and sizes are worth having |
@@ -55,6 +56,7 @@ Keep each design in `docs/partforge/designs/<name>/`, in git, so any session can
 
 - `brief.md`: the brief, then a **decision log** at the end: date, stage, what was chosen, what was rejected and why, in the user's
   words where possible. Update it at each stop. Read it first when resuming.
+- `2b-concept-models/`: the concept `.forge` file and its pictures.
 - `1-arrangements/`, `2-outlines/`: the sketches (small text files) and their sheets.
 
 Later stages live in `tools/partforge/parts/` as usual. For anything the user should look at, copy the pictures to
@@ -110,6 +112,15 @@ Filled shapes and a few lines; no materials. A part should be recognisable from 
 
 For a kit, draw each option twice: the loose blocks, then two assemblies. Work out lengths and widths from the drawing instead of
 guessing, and look for blocks that overlap: to scale, a sketch can catch that.
+
+## Stage 2b: concept models
+
+Flat outlines are often too rough to choose from. When the user can't decide, or asks, model **every option still open** to the same
+level: real sizes, the function visible (what glows, moves, connects), the game's materials, no triangle budget, no sockets or joints.
+Modelling only the favourite isn't a choice. One `.forge` file in `2b-concept-models/`, with shared pieces written once, holds a scene
+for each view: the loose blocks, the smallest assembly and the biggest, each with a pilot. Photograph every option from the same
+angles in the hangar (`SHOT_ARGS=--no-hud`), a few at a time. `docs/partforge/designs/fusion-power/2b-concept-models/` is an example,
+with its `shoot.sh`. These are throwaway: stage 3 starts again with real parts.
 
 ## Stage 3: grey blocks
 
