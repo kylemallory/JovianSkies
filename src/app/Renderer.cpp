@@ -190,7 +190,7 @@ void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.
 )";
 const char* kPresentFS = R"(#version 330 core
 )" SJ_EXPOSURE_GLSL R"(
-in vec2 vUv; out vec4 frag; uniform sampler2D uTex; uniform sampler2D uBloom; uniform int uLevels;
+in vec2 vUv; out vec4 frag; uniform sampler2D uTex; uniform sampler2D uBloom; uniform int uLevels; uniform float uFade;
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main() {
     float e = exposure();
@@ -200,7 +200,7 @@ void main() {
     vec3 b = uLevels > 0 ? texture(uBloom, vUv).rgb * (e / float(uLevels)) : vec3(0.0);
     if (any(isnan(b)) || any(isinf(b))) b = vec3(0.0);
     c += b * 0.05 + min(max(b - 1.5, vec3(0.0)) * 0.08, vec3(0.6));
-    frag = vec4(pow(aces(c), vec3(1.0 / 2.2)), 1.0);
+    frag = vec4(pow(aces(c), vec3(1.0 / 2.2)) * uFade, 1.0);
 }
 )";
 
@@ -813,7 +813,7 @@ void Renderer::render(const RenderInput& in, int winW, int winH, GLuint target, 
     const int levels = int(std::floor(std::log2(double(std::max(rs.width(), rs.height())))));
     glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE);
     presentVao_.bind();
-    {   // Eye adaptation (GPU only: no read-back stall)
+    if (!in.lockExposure || adaptInit_) {   // Eye adaptation (GPU only: no read-back stall)
         adaptFbo_[1 - adaptIdx_]->bind();
         glViewport(0, 0, 1, 1);
         adaptProg_.bind();
@@ -827,7 +827,8 @@ void Renderer::render(const RenderInput& in, int winW, int winH, GLuint target, 
             const float tanY = std::tan(in.cam.fovDeg * 0.5f * float(kDeg)), tanM = std::tan(25.0f * float(kDeg));
             adaptProg_.setUniformValue("uMeter", QVector2D(0.5f * std::min(1.0f, tanM / (tanY * in.cam.aspect)), 0.5f * std::min(1.0f, tanM / tanY)));
         }
-        adaptProg_.setUniformValue("uFixedL", quality_.adaptation ? 0.0f : kKey / 1.6f);   // off: a fixed exposure
+        // off: a fixed exposure. The hangar always has one: its lights are fixed, so the exposure is too
+        adaptProg_.setUniformValue("uFixedL", quality_.adaptation && !in.hangar ? 0.0f : kKey / 1.6f);
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, adaptFbo_[adaptIdx_]->texture());
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, resolveFbo_->texture());
         glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -874,6 +875,7 @@ void Renderer::render(const RenderInput& in, int winW, int winH, GLuint target, 
     presentProg_.setUniformValue("uTex", 0);
     presentProg_.setUniformValue("uBloom", 1);
     presentProg_.setUniformValue("uLevels", bloom ? int(bloom_.size()) : 0);
+    presentProg_.setUniformValue("uFade", std::clamp(in.fade, 0.0f, 1.0f));
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, bloom ? bloom_.front()->texture() : 0);
     glActiveTexture(GL_TEXTURE0);
@@ -884,7 +886,7 @@ void Renderer::render(const RenderInput& in, int winW, int winH, GLuint target, 
         flareProg_.bind();
         flareProg_.setUniformValue("uSun", QVector2D(sunNdc_.x() * 0.5f + 0.5f, sunNdc_.y() * 0.5f + 0.5f));
         flareProg_.setUniformValue("uAspect", float(winW) / float(std::max(1, winH)));
-        flareProg_.setUniformValue("uI", sunFlare_);
+        flareProg_.setUniformValue("uI", sunFlare_ * std::clamp(in.fade, 0.0f, 1.0f));
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glDisable(GL_BLEND);
     }
@@ -977,12 +979,31 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         focusW = s.bodyOrigin();
     }
     const QVector3D focusRel = qv(focusW - cam);
-    const Lighting L = lightingAt(w, focusW);
+    Lighting L = lightingAt(w, focusW);
+    // The hangar has its own lights, fixed to the showcase ship, so every ship is shown the same way wherever the Sun is:
+    // a warm key from above, left and ahead (it casts the shadows), a cool fill from the right, a bounce from the floor
+    // and a rim light from behind and above
+    QVector3D keyDir = qv(w.sunDir), rimPos, rimCol;
+    const bool studio = in.hangar && !in.showcase.empty() && in.showcase.front().model;
+    if (studio) {
+        const ShipDraw& sd = in.showcase.front();
+        auto toWorld = [&](QVector3D v) { const Vec3 r = sd.q.rotate(Vec3{v.x(), v.y(), v.z()}); return QVector3D(float(r.x), float(r.y), float(r.z)); };
+        const float R = sd.model->radius;
+        keyDir = toWorld(QVector3D(0.55f, 0.75f, 0.6f).normalized());
+        L.sunE = QVector3D(1.0f, 0.95f, 0.88f) * 2.4f;
+        L.jupDir = toWorld(QVector3D(-0.8f, 0.1f, 0.35f).normalized());
+        L.jupE = QVector3D(0.75f, 0.85f, 1.0f) * 0.45f;
+        L.up = toWorld(QVector3D(0, 1, 0));
+        L.ioE = QVector3D(0.16f, 0.15f, 0.14f);
+        rimPos = focusRel + toWorld(QVector3D(0, 0.9f * R, -1.6f * R));
+        const float d2 = QVector3D::dotProduct(rimPos - focusRel, rimPos - focusRel);
+        rimCol = QVector3D(0.85f, 0.92f, 1.0f) * 1.1f * (1.0f + d2 * 0.02f);   // undo the point light's falloff at the ship
+    }
 
     // ---------------- Shadow map: the Sun's view of ships near the focus ----------------
     shadowOn_ = L.sunE.length() > 1e-4f && metis_ && shadowFbo_;
     if (shadowOn_) {
-        const QVector3D S = qv(w.sunDir);
+        const QVector3D S = keyDir;
         QMatrix4x4 view, proj;
         view.lookAt(focusRel + S * 200.0f, focusRel, std::fabs(S.y()) < 0.9f ? QVector3D(0, 1, 0) : QVector3D(1, 0, 0));
         proj.ortho(-shadowHalf, shadowHalf, -shadowHalf, shadowHalf, 100.0f, 300.0f);
@@ -1156,7 +1177,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     meshProg_.setUniformValue("uUseShadow", shadowOn_ ? 1 : 0);
     meshProg_.setUniformValue("uLightVP", lightVP_);
     meshProg_.setUniformValue("uShadowTexel", 1.0f / shadowSize_);
-    meshProg_.setUniformValue("uSunDir", qv(w.sunDir));
+    meshProg_.setUniformValue("uSunDir", keyDir);
     meshProg_.setUniformValue("uSunE", L.sunE);
     meshProg_.setUniformValue("uJupDir", L.jupDir);
     meshProg_.setUniformValue("uJupE", L.jupE);
@@ -1172,6 +1193,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             lp = ships.front().bodyM.map(QVector3D(0, 0, -6));
             lc = plumeColour(float(s.exhaustVel)) * float(3.0 * std::sqrt(std::max(0.0, s.tel.throttle)));
         }
+        if (studio) { lp = rimPos; lc = rimCol; }
         meshProg_.setUniformValue("uPointPos", lp);
         meshProg_.setUniformValue("uPointCol", lc);
     }

@@ -476,6 +476,40 @@ void Library::loadShip(const QString& file) {
         }
         s->screens.push_back(d);
     }
+    for (const QJsonValue& v : o.value("shots").toArray()) {
+        const QJsonObject so = v.toObject();
+        ShotDef d;
+        d.id = so.value("id").toString();
+        const QString where = "shot \"" + d.id + "\"";
+        if (d.id.isEmpty()) { c.err("shot without an \"id\""); continue; }
+        d.name = so.value("name").toString(d.id);
+        auto camera = [&](const QJsonObject& co, const QString& w) {
+            ShotCamera k;
+            k.yaw = c.number(co, "yaw", 0, w);
+            k.pitch = c.number(co, "pitch", 0, w);
+            k.dist = c.number(co, "dist", 5, w);
+            const QJsonValue lv = co.value("look");
+            if (lv.isString()) {   // "eye", or a node id (checked once the nodes are read)
+                k.eye = lv.toString() == "eye";
+                if (!k.eye) k.node = lv.toString();
+                if (k.node.isEmpty() && !k.eye) c.err(w + ": \"look\" must be [x, y, z], \"eye\" or a node id");
+            } else if (!lv.isUndefined()) {
+                const QJsonArray la = lv.toArray();
+                if (la.size() != 3) c.err(w + ": \"look\" must be [x, y, z], \"eye\" or a node id");
+                else k.look = QVector3D(float(la[0].toDouble()), float(la[1].toDouble()), float(la[2].toDouble()));
+            }
+            if (k.dist < 0.3 || k.dist > 400) c.err(w + ": \"dist\" must be 0.3-400 m");
+            if (k.pitch < -89 || k.pitch > 89) c.err(w + ": \"pitch\" must be -89 to 89 deg");
+            return k;
+        };
+        if (!so.value("from").isObject()) { c.err(where + ": needs a \"from\" camera"); continue; }
+        d.from = camera(so.value("from").toObject(), where + " from");
+        d.to = so.value("to").isObject() ? camera(so.value("to").toObject(), where + " to") : d.from;
+        d.seconds = so.value("to").isObject() ? c.number(so, "seconds", 3, where) : 0;
+        if (d.seconds < 0 || d.seconds > 20) c.err(where + ": \"seconds\" must be 0-20");
+        for (const ShotDef& e : s->shots) if (e.id == d.id) c.err(where + ": two shots with this id");
+        s->shots.push_back(d);
+    }
     int k = 0;
     for (const QJsonValue& v : o.value("nodes").toArray()) {
         const QJsonObject n = v.toObject();
@@ -526,6 +560,13 @@ void Library::loadShip(const QString& file) {
         s->nodes.push_back(d);
     }
     if (s->nodes.empty()) c.err("no nodes");
+    for (const ShotDef& sh : s->shots)
+        for (const ShotCamera* k : {&sh.from, &sh.to}) {
+            if (k->node.isEmpty()) continue;
+            bool found = false;
+            for (const NodeDef& n : s->nodes) found |= n.id == k->node;
+            if (!found) c.err("shot \"" + sh.id + "\": \"look\" names no node \"" + k->node + "\"");
+        }
     if (folderShips_.contains(s->id)) c.err("ship id \"" + s->id + "\" used twice");
     folderShips_.insert(s->id);
     if (c.ok) shipDefs_[s->id] = std::move(s);   // a later folder's ship replaces an earlier one's

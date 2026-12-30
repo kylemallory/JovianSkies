@@ -302,8 +302,9 @@ CameraState GameWindow::camera() const {
     const Vec3 pod = s.bodyOrigin();
     if (hangar_) {   // orbit the showcase ship (it sits at the ship's position, in the ship's frame)
         const Quat qc = s.q * Quat::fromAxisAngle({0, 1, 0}, orbitYaw_ + 2.4) * Quat::fromAxisAngle({1, 0, 0}, orbitPitch_ + 0.3);
-        cam.pos = s.pos + qc.rotate({0, 0, -chaseDist_});
-        const Vec3 fwd = normalized(s.pos - cam.pos);
+        const Vec3 focus = s.pos + (s.q * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_)).rotate(hangarFocus_);
+        cam.pos = focus + qc.rotate({0, 0, -chaseDist_});
+        const Vec3 fwd = normalized(focus - cam.pos);
         const Vec3 X = normalized(cross(qc.rotate({0, 1, 0}), fwd));
         cam.q = Quat::fromBasis(X, cross(fwd, X), fwd);
         cam.fovDeg = 45;
@@ -1018,8 +1019,35 @@ void GameWindow::paintGL() {
         in.dt = float(dt);
         in.cam = camera();
         in.hangar = true;
+        // Shots hold the exposure (a steady aperture as the camera passes bright and dark parts) and fade between each other
+        in.lockExposure = hangarShot_ >= 0 || hangarShotNext_ >= 0;
+        if (hangarShotNext_ >= 0) in.fade = float(std::clamp(hangarFadeOut_ / kShotFadeOut, 0.0, 1.0));
+        else if (hangarShot_ >= 0) in.fade = float(std::clamp(hangarShotT_ / kShotFadeIn, 0.0, 1.0));
         if (const auto* m = hangarShip()) {
             if (hangarSpin_) hangarAngle_ += 0.25 * dt;
+            if (hangarShotNext_ >= 0) {   // fading out to the next shot; it starts in the dark
+                hangarFadeOut_ -= dt;
+                if (hangarFadeOut_ <= 0) {
+                    hangarShot_ = hangarShotNext_;
+                    hangarShotNext_ = -1;
+                    hangarShotT_ = 0;
+                    if (size_t(hangarShot_) < m->def->shots.size()) setHangarCamera(m->def->shots[size_t(hangarShot_)].from);
+                }
+            }
+            if (hangarShot_ >= 0 && size_t(hangarShot_) < m->def->shots.size()) {   // a shot: ease from its start to its end camera
+                const auto& sh = m->def->shots[size_t(hangarShot_)];
+                hangarShotT_ += dt;
+                const double u = sh.seconds > 0 ? std::clamp(hangarShotT_ / sh.seconds, 0.0, 1.0) : 1.0;
+                const double e = u * u * (3 - 2 * u);
+                sj::asset::ShotCamera k;
+                double dy = std::fmod(sh.to.yaw - sh.from.yaw + 540.0, 360.0) - 180.0;   // the short way round
+                k.yaw = sh.from.yaw + dy * e;
+                k.pitch = sh.from.pitch + (sh.to.pitch - sh.from.pitch) * e;
+                k.dist = sh.from.dist * std::pow(sh.to.dist / sh.from.dist, e);   // even zoom: distance changes by ratio
+                auto at = [&](const sj::asset::ShotCamera& c) { return shotTarget(c); };
+                k.look = at(sh.from) + (at(sh.to) - at(sh.from)) * float(e);
+                setHangarCamera(k);
+            }
             hangarChannels_ = m->defaults();
             if (hangarAnim_)   // sweep every joint through its declared range
                 for (size_t i = 0; i < m->def->channels.size(); ++i) {
@@ -1253,6 +1281,7 @@ void GameWindow::mouseMoveEvent(QMouseEvent* e) {
     const double scale = (cockpit_ ? fovCockpit_ : fovChase_) / 70.0 * settings_.mouseSens;   // finer aim when zoomed in
     if (settings_.invertY) d.setY(-d.y());
     if (!cockpit_ && (orbiting_ || (alt && captured_))) {
+        hangarShot_ = hangarShotNext_ = -1;   // taking the camera ends a hangar shot where it stands
         orbitYaw_ -= d.x() * 0.005;
         orbitPitch_ = std::clamp(orbitPitch_ + d.y() * 0.005, -1.4, 1.4);
     } else if (captured_ && cockpit_ && alt) {
@@ -1288,7 +1317,8 @@ void GameWindow::wheelEvent(QWheelEvent* e) {
         double& f = cockpit_ ? fovCockpit_ : fovChase_;
         f = std::clamp(f - steps * 5, 20.0, 120.0);
     } else {
-        chaseDist_ = std::clamp(chaseDist_ * std::pow(0.88, steps), hangar_ ? 3.0 : 8.0, 400.0);
+        hangarShot_ = hangarShotNext_ = -1;
+        chaseDist_ = std::clamp(chaseDist_ * std::pow(0.88, steps), hangar_ ? 0.3 : 8.0, 400.0);
     }
 }
 
@@ -1338,6 +1368,12 @@ void GameWindow::drawHangar(QPainter& p) {
     const int skin = std::min(hangarSkin_, int(m->skins.size()) - 1);
     line(QString("Skin: %1 (%2/%3)").arg(m->skins[size_t(skin)].name).arg(skin + 1).arg(m->skins.size()), text, 13, true);
     if (!m->skins[size_t(skin)].description.isEmpty()) line(m->skins[size_t(skin)].description, dim, 12);
+    if (!d.shots.empty()) {
+        const int n = int(d.shots.size());
+        line(hangarShot_ >= 0 && hangarShot_ < n ? QString("Close-up: %1 (%2/%3)").arg(d.shots[size_t(hangarShot_)].name).arg(hangarShot_ + 1).arg(n)
+                                                  : QString("Close-ups: %1  (PgDn or 1-%2)").arg(n).arg(std::min(n, 9)),
+             text, 13, true);
+    }
     y += 6;
     line("Joints", dim, 12, true);
     for (size_t i = 0; i < d.channels.size(); ++i) {
@@ -1368,7 +1404,7 @@ void GameWindow::drawHangar(QPainter& p) {
     }
     f.setPixelSize(12); f.setBold(false); p.setFont(f); p.setPen(dim);
     p.drawText(QRect(x, panel.bottom() - 40, w, 36), Qt::TextWordWrap,
-               QString("←/→ ship (%1/%2)   S skin   J joints %3   Space spin   drag orbit   wheel zoom   H panel   Esc menu   ` console")
+               QString("←/→ ship (%1/%2)   S skin   PgUp/PgDn close-ups   J joints %3   Space spin   drag orbit   wheel zoom   H panel   Esc menu   ` console")
                    .arg(hangarIdx_ + 1).arg(lib_.ships().size()).arg(hangarAnim_ ? "on" : "off"));
 }
 
@@ -1594,4 +1630,41 @@ const std::vector<sj::nav::Gate>& GameWindow::currentGates() const {
         gatesFor_ = &g;
     }
     return gates_;
+}
+
+void GameWindow::setHangarCamera(const sj::asset::ShotCamera& k) {
+    hangarSpin_ = false;
+    hangarAngle_ = 0;
+    // The hangar camera's orbit carries fixed offsets (2.4 rad of yaw and 0.3 of pitch: its opening three-quarter view)
+    orbitYaw_ = kPi - k.yaw * kDeg - 2.4;
+    orbitPitch_ = std::clamp(k.pitch, -89.0, 89.0) * kDeg - 0.3;
+    chaseDist_ = std::clamp(k.dist, 0.3, 400.0);
+    const QVector3D f = shotTarget(k);
+    hangarFocus_ = Vec3{f.x(), f.y(), f.z()};
+}
+
+QVector3D GameWindow::shotTarget(const sj::asset::ShotCamera& k) const {
+    const auto* m = hangarShip();
+    if (!m) return k.look;
+    if (k.eye) {
+        const sj::ShipSpec* sp = sj::findShipSpec(m->def->id.toStdString());
+        return sp ? QVector3D(float(sp->eye.x), float(sp->eye.y), float(sp->eye.z)) : QVector3D();
+    }
+    if (!k.node.isEmpty()) {   // the node's origin with every joint at rest
+        std::vector<QMatrix4x4> g;
+        m->pose(QMatrix4x4(), m->defaults(), g);
+        for (const auto& n : m->nodes)
+            if (n.id == k.node && size_t(n.group) < g.size()) return (g[size_t(n.group)] * n.inGroup).map(QVector3D());
+    }
+    return k.look;
+}
+
+QString GameWindow::startHangarShot(int index) {
+    const auto* m = hangarShip();
+    if (!m || m->def->shots.empty()) return QStringLiteral("error: this ship has no shots");
+    const int n = int(m->def->shots.size());
+    hangarShotNext_ = ((index % n) + n) % n;   // started by the frame loop once the current view has faded out
+    hangarFadeOut_ = kShotFadeOut;
+    hangarSpin_ = false;
+    return QString();
 }

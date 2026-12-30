@@ -50,6 +50,8 @@ struct RenderInput {
     CameraState cam;
     bool cockpit = false;
     bool hangar = false;              // draw only the showcase ships (not the pilots)
+    bool lockExposure = false;        // hold the eye adaptation where it is (hangar shots: a steady aperture)
+    float fade = 1;                   // the finished image scaled toward black: 0 black, 1 full (fades between hangar shots)
     std::vector<ShipDraw> showcase;
     std::vector<LineVertex> lines;    // camera-relative metres, additive
     std::vector<PointVertex> points;  // camera-relative metres, additive
