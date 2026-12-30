@@ -373,7 +373,7 @@ void GameWindow::registerCommands() {
     c.addCommand("hangar.next", "", "Next ship in the hangar.", [this](const QStringList&) { return cmd_.execute("cycle hangar.ship"); });
     c.addCommand("hangar.prev", "", "Previous ship in the hangar.", [this](const QStringList&) { return cmd_.execute("cycle hangar.ship -1"); });
     c.addCommand("hangar.skin.next", "", "Next skin for the hangar ship.", [this](const QStringList&) { return cmd_.execute("cycle hangar.skin"); });
-    c.addCommand("target.cycle", "", "Lock the next hostile target (again to release).", [this](const QStringList&) { cycleTarget(); return QString(); });
+    c.addCommand("target.cycle", "", "Lock the next target: hostiles nearest first, then tankers and the depot.", [this](const QStringList&) { cycleTarget(); return QString(); });
     // Refuelling (design note "Refuelling 2a"): ask the nearest tanker for a line, or let go of it
     c.addCommand("refuel", "", "Ask the nearest tanker or depot for a fuel line (again to let go). It links after 3 s within reach and under 0.5 m/s.",
                  [this](const QStringList&) {

@@ -420,12 +420,12 @@ QString focusName(const World& w) {
 std::vector<Row> navRows(const World& w, RefFrame ref) {
     const Ship& s = w.ship;
     const Orbit o = orbitOf(w);
-    const bool nav = !w.focusAlive() && w.navBody >= 0;
+    const bool nav = !w.focusValid() && w.navBody >= 0;
     const double g = w.heightAboveGround(s.pos);
     return {
         {"Hull", QString("%1 %").arg(fmt(w.self.health, 0)), w.self.health < 30 ? kWarn : kText},
-        {"Target", nav ? QString(kBodyInfo[w.navBody].name) : focusName(w), nav ? kCyan : kRed},
-        {"Target range", w.focusAlive() ? fmtDist(norm(w.focusPos() - s.pos))
+        {"Target", nav ? QString(kBodyInfo[w.navBody].name) : focusName(w), nav ? kCyan : w.focusNeutral() ? kNeutral : kRed},
+        {"Target range", w.focusValid() ? fmtDist(norm(w.focusPos() - s.pos))
                          : nav ? fmtDist(norm(w.bodyPos(w.navBody) - s.pos) - kBodyInfo[w.navBody].radius) : QString("—")},
         {"Reference [V]", refFrameName(ref, &w), kCyan},
         velocityRow(w, ref),
@@ -853,10 +853,45 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         if (!neutral) bar(p, QRectF(sp.x() - r, sp.y() + r + 4, 2 * r, 3), health / kShipHealth, col);
         label(p, sp + QPointF(r + 4, -8), QString("%1 %2").arg(name, fmtDist(norm(pos - s.pos))), col, kFine);
     };
+    // A locked neutral (a tanker, the depot): a rendezvous, not a fight. A bold lavender square with the numbers for flying
+    // to it (closure, relative speed, the closest approach if nothing changes), an arrow at the edge when it's out of view,
+    // and its drogue marked with the range and speed from our probe. The velocity markers are against it too (ref TARGET)
+    auto rendezvousMark = [&](const RemoteShip& r, const QString& name) {
+        const World::Rendezvous z = w.rendezvous();
+        if (!z.valid) return;
+        const QColor col = kNeutral;
+        if (!pr.toScreen(r.pos, sp)) { edgeArrow(p, c.size, sp, col, name); return; }
+        const double rr = 15;
+        p.setPen(QPen(QColor(0, 0, 0, 150), 4));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(sp - QPointF(rr, rr), QSizeF(2 * rr, 2 * rr)));
+        p.setPen(QPen(col, 1.8));
+        p.drawRect(QRectF(sp - QPointF(rr, rr), QSizeF(2 * rr, 2 * rr)));
+        QStringList ls{QString("%1 %2").arg(name, fmtDist(z.range)),
+                       QString("%1 %2 m/s").arg(z.closing >= 0 ? "closing" : "opening").arg(fmt(std::fabs(z.closing), 1)),
+                       QString("rel %1 m/s").arg(fmt(z.relSpeed, z.relSpeed < 10 ? 2 : 1))};
+        if (z.relSpeed > 0.05 && z.cpaTime > 0)
+            ls << QString("closest %1 in %2").arg(fmtDist(z.cpaDist), z.cpaTime < 600 ? fmt(z.cpaTime, 0) + " s" : fmt(z.cpaTime / 60, 0) + " min");
+        for (int i = 0; i < ls.size(); ++i) haloLabel(p, sp + QPointF(rr + 8, -6 + 16.5 * i), ls[i], i == 0 ? col : kHud, kFine, i == 0);
+        if (!z.supplier || z.range > 5000) return;
+        QPointF dp;
+        if (!pr.toScreen(z.drogue, dp)) return;
+        const QColor dc = z.boom > 0.99 ? col : faded(col, 0.5);
+        p.setPen(QPen(QColor(0, 0, 0, 150), 4));
+        p.drawEllipse(dp, 6.0, 6.0);
+        p.setPen(QPen(dc, 1.6));
+        p.drawEllipse(dp, 6.0, 6.0);
+        p.drawLine(dp + QPointF(-10, 0), dp + QPointF(-6, 0)); p.drawLine(dp + QPointF(6, 0), dp + QPointF(10, 0));
+        p.drawLine(dp + QPointF(0, -10), dp + QPointF(0, -6)); p.drawLine(dp + QPointF(0, 6), dp + QPointF(0, 10));
+        const QString dl = z.boom > 0.99 ? QString("DROGUE %1  %2 m/s").arg(fmtDist(z.probeDist), fmt(z.probeRel, z.probeRel < 10 ? 2 : 1))
+                                         : QString("BOOM %1%").arg(fmt(100 * z.boom, 0));
+        haloLabel(p, dp + QPointF(-QFontMetricsF(mono(kFine)).horizontalAdvance(dl) / 2, 24), dl, dc, kFine);
+    };
     for (const RemoteShip& r : w.remotes) {
         if (!r.st.alive) continue;
         const QString nm = QString::fromStdString(r.name).toUpper();
         if (r.faction == w.localFaction) ally(r.pos, r.st.health, nm);
+        else if (r.faction == kNeutralFaction && r.id == w.focusId) rendezvousMark(r, nm);
         else if (r.faction == kNeutralFaction) ally(r.pos, r.st.health, nm, true);
         else hostile(r.id, r.pos, r.vel, r.st.health, kShipHealth, nm);
     }
@@ -1335,7 +1370,14 @@ void taskNavigationBrief(QPainter& p, const QSizeF& area, const HudContext& c) {
     } else {
         rs = w.focusAlive() ? std::vector<Row>{} : pick(navRows(w, c.ref), {"Speed vs", "Rel. velocity", "Altitude", "Periapsis", "Apoapsis"});
         for (Row& r : rs) if (r.k.startsWith("Altitude")) r.k = "Altitude";
-        if (w.focusAlive()) {   // a fight: closure and the slug's time of flight instead of the orbit
+        if (const World::Rendezvous z = w.rendezvous(); z.valid && w.focusNeutral()) {   // flying to a tanker: closure and the miss
+            rs.clear();
+            rs.push_back({focusName(w), fmtDist(z.range), kNeutral});
+            rs.push_back({z.closing >= 0 ? "Closing" : "Opening", fmt(std::fabs(z.closing), 1) + " m/s"});
+            rs.push_back({"Rel. speed", fmt(z.relSpeed, z.relSpeed < 10 ? 2 : 1) + " m/s"});
+            if (z.supplier && z.range < 5000 && z.boom > 0.99) rs.push_back({"Drogue", fmtDist(z.probeDist) + "  " + fmt(z.probeRel, 2) + " m/s"});
+            else if (z.relSpeed > 0.05 && z.cpaTime > 0) rs.push_back({"Closest", fmtDist(z.cpaDist) + " in " + fmt(z.cpaTime, 0) + " s"});
+        } else if (w.focusAlive()) {   // a fight: closure and the slug's time of flight instead of the orbit
             const Ship& s = w.ship;
             const Vec3 d = w.focusPos() - s.pos;
             const double range = norm(d), closure = -dot(w.focusVel() - s.vel, d) / std::max(1.0, range);   // m/s, + closing
@@ -2678,10 +2720,83 @@ void navCruise(QPainter& p, const QSizeF& a, const HudContext& c) {
 // near us. Neither switches to the other's job (design notes, 2026-12-29)
 void taskNavigation(QPainter& p, const QSizeF& a, const HudContext& c) { navCruise(p, a, c); }
 
+// TARGETING on a tanker or the depot: a rendezvous. The supplier as we see it, its range, closure, relative speed and the
+// closest approach if nothing changes; then the drogue against our probe, against the fuel line's limits; then its stock
+void navRendezvous(QPainter& p, const QSizeF& a, const HudContext& c) {
+    sty::gBlinkClock = c.wallClock;
+    using namespace sty;
+    const World& w = *c.world;
+    const Ship& s = w.ship;
+    const RemoteShip* tgt = w.remote(w.focusId);
+    const World::Rendezvous z = w.rendezvous();
+    const QColor ed(120, 110, 180), hi(196, 186, 255), sub(160, 152, 200);
+    panelBase(p, a, 0);
+    panelHeader(p, a, "TARGETING", "RENDEZVOUS", 0, "vs " + refFrameName(shownRef(w, c.ref), &w));
+    const QRectF tb(14, 50, a.width() - 28, 150);
+    p.setPen(QPen(ed, 1.5));
+    p.setBrush(QColor(150, 140, 255, 14));
+    p.drawPolygon(chamfer(tb, 10));
+    p.setBrush(Qt::NoBrush);
+    const QRectF view(tb.left() + 6, tb.top() + 6, 190, tb.height() - 12);
+    if (tgt) { p.save(); p.setClipRect(view); drawSeenHull(p, view, *tgt, s); p.restore(); }
+    const double x0 = view.right() + 12, iw = tb.right() - 12 - x0;
+    p.setFont(mono(10));
+    p.setPen(sub);
+    p.drawText(QRectF(x0, tb.top() + 6, iw, 14), Qt::AlignLeft | Qt::AlignVCenter, "NEUTRAL // SUPPLY");
+    const QString name = focusName(w);
+    glowText(p, QRectF(x0, tb.top() + 20, iw, 26), Qt::AlignLeft | Qt::AlignVCenter, name, fitFont(name, 21, iw), hi);
+    const QString cls = tgt && tgt->spec ? QString::fromStdString(tgt->spec->name).toUpper() : QString();
+    p.setFont(fitFont(cls, 11, iw, false));
+    p.setPen(sub);
+    p.drawText(QRectF(x0, tb.top() + 46, iw, 14), Qt::AlignLeft | Qt::AlignVCenter, cls);
+    glowText(p, QRectF(x0, tb.top() + 60, iw, 38), Qt::AlignLeft | Qt::AlignVCenter, fmtDist(z.range), fitFont(fmtDist(z.range), 32, iw), kWh);
+    // Closing in amber from 20 m/s inside 2 km and red from 50 (a fast arrival needs a long braking burn); opening is white
+    const QColor cc = z.closing < 20 || z.range > 2000 ? kWh : z.closing < 50 ? kAm : kRd;
+    p.setFont(mono(16, true));
+    p.setPen(cc);
+    const QString cl = (z.closing >= 0 ? "+" : "−") + fmt(std::fabs(z.closing), 1);
+    p.drawText(QRectF(x0, tb.top() + 98, iw, 20), Qt::AlignLeft | Qt::AlignVCenter, cl);
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    p.drawText(QRectF(x0 + QFontMetricsF(mono(16, true)).horizontalAdvance(cl) + 6, tb.top() + 100, 140, 18), Qt::AlignLeft | Qt::AlignVCenter,
+               z.closing >= 0 ? "m/s closing" : "m/s opening");
+    p.setFont(mono(11));
+    p.setPen(kWh);
+    p.drawText(QRectF(x0, tb.top() + 120, iw, 18), Qt::AlignLeft | Qt::AlignVCenter,
+               QString("REL %1 m/s").arg(fmt(z.relSpeed, z.relSpeed < 10 ? 2 : 1)) +
+               (z.relSpeed > 0.05 && z.cpaTime > 0 ? QString("   MISS %1 IN %2 s").arg(fmtDist(z.cpaDist), fmt(z.cpaTime, 0)) : QString()));
+    // The drogue against the line's limits: reach and speed, each green once inside (the link's 3 s hold starts there)
+    double y = tb.bottom() + 10;
+    auto row = [&](const QString& k, const QString& v, const QColor& col) {
+        p.setFont(mono(11));
+        p.setPen(sub);
+        p.drawText(QRectF(18, y, 120, 20), Qt::AlignLeft | Qt::AlignVCenter, k);
+        p.setFont(mono(12, true));
+        p.setPen(col);
+        p.drawText(QRectF(130, y, a.width() - 148, 20), Qt::AlignLeft | Qt::AlignVCenter, v);
+        y += 22;
+    };
+    World::SupplierView v;
+    if (z.supplier) {
+        if (z.boom < 0.99) row("BOOM", z.range < 1000 ? QString("DEPLOYING %1%").arg(fmt(100 * z.boom, 0)) : QString("STOWED — deploys inside 1 km"), kAm);
+        else {
+            const double reach = tgt && tgt->spec && z.port >= 0 ? tgt->spec->ports[size_t(z.port)].reach : w.fuelLine.length;
+            const QColor ok(110, 235, 140);
+            row("DROGUE", QString("%1 / %2 m").arg(fmt(z.probeDist, z.probeDist < 100 ? 1 : 0), fmt(reach, 0)), z.probeDist <= reach ? ok : kWh);
+            row("REL SPEED", QString("%1 / %2 m/s").arg(fmt(z.probeRel, 2), fmt(w.fuelLine.speedTol, 1)), z.probeRel < w.fuelLine.speedTol ? ok : kWh);
+        }
+        if (w.supplierView(w.focusId, v))
+            row("STOCK", QString("%1 kg water   %2 rounds").arg(fmt(v.cargo, 0)).arg(v.rounds), v.cargo > 1 || v.rounds > 0 ? kWh : kAm);
+        if (w.fuel.state == FuelLink::State::Idle) row("", "[L] asks for a line", kSub);
+    }
+    contactRows(p, a, c, y + 6, 2, false);
+}
+
 void taskTargeting(QPainter& p, const QSizeF& a, const HudContext& c) {
     using namespace sty;
     const World& w = *c.world;
     if (w.focusAlive() && w.remote(w.focusId)) { navFight(p, a, c); return; }
+    if (w.focusNeutral()) { navRendezvous(p, a, c); return; }
     gBlinkClock = c.wallClock;
     panelBase(p, a, 0);
     panelHeader(p, a, "TARGETING", "TAC // SEARCH", 0);
@@ -2693,7 +2808,7 @@ void taskTargeting(QPainter& p, const QSizeF& a, const HudContext& c) {
     glowText(p, nb.adjusted(16, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, "NO TARGET", mono(24, true), QColor(159, 188, 203));
     p.setFont(mono(13));
     p.setPen(kSub);
-    p.drawText(nb.adjusted(0, 0, -16, 0), Qt::AlignRight | Qt::AlignVCenter, "[T] locks a hostile when one is near");
+    p.drawText(nb.adjusted(0, 0, -16, 0), Qt::AlignRight | Qt::AlignVCenter, "[T] locks a hostile, or a tanker");
     contactRows(p, a, c, 112, 6, false);
 }
 

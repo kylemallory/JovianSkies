@@ -84,6 +84,13 @@ std::string World::nameOf(int id) const {
     return isDroneId(id) ? "a drone" : "player " + std::to_string(id);
 }
 
+namespace {
+int fuelProbe(const ShipSpec& s) {
+    for (size_t k = 0; k < s.ports.size(); ++k) if (s.ports[k].type == Port::Type::Fuel) return int(k);
+    return -1;
+}
+}
+
 int World::factionOf(int id) const {
     if (id == localId) return localFaction;
     if (const RemoteShip* r = remote(id)) return r->faction;
@@ -98,6 +105,41 @@ bool World::hostile(int id) const {
 Vec3 World::focusPos() const { const RemoteShip* r = remote(focusId); return r ? r->pos : ship.bodyOrigin(); }
 Vec3 World::focusVel() const { const RemoteShip* r = remote(focusId); return r ? r->vel : ship.vel; }
 bool World::focusAlive() const { return hostile(focusId); }
+bool World::targetable(int id) const {
+    const RemoteShip* r = remote(id);
+    return r && r->st.alive && r->faction != localFaction;
+}
+bool World::focusNeutral() const { const RemoteShip* r = remote(focusId); return r && r->st.alive && r->faction == kNeutralFaction; }
+
+World::Rendezvous World::rendezvous() const {
+    Rendezvous z;
+    const RemoteShip* r = remote(focusId);
+    if (!r || !targetable(focusId)) return z;
+    z.valid = true;
+    const Vec3 rp = r->pos - ship.pos, rv = r->vel - ship.vel;   // the target as it moves from us
+    z.range = norm(rp);
+    z.closing = -dot(rv, rp) / std::max(z.range, 1e-6);
+    z.relSpeed = norm(rv);
+    const double v2 = dot(rv, rv);
+    z.cpaTime = v2 > 1e-12 ? std::max(0.0, -dot(rp, rv) / v2) : 0;
+    z.cpaDist = norm(rp + rv * z.cpaTime);
+    SupplierView v;
+    if (r->faction == kNeutralFaction && supplierView(focusId, v)) {
+        const int probe = fuelProbe(*ship.spec);
+        const Vec3 at = probe >= 0 ? ship.pointWorld(ship.spec->ports[size_t(probe)].pos) : ship.pos;
+        const Vec3 atV = probe >= 0 ? ship.pointVel(ship.spec->ports[size_t(probe)].pos) : ship.vel;
+        for (size_t k = 0; k < v.spec->ports.size(); ++k) {
+            if (v.spec->ports[k].type != Port::Type::FuelSupply) continue;
+            const double d = norm(v.portPos(int(k)) - at);
+            if (z.port < 0 || d < z.probeDist) {
+                z.supplier = true; z.port = int(k); z.boom = v.boom;
+                z.drogue = v.portPos(int(k)); z.drogueVel = v.portVel(int(k));
+                z.probeDist = d; z.probeRel = norm(z.drogueVel - atV);
+            }
+        }
+    }
+    return z;
+}
 
 ShipVisual World::visualOf(const Ship& s, bool alive, double convergeRange) {
     ShipVisual v;
@@ -245,12 +287,6 @@ int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir, bool
     return t.id;
 }
 
-namespace {
-int fuelProbe(const ShipSpec& s) {
-    for (size_t k = 0; k < s.ports.size(); ++k) if (s.ports[k].type == Port::Type::Fuel) return int(k);
-    return -1;
-}
-}
 
 Vec3 World::SupplierView::portPos(int k) const { return origin + q.rotate(spec->ports[size_t(k)].pos); }
 Vec3 World::SupplierView::portVel(int k) const { return ship ? ship->pointVel(spec->ports[size_t(k)].pos) : vel; }   // a mirror's spin is unknown (and slow)

@@ -253,7 +253,21 @@ public:
     bool hostile(int id) const;                // alive and of another faction than ours
     Vec3 focusPos() const;
     Vec3 focusVel() const;
-    bool focusAlive() const;
+    bool focusAlive() const;                   // the focus is a live hostile (a fight)
+    bool targetable(int id) const;             // alive and not ours: hostiles, and neutrals (tankers, the depot) to fly to
+    bool focusValid() const { return targetable(focusId); }
+    bool focusNeutral() const;                 // the focus is a live neutral: a rendezvous, not a fight
+    // Flying to the focus: closure, the straight-line closest approach (good for the minutes of a rendezvous, before the
+    // orbits pull the two apart), and for a supplier its nearest fuel supply port (the drogue) against our probe
+    struct Rendezvous {
+        bool valid = false;
+        double range = 0, closing = 0, relSpeed = 0;   // m, m/s (+ closing), m/s
+        double cpaTime = 0, cpaDist = 0;               // s from now (0 when opening), m
+        bool supplier = false; int port = -1; double boom = 0;   // boom deployed 0..1 (the drogue is where it will be at 1)
+        Vec3 drogue, drogueVel;                        // world: the port and its velocity
+        double probeDist = 0, probeRel = 0;            // m from our probe to it, m/s between them
+    };
+    Rendezvous rendezvous() const;
     ShipVisual localVisual(double convergeRange) const;
     static ShipVisual visualOf(const Ship& s, bool alive, double convergeRange);
 

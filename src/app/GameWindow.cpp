@@ -516,10 +516,12 @@ void GameWindow::updateAudio(double) {
 // Focus: the hostile nearest the aim (within 15 degrees); otherwise keep the current one while it lives,
 // else the nearest hostile.
 void GameWindow::cycleTarget() {
-    // Live hostiles, nearest first; T steps to the next one and locks it.
+    // Live hostiles nearest first, then the neutrals (tankers, the depot) nearest first: in a fight the next press is
+    // still a hostile, and a pilot heading for fuel steps past them to the tanker. T steps to the next one and locks it.
     const Vec3 pod = world_.ship.bodyOrigin();
     std::vector<std::pair<double, int>> list;
-    for (const RemoteShip& r : world_.remotes) if (world_.hostile(r.id)) list.push_back({norm(r.pos - pod), r.id});
+    for (const RemoteShip& r : world_.remotes)
+        if (world_.targetable(r.id)) list.push_back({norm(r.pos - pod) + (world_.hostile(r.id) ? 0 : 1e12), r.id});
     if (list.empty()) return;
     std::sort(list.begin(), list.end());
     size_t next = 0;
@@ -531,7 +533,7 @@ void GameWindow::cycleTarget() {
 }
 
 void GameWindow::updateFocus() {
-    if (focusLocked_ && world_.focusAlive()) return;
+    if (focusLocked_ && world_.focusValid()) return;   // a locked tanker stays locked; only hostiles are picked unasked
     focusLocked_ = false;
     const Ship& s = world_.ship;
     const Vec3 pod = s.bodyOrigin(), F = s.podForward();

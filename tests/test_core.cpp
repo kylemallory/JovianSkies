@@ -283,6 +283,44 @@ static void testTankerRefuel() {
     CHECK(w.refuelToggle() == "released" && w.fuel.ended == FuelLink::End::Released);
 }
 
+// Targeting a tanker: it can be locked (but isn't a fight), and the rendezvous gives the closure, the closest approach
+// (checked against a brute-force search along the straight-line drift) and the drogue against our probe.
+static void testRendezvous() {
+    const ShipSpec& tank = testTanker();
+    const ShipSpec& recv = testReceiver();
+    QuietWorld w;
+    w.ship.setSpec(recv);
+    w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
+    w.tankerHull = &tank;
+    const Vec3 drift{1.0, 0.5, -2.0};   // m/s, the tanker against us: coming in, a little off line
+    const int id = w.addTanker(w.ship.pos + Vec3{30, 0, 400}, w.ship.vel + drift, {0, 0, 1});
+    const int drone = w.addDrone(w.ship.pos + Vec3{0, 0, -3000}, w.ship.vel, {0, 0, 1});
+    CHECK(w.targetable(id) && !w.hostile(id) && w.targetable(drone) && w.hostile(drone) && !w.targetable(kNoTarget));
+    CHECK(!w.rendezvous().valid);
+    w.focusId = id;
+    CHECK(w.focusValid() && w.focusNeutral() && !w.focusAlive());
+    const World::Rendezvous z = w.rendezvous();
+    const RemoteShip* r = w.remote(id);
+    const Vec3 rp = r->pos - w.ship.pos, rv = r->vel - w.ship.vel;
+    double bestT = 0, bestD = 1e18;
+    for (double t = 0; t < 1000; t += 0.01) if (norm(rp + rv * t) < bestD) { bestD = norm(rp + rv * t); bestT = t; }
+    std::printf("  range %.1f m, closing %.2f m/s, rel %.2f m/s, closest %.1f m in %.1f s; drogue %.1f m from the probe\n", z.range, z.closing,
+                z.relSpeed, z.cpaDist, z.cpaTime, z.probeDist);
+    CHECK_NEAR(z.range, norm(rp), 1e-6);
+    CHECK(z.closing > 1.5 && z.closing < 2.3);
+    CHECK_NEAR(z.relSpeed, norm(drift), 1e-6);
+    CHECK_NEAR(z.cpaTime, bestT, 0.02);
+    CHECK_NEAR(z.cpaDist, bestD, 1e-3);
+    CHECK(z.supplier && z.port == 0 && z.boom < 0.01);
+    CHECK_NEAR(z.probeDist, w.nearestSupplier().dist, 1e-6);
+    CHECK_NEAR(z.probeRel, norm(drift), 0.05);   // the tanker isn't spinning, nor are we
+    // Opening: the closest approach is now
+    w.focusId = drone;
+    CHECK(w.focusAlive() && !w.focusNeutral());
+    const World::Rendezvous zd = w.rendezvous();
+    CHECK(zd.valid && !zd.supplier && zd.cpaTime == 0 && std::fabs(zd.closing) < 1e-9);
+}
+
 // Multiplayer refuelling: a guest links against its mirror of the host's tanker (carried on its velocity between frames)
 // and takes from the stock the host last gave; the host takes a guest's report from its tanker and gives it the pull.
 static void testGuestRefuel() {
@@ -1757,6 +1795,7 @@ int main(int argc, char** argv) {
         {"testLifeSupport", testLifeSupport, Tier::Fast},
         {"testFuelLink", testFuelLink, Tier::Fast},
         {"testTankerRefuel", testTankerRefuel, Tier::Fast},
+        {"testRendezvous", testRendezvous, Tier::Fast},
         {"testGuestRefuel", testGuestRefuel, Tier::Fast},
         {"testTankerStation", testTankerStation, Tier::Fast},
         {"testMoons", testMoons, Tier::Fast},

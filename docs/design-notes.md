@@ -4,6 +4,14 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Tankers and the depot can be targeted: a rendezvous, not a fight (user)
+
+- **Why:** in the first hand-flown refuelling test the pilot couldn't lock the tanker, so had no closure or relative speed, and ran the tank dry trying to reach it (175 s from spawn, no line ever asked).
+- **`T` locks neutrals too:** hostiles nearest first, then tankers and the depot nearest first, so in a fight the next press is still a hostile. Only hostiles are picked without asking; a locked neutral stays locked.
+- **A locked neutral is a rendezvous:** no lead pips, no acquisition callout. The HUD box is lavender with range, closing or opening, relative speed and the straight-line closest approach ("closest 220 m in 147 s"). The velocity markers and the speed readout are already against the target (reference TARGET), so burning on the retrograde marker matches velocity and `match` (held) does it for you.
+- **The drogue is marked** inside 5 km: range and speed from our probe, or the boom's deployment while it unfolds. TARGETING shows a RENDEZVOUS page: the supplier, range, closure, relative speed and the miss, then the drogue against the line's reach and speed limit (green inside), the stock, and the `[L]` hint.
+- **Closest approach is straight-line,** good for the minutes of a rendezvous; over longer spans the orbits pull the two apart.
+
 ### 2026-12-29: Refuelling 2a: a tether that pulls, a drone tanker and a depot (user)
 
 Roadmap item 2a. Docking with contact and a latch is 2b; salvage canisters moved to the damage milestone (3), which brings debris.
