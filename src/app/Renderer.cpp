@@ -50,6 +50,7 @@ void main() { vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vN = uNormalMat
 const char* kMeshFS = R"(#version 330 core
 in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
 uniform vec3 uColor; uniform float uMetal; uniform float uRough; uniform vec3 uEmissive;
+uniform float uGlass;   // 0: opaque. Otherwise the share of the light behind a pane it blocks, seen straight on
 uniform sampler2D uAlbedo; uniform int uUseTex;
 // Lights: the Sun (shadowed), Jupiter, Io's day side below (a bright hemisphere), faint fill, the drive plume.
 uniform vec3 uSunDir; uniform vec3 uSunE; uniform vec3 uJupDir; uniform vec3 uJupE;
@@ -85,7 +86,10 @@ void main() {
     vec3 Lp = uPointPos - vPos; float d2 = dot(Lp, Lp);
     c += lit(N, V, Lp * inversesqrt(max(d2, 1e-12)), uPointCol / (1.0 + d2 * 0.02), diff, spec, sh);
     c += uEmissive;
-    frag = vec4(any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : min(c, vec3(6.0e4)), 1.0);
+    // Glass: premultiplied, so its reflections add and the tint dims what's behind; at grazing angles it is all mirror (Fresnel)
+    float a = 1.0;
+    if (uGlass > 0.0) a = mix(uGlass, 1.0, pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0));
+    frag = vec4(any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : min(c, vec3(6.0e4)), a);
 }
 )";
 
@@ -499,6 +503,10 @@ void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, c
     const auto& mats = g.lib->materials();
     const std::vector<int>* remap = skin > 0 && size_t(skin) < model.skins.size() ? &model.skins[size_t(skin)].remap : nullptr;
     model.pose(root, channels, poses_);
+    // From outside, the cockpit's inside is drawn too when the ship is close enough to see through its glass: the
+    // canopy is transparent, and an empty pod reads as a hole. Past that it can't be made out, so it's skipped
+    const float dist = root.column(3).toVector3D().length();
+    const bool seeInside = !shadowPass && !cockpit && dist < 120.f;
     for (size_t gi = 0; gi < g.groups.size(); ++gi) {
         const QMatrix4x4& M = poses_[gi];
         QOpenGLShaderProgram& prog = shadowPass ? depthProg_ : meshProg_;
@@ -511,14 +519,19 @@ void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, c
                 p.mesh->draw(this);
                 continue;
             }
-            if (p.vis == asset::Vis::Interior && !cockpit) continue;
+            if (p.vis == asset::Vis::Interior && !cockpit && !seeInside) continue;
             if (p.vis == asset::Vis::Exterior && cockpit) continue;
             const int mi = remap && size_t(p.mat) < remap->size() ? (*remap)[size_t(p.mat)] : p.mat;
             const asset::Material& m = mats[size_t(mi)];
+            if (m.name == QLatin1String("Glass")) {   // drawn last, blended
+                glass_.push_back({M, p.mesh.get(), mi, g.lib, dist});
+                continue;
+            }
             if (m.display >= 0) {   // cockpit screens: drawn afterwards with their live textures
                 if (displays) displays->push_back({M, p.mesh.get(), m.display});
                 const bool glass = m.display < kMaxScreens && screens_[m.display].transparent;
-                if (!displays || glass) continue;   // an opaque screen's material is drawn too: the image is laid over it
+                if (glass) continue;   // an opaque screen's material is drawn too: the image is laid over it (seen from
+                                       // outside, through the canopy, it is just that dark material)
             }
             meshProg_.setUniformValue("uColor", m.color);
             meshProg_.setUniformValue("uMetal", m.metal);
@@ -1163,6 +1176,8 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         meshProg_.setUniformValue("uPointCol", lc);
     }
     std::vector<DisplayDraw> displays;
+    glass_.clear();
+    meshProg_.setUniformValue("uGlass", 0.0f);
     for (const ShipInst& m : ships) drawShip(*m.model, m.bodyM, channelsFor(m), 0, m.cockpit, m.cockpit ? &displays : nullptr);
     for (const ShipDraw& sd : in.showcase)
         if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr);
@@ -1207,6 +1222,30 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         glDepthMask(GL_TRUE);
         glDepthFunc(GL_LESS);
         glDisable(GL_BLEND);
+    }
+    if (!glass_.empty()) {   // Glass: far to near, blended over everything opaque, not writing depth
+        std::sort(glass_.begin(), glass_.end(), [](const GlassDraw& a, const GlassDraw& b) { return a.dist > b.dist; });
+        meshProg_.bind();
+        meshProg_.setUniformValue("uUseTex", 0);
+        meshProg_.setUniformValue("uGlass", 0.35f);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        for (const GlassDraw& gd : glass_) {
+            const asset::Material& m = gd.lib->materials()[size_t(gd.mat)];
+            meshProg_.setUniformValue("uModel", gd.model);
+            meshProg_.setUniformValue("uNormalMat", gd.model.normalMatrix());
+            meshProg_.setUniformValue("uColor", m.color);
+            meshProg_.setUniformValue("uMetal", m.metal);
+            meshProg_.setUniformValue("uRough", m.rough);
+            // no glow: the palette's faint amber stood in for a lit cabin behind opaque glass; now the cabin shows itself
+            meshProg_.setUniformValue("uEmissive", QVector3D());
+            gd.mesh->draw(this);
+        }
+        meshProg_.setUniformValue("uGlass", 0.0f);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+        glass_.clear();
     }
 
     // ---------------- Lens flare: is the Sun on screen, and not behind a ship or a planet? ----------------
