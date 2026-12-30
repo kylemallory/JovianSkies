@@ -42,11 +42,11 @@ part "cockpit/frames-himalia" {       # himalia/cab: corners 0.80 m out, at top 
   description "Ring frames and stringers inside the hexagonal cab, with grab rails by the seat. Seen from inside only."
   spec mass_kg=0
   group visible=interior {
-    use ring-frame r=0.8m z=-0.58m sides=6 turn=30 deep=40mm wide=60mm
-    use ring-frame r=0.8m z=-0.12m sides=6 turn=30 deep=40mm wide=60mm
-    use ring-frame r=0.8m z=0.34m sides=6 turn=30 deep=40mm wide=60mm
-    use ring-frame r=0.8m z=0.77m sides=6 turn=30 deep=40mm wide=50mm
-    use stringers r0=0.8m r1=0.8m z0=-0.97m z1=0.78m sides=6 turn=30 gap=0.38m deep=35mm wide=36mm
+    use ring-frame r=0.8m z=-0.58m sides=6 turn=30 deep=18mm wide=60mm
+    use ring-frame r=0.8m z=-0.12m sides=6 turn=30 deep=18mm wide=60mm
+    use ring-frame r=0.8m z=0.34m sides=6 turn=30 deep=18mm wide=60mm
+    use ring-frame r=0.8m z=0.77m sides=6 turn=30 deep=18mm wide=50mm
+    use stringers r0=0.8m r1=0.8m z0=-0.97m z1=0.78m sides=6 turn=30 gap=0.38m deep=15mm wide=36mm
     mirror x { group at=(-0.69m, 0, 0.11m) rot=(0, 90, 0) { use grab-rail length=0.26m trim=TrimYellow } }
   }
 }
