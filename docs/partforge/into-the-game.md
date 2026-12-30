@@ -105,6 +105,26 @@ There is a hinge at each end. Each one swivels on its collar, bends about its hu
 | each tube's `scale` and `max` | 0.35 | 1.75 |
 | mass | 49 kg | 293 kg |
 
+### The fusion drives
+
+`parts/thruster/drives.forge` makes three designs, each in three sizes; `nozzles.forge` makes one nozzle for each size, which any design takes.
+
+| | small | medium | large |
+|---|---|---|---|
+| `thruster/torus-drive-` (a ring of plasma in magnets) | 780 triangles | 1,188 | 1,660 |
+| `thruster/mirror-drive-` (a column of plasma between two heavy magnets) | 828 | 1,196 | 1,660 |
+| `thruster/pulse-drive-` (a round chamber fired by laser barrels) | 764 | 1,332 | 2,044 |
+| `thruster/field-nozzle-` | 256 | 504 | 832 |
+| scale | 0.65 | 1 | 1.6 |
+| length with the nozzle | 4.5 m | 6.9 m | 11.0 m |
+| jet power | 7 GW | 19.5 GW | 58.5 GW |
+| mass, drive and nozzle | 700 + 230 kg | 1,900 + 650 kg | 5,600 + 1,900 kg |
+
+- **The medium ones replace `thruster/fusion` and `thruster/magnetic-nozzle`** with no other change: the same sockets, figures and room. Only the part ids in the ship file change. Tried in all three designs on the Metis, Carme, Himalia, Adrastea and Thebe (nozzle only).
+- **The small and large ones are new sizes.** Their power and mass are proposals and haven't been flown. Their nozzle sockets are `nozzle.magnetic.small` and `.large`, and they attach to `drive.nacelle.small` and `.large`; no hull has those sockets yet.
+- **Inboard is -X**, where the tungsten plate shades the crew.
+- **Colours:** the armour is the game's `HullLight`, so liveries repaint it. The reactor's light is the material `DrivePlasma`, used nowhere else, so the game could brighten it with the throttle.
+
 ### The docking passage
 
 `parts/docking/passage.forge` makes a way through for people between two ships, with a 0.72 m bore. Try it: `sj_partforge preview tools/partforge/parts/examples/docking-passage.forge`.

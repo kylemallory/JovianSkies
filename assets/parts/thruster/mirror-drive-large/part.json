@@ -1,0 +1,16 @@
+{
+  "format": "sj-part/1",
+  "id": "thruster/mirror-drive-large",
+  "name": "Mirror drive, large",
+  "category": "drive",
+  "attach": "drive.nacelle.large",
+  "description": "A column of plasma trapped between two heavy magnets, in four armoured rails.",
+  "specs": {"exhaust_velocity_km_s": [50, 300], "mass_kg": 5600, "jet_power_W": 5.85e+10},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "nozzle", "type": "nozzle.magnetic.large", "pos": [0, 0, -4.08]},
+    {"id": "rcs", "type": "rcs.block", "pos": [0, 0, 4.88]}
+  ]
+}

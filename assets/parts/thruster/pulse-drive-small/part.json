@@ -1,0 +1,16 @@
+{
+  "format": "sj-part/1",
+  "id": "thruster/pulse-drive-small",
+  "name": "Pulse drive, small",
+  "category": "drive",
+  "attach": "drive.nacelle.small",
+  "description": "Lasers burn fuel pellets one after another in a round chamber; the capacitors ride behind.",
+  "specs": {"exhaust_velocity_km_s": [50, 300], "mass_kg": 700, "jet_power_W": 7e+09},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "nozzle", "type": "nozzle.magnetic.small", "pos": [0, 0, -1.6575]},
+    {"id": "rcs", "type": "rcs.block", "pos": [0, 0, 1.9825]}
+  ]
+}

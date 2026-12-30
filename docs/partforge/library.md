@@ -87,6 +87,21 @@ Materials: `BoomShell BoomTube BoomDark BoomField BoomMagnet`.
 | `hatch` | a dished door with dogs and a handwheel | `r` (0.355m) |
 | `band` | one band of a twelve-sided surface | `r0`, `z0` to `r1`, `z1`, `metal` |
 
+## `drive.forge`: fusion drives
+
++Z is forward, inboard is -X. Drawn at the medium size; `s` is the number of sides (8, 12 or 16).
+
+| Component | What | Params |
+|---|---|---|
+| `torus-body`, `mirror-body`, `pulse-body` | the three drives | `s` (12), `coils` (3, 5) or `rows` (2) |
+| `nozzle-body` | the field nozzle | `s` (12), `coils` (3) |
+| `drive-ends` | the nose, throat and shadow plate they share | `s` |
+| `field-coil` | a square magnet round the axis, lit on its aft face | `rin`, `rout`, `z0`, `z1`, `s`, `outside` (BoomDark), `open` (1: draw the winding inside) |
+| `spine` | a long armoured block with sloped ends, lying at x = `r` | `r`, `z0`, `z1`, `wide` (half its width), `high`, `slope`, `metal` (HullLight) |
+| `drive-band` | one band of the surface | `r0`, `z0` to `r1`, `z1`, `s`, `metal` |
+
+Materials: `DriveCoil DrivePlasma`, and `boom.forge`'s.
+
 ## `weapons.forge`: finishes for guns
 
 `bar`: a straight bar along Z. Params: `z0` (0), `z1` (1m), `x`, `y` (0), `w`, `h` (20mm), `chamfer` (0), `metal` (GunDark).

@@ -1,0 +1,140 @@
+# Fusion drives and their nozzles. +Z is forward, the way the thrust pushes; the exhaust leaves along -Z. Inboard is -X.
+# Drawn at the middle size (`scale=` makes the others): the drive fills r 1.06 m, z -2.4 to 2.9; the nozzle bolts on at -2.55.
+# `s` is how many sides everything has: 8, 12 or 16, so a bigger drive has more to look at. The armour is the game's own
+# HullLight, so liveries paint it.
+import "boom.forge"
+
+material DriveCoil   color="#a85a32" metal=1 rough=0.35                                 # superconductor windings
+material DrivePlasma color="#0b2a36" metal=0 rough=0.4 emissive="#63dcff" glow=1.6      # what shines out of the reactor
+
+component drive-band {   # from (r0, z0) forward to (r1, z1). Listed the other way round, it faces inward
+  param r0=0.6m z0=0 r1=0.6m z1=0.1m s=12 metal=BoomDark
+  use ring sides=(s) r0=(r0) z0=(z0) r1=(r1) z1=(z1) metal=(metal)
+}
+# A magnet round the axis with a square section: a lit line on its aft face, and a winding inside if it is open
+component field-coil {
+  param rin=0.6m rout=0.74m z0=0 z1=0.16m s=12 outside=BoomDark open=1
+  let mid=lerp(rin, rout, 0.45)
+  use drive-band s=(s) r0=(rout) z0=(z0) r1=(rout) z1=(z1) metal=(outside)
+  use drive-band s=(s) r0=(rout) z0=(z1) r1=(rin) z1=(z1)
+  use drive-band s=(s) r0=(mid) z0=(z0) r1=(rout) z1=(z0) metal=(outside)
+  use drive-band s=(s) r0=(rin) z0=(z0) r1=(mid) z1=(z0) metal=BoomField
+  if (open) { use drive-band s=(s) r0=(rin) z0=(z1) r1=(rin) z1=(z0) metal=DriveCoil }
+}
+# A long armoured block lying at x = r, from z0 to z1, with sloped ends
+component spine {
+  param r=0.7m z0=0 z1=1m wide=0.1m high=0.1m slope=0.12m metal=HullLight     # wide: half its width
+  loft (metal) name=spine sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) {
+    key at=(r, 0, z0) size=(wide * 0.7, 10mm)
+    key at=(r + high / 2, 0, z0 + slope) size=(wide, high / 2)
+    key at=(r + high / 2, 0, z1 - slope) size=(wide, high / 2)
+    key at=(r, 0, z1) size=(wide * 0.7, 10mm)
+  }
+}
+# What every drive shares: the armoured nose (z 1.4 to 2.9), the throat (-2.4 to -1.6) and the tungsten plate that shades the crew
+component drive-ends {
+  param s=12
+  use drive-band s=(s) r0=0.18m z0=2.80m r1=0.18m z1=2.90m
+  use drive-band s=(s) r0=0.18m z0=2.90m r1=0 z1=2.90m
+  use drive-band s=(s) r0=0.50m z0=2.20m r1=0.18m z1=2.80m metal=HullLight
+  use drive-band s=(s) r0=0.68m z0=1.72m r1=0.50m z1=2.20m metal=HullLight
+  use drive-band s=(s) r0=0.68m z0=1.69m r1=0.68m z1=1.72m metal=BoomField
+  use drive-band s=(s) r0=0.68m z0=1.40m r1=0.68m z1=1.69m metal=HullLight
+  use drive-band s=(s) r0=0.70m z0=-1.95m r1=0.60m z1=-1.60m metal=HullLight
+  use drive-band s=(s) r0=0.70m z0=-2.10m r1=0.70m z1=-1.95m metal=HullLight
+  use drive-band s=(s) r0=0.56m z0=-2.40m r1=0.70m z1=-2.10m
+  use drive-band s=(s) r0=0.44m z0=-2.40m r1=0.56m z1=-2.40m metal=BoomField
+  use drive-band s=(s) r0=0 z0=-2.10m r1=0.44m z1=-2.40m metal=DrivePlasma
+  block Tungsten name=shade size=(0.10m, 1.06m, 1.50m) at=(-1.01m, 0, 0.90m)
+  mirror y { block HullLight name="shade-edge" size=(0.13m, 60mm, 1.56m) at=(-0.995m, 0.55m, 0.90m) }
+  repeat 2 as=i { block BoomDark name=bracket size=(0.40m, 0.16m, 70mm) at=(-0.78m, 0, 0.24m + i * 1.30m) }
+}
+
+# The torus drive: a ring of plasma in `s` magnets, armoured by turns, and `coils` accelerator coils behind it
+component torus-body {
+  param s=12 coils=3
+  let step=(1.26m / coils)
+  use drive-ends s=(s)
+  use drive-band s=(s) r0=0.86m z0=1.32m r1=0.68m z1=1.40m
+  use drive-band s=(s) r0=0.82m z0=0.48m r1=0.82m z1=1.32m metal=DrivePlasma
+  use drive-band s=(s) r0=0.62m z0=0.40m r1=0.86m z1=0.48m
+  repeat (s / 2) as=i {
+    group rot=(0, 0, i * 720 / s) { use spine r=0.80m z0=0.36m z1=1.44m wide=(1.44m / s) high=0.26m slope=0.16m }
+    group rot=(0, 0, (i + 0.5) * 720 / s) {
+      block DriveCoil name=winding size=(0.14m, 2.4m / s, 0.96m) at=(0.86m, 0, 0.90m)
+      block BoomDark name=clamp size=(0.17m, 2.9m / s, 0.16m) at=(0.875m, 0, 0.90m)
+      block DriveCoil name=feed size=(60mm, 60mm, 0.72m) at=(0.62m, 0, 0.08m)
+    }
+  }
+  use drive-band s=(s) r0=0.60m z0=-1.60m r1=0.60m z1=0.40m metal=BoomTube
+  repeat (coils) as=i { group at=(0, 0, -0.31m - (i + 0.5) * step) { use field-coil s=(s) rout=0.75m z0=(-step * 0.22) z1=(step * 0.22) open=0 } }
+  repeat 3 as=i { group rot=(0, 0, 60 + i * 120) { use spine r=0.58m z0=-1.82m z1=0.24m high=0.25m slope=0.20m } }
+}
+# The mirror drive: a bright column of plasma between two heavy magnets, `coils` lighter ones along it, and four armoured rails
+component mirror-body {
+  param s=12 coils=5
+  let step=(2.36m / (coils + 1))
+  use drive-ends s=(s)
+  use drive-band s=(s) r0=0.46m z0=-1.60m r1=0.46m z1=1.40m metal=DrivePlasma
+  use field-coil s=(s) rin=0.46m rout=0.92m z0=1.06m z1=1.40m open=0
+  use field-coil s=(s) rin=0.46m rout=0.92m z0=-1.62m z1=-1.30m open=0
+  repeat (coils) as=i { group at=(0, 0, -1.30m + (i + 1) * step) {
+    use drive-band s=(s) r0=0.74m z0=(-step * 0.2) r1=0.74m z1=(step * 0.2) metal=DriveCoil
+    use drive-band s=(s) r0=0.74m z0=(step * 0.2) r1=0.46m z1=(step * 0.2)
+    use drive-band s=(s) r0=0.46m z0=(-step * 0.2) r1=0.74m z1=(-step * 0.2)
+  } }
+  repeat 4 as=i { group rot=(0, 0, 45 + i * 90) {
+    use spine r=0.70m z0=-1.74m z1=1.56m wide=0.13m high=0.34m slope=0.24m
+    block BoomDark name=channel size=(20mm, 0.10m, 2.2m) at=(1.04m, 0, -0.09m)
+    repeat 3 as=j { block BoomField name=lamp size=(24mm, 40mm, 0.16m) at=(1.045m, 0, -0.09m + (j - 1) * 0.7m) }
+  } }
+}
+# The pulse drive: a round chamber where lasers burn one pellet after another, `s / 2` laser barrels round the nose, and rows of
+# capacitors behind
+component pulse-body {
+  param s=12 rows=2
+  let step=(1.24m / rows)
+  use drive-ends s=(s)
+  use drive-band s=(s) r0=0.82m z0=1.06m r1=0.50m z1=1.40m metal=HullLight
+  use drive-band s=(s) r0=0.97m z0=0.66m r1=0.82m z1=1.06m metal=HullLight
+  use drive-band s=(s) r0=0.90m z0=0.66m r1=0.97m z1=0.66m
+  use drive-band s=(s) r0=0.90m z0=0.48m r1=0.90m z1=0.66m metal=DrivePlasma
+  use drive-band s=(s) r0=0.97m z0=0.48m r1=0.90m z1=0.48m
+  use drive-band s=(s) r0=0.82m z0=0.08m r1=0.97m z1=0.48m metal=HullLight
+  use drive-band s=(s) r0=0.56m z0=-0.22m r1=0.82m z1=0.08m
+  use drive-band s=(s) r0=0.56m z0=-1.60m r1=0.56m z1=-0.22m metal=BoomTube
+  repeat (s / 2) as=i {
+    group rot=(0, 0, (i + 0.5) * 720 / s) {
+      block BoomDark name=strap size=(0.16m, 2.0m / s, 0.24m) at=(0.94m, 0, 0.57m)
+      group at=(0.80m, 0, 0) {   # a laser barrel, into the chamber's shoulder
+        use ring r0=0.13m z0=0.98m r1=0.13m z1=1.62m metal=BoomTube
+        use ring r0=0.13m z0=1.62m r1=0.13m z1=1.68m metal=BoomField
+        use ring r0=0.13m z0=1.68m r1=80mm z1=2.02m metal=DriveCoil
+        use ring r0=80mm z0=2.02m r1=0 z1=2.02m
+      }
+    }
+    repeat (rows) as=j { group rot=(0, 0, (i + 0.5 * j) * 720 / s) at=(0, 0, -0.32m - (j + 0.5) * step) {
+      block HullLight name=capacitor size=(0.22m, 3.3m / s, step * 0.8) at=(0.64m, 0, 0)
+      block BoomDark name=cap size=(0.24m, 2.2m / s, step * 0.55) at=(0.645m, 0, 0)
+      block BoomField name=charge size=(0.25m, 40mm, step * 0.4) at=(0.65m, 0, 0)
+    } }
+  }
+}
+# The nozzle: `coils` field coils on struts, r 0.46 to 1.03 m, z 0.1 to -1.45. The origin is where it meets the drive.
+component nozzle-body {
+  param s=12 coils=3
+  repeat (coils - 1) as=i {
+    let u=(i / (coils - 1))
+    use field-coil s=(s) rin=(0.46m + 0.42m * u) rout=(0.58m + 0.45m * u) z0=(-60mm - 1.39m * u) z1=(0.10m - 1.37m * u)
+  }
+  use field-coil s=(s) rin=0.88m rout=1.03m z0=-1.45m z1=-1.27m outside=HullLight
+  repeat (s / 2) as=i {
+    group rot=(0, 0, i * 720 / s) {
+      loft BoomTube name=strut sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) {
+        key at=(0.57m, 0, 60mm) size=(60mm, 30mm)
+        key at=(0.76m, 0, -0.65m) size=(45mm, 45mm)
+        key at=(0.93m, 0, -1.36m) size=(35mm, 25mm)
+      }
+    }
+  }
+}
