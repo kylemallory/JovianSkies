@@ -212,6 +212,7 @@ private:
     bool hangar_ = false, hangarAnim_ = true, hangarSpin_ = true;
     int hangarIdx_ = 0, hangarSkin_ = 0;
     double hangarAngle_ = 0;
+    sj::Vec3 hangarFocus_;   // what the hangar camera orbits, in the ship's frame (m; set by hangar.camera)
     struct SavedView { double chaseDist, orbitYaw, orbitPitch; bool cockpit; } savedView_{};
     std::vector<double> hangarChannels_;
     // Navigation (4.3) and the solo autopilot

@@ -201,9 +201,12 @@ void buildAdrastea(Out& out) {
         // The pilot's eye is at the centre. The shell is drawn from outside only; from the seat, an inner wall with the
         // window cut out of it: 90 deg across, 25 deg up and 22 deg down
         const float ph0 = kPi * 0.25f, phL = kPi * 0.5f, th0 = kPi * 0.36f, thL = kPi * 0.26f;
-        p.add("Hull", gen::sphere(1.2f, 20, 12), QMatrix4x4(), Vis::Exterior);
         // The three bands overlap by 0.015 rad (about 2 cm), so no seam between them lets light through
         const float ov = 0.015f;
+        // The shell has the window cut out of it too: the glass is see-through from outside, and the cabin shows through
+        p.add("Hull", gen::sphere(1.2f, 20, 5, 0, 2 * kPi, 0, th0 + ov), QMatrix4x4(), Vis::Exterior);
+        p.add("Hull", gen::sphere(1.2f, 20, 7, 0, 2 * kPi, th0 + thL - ov, kPi - th0 - thL + ov), QMatrix4x4(), Vis::Exterior);
+        p.add("Hull", gen::sphere(1.2f, 16, 3, ph0 + phL - ov, 2 * kPi - phL + 2 * ov, th0, thL), QMatrix4x4(), Vis::Exterior);
         p.add("Dark", inward(gen::sphere(1.16f, 20, 5, 0, 2 * kPi, 0, th0 + ov)), QMatrix4x4(), Vis::Interior);
         p.add("Dark", inward(gen::sphere(1.16f, 20, 6, 0, 2 * kPi, th0 + thL - ov, kPi - th0 - thL + ov)), QMatrix4x4(), Vis::Interior);
         p.add("Dark", inward(gen::sphere(1.16f, 16, 3, ph0 + phL - ov, 2 * kPi - phL + 2 * ov, th0, thL)), QMatrix4x4(), Vis::Interior);

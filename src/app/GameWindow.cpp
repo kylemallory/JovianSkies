@@ -302,8 +302,9 @@ CameraState GameWindow::camera() const {
     const Vec3 pod = s.bodyOrigin();
     if (hangar_) {   // orbit the showcase ship (it sits at the ship's position, in the ship's frame)
         const Quat qc = s.q * Quat::fromAxisAngle({0, 1, 0}, orbitYaw_ + 2.4) * Quat::fromAxisAngle({1, 0, 0}, orbitPitch_ + 0.3);
-        cam.pos = s.pos + qc.rotate({0, 0, -chaseDist_});
-        const Vec3 fwd = normalized(s.pos - cam.pos);
+        const Vec3 focus = s.pos + (s.q * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_)).rotate(hangarFocus_);
+        cam.pos = focus + qc.rotate({0, 0, -chaseDist_});
+        const Vec3 fwd = normalized(focus - cam.pos);
         const Vec3 X = normalized(cross(qc.rotate({0, 1, 0}), fwd));
         cam.q = Quat::fromBasis(X, cross(fwd, X), fwd);
         cam.fovDeg = 45;

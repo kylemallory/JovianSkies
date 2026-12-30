@@ -261,6 +261,7 @@ void GameWindow::registerCommands() {
                     for (size_t i = 0; i < ships.size(); ++i) if (ships[i]->def->id == v) hangarIdx_ = int(i);
                     hangarSkin_ = 0;
                     if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
+                    hangarFocus_ = Vec3{};
                 });
     c.addChoice("hangar.skin", "The hangar ship's skin.",
                 [this] { QVector<Option> o; if (const auto* m = hangarShip()) for (const auto& s : m->skins) o << Option{s.id, s.name}; return o; },
@@ -268,6 +269,33 @@ void GameWindow::registerCommands() {
                 [this](const QString& v) { if (const auto* m = hangarShip()) for (size_t i = 0; i < m->skins.size(); ++i) if (m->skins[i].id == v) hangarSkin_ = int(i); });
     c.addBool("hangar.animate", "Sweep every joint through its range.", [this] { return hangarAnim_; }, [this](bool b) { hangarAnim_ = b; });
     c.addBool("hangar.spin", "Turn the ship on its turntable.", [this] { return hangarSpin_; }, [this](bool b) { hangarSpin_ = b; });
+    c.addCommand("hangar.camera", "<yaw> <pitch> <dist> [x y z | eye]",
+                 "Place the hangar camera for a close look: yaw in degrees from dead ahead (90 = from the right, 180 = from "
+                 "behind), pitch in degrees (positive = from above), distance in metres (0.3 up), looking at the point x y z in "
+                 "the ship's frame (m; x left, y up, z forward; default its centre), or at the pilot's eye. Stops the turntable.",
+                 [this](const QStringList& a) {
+        if (a.size() < 3 || a.size() == 5) return QString("usage: hangar.camera <yaw> <pitch> <dist> [x y z | eye]");
+        bool ok = true;
+        auto num = [&](int i) { bool k = false; const double v = a[i].toDouble(&k); ok = ok && k; return v; };
+        const double yaw = num(0), pitch = num(1), dist = num(2);
+        Vec3 f = a.size() >= 6 ? Vec3{num(3), num(4), num(5)} : Vec3{};
+        if (!ok) return QString("error: numbers expected");
+        if (a.size() == 4) {   // "eye": the pilot's eye point, so a canopy can be looked into without working out where it is
+            if (a[3] != "eye") return QString("error: give x y z, or eye");
+            const auto* m = hangarShip();
+            const sj::ShipSpec* sp = m ? sj::findShipSpec(m->def->id.toStdString()) : nullptr;
+            if (!sp) return QString("error: no flight data for this ship");
+            f = sp->eye;
+        }
+        hangarSpin_ = false;
+        hangarAngle_ = 0;
+        // The hangar camera's orbit carries fixed offsets (2.4 rad of yaw and 0.3 of pitch: its opening three-quarter view)
+        orbitYaw_ = kPi - yaw * kDeg - 2.4;
+        orbitPitch_ = std::clamp(pitch, -89.0, 89.0) * kDeg - 0.3;
+        chaseDist_ = std::clamp(dist, 0.3, 400.0);
+        hangarFocus_ = f;
+        return QString();
+    });
 
     // ---------------- Commands ----------------
     c.addCommand("quit", "", "Leave the game.", [this](const QStringList&) { close(); return QString(); });
