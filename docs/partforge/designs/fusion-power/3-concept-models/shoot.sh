@@ -16,10 +16,9 @@ spindles-loose   20 12 11.5 0 1.8 0
 spindles-small   55 14 8.5 0 1.2 1.6
 spindles-big   50 14 12 0.6 2.5 1
 spindles-back   140 12 13 0.4 2.5 1
-bricks-loose   20 12 9.5 0.4 1.0 0
-bricks-small   55 14 7 0 1.2 0.7
-bricks-big   50 14 12.5 0.6 2.8 0.6
-bricks-back   140 12 13.5 0.4 2.8 0.6'
+drum-core   44 14 7 0 0.35 0
+spindle-core   60 14 7.6 0 0 0.7
+nozzle   55 14 9.5 0 0 -0.9'
 want=" $* "
 echo "$views" | while read -r name view; do
   [ "$want" = "  " ] || [[ "$want" == *" $name "* ]] || continue

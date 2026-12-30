@@ -65,7 +65,7 @@ Keep each design in `docs/partforge/designs/<name>/`, in git, so any session can
 `docs/partforge/designs/fusion-power/` is a worked example.
 
 Later stages live in `tools/partforge/parts/` as usual. For anything the user should look at, copy the pictures to
-`~/Pictures/<name>/` and open that folder in Nautilus, because printed paths aren't clickable.
+`~/Pictures/Jovian Skies/PartForge/<name>/` (one folder for each part, a subfolder for each stage) and open that folder in Nautilus, because printed paths aren't clickable.
 
 ## Stage 1: overview
 
@@ -148,6 +148,10 @@ table: everything in its last column should be there, simply, and anything on th
 `.forge` file in `3-concept-models/`, with shared pieces written once, holds a scene for each view: the loose blocks, the smallest
 assembly and the biggest, each with a pilot. Photograph every option from the same angles in the hangar (`SHOT_ARGS=--no-hud`), a few
 at a time; see the example's `shoot.sh`.
+
+**Let the models open.** Give each block an `apart` param (0 closed, 1 pulled open) that slides its sub-components away from each other, with
+a slider so the user can work it in the preview window. Show that view with names on it (`scripts/label_shot.py`): it proves that the
+pieces from 2B are really there. Look at the labelled picture at full size, because markers easily land on the wrong piece.
 
 ## Stage 4: refined mockup
 
