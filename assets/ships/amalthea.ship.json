@@ -216,5 +216,13 @@
     {"id": "cockpit.center", "display": 1, "size": [400, 346], "task": "ship"},
     {"id": "cockpit.right", "display": 2, "size": [768, 480], "task": "targeting"},
     {"id": "cockpit.top", "display": 3, "size": [1024, 192], "task": "status"}
+  ],
+  "shots": [
+    {"id": "cockpit", "name": "The crew pod", "from": {"yaw": 0, "pitch": 5, "dist": 6, "look": "eye"}, "to": {"yaw": 15, "pitch": 10, "dist": 2.8, "look": "eye"}, "seconds": 4},
+    {"id": "keel", "name": "Keel coilgun", "from": {"yaw": -70, "pitch": -20, "dist": 5, "look": "gun"}, "to": {"yaw": -30, "pitch": -15, "dist": 4, "look": [0, -1.38, 5]}, "seconds": 5},
+    {"id": "turret", "name": "Laser turret", "from": {"yaw": -40, "pitch": 30, "dist": 2.5, "look": "turret"}},
+    {"id": "reactor", "name": "Reactor and shadow shield", "from": {"yaw": -80, "pitch": -25, "dist": 5.5, "look": "shield"}, "to": {"yaw": -120, "pitch": -20, "dist": 5, "look": "reactor"}, "seconds": 5},
+    {"id": "nozzle", "name": "Magnetic nozzle", "from": {"yaw": -140, "pitch": 15, "dist": 4.5, "look": "nozzle"}, "to": {"yaw": -175, "pitch": 10, "dist": 3.5, "look": "nozzle"}, "seconds": 4},
+    {"id": "hero", "name": "The SJ-1 Amalthea", "from": {"yaw": 40, "pitch": 15, "dist": 9}, "to": {"yaw": -40, "pitch": 8, "dist": 7.5}, "seconds": 6}
   ]
 }

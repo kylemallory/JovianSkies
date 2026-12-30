@@ -4,6 +4,14 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: Hangar shots, with fixed studio lights
+
+- **Each ship file lists its close-up shots** (`docs/ship-parts.md`, "Shots"). Players step through them in the hangar; they are also how we inspect ships. Kyle's idea: browse a ship up close, with short camera moves.
+- **A camera is yaw, pitch, distance and a point looked at,** not a matrix: shots are written and tuned by hand. The point can be a node, so a shot follows its part when the ship is rebuilt.
+- **Moves ease in and out,** with zoom by ratio. Changing shot fades out (0.25 s), cuts and fades in (0.4 s). Dragging or zooming ends a shot where it stands.
+- **The hangar has its own lights, fixed to the ship:** a warm key from above, left and ahead (it casts the shadows), a cool fill from the right, a floor bounce and a rim light from behind. Exposure is fixed in the hangar too. Every ship is shown the same way, wherever the Sun is.
+- **Close-ups belong in the hangar,** framed so the detail fills the view. The chase view is for seeing a ship fly.
+
 ### 2026-12-29: Canopy glass is see-through from outside
 
 - **Glass is drawn last, blended:** it blocks 35% of the light behind it seen straight on, and turns to mirror at grazing angles (Fresnel). It no longer glows: the palette's faint amber stood in for a lit cabin behind opaque glass.

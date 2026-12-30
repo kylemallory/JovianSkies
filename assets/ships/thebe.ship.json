@@ -212,5 +212,13 @@
     {"id": "cockpit.center", "display": 1, "size": [400, 318], "task": "ship"},
     {"id": "cockpit.right", "display": 2, "size": [768, 480], "task": "targeting"},
     {"id": "cockpit.top", "display": 3, "size": [1024, 192], "task": "status"}
+  ],
+  "shots": [
+    {"id": "cockpit", "name": "The canopy", "from": {"yaw": 0, "pitch": 25, "dist": 5, "look": "eye"}, "to": {"yaw": 15, "pitch": 35, "dist": 3, "look": "eye"}, "seconds": 4},
+    {"id": "claws", "name": "Plasma claws", "from": {"yaw": 30, "pitch": -25, "dist": 2.4, "look": [0, -0.66, 3.9]}, "to": {"yaw": -30, "pitch": -25, "dist": 2.4, "look": [0, -0.66, 3.9]}, "seconds": 5},
+    {"id": "lance", "name": "Coil lance", "from": {"yaw": -90, "pitch": -15, "dist": 4, "look": "coilgun"}, "to": {"yaw": -45, "pitch": -10, "dist": 3, "look": [0, -1.05, 2.5]}, "seconds": 5},
+    {"id": "fins", "name": "Radiator fins", "from": {"yaw": -130, "pitch": 45, "dist": 6, "look": [0, 0.1, -2.4]}},
+    {"id": "drive", "name": "Drive and nozzle", "from": {"yaw": -150, "pitch": 15, "dist": 5, "look": "nozzle"}, "to": {"yaw": 170, "pitch": 10, "dist": 4, "look": "nozzle"}, "seconds": 4},
+    {"id": "hero", "name": "The SJ-3 Thebe", "from": {"yaw": 40, "pitch": 15, "dist": 10}, "to": {"yaw": -40, "pitch": 8, "dist": 8.5}, "seconds": 6}
   ]
 }

@@ -23,6 +23,7 @@
 #include "assets/Shapes.h"
 
 #include <QJsonObject>
+#include <QVector3D>
 #include <QMatrix4x4>
 #include <QSet>
 #include <QString>
@@ -99,6 +100,20 @@ struct ScreenDef {
     QString power = "on";       // at start: on (task runs), off (shows "OFFLINE", no task), hidden (powered down)
 };
 
+// A hangar camera shot (docs/ship-parts.md, "Shots"): where the camera starts and, optionally, where it moves to.
+struct ShotCamera {
+    double yaw = 0, pitch = 0;   // deg: 0 = from dead ahead, 90 = from the right; positive pitch = from above
+    double dist = 5;             // m from the point looked at
+    bool eye = false;            // look at the pilot's eye (the ship's flight data says where) instead of "look"
+    QString node;                // or at this node's origin, at rest (so the shot follows the part if the ship changes)
+    QVector3D look;              // or at this point, in the ship's frame (m; x left, y up, z forward)
+};
+struct ShotDef {
+    QString id, name;
+    ShotCamera from, to;         // to == from when the shot holds still
+    double seconds = 0;          // the move from "from" to "to"; 0 = a still shot
+};
+
 struct ShipDef {
     QString id, name, cls, description, file;
     bool flyable = false;
@@ -108,6 +123,7 @@ struct ShipDef {
     std::vector<SkinDef> skins;
     std::vector<NodeDef> nodes;
     std::vector<ScreenDef> screens;
+    std::vector<ShotDef> shots;   // the hangar's close-up views, in order
 };
 
 // An assembled ship: rigid groups ready for upload.

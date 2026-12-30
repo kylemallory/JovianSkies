@@ -40,6 +40,8 @@ bind hangar:RIGHT hangar.next; bind hangar:D hangar.next; bind hangar:] hangar.n
 bind hangar:LEFT hangar.prev; bind hangar:A hangar.prev; bind hangar:[ hangar.prev
 bind hangar:S hangar.skin.next; bind hangar:J "toggle hangar.animate"; bind hangar:SPACE "toggle hangar.spin"
 bind hangar:HOME view.home; bind hangar:H "toggle ui.hud"; bind hangar:F1 "toggle ui.help"
+bind hangar:PGDN "hangar.shot next"; bind hangar:PGUP "hangar.shot prev"; bind hangar:1 "hangar.shot 1"; bind hangar:2 "hangar.shot 2"; bind hangar:3 "hangar.shot 3"
+bind hangar:4 "hangar.shot 4"; bind hangar:5 "hangar.shot 5"; bind hangar:6 "hangar.shot 6"; bind hangar:7 "hangar.shot 7"; bind hangar:8 "hangar.shot 8"; bind hangar:9 "hangar.shot 9"
 )";
 
 QString lc(const char* s) { return QString(s).toLower(); }
@@ -262,6 +264,7 @@ void GameWindow::registerCommands() {
                     hangarSkin_ = 0;
                     if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
                     hangarFocus_ = Vec3{};
+                    hangarShot_ = hangarShotNext_ = -1;
                 });
     c.addChoice("hangar.skin", "The hangar ship's skin.",
                 [this] { QVector<Option> o; if (const auto* m = hangarShip()) for (const auto& s : m->skins) o << Option{s.id, s.name}; return o; },
@@ -269,32 +272,80 @@ void GameWindow::registerCommands() {
                 [this](const QString& v) { if (const auto* m = hangarShip()) for (size_t i = 0; i < m->skins.size(); ++i) if (m->skins[i].id == v) hangarSkin_ = int(i); });
     c.addBool("hangar.animate", "Sweep every joint through its range.", [this] { return hangarAnim_; }, [this](bool b) { hangarAnim_ = b; });
     c.addBool("hangar.spin", "Turn the ship on its turntable.", [this] { return hangarSpin_; }, [this](bool b) { hangarSpin_ = b; });
-    c.addCommand("hangar.camera", "<yaw> <pitch> <dist> [x y z | eye]",
+    c.addCommand("hangar.camera", "<yaw> <pitch> <dist> [x y z | eye | node]",
                  "Place the hangar camera for a close look: yaw in degrees from dead ahead (90 = from the right, 180 = from "
                  "behind), pitch in degrees (positive = from above), distance in metres (0.3 up), looking at the point x y z in "
-                 "the ship's frame (m; x left, y up, z forward; default its centre), or at the pilot's eye. Stops the turntable.",
+                 "the ship's frame (m; x left, y up, z forward; default its centre), the pilot's eye, or a node. Stops the turntable.",
                  [this](const QStringList& a) {
-        if (a.size() < 3 || a.size() == 5) return QString("usage: hangar.camera <yaw> <pitch> <dist> [x y z | eye]");
+        if (a.size() < 3 || a.size() == 5) return QString("usage: hangar.camera <yaw> <pitch> <dist> [x y z | eye | node]");
         bool ok = true;
         auto num = [&](int i) { bool k = false; const double v = a[i].toDouble(&k); ok = ok && k; return v; };
         const double yaw = num(0), pitch = num(1), dist = num(2);
         Vec3 f = a.size() >= 6 ? Vec3{num(3), num(4), num(5)} : Vec3{};
         if (!ok) return QString("error: numbers expected");
-        if (a.size() == 4) {   // "eye": the pilot's eye point, so a canopy can be looked into without working out where it is
-            if (a[3] != "eye") return QString("error: give x y z, or eye");
-            const auto* m = hangarShip();
-            const sj::ShipSpec* sp = m ? sj::findShipSpec(m->def->id.toStdString()) : nullptr;
-            if (!sp) return QString("error: no flight data for this ship");
-            f = sp->eye;
+
+        sj::asset::ShotCamera k;
+        k.yaw = yaw; k.pitch = pitch; k.dist = dist;
+        k.look = QVector3D(float(f.x), float(f.y), float(f.z));
+        if (a.size() == 4) {   // eye (look into the cockpit) or a node id
+            k.eye = a[3] == "eye";
+            if (!k.eye) {
+                const auto* m = hangarShip();
+                bool found = false;
+                if (m) for (const auto& n : m->nodes) found |= n.id == a[3];
+                if (!found) return QString("error: no node \"%1\" (hangar.nodes lists them)").arg(a[3]);
+                k.node = a[3];
+            }
         }
-        hangarSpin_ = false;
-        hangarAngle_ = 0;
-        // The hangar camera's orbit carries fixed offsets (2.4 rad of yaw and 0.3 of pitch: its opening three-quarter view)
-        orbitYaw_ = kPi - yaw * kDeg - 2.4;
-        orbitPitch_ = std::clamp(pitch, -89.0, 89.0) * kDeg - 0.3;
-        chaseDist_ = std::clamp(dist, 0.3, 400.0);
-        hangarFocus_ = f;
+        hangarShot_ = hangarShotNext_ = -1;
+        setHangarCamera(k);
         return QString();
+    });
+    c.addCommand("hangar.shot", "<next|prev|n|id>",
+                 "Play one of the hangar ship's close-up shots: next, prev, its number (from 1) or its id. With no argument, "
+                 "replays the current one. Dragging or zooming the camera ends it.", [this](const QStringList& a) {
+        const auto* m = hangarShip();
+        if (!m || m->def->shots.empty()) return QString("error: this ship has no shots");
+        const QString w = a.value(0);
+        if (w.isEmpty()) return startHangarShot(std::max(hangarShot_, 0));
+        const int cur = hangarShotNext_ >= 0 ? hangarShotNext_ : hangarShot_;   // repeated presses step on from the one coming
+        if (w == "next") return startHangarShot(cur + 1);
+        if (w == "prev") return startHangarShot(cur < 0 ? -1 : cur - 1);
+        bool num = false;
+        const int n = w.toInt(&num);
+        if (num) {
+            if (n < 1 || n > int(m->def->shots.size())) return QString("error: shots are 1-%1").arg(m->def->shots.size());
+            return startHangarShot(n - 1);
+        }
+        for (size_t i = 0; i < m->def->shots.size(); ++i) if (m->def->shots[i].id == w) return startHangarShot(int(i));
+        return QString("error: no shot \"%1\"").arg(w);
+    });
+    c.addCommand("hangar.nodes", "", "List the hangar ship's nodes and where each sits at rest (ship frame, m), for shots.", [this](const QStringList&) {
+        const auto* m = hangarShip();
+        if (!m) return QString("no ship");
+        std::vector<QMatrix4x4> g;
+        m->pose(QMatrix4x4(), m->defaults(), g);
+        QStringList l;
+        for (const auto& n : m->nodes) {
+            if (size_t(n.group) >= g.size()) continue;
+            const QVector3D p = (g[size_t(n.group)] * n.inGroup).map(QVector3D());
+            l << QString("%1  [%2, %3, %4]  %5").arg(n.id, -24).arg(p.x(), 0, 'f', 2).arg(p.y(), 0, 'f', 2).arg(p.z(), 0, 'f', 2).arg(n.part);
+        }
+        return l.join('\n');
+    });
+    c.addCommand("hangar.shots", "", "List the hangar ship's close-up shots.", [this](const QStringList&) {
+        const auto* m = hangarShip();
+        if (!m || m->def->shots.empty()) return QString("this ship has no shots");
+        QStringList l;
+        for (size_t i = 0; i < m->def->shots.size(); ++i)
+            l << QString("%1  %2  %3%4").arg(i + 1).arg(m->def->shots[i].id, m->def->shots[i].name, int(i) == hangarShot_ ? "  (playing)" : "");
+        return l.join('\n');
+    });
+    c.addCommand("hangar.camera.print", "", "Print the hangar camera as a shot camera, for a ship file's \"shots\".", [this](const QStringList&) {
+        const double yaw = std::fmod((kPi - orbitYaw_ - 2.4) / kDeg + 720.0, 360.0), pitch = (orbitPitch_ + 0.3) / kDeg;
+        return QString("{\"yaw\": %1, \"pitch\": %2, \"dist\": %3, \"look\": [%4, %5, %6]}")
+            .arg(yaw, 0, 'f', 1).arg(pitch, 0, 'f', 1).arg(chaseDist_, 0, 'f', 2)
+            .arg(hangarFocus_.x, 0, 'f', 2).arg(hangarFocus_.y, 0, 'f', 2).arg(hangarFocus_.z, 0, 'f', 2);
     });
 
     // ---------------- Commands ----------------
@@ -355,7 +406,9 @@ void GameWindow::registerCommands() {
     });
     c.addCommand("view.home", "", "Reset the chase camera (and the hangar turntable).", [this](const QStringList&) {
         orbitYaw_ = orbitPitch_ = 0;
-        if (hangar_) hangarAngle_ = 0;
+        hangarShot_ = hangarShotNext_ = -1;
+        hangarFocus_ = Vec3{};
+        if (hangar_) { hangarAngle_ = 0; if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4; }
         return QString();
     });
     c.addCommand("net.list", "", "List the games found on the LAN.", [this](const QStringList&) {

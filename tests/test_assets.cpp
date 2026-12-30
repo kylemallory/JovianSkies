@@ -363,6 +363,48 @@ static void testEyeInCockpitFrame() {
 
 // Cockpit screens: the surfaces display tasks are drawn on. The Metis declares four, each backed by a Display<n>
 // material its model uses; a ship file that gives two screens one display is an error.
+// Hangar shots: a still shot, a moving one (seconds default 3), "eye" as the point looked at, and bad values refused
+static void testShots() {
+    QTemporaryDir tmp;
+    auto put = [&](const QString& rel, const QByteArray& data) {
+        const QString path = tmp.filePath(rel);
+        QDir().mkpath(QFileInfo(path).path());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(data);
+    };
+    put("palette.json", R"({"materials": [{"name": "Hull", "color": "#808080"}]})");
+    put("parts/pod/part.json", R"({"format": "sj-part/1", "name": "Pod", "geometry": [{"shape": "box", "size": [1, 1, 1], "material": "Hull"}]})");
+    put("ships/pod.ship.json", R"({"format": "sj-ship/1", "id": "pod", "nodes": [{"id": "pod", "part": "pod"}],
+        "shots": [{"id": "nose", "name": "The nose", "from": {"yaw": 10, "pitch": 5, "dist": 2, "look": [0, 0.5, 1]}},
+                  {"id": "pan", "from": {"yaw": 0, "dist": 4, "look": "eye"}, "to": {"yaw": 60, "pitch": 20, "dist": 1.5, "look": "pod"}}]})");
+    Library ok;
+    CHECK(ok.load(tmp.path()));
+    const ShipModel* pod = ok.ship("pod");
+    CHECK(pod && pod->def && pod->def->shots.size() == 2);
+    if (pod && pod->def && pod->def->shots.size() == 2) {
+        const ShotDef& a = pod->def->shots[0];
+        CHECK(a.name == "The nose" && a.seconds == 0 && a.from.dist == 2 && a.from.look == QVector3D(0, 0.5f, 1) && !a.from.eye);
+        CHECK(a.to.yaw == a.from.yaw && a.to.dist == a.from.dist);   // a still shot holds
+        const ShotDef& b = pod->def->shots[1];
+        CHECK(b.name == "pan" && b.seconds == 3 && b.from.eye && !b.to.eye && b.to.node == "pod" && b.to.yaw == 60 && b.to.dist == 1.5);
+    }
+    put("ships/pod.ship.json", R"({"format": "sj-ship/1", "id": "pod", "nodes": [{"id": "pod", "part": "pod"}],
+        "shots": [{"id": "a", "from": {"dist": 0.1, "pitch": 95, "look": [1, 2]}}, {"id": "c", "from": {"look": "nowhere"}}, {"id": "a", "from": {}, "to": {}, "seconds": 30}, {"id": "b"}]})");
+    Library bad;
+    CHECK(!bad.load(tmp.path()));
+    bool dist = false, pitch = false, look = false, dup = false, secs = false, from = false, node = false;
+    for (const QString& e : bad.errors()) {
+        dist |= e.contains("\"dist\" must be 0.3-400");
+        pitch |= e.contains("\"pitch\" must be -89 to 89");
+        look |= e.contains("\"look\" must be");
+        dup |= e.contains("two shots with this id");
+        secs |= e.contains("\"seconds\" must be 0-20");
+        from |= e.contains("needs a \"from\" camera");
+        node |= e.contains("names no node \"nowhere\"");
+    }
+    CHECK(dist && pitch && look && dup && secs && from && node);
+}
+
 static void testScreens() {
     Library lib;
     CHECK(lib.load(SJ_ASSET_DIR));
@@ -660,6 +702,7 @@ int main() {
     testFolderLayout();
     testOverlayFolders();
     testScreens();
+    testShots();
     testInterference();
     testEyeInCockpitFrame();
     testMetisSpecFromData();

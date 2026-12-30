@@ -412,5 +412,13 @@
       ],
       "mirror": "x"
     }
+  ],
+  "shots": [
+    {"id": "nose", "name": "The nose", "from": {"yaw": 25, "pitch": 10, "dist": 16, "look": [0, 0, 12]}, "to": {"yaw": -25, "pitch": 8, "dist": 14, "look": [0, 0, 12]}, "seconds": 5},
+    {"id": "claws", "name": "Plasma claws", "from": {"yaw": 30, "pitch": -20, "dist": 4, "look": [0, -2.55, 15.2]}, "to": {"yaw": -30, "pitch": -20, "dist": 4, "look": [0, -2.55, 15.2]}, "seconds": 5},
+    {"id": "airlock", "name": "Airlock", "from": {"yaw": -80, "pitch": 20, "dist": 8, "look": "airlock"}},
+    {"id": "pdc", "name": "Point defence", "from": {"yaw": -40, "pitch": 30, "dist": 5, "look": "pdc_dorsal_fore"}},
+    {"id": "drive", "name": "Main drive", "from": {"yaw": -160, "pitch": 15, "dist": 9, "look": "drive_nozzle"}, "to": {"yaw": 160, "pitch": 15, "dist": 9, "look": "drive_nozzle"}, "seconds": 5},
+    {"id": "hero", "name": "The SJ-7 Elara", "from": {"yaw": 40, "pitch": 15, "dist": 30}, "to": {"yaw": -40, "pitch": 8, "dist": 25}, "seconds": 6}
   ]
 }

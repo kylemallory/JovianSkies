@@ -269,5 +269,12 @@
     {"id": "cockpit.center", "display": 1, "size": [400, 346], "task": "ship"},
     {"id": "cockpit.right", "display": 2, "size": [768, 480], "task": "targeting"},
     {"id": "cockpit.top", "display": 3, "size": [1024, 192], "task": "status"}
+  ],
+  "shots": [
+    {"id": "cockpit", "name": "The crew pod", "from": {"yaw": 0, "pitch": 5, "dist": 6, "look": "eye"}, "to": {"yaw": 15, "pitch": 10, "dist": 2.8, "look": "eye"}, "seconds": 4},
+    {"id": "turrets", "name": "Laser turrets", "from": {"yaw": -30, "pitch": 45, "dist": 3.5, "look": "turret_dorsal"}, "to": {"yaw": 30, "pitch": 45, "dist": 3.5, "look": "turret_dorsal"}, "seconds": 5},
+    {"id": "drives", "name": "Outrigger drives", "from": {"yaw": -130, "pitch": 15, "dist": 5, "look": "drive_L_nozzle"}, "to": {"yaw": -175, "pitch": 10, "dist": 4, "look": "drive_L_nozzle"}, "seconds": 4},
+    {"id": "boom", "name": "The boom", "from": {"yaw": -60, "pitch": -35, "dist": 9, "look": [0, -0.95, -5]}, "to": {"yaw": -100, "pitch": -30, "dist": 8, "look": [0, -0.95, -9]}, "seconds": 5},
+    {"id": "hero", "name": "The SJ-6 Carme", "from": {"yaw": 40, "pitch": 15, "dist": 12}, "to": {"yaw": -40, "pitch": 8, "dist": 10}, "seconds": 6}
   ]
 }

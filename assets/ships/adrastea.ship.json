@@ -253,5 +253,13 @@
     {"id": "cockpit.center", "display": 1, "size": [400, 346], "task": "ship"},
     {"id": "cockpit.right", "display": 2, "size": [768, 480], "task": "targeting"},
     {"id": "cockpit.top", "display": 3, "size": [1024, 192], "task": "status"}
+  ],
+  "shots": [
+    {"id": "cockpit", "name": "The turret pod", "from": {"yaw": 0, "pitch": 5, "dist": 6, "look": "eye"}, "to": {"yaw": 20, "pitch": 8, "dist": 2.6, "look": "eye"}, "seconds": 4},
+    {"id": "lances", "name": "Coil lances", "from": {"yaw": -60, "pitch": 10, "dist": 4, "look": "coilgun_L"}, "to": {"yaw": -20, "pitch": 5, "dist": 3.2, "look": [2.05, -0.57, 5.5]}, "seconds": 5},
+    {"id": "claws", "name": "Plasma claws on the crown", "from": {"yaw": 20, "pitch": 35, "dist": 2.6, "look": [0, 1.1, 3.9]}, "to": {"yaw": -20, "pitch": 35, "dist": 2.6, "look": [0, 1.1, 3.9]}, "seconds": 4},
+    {"id": "ring", "name": "The ring hull", "from": {"yaw": -30, "pitch": 20, "dist": 11}},
+    {"id": "drive", "name": "Fusion drives", "from": {"yaw": -150, "pitch": 30, "dist": 5, "look": "drive_1_nozzle"}, "to": {"yaw": 180, "pitch": 20, "dist": 4, "look": "drive_1_nozzle"}, "seconds": 4},
+    {"id": "hero", "name": "The SJ-4 Adrastea", "from": {"yaw": 40, "pitch": 15, "dist": 14}, "to": {"yaw": -40, "pitch": 8, "dist": 12}, "seconds": 6}
   ]
 }

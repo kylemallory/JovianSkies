@@ -218,6 +218,38 @@ The hull for hits and contact is each part's exterior bounding box. Parts on joi
 | `scale` | a number or `[x, y, z]` |
 | `mirror` | `"x"`, `"y"` or `"z"`: mirrors in the local frame first (left and right copies of one part) |
 
+**Shots.** `"shots"` lists the hangar's close-up views of the ship, in order. Players step through them with Page Down / Page Up or 1–9; `hangar.shot <next|prev|n|id>` does the same from the console. Each shot fades in, eases from its `from` camera to its `to` camera over `seconds`, and holds there. In the hangar the lights and the exposure are fixed, so every shot is lit the same way.
+
+```json
+"shots": [
+  {"id": "cockpit", "name": "Into the pod", "from": {"yaw": 0, "pitch": 4, "dist": 7, "look": "pod"},
+   "to": {"yaw": -18, "pitch": 8, "dist": 2.6, "look": "pod"}, "seconds": 4},
+  {"id": "gun", "name": "Coil lance", "from": {"yaw": -110, "pitch": 15, "dist": 3.5, "look": "coilgun_L"}}
+]
+```
+
+| field | meaning |
+|---|---|
+| `id`, `name` | the shot's id (unique in the ship) and the name the hangar shows (default: the id) |
+| `from` | the camera at the start |
+| `to` | the camera at the end (optional: without it the shot holds still) |
+| `seconds` | how long the move takes, 0–20 (default 3 when there is a `to`) |
+
+A camera:
+
+| field | meaning |
+|---|---|
+| `yaw` | degrees round the ship: 0 = from dead ahead, 90 = from its right, 180 = from behind |
+| `pitch` | degrees, −89 to 89: positive looks down from above |
+| `dist` | metres from the point looked at, 0.3–400 |
+| `look` | what the camera looks at: a node id (its origin at rest, so the shot follows the part), `"eye"` (the pilot's eye), or `[x, y, z]` in the ship's frame. Default: the ship's origin |
+
+To write one, open the hangar and use the console:
+- `hangar.nodes` lists the nodes and where each sits.
+- `hangar.camera <yaw> <pitch> <dist> [x y z | eye | node]` places the camera.
+- `hangar.camera.print` prints the camera as JSON for a shot.
+- `hangar.shots` lists the ship's shots.
+
 ## The generator
 
 `sj_partgen` wrote the built-in ships from code (`tools/partgen`). It keeps existing files unless given `--force`, so a re-run will not undo Blender edits. After hand-editing a part, treat the files as the source and stop regenerating that ship.
