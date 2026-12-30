@@ -1,4 +1,5 @@
 #include "app/GameWindow.h"
+#include "core/FlightAssist.h"
 
 #include "assets/ShipPackage.h"
 #include "assets/ShipSpecBuild.h"
@@ -342,6 +343,26 @@ Controls GameWindow::buildControls(double dt) {
     if (cmd_.actionDown("thrust.up")) cmd.y += 1;
     if (cmd_.actionDown("thrust.down")) cmd.y -= 1;
     c.thrustCmd = cmd;
+    {   // Close-quarters aids: the thrust limit, proximity shaping and the dampeners (core/FlightAssist)
+        const Ship& s = world_.ship;
+        if (norm(cmd) > 1e-6 && norm(cmd - lastInput_) < 1e-6) inputHeld_ += dt; else inputHeld_ = 0;
+        lastInput_ = cmd;
+        AssistInput in;
+        in.input = norm(cmd) > 1e-6 ? s.thrustFrame().rotate(normalized(cmd)) : Vec3{};
+        in.held = inputHeld_;
+        in.dampen = dampeners_ && !autopilot_.active();   // the autopilot flies its own burns (and any assist thrust would take the ship back from it)
+        in.proximity = proximityAssist_;
+        in.hasTarget = world_.focusValid();
+        if (in.hasTarget) { in.relVel = s.vel - world_.focusVel(); in.range = std::max(0.0, norm(world_.focusPos() - s.bodyOrigin())); }
+        in.limit = thrustLimit_;
+        in.aMax = s.maxAccel();
+        const AssistOutput o = flightAssist(in);
+        if (o.world) { c.useWorldThrust = true; c.thrustWorld = o.thrustWorld; }
+        c.maxAccel = o.maxAccel;
+        c.rcsOnly = o.rcsOnly;
+        assistDamping_ = o.damping && (o.world || norm(cmd) < 1e-6);
+        assistShaped_ = o.shaped;
+    }
     if (cmd_.actionDown("match")) {
         // Velocity assist: thrust against the relative velocity, easing off as it approaches zero.
         const Vec3 v = world_.relativeVelocity(ref_);
@@ -349,7 +370,8 @@ Controls GameWindow::buildControls(double dt) {
         if (vm > 0.2) {
             c.useWorldThrust = true;
             c.thrustWorld = -v;
-            c.maxAccel = std::max(0.3, vm / 1.5);
+            c.maxAccel = std::min(std::max(0.3, vm / 1.5), std::max(0.02, thrustLimit_ * world_.ship.maxAccel()));
+            c.rcsOnly = c.maxAccel <= kRcsFineAccel;   // the last of it on the jets alone, without swinging the hull
         }
     }
     c.fire = cmd_.actionDown("fire");
@@ -848,6 +870,10 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     hc.captured = captured_ || !opt_.screenshot.isEmpty();
     hc.paused = paused_;
     hc.matching = cmd_.actionDown("match");
+    hc.dampenOn = dampeners_;
+    hc.damping = assistDamping_;
+    hc.shaped = assistShaped_;
+    hc.thrustLimit = thrustLimit_;
     hc.muted = audio_.muted();
     hc.audio = audio_.available();
     hc.fps = fps_;

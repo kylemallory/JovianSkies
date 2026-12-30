@@ -1525,8 +1525,19 @@ Readouts readoutLayout(const HudContext& c) {
     QString drive = "COAST";
     QColor dc = kHudSub;   // grey: nothing active
     if (t.burning) { drive = QString("BURN %1 g%2").arg(fmt(norm(t.accel) / env::kG0, 1)).arg(t.throttle < 0.999 ? "  " + QString::fromStdString(t.govAxis) + " LIMIT" : QString()); dc = kAmber; }
+    else if (t.rcsOnly) { drive = "RCS"; dc = kCyan; }
     else if (t.hasCmd) { drive = QString("ALIGNING %1°").arg(fmt(t.alignErrDeg, 0)); dc = kCyan; }
     R.r.push_back({drive, dc, kBody, true});
+    {   // The aids, one line, only when one is doing something: dampeners (holding, or switched on with nothing to hold to),
+        // proximity shaping, the thrust limit lever
+        QStringList a;
+        bool warn = false;
+        if (c.damping) a << "DAMP " + focusName(w);
+        else if (c.dampenOn) { a << "DAMP: NO TARGET"; warn = true; }
+        if (c.shaped) a << "FINE";
+        if (c.thrustLimit < 0.999) a << QString("THR %1%").arg(fmt(100 * c.thrustLimit, 0));
+        if (!a.isEmpty()) R.r.push_back({a.join("  "), warn || c.thrustLimit < 0.999 ? kAmber : kCyan, kFine, true});
+    }
     // A hull with no guns at all says so where the weapon line would be, so a dead trigger is never a mystery
     if (s.ammo.empty() && s.spec->repeaters.muzzles.empty()) R.r.push_back({"NO GUNS", kHudSub, kFine, true});   // dim, not amber: a permanent state is not a caution
     if (!s.ammo.empty()) {   // and whether it can fire now: the state is the decision at the pip
@@ -2339,6 +2350,7 @@ void taskSystems(QPainter& p, const QSizeF& a, const HudContext& c) {
     const QString coil = s.ammo.empty() ? QString("none") : ammoText(s, "|") + " " + (empty ? "EMPTY" : t.coilAligning ? "ALN" : s.coilCooldown > 0 ? "CHG" : "RDY");
     QString drive = "COAST";
     if (t.burning) drive = "BURN " + fmt(t.throttle * 100, 0) + "%";
+    else if (t.rcsOnly) drive = "RCS";
     else if (t.hasCmd) drive = "ALIGN " + fmt(t.alignErrDeg, 0) + "°";
     const QString rads = s.radExt > 0.98 ? "DEPLOYED" : s.radExt < 0.02 ? "STOWED" : "MOVING";
     struct Ch { QString k, v; int lv; };
@@ -2613,7 +2625,32 @@ void taskShip(QPainter& p, const QSizeF& a, const HudContext& c) {
     panelBase(p, a, lv);
     panelHeader(p, a, "SHIP", "POD vs AIM // " + QString::fromStdString(s.spec->name).toUpper(), lv);
     if (!w.self.alive) return;
-    drawBodyDiagram(p, s, QRectF(10, 48, a.width() - 20, a.height() - 58), lv == 2 ? kRd : lv == 1 ? kAm : kCy);
+    const double lw = 74;   // the thrust lever's column on the right
+    drawBodyDiagram(p, s, QRectF(10, 48, a.width() - 20 - lw, a.height() - 58), lv == 2 ? kRd : lv == 1 ? kAm : kCy);
+    // The thrust limit lever (second wheel, [ and ]): a tall bar filled to the limit, amber below full; under it the
+    // dampeners' switch, and FINE while proximity shaping holds the thrust back
+    const double x0 = a.width() - 10 - lw + 8, bw = 22, top = 70, bot = a.height() - 74;
+    const QRectF bar(x0 + (lw - 16 - bw) / 2, top, bw, bot - top);
+    const double f = std::clamp(c.thrustLimit, 0.0, 1.0);
+    const QColor lc = f < 0.999 ? kAm : kCy;
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    p.drawText(QRectF(x0, 50, lw - 16, 14), Qt::AlignCenter, "THRUST");
+    p.setPen(QPen(kEdge, 1.2));
+    p.setBrush(QColor(16, 22, 26));
+    p.drawRect(bar);
+    p.setPen(Qt::NoPen);
+    p.setBrush(alpha(lc, 170));
+    p.drawRect(QRectF(bar.left() + 2, bar.bottom() - 2 - (bar.height() - 4) * f, bar.width() - 4, (bar.height() - 4) * f));
+    p.setPen(QPen(kSub, 1));
+    for (int i = 1; i < 4; ++i) { const double y = bar.bottom() - bar.height() * i / 4; p.drawLine(QPointF(bar.right() + 2, y), QPointF(bar.right() + 6, y)); }
+    p.setFont(mono(14, true));
+    p.setPen(lc);
+    p.drawText(QRectF(x0, bot + 2, lw - 16, 18), Qt::AlignCenter, fmt(100 * f, 0) + "%");
+    p.setFont(mono(10, true));
+    p.setPen(c.damping ? kCy : c.dampenOn ? kAm : kSub);
+    p.drawText(QRectF(x0 - 4, bot + 22, lw - 8, 14), Qt::AlignCenter, c.damping ? "DAMP ON" : c.dampenOn ? "DAMP: NO TGT" : "DAMP [X]");
+    if (c.shaped) { p.setPen(kCy); p.drawText(QRectF(x0, bot + 38, lw - 16, 14), Qt::AlignCenter, "FINE"); }
 }
 
 // NAVIGATION cruising: the orbit drawn about its body (heights stretched so they show), and the numbers beside it
@@ -2849,7 +2886,9 @@ void taskStatus(QPainter& p, const QSizeF& a, const HudContext& c) {
     }
     QString now = c.statusNow.isEmpty() ? statusText(c) : c.statusNow;
     if (now.isEmpty()) {   // nothing to report: the drives and our speed
-        now = (s.tel.burning ? "BURN" : s.tel.hasCmd ? "ALIGN" : "COAST") + QString(" · ") + velocityRow(w, c.ref).v + " vs " + refFrameName(shownRef(w, c.ref), &w);
+        now = (s.tel.burning ? "BURN" : s.tel.rcsOnly ? "RCS" : s.tel.hasCmd ? "ALIGN" : "COAST") + QString(" · ") + velocityRow(w, c.ref).v + " vs " + refFrameName(shownRef(w, c.ref), &w);
+        if (c.damping) now += "  · DAMP";
+        if (c.thrustLimit < 0.999) now += QString("  · THR %1%").arg(fmt(100 * c.thrustLimit, 0));
     }
     {   // one line, shrunk to fit beside the lamp; a long hint wraps onto two in smaller type
         const QColor hc = w.self.alive ? kCy : valueTone(2);

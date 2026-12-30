@@ -41,6 +41,8 @@ bind KP_9 "display.assign navigation cockpit.right"; bind KP_6 "display.assign t
 bind . "cycle time.warp"; bind , "time.warp 1"; bind J "cycle nav.target"; bind U autopilot.toggle
 bind HOME view.home; bind PGUP "inc ship.exhaust_kms 10"; bind PGDN "inc ship.exhaust_kms -10"
 bind = "view.zoom -5"; bind + "view.zoom -5"; bind - "view.zoom 5"
+bind X "toggle ship.dampeners"; bind MWHEELLEFT "inc ship.thrust_limit 5"; bind MWHEELRIGHT "inc ship.thrust_limit -5"
+bind ] "inc ship.thrust_limit 10"; bind [ "inc ship.thrust_limit -10"
 bind hangar:RIGHT hangar.next; bind hangar:D hangar.next; bind hangar:] hangar.next
 bind hangar:LEFT hangar.prev; bind hangar:A hangar.prev; bind hangar:[ hangar.prev
 bind hangar:S hangar.skin.next; bind hangar:J "toggle hangar.animate"; bind hangar:SPACE "toggle hangar.spin"
@@ -260,6 +262,19 @@ void GameWindow::registerCommands() {
               });
     c.addNumber("ship.exhaust_kms", "Drive exhaust velocity: low for thrust, high for economy.", Type::Float, 50, 300, 10,
                 [this] { return exhaustKms_; }, [this](double x) { exhaustKms_ = x; }, 0, "km/s");
+    c.addBool("ship.dampeners", "Relative dampeners: with a target locked, hold still against it when not thrusting; thrust moves you relative to it.",
+              [this] { return dampeners_; }, [this](bool b) {
+                  if (b == dampeners_) return;
+                  dampeners_ = b;
+                  toast(b ? (world_.focusValid() ? "Dampeners on: holding to " + QString::fromStdString(world_.remote(world_.focusId)->name)
+                                                 : QString("Dampeners on: lock a target to hold to it"))
+                          : QString("Dampeners off"), 2.5);
+                  qInfo("dampeners %s", b ? "on" : "off");
+              }).flags |= sj::cmd::Flight;
+    c.addBool("ship.proximity_assist", "Near a locked target (500 m), taps on the thrusters are fine nudges and holds ramp up to a gentler cap.",
+              [this] { return proximityAssist_; }, [this](bool b) { proximityAssist_ = b; }, sj::cmd::Archive).flags |= sj::cmd::Flight;
+    c.addNumber("ship.thrust_limit", "Thrust limit for the main drive and the RCS translation.", Type::Float, 5, 100, 5,
+                [this] { return thrustLimit_ * 100; }, [this](double x) { thrustLimit_ = std::clamp(x, 5.0, 100.0) / 100; }, 0, "%").flags |= sj::cmd::Flight;
     c.addBool("game.paused", "Pause the simulation (solo games).", [this] { return paused_; }, [this](bool b) { paused_ = b; });
 
     // ---------------- Hangar ----------------
@@ -1027,7 +1042,8 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
             {"Eject (hold)", "+eject"}, {"Next target", "target.next"}, {"Previous target", "target.prev"},
             {"Target under the reticule", "target.reticule"}, {"Nearest target", "target.nearest"}, {"Nearest hostile", "target.nearest hostile"},
             {"Next hostile", "target.next hostile"}, {"Next friendly", "target.next friendly"}, {"Next neutral (tankers)", "target.next neutral"},
-            {"Release target", "target.clear"}, {"Lock gimbal forward", "toggle ship.gimbal_lock"},
+            {"Release target", "target.clear"}, {"Relative dampeners", "toggle ship.dampeners"},
+            {"Thrust limit up", "inc ship.thrust_limit 5"}, {"Thrust limit down", "inc ship.thrust_limit -5"}, {"Lock gimbal forward", "toggle ship.gimbal_lock"},
             {"Radiators", "toggle ship.radiators"}, {"Velocity reference", "cycle view.ref"}, {"Cockpit / chase view", "toggle view.cockpit"},
             {"Zoom in", "view.zoom -5"}, {"Zoom out", "view.zoom 5"}, {"Exhaust velocity up", "inc ship.exhaust_kms 10"},
             {"Exhaust velocity down", "inc ship.exhaust_kms -10"}, {"Reset camera", "view.home"}, {"Help", "toggle ui.help"},

@@ -4,6 +4,7 @@
 #include "core/Conformance.h"
 #include "core/Constants.h"
 #include "core/Ephemeris.h"
+#include "core/FlightAssist.h"
 #include "core/FuelLink.h"
 #include "core/LifeSupport.h"
 #include "core/Navigation.h"
@@ -350,6 +351,102 @@ static void testTargetSelection() {
     CHECK(w.targetAlongSight(K::Neutral, o, F) == tanker && w.targetAlongSight(K::Friendly, o, F) == 7);
     w.focusId = 7;
     CHECK(w.focusValid() && w.focusFriendly() && !w.focusAlive() && !w.focusNeutral() && w.rendezvous().valid);
+}
+
+// Close-quarters aids as pure logic: the thrust limit, a tap's nudge, a hold ramping to the cap near a target (full far
+// away), RCS alone for small requests, and the dampeners stopping drift, holding still, and damping sideways drift under thrust.
+static void testFlightAssistLogic() {
+    AssistInput in;
+    in.aMax = 12;
+    in.input = {0, 0, 1};
+    CHECK_NEAR(flightAssist(in).maxAccel, 12, 1e-9);            // no target: the pilot's full thrust
+    CHECK(!flightAssist(in).rcsOnly && !flightAssist(in).world);
+    in.limit = 0.25;
+    CHECK_NEAR(flightAssist(in).maxAccel, 3, 1e-9);             // the lever
+    in.limit = 1;
+    in.hasTarget = true; in.range = 40;
+    in.held = 0.1;
+    const AssistOutput tap = flightAssist(in);
+    CHECK_NEAR(tap.maxAccel, kFineAccel, 1e-9);
+    CHECK(tap.rcsOnly && tap.shaped);
+    in.held = 0.3 + kRampTime;
+    const AssistOutput hold = flightAssist(in);
+    CHECK_NEAR(hold.maxAccel, proximityCap(40, 12), 1e-9);
+    CHECK(hold.maxAccel > 1.9 && hold.maxAccel < 2.2 && !hold.rcsOnly);   // firm, but not the full drive at 40 m
+    in.held = 0.3 + kRampTime / 2;
+    CHECK(flightAssist(in).maxAccel > kFineAccel && flightAssist(in).maxAccel < hold.maxAccel);   // ramping
+    in.range = 800;
+    CHECK_NEAR(flightAssist(in).maxAccel, 12, 1e-9);            // outside 500 m: unshaped
+    CHECK_NEAR(proximityCap(kProximityRange, 12), 12, 1e-9);
+    in.proximity = false; in.range = 40;
+    CHECK_NEAR(flightAssist(in).maxAccel, 12, 1e-9);            // shaping off
+    // Dampeners: no input, drifting: push against the drift, gently (RCS alone)
+    in = AssistInput{}; in.aMax = 12; in.hasTarget = true; in.range = 30; in.dampen = true;
+    in.relVel = {0.6, 0, 0};
+    AssistOutput d = flightAssist(in);
+    CHECK(d.world && d.damping && d.rcsOnly && d.thrustWorld.x < 0 && std::fabs(d.thrustWorld.y) < 1e-12);
+    CHECK_NEAR(d.maxAccel, 0.4, 1e-9);                          // 0.6 m/s over 1.5 s
+    in.relVel = {0.01, 0, 0};
+    d = flightAssist(in);
+    CHECK(d.damping && !d.world);                               // still enough: nothing to do
+    // Under thrust: along the input, and the sideways drift still damped
+    in.relVel = {0.3, 0, 0}; in.input = {0, 0, 1}; in.held = 2;
+    d = flightAssist(in);
+    CHECK(d.world && d.thrustWorld.z > 1.9 && d.thrustWorld.x < -0.19 && d.thrustWorld.x > -0.21);
+    in.hasTarget = false;
+    CHECK(!flightAssist(in).damping && !flightAssist(in).world);   // no target, no dampening
+}
+
+// RCS alone: the ship translates along the command at the requested acceleration with the main drive cold and the hull
+// holding its attitude; and the dampeners, closing the loop through the world, bring a drifting tanker to rest beside us.
+static void testFineMovesAndDampeners() {
+    {
+        QuietWorld w;
+        const Quat q0 = w.ship.q;
+        const Vec3 v0 = w.ship.vel;
+        Controls c = holdAttitude(w.ship);
+        c.thrustCmd = {1, 0, 0};   // sideways: the full drive would have to swing 90 degrees
+        c.rcsOnly = true;
+        c.maxAccel = 0.5;
+        bool burned = false;
+        for (int i = 0; i < 480; ++i) { w.step(1.0 / 240, c); burned |= w.ship.tel.burning; }
+        // The gravity both feel is the same, so compare with a coasting twin
+        QuietWorld twin;
+        Controls tc = holdAttitude(twin.ship);
+        for (int i = 0; i < 480; ++i) twin.step(1.0 / 240, tc);
+        const Vec3 dv = (w.ship.vel - v0) - (twin.ship.vel - v0);
+        const Vec3 want = w.ship.thrustFrame().rotate(Vec3{1, 0, 0}) * 1.0;   // 0.5 m/s^2 for 2 s
+        Quat dq = w.ship.q * q0.conj();
+        if (dq.w < 0) dq = -dq;
+        const double turned = 2 * std::acos(std::min(1.0, dq.w)) / kDeg;
+        std::printf("  RCS alone: dv %.3f m/s (want 1.000), %.3f off line; hull turned %.2f deg; drive %s\n", norm(dv), norm(dv - want), turned,
+                    burned ? "burned" : "cold");
+        CHECK(!burned && turned < 2 && norm(dv - want) < 0.1);
+    }
+    {
+        const ShipSpec& tank = testTanker();
+        QuietWorld w;
+        w.tankerHull = &tank;
+        const int id = w.addTanker(w.ship.pos + w.ship.podForward() * 60, w.ship.vel + Vec3{0.8, -0.5, 0.3}, w.ship.podForward());
+        CHECK(id >= 0);
+        if (id < 0) return;
+        w.focusId = id;
+        double t = 0;
+        for (int i = 0; i < 240 * 30; ++i) {
+            const World::Rendezvous z = w.rendezvous();
+            AssistInput in;
+            in.dampen = true; in.hasTarget = true; in.relVel = -(w.remote(id)->vel - w.ship.vel); in.range = z.range; in.aMax = w.ship.maxAccel();
+            const AssistOutput o = flightAssist(in);
+            Controls c = holdAttitude(w.ship);
+            c.useWorldThrust = o.world; c.thrustWorld = o.thrustWorld; c.maxAccel = o.maxAccel; c.rcsOnly = o.rcsOnly;
+            w.step(1.0 / 240, c);
+            t += 1.0 / 240;
+            if (norm(w.remote(id)->vel - w.ship.vel) < 0.03 && t > 1) break;
+        }
+        const double rel = norm(w.remote(id)->vel - w.ship.vel);
+        std::printf("  dampeners: %.3f m/s relative after %.1f s (from 1.00)\n", rel, t);
+        CHECK(rel < 0.03 && t < 15);
+    }
 }
 
 // Multiplayer refuelling: a guest links against its mirror of the host's tanker (carried on its velocity between frames)
@@ -1828,6 +1925,8 @@ int main(int argc, char** argv) {
         {"testTankerRefuel", testTankerRefuel, Tier::Fast},
         {"testRendezvous", testRendezvous, Tier::Fast},
         {"testTargetSelection", testTargetSelection, Tier::Fast},
+        {"testFlightAssistLogic", testFlightAssistLogic, Tier::Fast},
+        {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},
         {"testGuestRefuel", testGuestRefuel, Tier::Fast},
         {"testTankerStation", testTankerStation, Tier::Fast},
         {"testMoons", testMoons, Tier::Fast},

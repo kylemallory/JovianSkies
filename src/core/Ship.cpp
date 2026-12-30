@@ -16,6 +16,8 @@ constexpr double kRcsTransAccel = 30.0;
 
 Ship::Ship(const ShipSpec& sp) : spec(&sp) { setSpec(sp); }
 
+Quat Ship::thrustFrame() const { return spec->control == ControlStyle::Turret ? q : qPod; }
+
 void Ship::setSpec(const ShipSpec& sp) {
     spec = &sp;
     prop = sp.propMax;
@@ -82,7 +84,7 @@ void Ship::coast(double dt, const Controls& c, const GravityFn& gravity) {
     coilCooldown = std::max(0.0, coilCooldown - dt);
     shots.clear();
     slugs.clear();
-    tel.burning = tel.hasCmd = tel.aligning = tel.firing = false;
+    tel.burning = tel.hasCmd = tel.aligning = tel.firing = tel.rcsOnly = false;
     tel.throttle = 0;
     tel.accel = tel.thrustCmdWorld = tel.stick = {};
     std::fill(tel.rcsLevel.begin(), tel.rcsLevel.end(), 0.0);
@@ -151,6 +153,10 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     // A pending coilgun shot overrides thrust: the body must point at the aim (not for guns on a turret).
     const bool coilSwing = coilPending_ && !sp.coilguns.onPod;
     if (coilSwing) hasCmd = false;
+    // Fine moves: the RCS alone carries the command, so the hull keeps its attitude and the main drive stays cold
+    const bool rcsOnly = c.rcsOnly && hasCmd;
+    const Vec3 rcsDir = cmdW;
+    if (rcsOnly) hasCmd = false;
     const Vec3 T = coilSwing ? F : (hasCmd ? cmdW : Zb);
     // Choose the body roll so its pitch axis (X, the gimbal's outer axis) is perpendicular
     // to both the thrust and the view: the middle (yaw) gimbal then stays near zero.
@@ -261,7 +267,8 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     const bool aligning = hasCmd && !burn;
     Vec3 fReq{};
     if (aligning && c.rcsAssist) fReq = qi.rotate(T) * (std::min(c.maxAccel, kRcsTransAccel) * mp.mass);
-    tel.rcsTranslating = aligning && c.rcsAssist && c.maxAccel > 0;
+    if (rcsOnly) fReq = qi.rotate(rcsDir) * (std::min(c.maxAccel, kRcsTransAccel) * mp.mass);
+    tel.rcsTranslating = (aligning && c.rcsAssist && c.maxAccel > 0) || (rcsOnly && c.maxAccel > 0);
 
     alloc_ = allocate(cols, fReq, tauCmd - mainTorque, 1.0 / 2e5, 3.0 / 1e6, 30, alloc_);
     // A translation request is usually more than the nozzles can give, and the nearest force they can give to an
@@ -363,7 +370,8 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     heat = std::clamp(heat + (waste - reject) * dt, 0.0, sp.heatMax);
 
     tel.alignErrDeg = alignErr / kDeg;
-    tel.hasCmd = hasCmd;
+    tel.hasCmd = hasCmd || rcsOnly;
+    tel.rcsOnly = rcsOnly;
     tel.burning = burn;
     tel.aligning = aligning;
     tel.throttle = throttle;

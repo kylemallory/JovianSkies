@@ -33,6 +33,10 @@ struct HudContext {
     bool captured = false;
     bool paused = false;
     bool matching = false;    // B held: match velocity assist
+    // Close-quarters aids (design note "Refuelling 2b"): the dampeners' switch and whether they're holding us now, proximity
+    // shaping limiting the thrust, and the thrust limit lever (0..1)
+    bool dampenOn = false, damping = false, shaped = false;
+    double thrustLimit = 1;
     bool muted = false;
     bool audio = false;       // audio output available
     double fps = 0;

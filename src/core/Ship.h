@@ -24,6 +24,7 @@ struct Controls {
     double maxAccel = 1e9;       // m/s^2 cap requested by assists
     double bodyRateMax = 0;      // rad/s cap on the body's turn rate (0: the ship's full rate); RCS spent turning scales with it
     bool rcsAssist = true;       // translate with RCS while the body swings onto the thrust (10x the propellant per m/s; the autopilot turns it off)
+    bool rcsOnly = false;        // fine moves: the RCS translates along the command (up to maxAccel) and the hull doesn't swing onto it
     bool fire = false;
     double convergeRange = 1500;  // m: repeaters toe in so both bolts cross the aim line here
     int coilTrigger = 0;          // increments once per coilgun trigger press
@@ -37,6 +38,7 @@ struct Telemetry {
     double alignErrDeg = 0;
     bool hasCmd = false, burning = false, aligning = false;
     bool rcsTranslating = false;    // RCS pushing along the command while the body swings (rcsAssist)
+    bool rcsOnly = false;           // a fine move: the RCS alone carries the command, the hull holds its attitude
     double throttle = 0;            // main drive, after the g-governor
     std::string govAxis;
     Vec3 thrustCmdWorld;
@@ -75,6 +77,7 @@ public:
     Vec3 podForward() const { return qPod.rotate({0, 0, 1}); }
     Vec3 bodyForward() const { return q.rotate({0, 0, 1}); }
     double maxAccel() const { return spec->thrust(exhaustVel) / mp.mass; }
+    Quat thrustFrame() const;   // the frame a pilot's thrustCmd is in: the pod's (a turret cockpit: the hull's)
     double deltaV() const { return exhaustVel * std::log(mp.mass / (mp.mass - prop)); }
     bool checkInhibit(const Vec3& fwdWorld) const;
     // A point in the body frame (ports, sockets: relative to the pod centre at rest) in the world, and its velocity there.

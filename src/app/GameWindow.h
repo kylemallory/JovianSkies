@@ -170,6 +170,12 @@ private:
     double fovSeen_ = -1, fovPopAt_ = -100;   // the FOV popup: the value last drawn with, and when it last changed (wall clock, s)
     bool fovSeenCockpit_ = true;
     double exhaustKms_ = 50, convergeRange_ = 1500;
+    // Close-quarters aids (design note "Refuelling 2b"): switches, the thrust limit lever (0.05..1), how long the current
+    // thrust input has been held (a tap or a hold), and what the aids did last frame (for the HUD)
+    bool dampeners_ = false, proximityAssist_ = true;
+    double thrustLimit_ = 1, inputHeld_ = 0;
+    sj::Vec3 lastInput_;
+    bool assistDamping_ = false, assistShaped_ = false;
     int coilTrigger_ = 0;
     QPointF wheelAcc_;           // wheel notches not yet whole (fine-grained wheels, touchpads), x the second wheel
     bool focusLocked_ = false;   // the pilot picked a target (target.*): keep it until it dies or is released
