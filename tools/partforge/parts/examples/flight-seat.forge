@@ -1,0 +1,307 @@
+# A flight seat with a pilot in it, hands on the stick and throttle.
+# The pilot has a skeleton: joints for arms and legs, which inverse kinematics bends until the wrists meet the hands and the
+# ankles meet the boots. The suit is one skin grown over those bones, so changing `recline` or `travel` re-poses everything.
+# Origin: the floor under the hips. +Z forward, +Y up, +X left.
+import "../lib/controls.forge"
+import "../cockpit/side-stick.forge"
+import "../cockpit/throttle.forge"
+
+material SeatShell   color="#2b2f35" metal=0.5 rough=0.5
+material SeatFrame   color="#5d646d" metal=0.75 rough=0.4
+material SeatPad     color="#1a1c1f" metal=0 rough=0.9
+material SeatPiping  color="#a8481c" metal=0 rough=0.7
+material SeatHandle  color="#c79a1e" metal=0.1 rough=0.5
+material SuitCloth   color="#4a4c40" metal=0 rough=0.9
+material SuitPanel   color="#33373b" metal=0 rough=0.9
+material SuitAccent  color="#9a3a10" metal=0 rough=0.8
+material SuitStrap   color="#24282c" metal=0 rough=0.8
+material GloveLeather color="#2a2c2f" metal=0 rough=0.75
+material BootLeather color="#1f2022" metal=0.05 rough=0.6
+material HelmetShell color="#8b8f8e" metal=0.05 rough=0.35
+material HelmetTrim  color="#24272b" metal=0.3 rough=0.5
+material HelmetVisor color="#8a5f1c" metal=0.95 rough=0.14
+
+part "examples/flight-seat" {
+  name "Flight seat with pilot"
+  category cockpit
+  attach "cockpit.seat"
+  description "Reclined flight seat with side-stick and throttle, and a suited pilot strapped in."
+  spec mass_kg=0
+  param recline=16 travel=0.6 pilot=1 look=0      # recline: degrees back. travel: the throttle. look: the head turned, + to the left
+  slider "recline" min=8 max=26
+  slider "travel" min=0 max=1
+  slider "look" min=-50 max=50
+  slider "pilot" min=0 max=1 step=1
+  triangles 9000
+
+  let hip=(0, 0.43m, 0) pods=0.31m podz=0.27m deck=0.50m
+
+  group at=(hip) rot=(-recline, 0, 0) { use seat-back }
+  use seat-pan
+  use armrests pods=(pods) z=(podz) deck=(deck)
+  use "cockpit/side-stick" at=(-pods, deck, podz) fine=0
+  use "cockpit/throttle" at=(pods, deck, podz) travel=(travel)
+
+  if (pilot) {
+    # ---- Bones ----
+    use stick-hand as=rh at=(-pods, deck, podz)
+    use throttle-hand as=lh at=(pods, deck + 32mm, podz + lerp(-56mm, 56mm, travel))
+    group at=(hip) rot=(-recline, 0, 0) {
+      use arm-bones as=ra side=-1
+      use arm-bones as=la side=1
+      anchor neck at=(0, 0.503m, 2mm)
+    }
+    use leg-bones as=rl side=-1
+    use leg-bones as=ll side=1
+    ik tip=@ra.wrist target=@rh.wrist joints=2
+    ik tip=@la.wrist target=@lh.wrist joints=2
+    ik tip=@rl.ankle target=(-0.15m, 0.17m, 0.66m) joints=2
+    ik tip=@ll.ankle target=(0.15m, 0.17m, 0.66m) joints=2
+
+    # ---- The suit: one skin over the bones ----
+    body SuitCloth name=suit detail=6mm tolerance=2.5mm facet=0 {
+      group at=(hip) rot=(-recline, 0, 0) { use torso-form }
+      use arm-form s=@ra.shoulder e=@ra.elbow w=@ra.wrist
+      use arm-form s=@la.shoulder e=@la.elbow w=@la.wrist
+      use leg-form h=@rl.hip k=@rl.knee a=@rl.ankle
+      use leg-form h=@ll.hip k=@ll.knee a=@ll.ankle
+      # darker panels at the joints, and bands on the sleeves
+      paint SuitPanel {
+        sphere r=0.075m at=@ra.elbow; sphere r=0.075m at=@la.elbow
+        sphere r=0.088m at=(@rl.knee + (0, 0.02m, 0.03m)); sphere r=0.088m at=(@ll.knee + (0, 0.02m, 0.03m))
+      }
+      paint SuitAccent {
+        use band a=@ra.shoulder b=@ra.elbow t=0.45; use band a=@la.shoulder b=@la.elbow t=0.45
+        use band a=@rl.hip b=@rl.knee t=0.62; use band a=@ll.hip b=@ll.knee t=0.62
+      }
+      paint SuitStrap raise=4mm soft=5mm { group at=(hip) rot=(-recline, 0, 0) { use harness-form } }
+    }
+    group at=(hip) rot=(-recline, 0, 0) { use chest-kit }
+    use boot at=@rl.ankle knee=(@rl.knee - @rl.ankle)
+    use boot at=@ll.ankle knee=(@ll.knee - @ll.ankle)
+    group at=@neck rot=(-recline * 0.35, look, 0) { use helmet }
+  }
+}
+
+# ================ The seat ================
+
+# About the hips, leaning with the back: +Y runs up the spine, +Z out of the backrest
+component seat-back {
+  body SeatShell name=back-shell detail=7mm tolerance=1.5mm facet=1 {
+    extrude depth=60mm at=(0, 0, -0.205m) chamfer=14mm {
+      point -0.22m -0.10m; point 0.22m -0.10m; point 0.26m 0.10m; point 0.26m 0.44m; point 0.16m 0.60m; point 0.13m 0.86m
+      point -0.13m 0.86m; point -0.16m 0.60m; point -0.26m 0.44m; point -0.26m 0.10m
+    }
+    # wings that hold the shoulders and the hips
+    mirror x {
+      extrude depth=34mm at=(0.255m, 0, -0.13m) rot=(0, -78, 0) chamfer=9mm bevel=8mm {
+        point -0.05m 0.06m; point 0.07m 0.10m; point 0.09m 0.36m; point 0.02m 0.46m; point -0.05m 0.46m
+      }
+      extrude depth=26mm at=(0.142m, 0, -0.14m) rot=(0, -72, 0) chamfer=8mm bevel=6mm {
+        point -0.05m 0.63m; point 0.05m 0.66m; point 0.075m 0.80m; point -0.05m 0.84m
+      }
+    }
+    cut bevel=6mm { repeat 3 as=i { box size=(0.20m - i * 30mm, 26mm, 40mm) at=(0, 0.20m + i * 65mm, -0.245m) } }
+  }
+  # cushions, in three rolls and a headrest
+  repeat 3 as=i {
+    body SeatPad name=back-pad detail=6mm tolerance=1.4mm facet=1 { box size=(0.40m - 20mm * i, 0.145m, 62mm) at=(0, 0.055m + i * 0.155m, -0.152m) round=22mm }
+  }
+  body SeatPad name=head-pad detail=6mm tolerance=1.4mm facet=1 { box size=(0.20m, 0.17m, 56mm) at=(0, 0.735m, -0.16m) round=20mm }
+  mirror x { block SeatPiping name=piping size=(6mm, 0.40m, 8mm) at=(0.212m, 0.21m, -0.158m) }
+  # rails up the back, and the harness reel
+  mirror x {
+    block SeatFrame name=rail size=(30mm, 0.98m, 34mm) at=(0.115m, 0.33m, -0.25m) chamfer=7mm
+    repeat 3 as=i { use bolt at=(0.115m, 0.02m + i * 0.32m, -0.267m) rot=(0, 180, 0) r=8mm height=6mm }
+  }
+  turn SeatFrame name=reel sides=12 at=(-0.08m, 0.56m, -0.25m) dir=(1, 0, 0) { point 0 0; point 32mm 0; point 36mm 8mm; point 36mm 0.152m; point 32mm 0.16m; point 0 0.16m }
+}
+
+component seat-pan {
+  body SeatShell name=pan detail=7mm tolerance=1.5mm facet=1 {
+    # seen from the side: x is forward, y up
+    extrude depth=0.46m rot=(0, -90, 0) chamfer=16mm {
+      point -0.20m 0.30m; point -0.16m 0.22m; point 0.30m 0.24m; point 0.44m 0.33m; point 0.42m 0.375m; point 0.02m 0.31m; point -0.12m 0.36m; point -0.20m 0.40m
+    }
+    mirror x { extrude depth=30mm at=(0.235m, 0, 0) rot=(0, -90, 0) chamfer=9mm {
+      point -0.18m 0.26m; point 0.34m 0.29m; point 0.40m 0.37m; point 0.30m 0.43m; point -0.12m 0.41m
+    } }
+  }
+  group rot=(-8, 0, 0) {
+    repeat 2 as=i { body SeatPad name=pan-pad detail=6mm tolerance=1.4mm facet=1 { box size=(0.40m, 60mm, 0.21m) at=(0, 0.315m, 0.08m + i * 0.215m) round=20mm } }
+  }
+  # the firing handle between the knees
+  loft SeatHandle name=handle sides=6 steps=2 up=(0, 0, 1) {
+    key at=(-45mm, 0.36m, 0.435m) size=8mm; key at=(-38mm, 0.42m, 0.445m) size=8mm; key at=(0, 0.435m, 0.447m) size=8mm; key at=(38mm, 0.42m, 0.445m) size=8mm; key at=(45mm, 0.36m, 0.435m) size=8mm
+  }
+  # pedestal on its floor rails
+  loft SeatFrame name=pedestal sides=8 corner=30mm steps=1 up=(0, 0, 1) {
+    key at=(0, 0.045m, 0.06m) size=(0.17m, 0.20m); key at=(0, 0.10m, 0.06m) size=(0.12m, 0.15m); key at=(0, 0.25m, 0.05m) size=(0.15m, 0.17m)
+  }
+  mirror x {
+    block SeatShell name=floor-rail size=(56mm, 45mm, 0.62m) at=(0.145m, 22mm, 0.07m) chamfer=9mm
+    repeat 3 as=i { use bolt at=(0.145m, 44mm, -0.19m + i * 0.26m) dir=(0, 1, 0) r=9mm height=6mm }
+    # footrest: a boom from the pedestal to a tread under each boot
+    loft SeatFrame name=boom sides=4 power=20 steps=1 up=(0, 1, 0) { key at=(0.10m, 0.085m, 0.20m) size=(20mm, 18mm); key at=(0.15m, 0.075m, 0.62m) size=(16mm, 15mm) }
+    group at=(0.15m, 0.17m, 0.66m) rot=(-24, 0, 0) {
+      block SeatShell name=tread size=(0.13m, 18mm, 0.30m) at=(0, -0.112m, 0.05m) chamfer=6mm
+      block SeatFrame name=heel-stop size=(0.13m, 50mm, 16mm) at=(0, -0.09m, -0.105m) chamfer=5mm
+      repeat 4 as=i { block SeatPad name=grip-bar size=(0.11m, 6mm, 14mm) at=(0, -0.102m, -0.03m + i * 55mm) }
+    }
+  }
+}
+
+component armrests {
+  param pods=0.3m z=0.27m deck=0.5m
+  mirror x {
+    # a console from the seat's flank, level under the forearm, carrying the control at its end
+    body SeatShell name=armrest detail=6mm tolerance=1.4mm facet=1 {
+      extrude depth=0.115m at=(pods, 0, 0) rot=(0, -90, 0) chamfer=10mm {
+        point -0.13m (deck - 0.015m); point (z + 0.12m) (deck - 0.001m); point (z + 0.12m) (deck - 0.035m); point (z - 0.02m) (deck - 0.085m); point -0.09m (deck - 0.075m)
+      }
+      extrude depth=0.07m at=(pods - 0.045m, 0, 0) rot=(0, -90, 0) chamfer=8mm bevel=10mm { point -0.08m (deck - 0.05m); point 0.12m (deck - 0.05m); point 0.05m 0.30m; point -0.07m 0.30m }
+    }
+    body SeatPad name=arm-pad detail=5mm tolerance=1.3mm facet=1 { box size=(0.095m, 24mm, 0.20m) at=(pods, deck - 1mm, -0.02m) round=9mm }
+  }
+}
+
+# ================ Bones ================
+
+component arm-bones {
+  param side=1 upper=0.285m fore=0.255m
+  joint shoulder type=ball at=(side * 0.19m, 0.425m, -5mm) rest=(-14, 0, side * 14) {
+    anchor shoulder
+    joint elbow at=(0, -upper, 0) axis=(-1, 0, 0) min=10 max=150 rest=85 { anchor elbow; anchor wrist at=(0, -fore, 0) }
+  }
+}
+component leg-bones {
+  param side=1 thigh=0.43m shin=0.42m
+  joint hip type=ball at=(side * 0.095m, 0.425m, 0.03m) rest=(-10, side * 6, 0) {
+    anchor hip
+    joint knee at=(0, 0, thigh) axis=(1, 0, 0) min=10 max=140 rest=70 { anchor knee; anchor ankle at=(0, 0, shin) }
+  }
+}
+
+# ================ The suit's forms ================
+
+component torso-form {
+  sweep up=(0, 0, 1) power=2.5 cap=30mm {      # size is (side, front, back)
+    key at=(0, -0.07m, 0.01m) size=(0.155m, 0.10m, 0.10m)
+    key at=(0, 0.04m, 0) size=(0.165m, 0.115m, 0.11m)
+    key at=(0, 0.16m, 0) size=(0.145m, 0.115m, 0.10m)
+    key at=(0, 0.31m, 0) size=(0.175m, 0.13m, 0.115m)
+    key at=(0, 0.42m, -5mm) size=(0.17m, 0.095m, 0.10m)
+    key at=(0, 0.50m, -5mm) size=(0.085m, 0.075m, 0.075m)
+  }
+}
+# Limbs: a tapered length for each bone, blended at the joint. (One sweep bent right round a knee would fold over itself.)
+component arm-form {
+  param s=(0, 0, 0) e=(0, 0, 0) w=(0, 0, 0)
+  capsule from=(s) to=(e) r=71mm r2=55mm blend=35mm
+  capsule from=(e) to=(e * 0.12 + w * 0.88) r=56mm r2=41mm blend=16mm
+}
+component leg-form {
+  param h=(0, 0, 0) k=(0, 0, 0) a=(0, 0, 0)
+  capsule from=(h) to=(k) r=96mm r2=72mm blend=30mm
+  capsule from=(k) to=(k * 0.3 + a * 0.7) r=72mm r2=56mm blend=20mm
+}
+component band { param a=(0, 0, 0) b=(0, 0, 1) t=0.5 w=0.05
+  cylinder r=0.105m from=(a * (1 - t) + b * t) to=(a * (1 - t - w) + b * (t + w)) }
+
+# Straps on the suit's front: two from the shoulders to the buckle, and one across the lap
+component harness-form {
+  mirror x { extrude depth=0.20m at=(0, 0, 0.13m) { point 62mm 0.53m; point 0.106m 0.53m; point 50mm 0.17m; point 6mm 0.17m } }
+  extrude depth=0.12m at=(0, 0, 0.085m) { point -0.24m 0.05m; point 0 0.145m; point 0.24m 0.05m; point 0.24m 0.095m; point 0 0.19m; point -0.24m 0.095m }
+}
+
+component chest-kit {
+  turn SeatFrame name=buckle sides=8 at=(0, 0.165m, 0.112m) { point 0 0; point 34mm 0; point 34mm 9mm; point 27mm 14mm; point 0 14mm }
+  turn SeatHandle name=release sides=8 open=1 at=(0, 0.165m, 0.126m) { point 17mm 0; point 15mm 6mm; point 0 6mm }
+  # straps on over the shoulders to the reel
+  mirror x { loft SuitStrap name=shoulder-strap sides=4 power=20 steps=2 up=(0, 1, 0) {
+    key at=(80mm, 0.468m, 72mm) size=(22mm, 4mm); key at=(76mm, 0.512m, 10mm) size=(22mm, 4mm); key at=(66mm, 0.535m, -75mm) size=(22mm, 4mm); key at=(56mm, 0.55m, -0.17m) size=(22mm, 4mm)
+  } }
+  # life support: a chest unit with a hose to the seat
+  block SuitPanel name=chest-unit size=(0.10m, 76mm, 34mm) at=(0, 0.30m, 0.139m) chamfer=8mm
+  block SeatFrame name=chest-plate size=(76mm, 22mm, 4mm) at=(0, 0.315m, 0.157m)
+  repeat 3 as=i { turn ControlMetal name=knob sides=8 open=1 at=(-24mm + i * 24mm, 0.283m, 0.155m) { point 8mm 0; point 7mm 8mm; point 0 8mm } }
+  loft SuitStrap name=hose sides=8 steps=4 crease=20 {
+    key at=(50mm, 0.29m, 0.14m) size=13mm; key at=(0.12m, 0.25m, 0.165m) size=13mm; key at=(0.17m, 0.12m, 0.13m) size=13mm; key at=(0.215m, 0.05m, -0.02m) size=13mm; key at=(0.225m, 0.06m, -0.13m) size=13mm
+  }
+}
+
+component boot {
+  param knee=(0, 0, 0)
+  body BootLeather name=boot detail=4mm tolerance=1.2mm facet=1 {
+    sweep { key at=(knee * 0.36) size=61mm; key at=(knee * 0.2) size=58mm; key at=(0, 0, 0) size=50mm }
+    group rot=(-24, 0, 0) {
+      sweep up=(0, 1, 0) power=3 cap=22mm blend=30mm {
+        key at=(0, -58mm, -76mm) size=(38mm, 40mm, 40mm); key at=(0, -52mm, 20mm) size=(43mm, 44mm, 46mm); key at=(0, -66mm, 0.11m) size=(50mm, 32mm, 32mm); key at=(0, -72mm, 0.185m) size=(42mm, 24mm, 26mm)
+      }
+    }
+    paint GloveLeather { group rot=(-24, 0, 0) { box size=(0.2m, 26mm, 0.4m) at=(0, -98mm, 50mm) } }
+    paint SuitAccent { cylinder r=80mm from=(knee * 0.33) to=(knee * 0.29) }
+  }
+}
+
+# ================ Helmet ================
+# About the top of the neck; +Z is the way the pilot looks
+component helmet {
+  turn SeatFrame name=neck-ring sides=16 at=(0, -14mm, 4mm) dir=(0, 1, 0) { point 70mm 0; point 0.112m 0; point 0.118m 8mm; point 0.118m 22mm; point 0.108m 30mm; point 70mm 30mm }
+  body HelmetShell name=helmet detail=4.5mm tolerance=0.9mm facet=0 at=(0, 0.165m, 12mm) {
+    ellipsoid r=(0.134m, 0.152m, 0.163m) at=(0, 0, -8mm)
+    ellipsoid r=(0.098m, 0.070m, 0.088m) at=(0, -92mm, 78mm) blend=60mm
+    cylinder r=0.104m length=40mm at=(0, -0.138m, -6mm) dir=(0, 1, 0) blend=25mm
+    mirror x { cylinder r=46mm length=30mm at=(0.122m, -12mm, -12mm) dir=(1, 0, 0) blend=12mm }
+    # a stripe over the crown, then the visor and its seal
+    paint SuitAccent { box size=(36mm, 0.2m, 0.5m) at=(0, 0.12m, 0) }
+    paint HelmetTrim raise=4mm soft=6mm { use visor-outline grow=11mm }
+    paint HelmetVisor { use visor-outline }
+  }
+  mirror x { turn HelmetTrim name=ear-cap sides=10 flat=1 at=(0.136m, 0.153m, 0) dir=(1, 0, 0) open=1 { point 34mm -4mm; point 34mm 5mm; point 26mm 9mm; point 0 9mm } }
+  mirror x { turn SeatFrame name=visor-pivot sides=6 open=1 at=(0.144m, 0.153m, 0) dir=(1, 0, 0) { point 13mm 0; point 11mm 6mm; point 0 6mm } }
+}
+component visor-outline {
+  param grow=0
+  extrude depth=0.30m at=(0, 0, 0.185m) {
+    point (-0.112m - grow) (52mm + grow) round=30mm; point 0 (72mm + grow); point (0.112m + grow) (52mm + grow) round=30mm
+    point (0.118m + grow) (-22mm) round=20mm; point (62mm + grow * 0.6) (-68mm - grow) round=20mm; point (-62mm - grow * 0.6) (-68mm - grow) round=20mm; point (-0.118m - grow) (-22mm) round=20mm
+  }
+}
+
+# ================ Hands ================
+
+# The right hand round the stick's grip, in the stick's own frame. The palm is outboard and behind; fingers go round the front
+component stick-hand {
+  anchor wrist at=(-18mm, 88mm, -92mm)
+  body GloveLeather name=glove detail=2.5mm tolerance=0.9mm facet=0 {
+    sweep up=(0, 1, 0) power=2.8 cap=8mm {
+      key at=(-18mm, 86mm, -100mm) size=(30mm, 32mm); key at=(-18mm, 88mm, -72mm) size=(24mm, 30mm)
+      key at=(-28mm, 96mm, -36mm) size=(16mm, 42mm); key at=(-35mm, 100mm, 6mm) size=(12mm, 41mm)
+    }
+    repeat 3 as=i {
+      let y=(70mm + i * 20mm) z=(3mm + i * 4mm)
+      sweep cap=8mm blend=5mm { key at=(-36mm, y, z - 2mm) size=10.5mm; key at=(-27mm, y, z + 22mm) size=10.5mm; key at=(0, y - 1mm, z + 29mm) size=10mm; key at=(20mm, y - 2mm, z + 18mm) size=9mm }
+    }
+    # first finger on the trigger, thumb up on the control face
+    sweep cap=8mm blend=5mm { key at=(-35mm, 128mm, 6mm) size=10.5mm; key at=(-29mm, 131mm, 36mm) size=10mm; key at=(-10mm, 130mm, 53mm) size=9.5mm; key at=(9mm, 129mm, 52mm) size=8.5mm }
+    sweep cap=9mm blend=12mm { key at=(-24mm, 112mm, -44mm) size=15mm; key at=(-20mm, 142mm, -40mm) size=13mm; key at=(-4mm, 170mm, -30mm) size=10.5mm }
+    paint SuitAccent { box size=(0.1m, 0.1m, 12mm) at=(-18mm, 86mm, -84mm) }
+  }
+}
+# The left hand over the throttle, in the carriage's frame. The palm is on the crown; fingers drape over the front
+component throttle-hand {
+  anchor wrist at=(6mm, 118mm, -86mm)
+  body GloveLeather name=glove detail=2.5mm tolerance=0.9mm facet=0 {
+    sweep up=(0, 1, 0) power=2.8 cap=8mm {
+      key at=(6mm, 116mm, -94mm) size=(32mm, 30mm); key at=(6mm, 118mm, -66mm) size=(30mm, 24mm)
+      key at=(8mm, 122mm, -30mm) size=(42mm, 16mm); key at=(8mm, 122mm, 14mm) size=(41mm, 13mm)
+    }
+    repeat 4 as=i {
+      let x=(-24mm + i * 21mm)
+      sweep cap=8mm blend=5mm { key at=(x, 121mm, 12mm) size=10.5mm; key at=(x, 116mm, 42mm) size=10.5mm; key at=(x, 94mm, 55mm) size=10mm; key at=(x, 76mm, 44mm) size=9mm }
+    }
+    sweep cap=9mm blend=12mm { key at=(-22mm, 116mm, -46mm) size=15mm; key at=(-52mm, 112mm, -38mm) size=13mm; key at=(-66mm, 104mm, -18mm) size=10.5mm }
+    paint SuitAccent { box size=(0.1m, 0.1m, 12mm) at=(6mm, 116mm, -78mm) }
+  }
+}

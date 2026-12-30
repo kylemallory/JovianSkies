@@ -159,9 +159,16 @@ private:
         const QString prefix = x.prefix;
         return [this, inv, prefix](const QString& n, const Loc& l) {
             const auto it = lookup(prefix, n);
-            if (it == known_->end()) { if (strict_) throw Error(l, "no anchor \"" + n + "\""); return Vec3{}; }
+            if (it == known_->end()) { if (strict_) throw Error(l, "no anchor \"" + n + "\""); return standIn(prefix + n); }
             return inv.map(it->second.pos);
         };
+    }
+    // For an anchor that hasn't been placed yet: a different point for each name, so that a shape drawn between two of them
+    // isn't refused as having no length before their real positions are known
+    static Vec3 standIn(const QString& n) {
+        unsigned h = 2166136261u;
+        for (const QChar c : n) h = (h ^ c.unicode()) * 16777619u;
+        return {0.1 + (h & 1023) * 1e-3, 0.1 + (h >> 10 & 1023) * 1e-3, 0.1 + (h >> 20 & 1023) * 1e-3};
     }
     std::map<QString, AnchorRec>::const_iterator lookup(QString prefix, const QString& n) const {
         for (;;) {   // this instance's own names first, then outward

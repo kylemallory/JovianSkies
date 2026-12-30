@@ -181,6 +181,9 @@ static void testJoints() {
     // Anchors follow joints and may be used before they're placed; instance names keep copies apart
     const PartModel n = model("component leg { param l=1; joint j axis=(0, 0, 1) { anchor foot at=(l, 0, 0) } }\npart \"t/p\" { anchor copy at=@left.foot; use leg as=left l=2; use leg as=right at=(0, 5, 0) }");
     CHECK(norm(n.anchors.at("copy") - Vec3{2, 0, 0}) < 1e-9); CHECK(norm(n.anchors.at("right.foot") - Vec3{1, 5, 0}) < 1e-9);
+    // A shape can run between two anchors that are placed further down (a skin over a skeleton)
+    const PartModel skin = model("part \"t/p\" { body Hull { sweep { key at=@p size=0.1; key at=@q size=0.1 } capsule r=0.1 from=@q to=@p }\n anchor p at=(0, 0, 0); anchor q at=(0, 1, 0) }");
+    CHECK(skin.bodies.size() == 1 && near(skin.bodies[0].field->d({0.3, 0.5, 0}), 0.2, 1e-3));
 }
 
 static void testExport() {

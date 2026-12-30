@@ -64,4 +64,6 @@ part "examples/bezel" {
 - **Sink joints a few millimetres** into the surface they meet, so nothing floats and no gap shows.
 - **Check it in every pose.** `--check-assets` prints `CLIPS` for parts that pass through each other. A narrow waist near the coilgun's muzzle is there to clear one ship's shield ring.
 - **Draw only what can be seen.** Leave hidden ends `open=1`. Mark things inside the cockpit `visible=interior`: the game skips them when the ship is far away.
+- **A figure is a skeleton with a skin.** Put anchors on jointed bones, let `ik` bring the wrists to the hands, then draw one body between the anchors: `examples/flight-seat` seats a pilot this way, and its sliders re-pose them. Use a `capsule` with `r2=` for each bone, blended at the joint. One `sweep` bent sharply round a knee folds over itself, which looks ragged and is slow to build.
+- **Reuse whole parts.** `import` a part's file and `use "cockpit/throttle" travel=0.6` places it, settings and all.
 - **Mind the backs of cockpit parts.** Canopy glass is see-through from outside, and `interior` pieces are drawn when a ship is within 120 m. Close any end that can be seen through the glass.
