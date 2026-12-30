@@ -104,14 +104,21 @@ void BindCapture::draw(QPainter& p, const QSizeF& size) {
         }
         okRect_ = retryRect_ = cancelRect_ = QRectF();
     } else {
-        p.setFont(font(30, true));
+        // The key as the console names it (what "bind" and "binds" use), then the same in words
+        QFont mono = font(30, true);
+        mono.setFamily("monospace");
+        mono.setStyleHint(QFont::Monospace);
+        p.setFont(mono);
         p.setPen(kCyan);
-        p.drawText(QRectF(L, box.top() + 86, R - L, 44), Qt::AlignCenter, sj::cmd::prettyKey(key_));
+        p.drawText(QRectF(L, box.top() + 80, R - L, 40), Qt::AlignCenter, key_);
         p.setFont(font(14));
+        p.setPen(kText);
+        if (const QString pretty = sj::cmd::prettyKey(key_); pretty.toUpper() != key_)
+            p.drawText(QRectF(L, box.top() + 120, R - L, 20), Qt::AlignCenter, pretty);
         p.setPen(kDim);
         const QStringList lines = notes_.split('\n', Qt::SkipEmptyParts);
         for (int i = 0; i < lines.size() && i < 3; ++i)
-            p.drawText(QRectF(L, box.top() + 136 + 20 * i, R - L, 20), Qt::AlignCenter,
+            p.drawText(QRectF(L, box.top() + 146 + 20 * i, R - L, 20), Qt::AlignCenter,
                        p.fontMetrics().elidedText(lines[i], Qt::ElideRight, int(R - L)));
         const double bw = (R - L - 2 * 16) / 3, by = box.bottom() - 62;
         okRect_ = QRectF(L, by, bw, 40);
