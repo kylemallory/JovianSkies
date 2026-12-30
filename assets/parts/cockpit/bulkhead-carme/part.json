@@ -2,8 +2,10 @@
   "format": "sj-part/1",
   "id": "cockpit/bulkhead-carme",
   "name": "Aft bulkhead (Carme)",
-  "category": "",
+  "category": "cockpit",
+  "attach": "cockpit.bulkhead",
   "description": "Octagonal pressure bulkhead behind the seat, with a work light over the hatch. Seen from inside only.",
+  "specs": {"mass_kg": 0},
   "geometry": [
     {"mesh": "mesh.interior.obj", "visible": "interior"}
   ]

@@ -1,0 +1,145 @@
+# The pilot, in pieces: suit, gloves, boots and helmet. Used by cockpit/pilot and cockpit/pilot-arms.
+# Everything is drawn about the pilot's eye, as the cockpits are: +Z forward, +Y up, +X left. The hands go where the cockpits
+# mount the side-stick and throttle, so a part made from these lands on the controls with no offset.
+
+material SuitCloth   color="#4a4c40" metal=0 rough=0.9
+material SuitPanel   color="#33373b" metal=0 rough=0.9
+material SuitAccent  color="#9a3a10" metal=0 rough=0.8
+material SuitStrap   color="#24282c" metal=0 rough=0.8
+material GloveLeather color="#2a2c2f" metal=0 rough=0.75
+material BootLeather color="#1f2022" metal=0.05 rough=0.6
+material HelmetShell color="#8b8f8e" metal=0.05 rough=0.35
+material HelmetTrim  color="#24272b" metal=0.3 rough=0.5
+material HelmetVisor color="#8a5f1c" metal=0.95 rough=0.14
+
+# ================ Arms ================
+
+# Both hands on the controls, as every cockpit mounts them (0.8 of full size, tilted 3 degrees). twin=1: a stick for each hand
+component hands {
+  param fine=1.4mm twin=0
+  use stick-hand as=rh fine=(fine) at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8
+  if (twin == 0) { group at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 { use throttle-hand as=lh fine=(fine) at=(0, 32mm, 0) } }
+  if (twin) { use stick-hand as=lh side=-1 fine=(fine) at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 }
+}
+# Just the point where the right wrist is, for a sleeve made without its glove
+component stick-hand-place { group at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8 { anchor wrist at=(-18mm, 88mm, -92mm) } }
+# A sleeve from the shoulder to the wrist: a tapered length for each bone, blended at the elbow
+component sleeve-form {
+  param s=(0, 0, 0) e=(0, 0, 0) w=(0, 0, 0)
+  capsule from=(s) to=(e) r=68mm r2=50mm blend=35mm
+  capsule from=(e) to=(e * 0.1 + w * 0.9) r=50mm r2=34mm blend=16mm
+}
+component band { param a=(0, 0, 0) b=(0, 0, 1) t=0.5 w=0.06
+  cylinder r=0.105m from=(a * (1 - t) + b * t) to=(a * (1 - t - w) + b * (t + w))
+}
+
+# The right hand round the side-stick, in the whole stick's frame
+component stick-hand {
+  param fine=1.4mm cuff=0 side=1        # side=-1: the left hand. cuff: a gauntlet that hides a moving wrist
+  anchor wrist at=(-18mm * side, 88mm, -92mm)
+  body GloveLeather name=glove detail=2.5mm tolerance=(fine) facet=0 {
+    sweep up=(0, 1, 0) power=2.8 cap=8mm {
+      key at=(-18mm * side, 86mm, -100mm) size=(30mm, 32mm); key at=(-18mm * side, 88mm, -72mm) size=(24mm, 30mm)
+      key at=(-28mm * side, 96mm, -36mm) size=(16mm, 42mm); key at=(-35mm * side, 100mm, 6mm) size=(12mm, 41mm)
+    }
+    repeat 3 as=i {
+      let y=(70mm + i * 20mm) z=(3mm + i * 4mm)
+      sweep cap=8mm blend=5mm { key at=(-36mm * side, y, z - 2mm) size=10.5mm; key at=(-27mm * side, y, z + 22mm) size=10.5mm; key at=(0, y - 1mm, z + 29mm) size=10mm; key at=(20mm * side, y - 2mm, z + 18mm) size=9mm }
+    }
+    # first finger on the trigger, thumb up on the control face
+    sweep cap=8mm blend=5mm { key at=(-35mm * side, 128mm, 6mm) size=10.5mm; key at=(-29mm * side, 131mm, 36mm) size=10mm; key at=(-10mm * side, 130mm, 53mm) size=9.5mm; key at=(9mm * side, 129mm, 52mm) size=8.5mm }
+    sweep cap=9mm blend=12mm { key at=(-24mm * side, 112mm, -44mm) size=15mm; key at=(-20mm * side, 142mm, -40mm) size=13mm; key at=(-4mm * side, 170mm, -30mm) size=10.5mm }
+    if (cuff) {      # the sleeve's own cloth, wide enough for the wrist to move in
+      capsule from=(-18mm * side, 86.5mm, -108mm) to=(-18mm * side, 86mm, -170mm) r=39mm r2=16mm blend=6mm
+      paint SuitCloth { box size=(0.2m, 0.2m, 0.2m) at=(-18mm * side, 86mm, -192mm) }
+    }
+    paint SuitAccent { box size=(0.1m, 0.1m, 12mm) at=(-18mm * side, 86mm, -84mm) }
+  }
+}
+
+# The left hand over the throttle, in the carriage's frame
+component throttle-hand {
+  param fine=1.4mm
+  anchor wrist at=(6mm, 118mm, -86mm)
+  body GloveLeather name=glove detail=2.5mm tolerance=(fine) facet=0 {
+    sweep up=(0, 1, 0) power=2.8 cap=8mm {
+      key at=(6mm, 116mm, -94mm) size=(32mm, 30mm); key at=(6mm, 118mm, -66mm) size=(30mm, 24mm)
+      key at=(8mm, 122mm, -30mm) size=(42mm, 16mm); key at=(8mm, 122mm, 14mm) size=(41mm, 13mm)
+    }
+    repeat 4 as=i {
+      let x=(-24mm + i * 21mm)
+      sweep cap=8mm blend=5mm { key at=(x, 121mm, 12mm) size=10.5mm; key at=(x, 116mm, 42mm) size=10.5mm; key at=(x, 94mm, 55mm) size=10mm; key at=(x, 76mm, 44mm) size=9mm }
+    }
+    sweep cap=9mm blend=12mm { key at=(-22mm, 116mm, -46mm) size=15mm; key at=(-52mm, 112mm, -38mm) size=13mm; key at=(-66mm, 104mm, -18mm) size=10.5mm }
+    paint SuitAccent { box size=(0.1m, 0.1m, 12mm) at=(6mm, 116mm, -78mm) }
+  }
+}
+
+# ================ Body ================
+
+component torso-form {
+  sweep up=(0, 0, 1) power=2.5 cap=30mm {      # size is (side, front, back)
+    key at=(0, -0.07m, 0.01m) size=(0.155m, 0.10m, 0.10m)
+    key at=(0, 0.04m, 0) size=(0.165m, 0.115m, 0.11m)
+    key at=(0, 0.16m, 0) size=(0.145m, 0.115m, 0.10m)
+    key at=(0, 0.31m, 0) size=(0.175m, 0.13m, 0.115m)
+    key at=(0, 0.42m, -5mm) size=(0.17m, 0.095m, 0.10m)
+    key at=(0, 0.50m, -5mm) size=(0.085m, 0.075m, 0.075m)
+  }
+}
+
+component harness-form {
+  mirror x { extrude depth=0.20m at=(0, 0, 0.13m) { point 62mm 0.53m; point 0.106m 0.53m; point 50mm 0.17m; point 6mm 0.17m } }
+  extrude depth=0.12m at=(0, 0, 0.085m) { point -0.24m 0.05m; point 0 0.145m; point 0.24m 0.05m; point 0.24m 0.095m; point 0 0.19m; point -0.24m 0.095m }
+}
+
+component leg-form {
+  param h=(0, 0, 0) k=(0, 0, 0) a=(0, 0, 0)
+  capsule from=(h) to=(k) r=94mm r2=70mm blend=30mm
+  capsule from=(k) to=(k * 0.3 + a * 0.7) r=70mm r2=54mm blend=20mm
+}
+
+component chest-kit {
+  turn HelmetTrim name=buckle sides=8 open=1 at=(0, 0.165m, 0.112m) { point 34mm 0; point 32mm 12mm; point 0 14mm }
+  block SuitPanel name=chest-unit size=(0.10m, 76mm, 34mm) at=(0, 0.30m, 0.139m)
+  loft SuitStrap name=hose sides=5 steps=2 open=both {
+    key at=(50mm, 0.29m, 0.14m) size=13mm; key at=(0.12m, 0.25m, 0.165m) size=13mm; key at=(0.17m, 0.12m, 0.12m) size=13mm; key at=(0.20m, 0.05m, -0.04m) size=13mm
+  }
+}
+
+# About the ankle; knee is the way up the shin, tilt raises the toe
+component boot {
+  param knee=(0, 0, 0) tilt=20
+  body BootLeather name=boot detail=4mm tolerance=2mm facet=0.6 {
+    sweep { key at=(knee * 0.42) size=60mm; key at=(knee * 0.2) size=57mm; key at=(0, 0, 0) size=50mm }
+    group rot=(-tilt, 0, 0) {
+      sweep up=(0, 1, 0) power=3 cap=22mm blend=30mm {
+        key at=(0, -52mm, -66mm) size=(38mm, 40mm, 40mm); key at=(0, -48mm, 20mm) size=(43mm, 44mm, 46mm); key at=(0, -60mm, 0.10m) size=(48mm, 32mm, 32mm); key at=(0, -66mm, 0.165m) size=(42mm, 24mm, 26mm)
+      }
+    }
+  }
+}
+
+# ================ Helmet ================
+# About the top of the neck; the eye is 165 mm up and 62 mm forward
+component helmet {
+  turn HelmetTrim name=neck-ring sides=12 at=(0, -14mm, 4mm) dir=(0, 1, 0) { point 70mm 0; point 0.116m 4mm; point 0.116m 24mm; point 90mm 30mm }
+  body HelmetShell name=helmet detail=4.5mm tolerance=1.6mm facet=0 at=(0, 0.165m, 12mm) {
+    ellipsoid r=(0.134m, 0.152m, 0.163m) at=(0, 0, -8mm)
+    ellipsoid r=(0.098m, 0.070m, 0.088m) at=(0, -92mm, 78mm) blend=60mm
+    cylinder r=0.104m length=40mm at=(0, -0.138m, -6mm) dir=(0, 1, 0) blend=25mm
+    mirror x { cylinder r=46mm length=30mm at=(0.122m, -12mm, -12mm) dir=(1, 0, 0) blend=12mm }
+    # a stripe over the crown, then the visor and its seal
+    paint SuitAccent { box size=(36mm, 0.2m, 0.5m) at=(0, 0.12m, 0) }
+    paint HelmetTrim { use visor-outline grow=11mm }
+    paint HelmetVisor { use visor-outline }
+  }
+  mirror x { turn HelmetTrim name=ear-cap sides=8 flat=1 at=(0.136m, 0.153m, 0) dir=(1, 0, 0) open=1 { point 34mm -4mm; point 30mm 7mm; point 0 9mm } }
+}
+component visor-outline {
+  param grow=0
+  extrude depth=0.30m at=(0, 0, 0.185m) {
+    point (-0.112m - grow) (52mm + grow) round=30mm; point 0 (72mm + grow); point (0.112m + grow) (52mm + grow) round=30mm
+    point (0.118m + grow) (-22mm) round=20mm; point (62mm + grow * 0.6) (-68mm - grow) round=20mm; point (-62mm - grow * 0.6) (-68mm - grow) round=20mm; point (-0.118m - grow) (-22mm) round=20mm
+  }
+}

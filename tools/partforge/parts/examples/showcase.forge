@@ -1,0 +1,89 @@
+# One of everything, for the pictures in docs/partforge/. Each row runs left to right as the pilot sees it (+X is left).
+
+material ShowOrange color="#c0632a" metal=0.2 rough=0.5
+material ShowGrey   color="#6d747d" metal=0.3 rough=0.5
+
+# The shapes a body is made from
+part "examples/show-shapes" {
+  name "Shapes"; category structure
+  body ShowGrey name=shapes detail=4mm tolerance=0.8mm {
+    box size=(0.16m, 0.16m, 0.16m) at=(1.0m, 0, 0) round=12mm
+    sphere r=0.09m at=(0.75m, 0, 0)
+    ellipsoid r=(0.06m, 0.10m, 0.08m) at=(0.52m, 0, 0)
+    cylinder r=0.08m r2=0.05m length=0.18m at=(0.28m, 0, 0) dir=(0, 1, 0) chamfer=8mm
+    capsule r=0.05m from=(0.06m, -0.05m, 0) to=(0.06m, 0.06m, 0)
+    torus R=0.075m r=0.025m at=(-0.18m, 0, 0)
+    extrude depth=0.08m at=(-0.45m, 0, 0) chamfer=6mm { point 0 0.10m; point -0.10m -0.07m; point 0.10m -0.07m round=30mm }
+    revolve at=(-0.70m, 0, 0) dir=(0, 1, 0) { point 0 -0.09m; point 0.09m -0.09m; point 0.05m 0; point 0.08m 0.09m; point 0 0.09m }
+    sweep power=3 cap=10mm {
+      key at=(-0.92m, -0.10m, 0) size=(0.04m, 0.03m)
+      key at=(-0.94m, 0, 0.03m) size=(0.03m, 0.03m)
+      key at=(-1.02m, 0.10m, 0) size=(0.05m, 0.025m)
+    }
+  }
+}
+
+# How shapes join, and what can be done to them after
+part "examples/show-joins" {
+  name "Joins"; category structure
+  use pair at=(1.0m, 0, 0)
+  use pair at=(0.68m, 0, 0) blend=30mm
+  use pair at=(0.36m, 0, 0) bevel=30mm
+  body ShowGrey name=cut detail=4mm tolerance=0.8mm at=(0.04m, 0, 0) {
+    box size=(0.2m, 0.2m, 0.12m)
+    cut bevel=12mm { sphere r=0.08m at=(0, 0, -0.06m) }
+  }
+  body ShowGrey name=common detail=4mm tolerance=0.8mm at=(-0.26m, 0, 0) {
+    box size=(0.19m, 0.19m, 0.19m)
+    common { sphere r=0.122m }
+  }
+  body ShowGrey name=groove detail=3mm tolerance=0.6mm at=(-0.55m, 0, 0) {
+    box size=(0.2m, 0.2m, 0.12m) round=10mm
+    groove width=8mm { box size=(0.12m, 0.12m, 0.3m) }
+  }
+  body ShowGrey name=paint detail=3mm tolerance=0.6mm at=(-0.86m, 0, 0) {
+    box size=(0.2m, 0.2m, 0.12m) round=10mm
+    paint ShowOrange raise=8mm soft=10mm { cylinder r=0.07m length=0.12m at=(0, 0, -0.06m) }
+  }
+}
+component pair {
+  param blend=0 bevel=0
+  body ShowGrey name=pair detail=4mm tolerance=0.8mm {
+    box size=(0.22m, 0.06m, 0.2m) at=(0, -0.08m, 0)
+    if (bevel > 0) { cylinder r=0.05m length=0.18m at=(0, 0.02m, 0) dir=(0, 1, 0) bevel=(bevel) }
+    if (bevel == 0) { cylinder r=0.05m length=0.18m at=(0, 0.02m, 0) dir=(0, 1, 0) blend=(blend) }
+  }
+}
+
+# Surfaces drawn directly: turns, lofts, blocks
+part "examples/show-surfaces" {
+  name "Direct surfaces"; category structure
+  turn ShowGrey name=knob sides=16 at=(0.8m, -0.1m, 0) dir=(0, 1, 0) { point 0 0; point 0.10m 0; point 0.10m 0.05m; point 0.06m 0.08m; point 0.05m 0.18m; point 0 0.2m }
+  turn ShowGrey name=nut sides=6 flat=1 at=(0.5m, -0.06m, 0) dir=(0, 1, 0) { point 0.05m 0; point 0.11m 0; point 0.11m 0.1m; point 0.05m 0.1m }
+  loft ShowGrey name=duct sides=12 up=(0, 0, -1) {
+    key at=(0.26m, -0.1m, 0) size=(0.05m, 0.05m); key at=(0.24m, 0.02m, 0) size=(0.04m, 0.04m); key at=(0.12m, 0.1m, 0) size=(0.06m, 0.03m)
+  }
+  loft ShowGrey name=case sides=8 corner=15mm steps=1 up=(0, 1, 0) at=(-0.14m, 0, 0) {
+    key at=(0, 0, -0.08m) size=(0.11m, 0.08m); key at=(0, 0, 0.04m) size=(0.11m, 0.08m); key at=(0, 0, 0.12m) size=(0.07m, 0.05m)
+  }
+  block ShowGrey size=(0.2m, 0.16m, 0.05m) at=(-0.46m, 0, 0) chamfer=12mm
+  turn ShowGrey name=bell sides=16 open=1 at=(-0.78m, 0, 0.05m) { point 0.10m -0.12m; point 0.05m 0; point 0.03m 0.06m }
+  turn ShowOrange name=bell-inside sides=16 open=1 inside=1 at=(-0.78m, 0, 0.05m) { point 0.10m -0.12m; point 0.094m -0.12m; point 0.044m 0; point 0.024m 0.06m }
+}
+
+# The same form at three values of facet
+part "examples/show-facets" {
+  name "Smooth to faceted"; category structure
+  repeat 3 as=i { use lever at=(0.22m - i * 0.22m, 0, 0) k=(i / 2) }
+}
+component lever {
+  param k=0
+  body ShowGrey name=lever detail=2.5mm tolerance=0.5mm facet=(k) {
+    box size=(0.14m, 0.03m, 0.12m) at=(0, -0.10m, 0) round=10mm
+    sweep power=2.5 cap=12mm blend=16mm {
+      key at=(0, -0.10m, 0) size=(0.026m, 0.03m)
+      key at=(0, 0, 0.01m) size=(0.024m, 0.028m, 0.034m)
+      key at=(0, 0.10m, 0) size=(0.036m, 0.03m)
+    }
+  }
+}

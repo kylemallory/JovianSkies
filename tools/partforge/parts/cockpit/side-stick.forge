@@ -16,6 +16,19 @@ part "cockpit/side-stick" {
   slider "lean" min=-10 max=18
   triangles if(fine, 1700, 650)
 
+  use stick-base fine=(fine) top=@collar
+
+  joint pitch at=(0, 20mm, 0) axis=(1, 0, 0) min=-18 max=18 rest=(lean) {
+    joint roll axis=(0, 0, 1) min=-18 max=18 {
+      anchor collar at=(0, 27mm, 0)
+      use stick fine=(fine) palm=(palm)
+    }
+  }
+}
+
+# What stays put: the base and its boot. top is where the boot meets the stick
+component stick-base {
+  param fine=1 top=(0, 47mm, 0)
   # ---- Base: a bolted flange with four lugs and a bright worn edge ----
   group dir=(0, 1, 0) {
     turn StickBase name=flange sides=if(fine, 18, 12) open=1 { point 45mm 0; point 45mm 5mm }
@@ -38,23 +51,16 @@ part "cockpit/side-stick" {
     let folds=if(fine, 4, 3)
     repeat (folds) as=i {
       let t=((i + 0.55) / folds) u=((i + 1) / folds)
-      key at=((0, 5mm, 0) * (1 - t) + @collar * t) size=(lerp(38mm, 19mm, t) + 1.5mm)
-      if (i < folds - 1) { key at=((0, 5mm, 0) * (1 - u) + @collar * u) size=(lerp(38mm, 19mm, u) - 5mm) }
+      key at=((0, 5mm, 0) * (1 - t) + top * t) size=(lerp(38mm, 19mm, t) + 1.5mm)
+      if (i < folds - 1) { key at=((0, 5mm, 0) * (1 - u) + top * u) size=(lerp(38mm, 19mm, u) - 5mm) }
     }
-    key at=@collar size=16mm
-  }
-
-  joint pitch at=(0, 20mm, 0) axis=(1, 0, 0) min=-18 max=18 rest=(lean) {
-    joint roll axis=(0, 0, 1) min=-18 max=18 {
-      anchor collar at=(0, 27mm, 0)
-      use stick fine=(fine) palm=(palm)
-    }
+    key at=top size=16mm
   }
 }
 
-# Everything that moves. Origin: the gimbal's centre.
+# Everything that moves. Origin: the gimbal's centre. hand=-1 mirrors the controls for the left hand; gun=0 has a plain trigger.
 component stick {
-  param fine=1 palm=19.5mm
+  param fine=1 palm=19.5mm hand=1 gun=1
   let few=if(fine, 8, 5)
   # The collar under the hand: a faceted locking ring, and the neck above it
   group dir=(0, 1, 0) {
@@ -87,7 +93,7 @@ component stick {
       key at=(0, 150mm, 52mm) size=(11mm, 11mm, 10mm)
     }
     # boss for the finger switch, on the left
-    capsule r=8mm from=(8mm, 107mm, 15mm) to=(13mm, 110mm, 23mm) blend=7mm
+    capsule r=8mm from=(8mm * hand, 107mm, 15mm) to=(13mm * hand, 110mm, 23mm) blend=7mm
 
     # the control face: a shield-shaped well with a bright lip
     paint StickEdge { use on-face { use face-outline grow=1.8mm deep=5mm } }
@@ -115,15 +121,15 @@ component stick {
   # ---- Controls ----
   use on-face {
     group at=(0, 0, -3.6mm) {
-      use trim-hat      at=(8mm, 9mm, 0) r=7.5mm height=10mm sides=(few)
-      use status-light  at=(-9mm, 16mm, 0.5mm)
-      use push-button   at=(-10mm, 7.5mm, 0) r=3.6mm height=5.5mm sides=(few)
-      use ribbed-switch at=(-6mm, -6mm, 0) r=4.6mm sides=(few) ribs=if(fine, 2, 0)
-      if (fine) { use four-way at=(7.5mm, -8.5mm, 0) r=6mm height=4mm }
-      if (fine == 0) { block ControlDark name=pad size=(9mm, 4mm, 4mm) at=(7.5mm, -8.5mm, 1mm) }
+      use trim-hat      at=(8mm * hand, 9mm, 0) r=7.5mm height=10mm sides=(few)
+      use status-light  at=(-9mm * hand, 16mm, 0.5mm)
+      use push-button   at=(-10mm * hand, 7.5mm, 0) r=3.6mm height=5.5mm sides=(few)
+      use ribbed-switch at=(-6mm * hand, -6mm, 0) r=4.6mm sides=(few) ribs=if(fine, 2, 0)
+      if (fine) { use four-way at=(7.5mm * hand, -8.5mm, 0) r=6mm height=4mm }
+      if (fine == 0) { block ControlDark name=pad size=(9mm, 4mm, 4mm) at=(7.5mm * hand, -8.5mm, 1mm) }
     }
   }
-  group at=(15.6mm, 111.5mm, 27.6mm) dir=(0.5, 0.29, 0.8) {
+  group at=(15.6mm * hand, 111.5mm, 27.6mm) dir=(0.5 * hand, 0.29, 0.8) {
     if (fine) { use ribbed-switch r=5.4mm height=5.5mm }
     if (fine == 0) { block ControlBlack name=switch size=(8mm, 8mm, 9mm) }
   }
@@ -131,11 +137,21 @@ component stick {
 
   # the trigger: a curved blade under the head
   joint trigger at=(0, 146mm, 37mm) axis=(1, 0, 0) min=0 max=14 {
+    if (gun) {
     loft ControlRed name=trigger sides=if(fine, 6, 4) steps=1 power=3 open=start {
       key at=(0,   2mm, 0mm) size=(5mm, 4mm)
       key at=(0,  -9mm, -1mm) size=(5mm, 3mm)
       key at=(0, -18mm, 1mm) size=(4.6mm, 2.6mm)
       key at=(0, -26mm, 6mm) size=(4mm, 2.2mm)
+    }
+    }
+    if (gun == 0) {
+    loft ControlBlack name=trigger sides=if(fine, 6, 4) steps=1 power=3 open=start {
+      key at=(0,   2mm, 0mm) size=(5mm, 4mm)
+      key at=(0,  -9mm, -1mm) size=(5mm, 3mm)
+      key at=(0, -18mm, 1mm) size=(4.6mm, 2.6mm)
+      key at=(0, -26mm, 6mm) size=(4mm, 2.2mm)
+    }
     }
   }
 }

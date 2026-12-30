@@ -1,0 +1,50 @@
+# The seat, its moving controls and the pilot together, as a cockpit mounts them, to check that they fit at every deflection.
+# The joints here are the ones a ship file gives the same parts.
+import "../cockpit/flight-seat.forge"
+import "../cockpit/controls-moving.forge"
+import "../cockpit/pilot.forge"
+import "../cockpit/pilot-arms.forge"
+
+part "examples/flight-seat" {
+  name "Flight seat, manned"
+  category cockpit
+  attach "cockpit.interior"
+  description "The flight seat with its controls and pilot."
+  spec mass_kg=0
+  param twin=0 crew=1              # twin: a second stick in place of the throttle. crew 0: nobody, 1: the first-person arms, 2: the pilot
+  param pitch=0 roll=0 yaw=0 travel=0.5
+  slider "twin" min=0 max=1 step=1
+  slider "crew" min=0 max=2 step=1
+  slider "pitch" min=-8 max=8
+  slider "roll" min=-8 max=8
+  slider "yaw" min=-10 max=10
+  slider "travel" min=0 max=1
+  triangles 6000
+
+  if (twin == 0) { use "cockpit/flight-seat" }
+  if (twin) { use "cockpit/flight-seat-twin" }
+  group at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8 {
+    joint tilt at=(0, 20mm, 0) axis=(1, 0, 0) min=-8 max=8 rest=(pitch) { joint bank axis=(0, 0, 1) min=-8 max=8 rest=(roll) { joint twist axis=(0, 1, 0) min=-10 max=10 rest=(yaw) {
+      use "cockpit/stick-grip"
+      if (crew == 1) { use "cockpit/glove" as=rg }
+    } } }
+  }
+  group at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 {
+    if (twin == 0) { joint slide type=slide at=(0, 32mm, 0) axis=(0, 0, 1) min=-56mm max=56mm rest=(lerp(-56mm, 56mm, travel)) {
+      use "cockpit/throttle-lever"
+      if (crew == 1) { use "cockpit/throttle-arm" }
+    } }
+    if (twin) { joint surge at=(0, 20mm, 0) axis=(1, 0, 0) min=-8 max=8 rest=(pitch) { joint sway axis=(0, 0, 1) min=-8 max=8 rest=(roll) {
+      use "cockpit/stick-grip-left" as=left
+      if (crew == 1) { group at=(0, -20mm, 0) { use stick-hand as=lg side=-1 cuff=1 fine=1.2mm } }
+    } } }
+  }
+  if (crew == 1) {
+    if (twin == 0) { use "cockpit/sleeve"; use "cockpit/upper-arm" }
+    if (twin) { mirror x { use "cockpit/sleeve" } }
+  }
+  if (crew == 2) {
+    if (twin == 0) { use "cockpit/pilot" }
+    if (twin) { use "cockpit/pilot-twin" }
+  }
+}

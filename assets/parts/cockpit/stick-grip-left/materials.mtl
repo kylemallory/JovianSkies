@@ -1,0 +1,91 @@
+# Materials of cockpit/stick-grip-left. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl ControlBlack
+Kd 0.0143 0.0170 0.0210
+Ks 0.5 0.5 0.5
+Ns 202.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.55
+Pm 0.15
+d 1
+illum 2
+
+newmtl ControlDark
+Kd 0.0915 0.1036 0.1220
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.5
+Pm 0.5
+d 1
+illum 2
+
+newmtl ControlMetal
+Kd 0.2011 0.2195 0.2468
+Ks 0.5 0.5 0.5
+Ns 384.4
+Ke 0.0000 0.0000 0.0000
+Pr 0.38
+Pm 0.85
+d 1
+illum 2
+
+newmtl ControlRed
+Kd 0.3297 0.0189 0.0210
+Ks 0.5 0.5 0.5
+Ns 360.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.4
+Pm 0.1
+d 1
+illum 2
+
+newmtl StatusLight
+Kd 0.0023 0.0066 0.0037
+Ks 0.5 0.5 0.5
+Ns 360.0
+Ke 0.5714 1.2000 0.7665
+Pr 0.4
+Pm 0
+d 1
+illum 2
+
+newmtl StickBase
+Kd 0.0385 0.0446 0.0546
+Ks 0.5 0.5 0.5
+Ns 291.6
+Ke 0.0000 0.0000 0.0000
+Pr 0.46
+Pm 0.6
+d 1
+illum 2
+
+newmtl StickEdge
+Kd 0.2310 0.2508 0.2801
+Ks 0.5 0.5 0.5
+Ns 409.6
+Ke 0.0000 0.0000 0.0000
+Pr 0.36
+Pm 0.85
+d 1
+illum 2
+
+newmtl StickGrip
+Kd 0.0290 0.0329 0.0399
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.5
+Pm 0.2
+d 1
+illum 2
+
+newmtl StickRubber
+Kd 0.0072 0.0084 0.0104
+Ks 0.5 0.5 0.5
+Ns 62.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.75
+Pm 0
+d 1
+illum 2

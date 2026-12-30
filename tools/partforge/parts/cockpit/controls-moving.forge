@@ -1,0 +1,28 @@
+# The parts of the controls that move, each about its own pivot, so a ship can drive them with joints. Their bases are part of
+# cockpit/flight-seat. In the cockpits they are mounted at 0.8 scale, which their gloves and forearm inherit as child nodes.
+import "../lib/controls.forge"
+import "../lib/pilot.forge"
+import "side-stick.forge"
+import "throttle.forge"
+
+component moving { category cockpit; attach "cockpit.control"; triangles 900 }
+
+part "cockpit/stick-grip" {             # origin: the gimbal's centre, 20 mm above the base. X pitch, Z roll, Y twist
+  name "Side-stick grip"
+  description "The moving part of the right-hand side-stick: tilts for pitch and roll, twists for yaw."
+  use moving; spec mass_kg=0
+  use stick
+}
+part "cockpit/stick-grip-left" {        # the same origin. Tilts for fore-aft and sideways, slides along Y for up and down
+  name "Translation grip"
+  description "The moving part of a left-hand stick for linear movement: controls mirrored, a plain trigger."
+  use moving; spec mass_kg=0
+  use stick hand=-1 gun=0
+}
+part "cockpit/throttle-lever" {         # origin: the carriage at mid-travel, 32 mm above the base. Slides 56 mm each way on Z
+  name "Throttle lever"
+  description "The moving part of the throttle: the arm and palm grip on its carriage."
+  use moving; spec mass_kg=0
+  block StickBase name=carriage size=(21mm, 6mm, 54mm) chamfer=1.5mm
+  use lever
+}

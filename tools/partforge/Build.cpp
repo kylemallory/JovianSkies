@@ -129,7 +129,7 @@ public:
         if (out.facet < 0 || out.facet > 1) throw Error(c.body.loc, "facet must be between 0 and 1");
         if (prog_->in_.density > 0) out.density = prog_->in_.density;
         if (out.density < 0.05 || out.density > 20) throw Error(c.body.loc, "density must be between 0.05 and 20");
-        Ctx x; x.scope = &scope; x.top = true;
+        Ctx x; x.scope = &scope; x.top = x.meta = true;
         block(c.body.kids, x);
         out.budget = int(std::lround(out.budget * out.density));   // the part's own figure is for density 1
         if (prog_->in_.budget >= 0) out.budget = prog_->in_.budget;
@@ -147,7 +147,8 @@ private:
         Body* body = nullptr;
         Xf toBody;                // part to body
         int joint = -1, vis = 0, depth = 0;
-        bool top = false;         // directly in the part (metadata allowed)
+        bool top = false;         // directly in the part
+        bool meta = false;        // in the part, or a component it uses directly: name, category, spec... count
         // What the caller of this component wrote in { }, for `children`, and where it was written
         const Stmt* given = nullptr; Scope* givenScope = nullptr; const Ctx* givenCtx = nullptr;
         std::vector<Section>* keys = nullptr; Xf toKeys;          // inside sweep { }
@@ -159,9 +160,16 @@ private:
         const QString prefix = x.prefix;
         return [this, inv, prefix](const QString& n, const Loc& l) {
             const auto it = lookup(prefix, n);
-            if (it == known_->end()) { if (strict_) throw Error(l, "no anchor \"" + n + "\""); return Vec3{}; }
+            if (it == known_->end()) { if (strict_) throw Error(l, "no anchor \"" + n + "\""); return standIn(prefix + n); }
             return inv.map(it->second.pos);
         };
+    }
+    // For an anchor that hasn't been placed yet: a different point for each name, so that a shape drawn between two of them
+    // isn't refused as having no length before their real positions are known
+    static Vec3 standIn(const QString& n) {
+        unsigned h = 2166136261u;
+        for (const QChar c : n) h = (h ^ c.unicode()) * 16777619u;
+        return {0.1 + (h & 1023) * 1e-3, 0.1 + (h >> 10 & 1023) * 1e-3, 0.1 + (h >> 20 & 1023) * 1e-3};
     }
     std::map<QString, AnchorRec>::const_iterator lookup(QString prefix, const QString& n) const {
         for (;;) {   // this instance's own names first, then outward
@@ -217,12 +225,12 @@ private:
             for (int i = 0; i < k; ++i) { Scope sc; sc.up = x.scope; sc.vars[var] = Value(double(i)); Ctx c = x; c.scope = &sc; block(s.kids, c); }
             return;
         }
-        if (n == "group") { Ctx c = x; c.xf = x.xf * a.place(); c.top = false; visible(a, c); a.done(true); scoped(s, c); return; }
+        if (n == "group") { Ctx c = x; c.xf = x.xf * a.place(); c.top = c.meta = false; visible(a, c); a.done(true); scoped(s, c); return; }
         if (n == "mirror") {   // the children twice: as they are, and mirrored
             const QString ax = a.word(0, "an axis: x, y or z");
             if (!QStringList{"x", "y", "z"}.contains(ax)) throw Error(s.loc, "mirror needs x, y or z");
             a.done(true);
-            Ctx c = x; c.top = false;
+            Ctx c = x; c.top = c.meta = false;
             scoped(s, c);
             c.xf = x.xf * Args::flip(ax); c.prefix = x.prefix + "mirror.";
             scoped(s, c);
@@ -335,15 +343,15 @@ private:
                 out.sliders.push_back(q);
                 return;
             }
-            if (n == "triangles") { const int v = int(a.value(0, "a number")); a.done(false); if (x.top) out.budget = v; return; }
+            if (n == "triangles") { const int v = int(a.value(0, "a number")); a.done(false); if (x.meta) out.budget = v; return; }
             if (n == "spec") {
-                for (const auto& [k, e] : s.attrs) { const double v = a.num(k, 0); if (x.top) out.specs.push_back({k, v}); }
+                for (const auto& [k, e] : s.attrs) { const double v = a.num(k, 0); if (x.meta) spec(k, v); }
                 a.done(false);
                 return;
             }
             const QString v = a.word(0, "text");
             a.done(false);
-            if (!x.top) return;   // a part used inside another: only its shape counts
+            if (!x.meta) return;   // a part used inside another: only its shape counts
             (n == "name" ? out.name : n == "category" ? out.category : n == "attach" ? out.attach : out.description) = v;
             return;
         }
@@ -351,6 +359,10 @@ private:
         throw Error(s.loc, "unknown statement \"" + n + "\"");
     }
 
+    void spec(const QString& k, double v) {   // a later figure replaces an earlier one, so a part can override a component's
+        for (auto& [name, old] : out.specs) if (name == k) { old = v; return; }
+        out.specs.push_back({k, v});
+    }
     void scoped(const Stmt& s, const Ctx& x) { Scope sc; sc.up = x.scope; Ctx c = x; c.scope = &sc; block(s.kids, c); }
     void visible(Args& a, Ctx& c) { if (a.has("visible")) { const QStringList v{"always", "exterior", "interior"}; c.vis = int(v.indexOf(a.option("visible", "always", v))); } }
 
@@ -375,7 +387,7 @@ private:
         const Xf move = j.type == "slide" ? Xf::move(j.axis * v.x)
                       : j.ball ? Xf::turn(sj::Quat::fromRotationVector(v * sj::kDeg)) : Xf::turn(axisTurn(j.axis, v.x));
         joints.push_back(j);
-        Ctx c = x; c.joint = int(joints.size()) - 1; c.xf = j.frame * move; c.top = false;
+        Ctx c = x; c.joint = int(joints.size()) - 1; c.xf = j.frame * move; c.top = c.meta = false;
         scoped(s, c);
     }
 
@@ -385,7 +397,7 @@ private:
         if (it == prog_->comps_.end()) throw Error(s.loc, "no component \"" + id + "\" (is its file imported?)");
         Scope sc; sc.up = it->second.scope;
         params(it->second.body, sc, &s, &a, anchorFn(x));
-        Ctx c = x; c.scope = &sc; c.top = false;
+        Ctx c = x; c.scope = &sc; c.top = false; c.meta = x.meta && it->second.body.name == "component";
         c.xf = x.xf * a.place();
         if (a.has("as")) c.prefix = x.prefix + a.str("as", "") + ".";
         visible(a, c);
@@ -407,7 +419,7 @@ private:
         b.mesh.detail = a.least0("detail", 0) / k; b.mesh.tolerance = a.least0("tolerance", 0) / k; b.mesh.density = a.num("fixed", 0) != 0 ? 1 : out.density;   // given in metres of the finished part
         facet_ = std::clamp(a.num("facet", out.facet), 0.0, 1.0);   // a body may keep its own
         b.mesh.crease = creaseOf(a.num("crease", 40), facet_); b.mesh.maxTriangles = int(a.num("triangles", 0));
-        Ctx c = x; c.top = false;
+        Ctx c = x; c.top = c.meta = false;
         visible(a, c);
         b.vis = c.vis;
         a.done(true);
@@ -423,7 +435,7 @@ private:
         k.material = a.word(0, "a material");
         k.name = a.str("name", k.material);
         k.frame = x.xf * a.place();
-        Ctx c = x; c.top = false;
+        Ctx c = x; c.top = c.meta = false;
         visible(a, c);
         k.vis = c.vis;
         if (s.name == "block") {

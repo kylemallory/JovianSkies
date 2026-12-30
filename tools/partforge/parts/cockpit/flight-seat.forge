@@ -1,0 +1,82 @@
+# The pilot's seat with the fixed parts of its controls: the stick's base and boot, and the throttle's track (or a second stick's
+# base). The grips move, so they are parts of their own: see controls-moving.forge. Sized to the crew pod.
+# Origin: the pilot's eye, as in the cockpits.
+import "../lib/controls.forge"
+import "side-stick.forge"
+import "throttle.forge"
+material SeatShell   color="#2b2f35" metal=0.5 rough=0.5
+material SeatFrame   color="#5d646d" metal=0.75 rough=0.4
+material SeatPad     color="#1a1c1f" metal=0 rough=0.9
+material SeatPiping  color="#a8481c" metal=0 rough=0.7
+material SeatHandle  color="#c79a1e" metal=0.1 rough=0.5
+
+component seat-part { category cockpit; attach "cockpit.interior"; spec mass_kg=0; triangles 1900 }
+
+part "cockpit/flight-seat" {
+  name "Flight seat"
+  description "Flight seat with a side-stick base on the right armrest and a throttle track on the left. The grips are separate."
+  use seat-part
+  use seat
+  use track at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8
+}
+part "cockpit/flight-seat-twin" {
+  name "Flight seat, twin stick"
+  description "Flight seat with a stick base on each armrest: rotation on the right, linear movement on the left. The grips are separate."
+  use seat-part
+  use seat
+  use stick-base fine=0 at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8
+}
+
+component seat {
+  let hip=(0, -0.663m, 8mm) lean=8
+
+  # ---- Back: +Y runs up the spine, +Z out of the backrest ----
+  group at=(hip) rot=(-lean, 0, 0) {
+    body SeatShell name=back-shell detail=7mm tolerance=2.5mm facet=1 {
+      extrude depth=60mm at=(0, 0, -0.205m) chamfer=14mm {
+        point -0.22m -0.10m; point 0.22m -0.10m; point 0.26m 0.10m; point 0.26m 0.44m; point 0.16m 0.60m; point 0.13m 0.86m
+        point -0.13m 0.86m; point -0.16m 0.60m; point -0.26m 0.44m; point -0.26m 0.10m
+      }
+      mirror x {
+        extrude depth=34mm at=(0.255m, 0, -0.13m) rot=(0, -78, 0) chamfer=9mm { point -0.05m 0.06m; point 0.07m 0.10m; point 0.09m 0.36m; point 0.02m 0.46m; point -0.05m 0.46m }
+        extrude depth=26mm at=(0.142m, 0, -0.14m) rot=(0, -72, 0) chamfer=8mm { point -0.05m 0.63m; point 0.05m 0.66m; point 0.075m 0.80m; point -0.05m 0.84m }
+      }
+    }
+    repeat 3 as=i { block SeatPad name=back-pad size=(0.40m - 20mm * i, 0.145m, 62mm) at=(0, 0.055m + i * 0.155m, -0.152m) chamfer=16mm }
+    block SeatPad name=head-pad size=(0.20m, 0.17m, 56mm) at=(0, 0.735m, -0.16m) chamfer=16mm
+    mirror x { block SeatFrame name=rail size=(30mm, 0.94m, 34mm) at=(0.115m, 0.35m, -0.25m) }
+    turn SeatFrame name=reel sides=8 at=(-0.08m, 0.56m, -0.25m) dir=(1, 0, 0) { point 0 0; point 36mm 0; point 36mm 0.16m; point 0 0.16m }
+  }
+
+  # ---- Pan. Seen from the side: x is forward, y up ----
+  body SeatShell name=pan detail=7mm tolerance=2.5mm facet=1 {
+    extrude depth=0.46m rot=(0, -90, 0) chamfer=16mm { point -0.19m -0.79m; point -0.15m -0.88m; point 0.27m -0.86m; point 0.40m -0.78m; point 0.38m -0.735m; point 0.03m -0.80m; point -0.19m -0.72m }
+    mirror x { extrude depth=30mm at=(0.235m, 0, 0) rot=(0, -90, 0) chamfer=9mm { point -0.17m -0.83m; point 0.31m -0.82m; point 0.37m -0.74m; point 0.28m -0.68m; point -0.11m -0.69m } }
+  }
+  group at=(0, -0.79m, 0.06m) rot=(-9, 0, 0) { repeat 2 as=i { block SeatPad name=pan-pad size=(0.40m, 60mm, 0.19m) at=(0, 0, i * 0.2m) chamfer=16mm } }
+  loft SeatHandle name=handle sides=5 steps=1 up=(0, 0, 1) {
+    key at=(-42mm, -0.76m, 0.385m) size=8mm; key at=(-34mm, -0.695m, 0.395m) size=8mm; key at=(34mm, -0.695m, 0.395m) size=8mm; key at=(42mm, -0.76m, 0.385m) size=8mm
+  }
+
+  # ---- Armrests: level, with the control standing on the forward end ----
+  mirror x {
+    body SeatShell name=armrest detail=6mm tolerance=2.5mm facet=1 {
+      extrude depth=0.12m at=(0.33m, 0, 0) rot=(0, -90, 0) chamfer=10mm { point -0.15m -0.462m; point 0.35m -0.452m; point 0.35m -0.485m; point 0.22m -0.53m; point -0.11m -0.53m }
+      extrude depth=70mm at=(0.275m, 0, 0) rot=(0, -90, 0) chamfer=8mm { point -0.09m -0.50m; point 0.10m -0.50m; point 0.05m -0.75m; point -0.08m -0.75m }
+    }
+    block SeatPad name=arm-pad size=(0.095m, 20mm, 0.24m) at=(0.33m, -0.452m, 0.01m) chamfer=6mm
+  }
+
+  # ---- Pedestal, and a boom to each footrest ----
+  loft SeatFrame name=pedestal sides=8 corner=30mm steps=1 up=(0, 0, 1) open=both {
+    key at=(0, -1.03m, 0.06m) size=(0.17m, 0.20m); key at=(0, -0.98m, 0.06m) size=(0.12m, 0.15m); key at=(0, -0.85m, 0.05m) size=(0.15m, 0.17m)
+  }
+  mirror x {
+    loft SeatFrame name=boom sides=4 power=20 steps=1 up=(0, 1, 0) open=both { key at=(0.09m, -0.99m, 0.18m) size=(20mm, 16mm); key at=(0.14m, -1.02m, 0.50m) size=(16mm, 14mm) }
+    group at=(0.14m, -0.92m, 0.55m) rot=(-20, 0, 0) {
+      block SeatShell name=tread size=(0.12m, 16mm, 0.27m) at=(0, -0.102m, 0.045m) chamfer=5mm
+      block SeatFrame name=heel-stop size=(0.12m, 46mm, 14mm) at=(0, -0.08m, -0.113m)
+    }
+  }
+  use stick-base fine=0 at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8
+}

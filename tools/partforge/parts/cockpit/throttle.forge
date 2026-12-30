@@ -15,6 +15,15 @@ part "cockpit/throttle" {
   facet 1                          # cut in flat planes; lower it for a softer grip
   triangles 1500
 
+  use track
+  joint slide type=slide at=(0, 32mm, 0) axis=(0, 0, 1) min=-56mm max=56mm rest=(lerp(-56mm, 56mm, travel)) {
+    block StickBase name=carriage size=(21mm, 6mm, 54mm) chamfer=1.5mm
+    use lever palm=(palm)
+  }
+}
+
+# What stays put: the base, its rails and the deck switches
+component track {
   # ---- Base: a low housing with a bright worn edge ----
   loft StickBase name=housing up=(0, 0, 1) sides=16 corner=16mm steps=1 open=both crease=30 {
     key at=(0, 0, 0)    size=(50mm, 106mm)
@@ -42,11 +51,6 @@ part "cockpit/throttle" {
     turn ControlBlack name=trim-wheel sides=14 flat=1 { point 0 -4mm; point 11mm -4mm; point 13mm -2.5mm; point 13mm 2.5mm; point 11mm 4mm; point 0 4mm }
   }
   repeat 2 as=i { use toggle at=(33mm, 28mm, -66mm + i * 18mm) tilt=(i * 40 - 20) }
-
-  joint slide type=slide at=(0, 32mm, 0) axis=(0, 0, 1) min=-56mm max=56mm rest=(lerp(-56mm, 56mm, travel)) {
-    block StickBase name=carriage size=(21mm, 6mm, 54mm) chamfer=1.5mm
-    use lever palm=(palm)
-  }
 }
 
 # Everything that slides. Origin: the carriage.

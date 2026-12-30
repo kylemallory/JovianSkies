@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "rcs/reaction-pod-heavy",
+  "name": "Reaction pod, heavy",
+  "category": "rcs",
+  "attach": "rcs.station",
+  "description": "Five 100 kN flush thrusters in a sealed housing: up, down, outboard, fore and aft.",
+  "specs": {"mass_kg": 60, "nozzles": 5, "thrust_N_each": 100000},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

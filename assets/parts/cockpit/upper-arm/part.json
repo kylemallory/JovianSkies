@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/upper-arm",
+  "name": "Upper arm",
+  "category": "cockpit",
+  "attach": "cockpit.interior",
+  "description": "Left arm from the shoulder to the elbow, for the throttle hand. The elbow is long enough to hide the forearm's travel.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

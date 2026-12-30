@@ -1,0 +1,64 @@
+# Reaction control pods: a sealed, faceted housing with five electrothermal thrusters sunk flush into its faces. There is no
+# plumbing outside and no bell to knock off: each throat is a ring electrode, lit while the pod is armed.
+# Origin: the pod's centre. Nozzles up, down, outboard (+X), fore and aft, 0.2 m out, where the flight model puts them. It mounts
+# by its inboard face (-X), and mirrors for the other side. Drop-ins for rcs/thruster-block and rcs/station: the same figures.
+material RcsShell  color="#c3c8cc" metal=0.35 rough=0.2
+material RcsSeam   color="#23272c" metal=0.6  rough=0.45
+material RcsRim    color="#8d949c" metal=0.95 rough=0.18
+material RcsThroat color="#4a4038" metal=0.9  rough=0.3
+material RcsArc    color="#071016" metal=0 rough=0.5 emissive="#5fb8ff" glow=1.4
+
+part "rcs/reaction-pod" {
+  name "Reaction pod"
+  category rcs
+  attach "rcs.block"
+  description "Five flush electrothermal thrusters in a sealed housing: up, down, outboard (+X), fore and aft."
+  spec mass_kg=45 nozzles=5 thrust_N_each=80000 exhaust_velocity_m_s=5000
+  triangles 850
+  use pod
+}
+part "rcs/reaction-pod-heavy" {
+  name "Reaction pod, heavy"
+  category rcs
+  attach "rcs.station"
+  description "Five 100 kN flush thrusters in a sealed housing: up, down, outboard, fore and aft."
+  spec mass_kg=60 nozzles=5 thrust_N_each=100000
+  triangles 850
+  use pod mouth=66mm
+}
+
+component pod {
+  param mouth=58mm
+  let well=(mouth * 1.42)
+  body RcsShell name=housing detail=4mm tolerance=1mm facet=1 {
+    box size=(0.392m, 0.392m, 0.392m)
+    cut {                                   # every edge cut back, so each thruster has its own face
+      mirror x { mirror y { plane at=(0.146m, 0.146m, 0) dir=(-1, -1, 0) } }
+      mirror y { mirror z { plane at=(0, 0.146m, 0.146m) dir=(0, -1, -1) } }
+      mirror x { mirror z { plane at=(0.146m, 0, 0.146m) dir=(-1, 0, -1) } }
+    }
+    # a dark octagonal well round each thruster, running out through the edges of its face
+    paint RcsSeam { use faces { use octagon r=(well) from=0.184m to=0.21m } }
+    cut { use faces { use octagon r=(well - 3mm) from=0.186m to=0.21m } }
+    cut { use faces { cylinder r=(mouth * 1.05) length=0.10m at=(0, 0, 0.17m) } }
+  }
+  use faces {
+    turn RcsRim name=rim sides=10 open=1 { point (mouth * 1.22) 0.185m; point (mouth * 1.14) 0.204m; point (mouth * 0.98) 0.200m }
+    turn RcsArc name=ring sides=10 open=1 { point (mouth * 1.34) 0.1868m; point (mouth * 1.22) 0.1868m }
+    turn RcsThroat name=throat sides=10 open=1 { point (mouth * 0.98) 0.200m; point (mouth * 0.58) 0.142m }
+    turn RcsArc name=arc sides=10 open=1 { point (mouth * 0.58) 0.142m; point 0 0.150m }
+  }
+  # the mount: a dark collar on the inboard face
+  turn RcsSeam name=mount sides=8 flat=1 dir=(-1, 0, 0) { point 0.12m 0.19m; point 0.10m 0.23m; point 0 0.23m }
+}
+component octagon {
+  param r=0.08m from=0 to=0.1m
+  let k=(r * 0.4142)
+  extrude depth=(to - from) at=(0, 0, (from + to) / 2) { point (r) (k); point (k) (r); point (-k) (r); point (-r) (k); point (-r) (-k); point (-k) (-r); point (k) (-r); point (r) (-k) }
+}
+# The five thruster faces, each with +Z out of the nozzle
+component faces {
+  group dir=(1, 0, 0) { children }
+  mirror y { group dir=(0, 1, 0) { children } }
+  mirror z { group dir=(0, 0, 1) { children } }
+}
