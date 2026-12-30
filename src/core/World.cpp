@@ -755,7 +755,12 @@ void World::stepTankers(double dt) {
             c.podTarget = t.ship.qPod;
             t.ship.coast(dt, c, [this](const Vec3& p) { return gravity(p); });
         } else {
-            c = tankerControls(t, nearest < kTankerHoldRange || linked);
+            const bool hold = nearest < kTankerHoldRange || linked;
+            c = tankerControls(t, hold);
+            // Holding for a pilot: one attitude, kept (targeting the attitude it has each step let any slow roll run on)
+            if (hold && !t.holding) t.hold = t.ship.qPod;
+            t.holding = hold;
+            if (hold) c.podTarget = t.hold;
             t.ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
         }
         // The boom (after the tanker has moved, so it and the pilots are at the same time): out while a pilot close by has it targeted (or is coupled), reaching to meet a receiving coupling

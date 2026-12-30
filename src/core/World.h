@@ -143,6 +143,7 @@ struct Tanker {
     int id; Ship ship; int rounds = kTankerRounds;
     SupplierBoom boom;          // stowed until a pilot inside kPresentRange targets it (or is coupled to it)
     double burn = 0; bool depot = false;
+    Quat hold; bool holding = false;   // the attitude it holds still at for a pilot (taken when it starts holding)
     double deployed() const;    // 0 stowed .. 1 presented
 };
 

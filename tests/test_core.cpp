@@ -505,6 +505,25 @@ static void testBoomAlign() {
     }
 }
 
+// Holding still for a pilot, a tanker keeps one attitude: a slow roll it had is stopped and taken back out.
+static void testTankerHoldsAttitude() {
+    const ShipSpec& tank = testBoomTanker();
+    QuietWorld w;
+    w.tankerHull = &tank;
+    Controls c = holdAttitude(w.ship);
+    const int id = w.addTanker(w.ship.pos + w.ship.q.rotate({0, 0, 200}), w.ship.vel, {0, 0, 1});
+    CHECK(id >= 0);
+    if (id < 0) return;
+    w.step(1.0 / 240, c);   // starts holding
+    const Quat q0 = w.tankers[0].ship.q;
+    w.tankers[0].ship.w = w.tankers[0].ship.q.rotate({0, 0, 0.5 * kDeg});   // a slow roll, 0.5 deg/s
+    for (int i = 0; i < 240 * 30; ++i) w.step(1.0 / 240, c);
+    const Tanker& t = w.tankers[0];
+    const double off = 2 * std::acos(std::clamp(std::fabs((q0.conj() * t.ship.q).w), 0.0, 1.0)) / kDeg;
+    std::printf("  after 30 s: %.3f deg off its held attitude, turning %.4f deg/s\n", off, norm(t.ship.w) / kDeg);
+    CHECK(off < 0.5 && norm(t.ship.w) / kDeg < 0.02);
+}
+
 // A supplier's boom comes out only for a pilot inside 75 m who has it targeted with their own boom out, and stows when
 // that's no longer so (out of range, or our boom stowed: we're done).
 static void testSupplierPresents() {
@@ -2188,6 +2207,7 @@ int main(int argc, char** argv) {
         {"testBoomCapture", testBoomCapture, Tier::Fast},
         {"testBoomAlign", testBoomAlign, Tier::Fast},
         {"testSupplierPresents", testSupplierPresents, Tier::Fast},
+        {"testTankerHoldsAttitude", testTankerHoldsAttitude, Tier::Fast},
         {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},
         {"testGuestRefuel", testGuestRefuel, Tier::Fast},
         {"testTankerStation", testTankerStation, Tier::Fast},
