@@ -212,6 +212,10 @@ private:
     std::array<bool, kAlarms> alarmSilenced_{};
     std::array<double, kAlarms> alarmSilencedAt_{};
     double alarmTimer_ = 1.0;
+    bool resupplyHudOn_ = false;      // the resupply display is on the chase HUD (hud.mr), over resupplyHudSaved_
+    QString resupplyHudSaved_;
+    double couplingAlarmTimer_ = 0;   // s to the next burst while their coupling is too close (behind ours)
+    bool couplingTooCloseLogged_ = false;
     int acquiredId_ = -999, seenLevelUps_ = 0, seenWaveUps_ = 0, seenFriendlyHits_ = 0;
     std::map<int, double> hitBy_;   // attacker id -> game time of its last hit on us
     double friendlyCooldown_ = 0;

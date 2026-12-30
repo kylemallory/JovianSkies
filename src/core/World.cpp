@@ -576,6 +576,15 @@ std::string World::resupplyRelease() {
     return "released";
 }
 
+bool World::couplingTooClose() const {
+    if (!hasBoom() || !self.alive || !boom.extended || boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked) return false;
+    const BoomPartner pt = boomPartner();
+    if (!pt.valid) return false;
+    const Frame me = boomFace(ship.spec->boom, boom.ch);
+    const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // +Z ahead of our face
+    return rel.z < -0.05 && norm(rel) < 15;
+}
+
 BoomPartner World::boomPartner() const {
     BoomPartner pt;
     if (!hasBoom()) return pt;

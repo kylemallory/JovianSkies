@@ -4,6 +4,18 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: The resupply display draws the couplings; TOO CLOSE is critical (Kyle)
+
+- **The couplings in wire frame** replace the ring and the cross. Each is a square with its three petals and an arrow out of its face, seen from a little above and behind ours (35°).
+  - **Theirs** sits where it is across our axis (the log rings), turned as it is turned, its petals turned by the roll still to take up. Nearer is larger; behind ours, larger still and red.
+  - **Mated:** one square, one arrow up and one down.
+- **TOO CLOSE** (their coupling behind ours, between our coupling and our ship, not held by the magnets) is a critical alert:
+  - The alert rule is `World::couplingTooClose`, shared by the screen and the alarm.
+  - The panel edge and range box flash red, and a flashing banner replaces the hint.
+  - The critical alarm sounds every second, and MASTER CAUTION lights.
+  - It no longer sits over the scope. MISALIGNED uses the same banner place, steady.
+- **Chase view:** while the boom is out, the resupply display goes on the HUD at middle right (`hud.mr`, empty by default). Like the cockpit screen's swap, it is never saved.
+
 ### 2026-12-30: Coupled booms take the straight line between the ships (Kyle)
 
 Kyle's sketch: once connected, the two booms should make the shortest, most direct path between the ships, limited by their joints; if one boom hits a limit, the other bends and telescopes to make up. (The joint used to settle halfway between where the tanker's coupling had been and where ours rests, a dog-leg.)

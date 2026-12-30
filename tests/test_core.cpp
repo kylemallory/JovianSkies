@@ -602,6 +602,24 @@ static void testBoomMisaligned() {
     CHECK(w.boom.ourMisaligned);
 }
 
+// Their coupling behind ours (between our coupling and our ship) is too close; ahead of ours, or held by the magnets, it isn't
+static void testCouplingTooClose() {
+    const ShipSpec& tank = testBoomTanker();
+    const ShipSpec& recv = testBoomReceiver();
+    {
+        QuietWorld w;
+        CHECK(stageBoomTanker(w, recv, tank, 3.0, 0, 0) >= 0);
+        CHECK(!w.couplingTooClose());
+    }
+    {
+        QuietWorld w;
+        CHECK(stageBoomTanker(w, recv, tank, -1.5, 0, 0) >= 0);
+        CHECK(w.couplingTooClose());
+        w.boom.extended = false;   // stowed: no coupling out to foul
+        CHECK(!w.couplingTooClose());
+    }
+}
+
 // A supplier's boom comes out only for a pilot inside 75 m who has it targeted with their own boom out, and stows when
 // that's no longer so (out of range, or our boom stowed: we're done).
 static void testSupplierPresents() {
@@ -2285,6 +2303,7 @@ int main(int argc, char** argv) {
         {"testBoomCapture", testBoomCapture, Tier::Fast},
         {"testBoomAlign", testBoomAlign, Tier::Fast},
         {"testBoomMisaligned", testBoomMisaligned, Tier::Fast},
+        {"testCouplingTooClose", testCouplingTooClose, Tier::Fast},
         {"testSupplierPresents", testSupplierPresents, Tier::Fast},
         {"testTankerHoldsAttitude", testTankerHoldsAttitude, Tier::Fast},
         {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},

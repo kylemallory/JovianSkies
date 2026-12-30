@@ -2717,7 +2717,8 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
     const P ph = w.boom.phase;
     const QString state = !boomHull ? QString("PROBE") : ph == P::Locked ? QString("LOCKED") : ph == P::Capture ? QString("MAGNETS")
                         : ph == P::Recover ? QString("BROKEN AWAY") : w.boom.extended ? QString("BOOM OUT") : QString("BOOM STOWED");
-    const int lv = ph == P::Recover ? 1 : 0;
+    const bool tooClose = w.couplingTooClose();
+    const int lv = tooClose ? 2 : ph == P::Recover ? 1 : 0;
     panelBase(p, a, lv);
     panelHeader(p, a, "RESUPPLY", "COUPLING // " + state, lv);
     if (!w.self.alive) return;
@@ -2736,11 +2737,32 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
     p.setPen(QPen(kEdge, 1));
     p.drawLine(QPointF(o.x() - R, o.y()), QPointF(o.x() + R, o.y()));
     p.drawLine(QPointF(o.x(), o.y() - R), QPointF(o.x(), o.y() + R));
-    const double coneR = R * 0.55;   // the cross's scale: 25 deg here
-    p.setPen(QPen(alpha(kCy, 120), 1, Qt::DashLine)); p.drawEllipse(o, coneR, coneR);
-    // Our petals: three ticks round the centre (one at the top)
-    p.setPen(QPen(kWh, 2));
-    for (int k = 0; k < 3; ++k) { const double t = (90 + 120 * k) * kDeg; p.drawLine(o + QPointF(std::cos(t), -std::sin(t)) * 10, o + QPointF(std::cos(t), -std::sin(t)) * 18); }
+    // The couplings in wire frame, seen from a little above and behind ours (35 deg): each a square with its petals and an
+    // arrow out of its face. Placed where they are across our axis (the rings); turned as they are turned; mated, they make
+    // one square, one arrow up and one down.
+    const double pitch = 35 * kDeg;
+    auto proj = [&](const Vec3& v) { return QPointF(v.x, -(v.y * std::cos(pitch) + v.z * std::sin(pitch))); };   // our face's frame, px
+    auto coupling = [&](QPointF c, Vec3 x, Vec3 y, Vec3 n, double h, const QColor& col, double width) {
+        p.setPen(QPen(col, width)); p.setBrush(Qt::NoBrush);
+        QPolygonF sq;
+        for (const auto& [u, v] : {std::pair{1, 1}, {-1, 1}, {-1, -1}, {1, -1}}) sq << c + proj((x * double(u) + y * double(v)) * h);
+        p.drawPolygon(sq);
+        for (int k = 0; k < 3; ++k) {   // petals
+            const double t = (90 + 120 * k) * kDeg;
+            const Vec3 d = x * std::cos(t) + y * std::sin(t);
+            p.drawLine(c + proj(d * (h * 0.25)), c + proj(d * (h * 0.7)));
+        }
+        const QPointF tip = c + proj(n * (h * 1.3));   // the arrow out of the face
+        p.drawLine(c, tip);
+        const QPointF dir = tip - c;
+        const double len = std::hypot(dir.x(), dir.y());
+        if (len > 4) {
+            const QPointF u = dir / len, side(-u.y(), u.x());
+            p.drawLine(tip, tip - u * 7 + side * 4); p.drawLine(tip, tip - u * 7 - side * 4);
+        } else p.drawEllipse(c, 3, 3);   // seen end on
+    };
+    const double sqH = 24;
+    coupling(o, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, sqH, kWh, 2);   // ours
     if (!boomHull) {
         std::vector<Row> rs;
         p.setFont(mono(12)); p.setPen(kLbl);
@@ -2761,45 +2783,28 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         const QPointF at = o + (lat > 1e-6 ? QPointF(rel.x, -rel.y) / lat * radial(lat) : QPointF());
         const QColor rc = ph == P::Locked ? kCy : dist < kCaptureRange ? kWh : kAm;
         if (near) {
-            p.setPen(QPen(rc, 2.2)); p.setBrush(Qt::NoBrush);
-            p.drawEllipse(at, 14, 14);
-            // Their petals, against ours (their X seen from our face, mirrored as it faces us)
-            const Vec3 tx = me.q.conj().rotate(pt.face.q.rotate({1, 0, 0}));
-            const double roll0 = std::atan2(-tx.y, -tx.x);
-            p.setPen(QPen(rc, 2));
-            for (int k = 0; k < 3; ++k) { const double t = roll0 + (90 + 120 * k) * kDeg; p.drawLine(at + QPointF(std::cos(t), -std::sin(t)) * 15, at + QPointF(std::cos(t), -std::sin(t)) * 22); }
-            // How far their face is turned from ours
-            const double tilt = std::acos(std::clamp(-tz.z, -1.0, 1.0)) / kDeg, th = std::hypot(tz.x, tz.y);
-            const QPointF cx = o + (th > 1e-6 ? QPointF(-tz.x, tz.y) / th : QPointF()) * std::min(R, coneR * tilt / kCaptureCone);
-            const QColor tc = tilt < kLockAim ? kCy : tilt < kCaptureCone ? kWh : kAm;
-            p.setPen(QPen(tc, 2.2));
-            p.drawLine(cx - QPointF(8, 8), cx + QPointF(8, 8)); p.drawLine(cx - QPointF(-8, 8), cx + QPointF(-8, 8));
+            // Theirs: its facing as it is; its petals turned by the roll still to take up (zero when they fit); nearer is larger
+            const double rollNow = ph == P::Free ? boomRollError(me.q, pt.face.q) : w.boom.rollErr;
+            const double r0 = -rollNow * kDeg;
+            const Vec3 n = normalized(tz, {0, 0, -1});
+            Vec3 x = Vec3{std::cos(r0), std::sin(r0), 0};
+            x = normalized(x - n * dot(n, x), {1, 0, 0});
+            const Vec3 y = cross(n, x);
+            const double scale = rel.z >= 0 ? std::clamp(1 / (1 + rel.z / 3), 0.45, 1.0) : 1 + std::min(-rel.z, 3.0) * 0.25;
+            const double tilt = std::acos(std::clamp(-tz.z, -1.0, 1.0)) / kDeg;
+            const QColor tc = tooClose ? kRd : ph == P::Locked || (tilt < kLockAim && dist < 0.2) ? kCy : tilt < kCaptureCone ? rc : kAm;
+            coupling(at, x, y, n, sqH * scale, tc, 2.4);
         } else {
             p.setFont(mono(12)); p.setPen(kSub);
             p.drawText(QRectF(o.x() - R, o.y() + R - 20, 2 * R, 18), Qt::AlignCenter, "partner beyond 25 m");
         }
         const double closing = -v.z;
-        // Their coupling behind ours (between our coupling and our ship): back off before it fouls the boom
-        const bool tooClose = rel.z < -0.05 && dist < 15;
-        if (tooClose) {
-            p.setFont(mono(22, true)); p.setPen(kRd);
-            p.drawText(QRectF(o.x() - R, o.y() - 22, 2 * R, 44), Qt::AlignCenter, "TOO CLOSE!");
-        }
         // In the alignment zone, a coupling that can't turn to face the other (its joints are at their limits)
         const bool misaligned = ph == P::Free && (w.boom.ourMisaligned || w.boom.theirMisaligned) && !tooClose;
-        if (misaligned) {
-            p.setFont(mono(20, true)); p.setPen(kRd);
-            p.drawText(QRectF(o.x() - R, o.y() - R + 6, 2 * R, 28), Qt::AlignCenter, "MISALIGNED");
-            p.setFont(mono(11, true));
-            const QString who = w.boom.ourMisaligned && w.boom.theirMisaligned ? QString("neither coupling can turn that far")
-                              : w.boom.ourMisaligned ? QString("ours can't turn that far: %1° off").arg(fmt(w.boom.ourPoint, 0))
-                                                     : QString("theirs can't turn that far: %1° off").arg(fmt(w.boom.theirPoint, 0));
-            p.drawText(QRectF(o.x() - R, o.y() - R + 32, 2 * R, 16), Qt::AlignCenter, who);
-        }
         const double aim = w.boom.aimErr;
         const double roll = ph == P::Free ? boomRollError(me.q, pt.face.q) : w.boom.rollErr;
         const double x0 = 272, cw = (a.width() - x0 - 10 - 8) / 2;
-        chip(p, QRectF(x0, 52, cw, 40), "RANGE  / 1.0 m", dist < 10 ? fmt(dist, 2) + " m" : fmtDist(dist), dist < kCaptureRange ? 0 : 1);
+        chip(p, QRectF(x0, 52, cw, 40), "RANGE  / 1.0 m", dist < 10 ? fmt(dist, 2) + " m" : fmtDist(dist), tooClose ? 2 : dist < kCaptureRange ? 0 : 1);
         chip(p, QRectF(x0 + cw + 8, 52, cw, 40), "CLOSING / 0.5", fmt(closing, 2) + " m/s", norm(pt.relVel) < kCaptureSpeed ? 0 : 1);
         chip(p, QRectF(x0, 98, cw, 40), "ACROSS", fmt(lat, 2) + " m", 0);
         chip(p, QRectF(x0 + cw + 8, 98, cw, 40), "ANGLE  / 25°", fmt(aim, 1) + "°", aim < kCaptureCone ? 0 : 1);
@@ -2811,25 +2816,36 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         else if (misaligned) { st = "MISALIGNED"; sl = 2; }
         else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW DOWN" : "TURN TO FACE IT") : dist < kTrackRange ? "ALIGNING" : "CLOSE IN";
         chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
-        p.setFont(mono(11)); p.setPen(kLbl);
-        const QString hint = tooClose && ph == P::Free ? "Their coupling is behind ours: back away."
-                           : misaligned ? (w.boom.ourMisaligned ? "Turn the ship toward their coupling." : "Move round to where their coupling points (the cross shows how far off you are).")
-                           : ph == P::Locked ? "Locked. [L] lets go."
-                           : ph == P::Capture ? "Hold steady: the magnets pull it in and turn it to fit."
-                           : "Put the ring and the cross in the middle, then close under 0.5 m/s.";
-        p.drawText(QRectF(x0, 194, a.width() - x0 - 10, 48), Qt::AlignLeft | Qt::TextWordWrap, hint);
-        // The key: what the scope's marks are
-        const double ky = 252, kx = x0 + 10;
+        const QRectF hintBox(x0, 194, a.width() - x0 - 10, 50);
+        if (tooClose || misaligned) {
+            // The alert, where the hint goes: TOO CLOSE flashes (critical, with the alarm); MISALIGNED is steady
+            const bool on = !tooClose || !blinkOff();
+            p.setPen(QPen(kRd, 1.5)); p.setBrush(on ? QColor(150, 40, 34) : QColor(60, 18, 16));
+            p.drawPolygon(chamfer2(hintBox, 8));
+            p.setPen(kWh);
+            p.setFont(mono(16, true));
+            p.drawText(hintBox.adjusted(8, 2, -8, -24), Qt::AlignLeft | Qt::AlignVCenter, tooClose ? "TOO CLOSE" : "MISALIGNED");
+            p.setFont(mono(10, true));
+            const QString why = tooClose ? QString("theirs is behind ours: back away")
+                              : w.boom.ourMisaligned && w.boom.theirMisaligned ? QString("neither can turn that far")
+                              : w.boom.ourMisaligned ? QString("ours is %1° off: turn toward it").arg(fmt(w.boom.ourPoint, 0))
+                                                     : QString("theirs is %1° off: go to its aim").arg(fmt(w.boom.theirPoint, 0));
+            p.drawText(hintBox.adjusted(8, 26, -8, -2), Qt::AlignLeft | Qt::AlignVCenter, why);
+        } else {
+            p.setFont(mono(11)); p.setPen(kLbl);
+            const QString hint = ph == P::Locked ? "Locked. [L] lets go."
+                               : ph == P::Capture ? "Hold steady: the magnets pull it in and turn it to fit."
+                               : "Bring their square onto ours, arrows opposed, then close under 0.5 m/s.";
+            p.drawText(hintBox, Qt::AlignLeft | Qt::TextWordWrap, hint);
+        }
+        // The key
+        const double ky = 258, kx = x0 + 12;
         p.setFont(mono(11));
-        p.setPen(QPen(kWh, 2)); p.setBrush(Qt::NoBrush);
-        p.drawEllipse(QPointF(kx, ky), 7, 7);
-        p.setPen(kLbl); p.drawText(QPointF(kx + 16, ky + 4), "where their coupling is");
-        p.setPen(QPen(kWh, 2));
-        p.drawLine(QPointF(kx - 6, ky + 16), QPointF(kx + 6, ky + 28)); p.drawLine(QPointF(kx + 6, ky + 16), QPointF(kx - 6, ky + 28));
-        p.setPen(kLbl); p.drawText(QPointF(kx + 16, ky + 26), "how far its face is turned");
-        p.setPen(QPen(kWh, 2));
-        for (int k = 0; k < 3; ++k) { const double t = (90 + 120 * k) * kDeg; p.drawLine(QPointF(kx, ky + 44) + QPointF(std::cos(t), -std::sin(t)) * 3, QPointF(kx, ky + 44) + QPointF(std::cos(t), -std::sin(t)) * 8); }
-        p.setPen(kLbl); p.drawText(QPointF(kx + 16, ky + 48), "their petals vs ours (roll)");
+        coupling(QPointF(kx, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 7, kWh, 1.5);
+        p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 4), "ours: arrow out of its face");
+        coupling(QPointF(kx, ky + 24), {1, 0, 0}, {0, 1, 0}, {0, 0, -1}, 7, kAm, 1.5);
+        p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 28), "theirs, turned as it is");
+        p.drawText(QPointF(kx + 18, ky + 50), "mated: one square");
     } else {
         p.setFont(mono(12)); p.setPen(kLbl);
         QString msg;
@@ -3166,7 +3182,7 @@ const std::vector<DisplayTask>& displayTasks() {
         {"status.brief", "Ammunition, propellant, heat and radiators in four large cells (cockpit strip).", {640, 120}, true, taskStatusBrief},
         {"status", "Status strip: what the ship is doing, a master caution lamp, recent notices, and heat, hull, propellant, dose, oxygen and coilgun tiles.", {1024, 192}, true, taskStatus, true},
         {"status.list", "Status console as text: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatusList},
-        {"resupply", "Resupply: a scope down the coupling's axis (where the partner coupling is, how far it is turned, its petals), range, closing speed and the magnets.", {512, 320}, true, taskResupply, true},
+        {"resupply", "Resupply: both couplings in wire frame (where theirs is, how it is turned, its petals), range, closing speed, the magnets and the TOO CLOSE alert.", {512, 320}, true, taskResupply, true},
         {"burn.preview", "The next burn: your path now and after it, and what it changes.", {512, 320}, false, taskBurnPreview},
     };
     return tasks;

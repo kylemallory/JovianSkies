@@ -250,6 +250,8 @@ public:
     int boomCaptures = 0;                      // the magnets took hold
     Vec3 portBody(int k) const;                // our port k, body frame (a boom's moves with it)
     BoomPartner boomPartner() const;           // the supplier coupling our boom would mate with (or is mated with)
+    // Their coupling is behind ours (between our coupling and our ship), not mated: it fouls the boom or the cockpit. Critical.
+    bool couplingTooClose() const;
     struct Supplier { int id = kNoTarget; int port = -1; double dist = 1e18; double stock = 0; int rounds = 0; };
     Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers and the depot; later players' Carmes)
     // A supplier as we see it: the host flies it (tankers), a guest mirrors it (a neutral remote with a supply port)

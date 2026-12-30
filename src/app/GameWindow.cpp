@@ -622,6 +622,13 @@ void GameWindow::updateResupplyScreen() {
     }
     if (want && resupplyOn_.isEmpty())
         if (ScreenSurface* sc = find(resupplyScreen_); sc && sc->task != "resupply") { resupplySaved_ = sc->task; sc->task = "resupply"; resupplyOn_ = resupplyScreen_; }
+    // The chase view has no screens to look at: the display goes on its HUD, middle right (empty by default)
+    const bool wantHud = world_.self.alive && world_.wantsResupply();
+    HudSurface* hs = nullptr;
+    for (HudSurface& s : surfaces_.chaseHud()) if (s.id == "hud.mr") hs = &s;
+    if (!hs) return;
+    if (wantHud && !resupplyHudOn_ && hs->task != "resupply") { resupplyHudSaved_ = hs->task; hs->task = "resupply"; resupplyHudOn_ = true; }
+    else if (!wantHud && resupplyHudOn_) { if (hs->task == "resupply") hs->task = resupplyHudSaved_; resupplyHudOn_ = false; }
 }
 
 void GameWindow::lockTarget(int id) {
@@ -751,6 +758,13 @@ void GameWindow::updateAlerts(double dt) {
         alarmTimer_ -= dt;
         if (!sound) alarmTimer_ = 1.0;   // the first burst a second after it goes critical: clear of the voice line's own chime
         else if (alarmTimer_ <= 0) { audio_.alarm(); alarmTimer_ = 2.0; }
+    }
+    {   // Their coupling behind ours: fouling the boom or the cockpit. The critical alarm, every second, at once.
+        const bool tooClose = world_.couplingTooClose();
+        couplingAlarmTimer_ -= dt;
+        if (!tooClose) couplingAlarmTimer_ = 0;
+        else if (couplingAlarmTimer_ <= 0) { audio_.alarm(); couplingAlarmTimer_ = 1.0; }
+        if (tooClose != couplingTooCloseLogged_) { couplingTooCloseLogged_ = tooClose; qInfo("resupply: %s", tooClose ? "TOO CLOSE: their coupling is behind ours" : "no longer too close"); }
     }
     if (s.tel.dry && !dryLogged_) { dryLogged_ = true; qInfo("NO PROPELLANT: tank dry %.0f s after spawn", world_.time - me.spawnedAt); }
     // Altitude: periapsis under 30 km while descending
