@@ -222,4 +222,4 @@ The hull for hits and contact is each part's exterior bounding box. Parts on joi
 
 `sj_partgen` wrote the built-in ships from code (`tools/partgen`). It keeps existing files unless given `--force`, so a re-run will not undo Blender edits. After hand-editing a part, treat the files as the source and stop regenerating that ship.
 
-`sj_partforge` builds single parts from written definitions, with blended and swept forms: see `partforge.md`.
+`sj_partforge` builds single parts from written definitions, with blended and swept forms: see [partforge/](partforge/README.md).

@@ -1,5 +1,5 @@
 #pragma once
-// The .forge language: a small declarative notation for parts (docs/partforge.md).
+// The .forge language: a small declarative notation for parts (docs/partforge/).
 //
 // Everything is one statement shape:   name  positional...  key=value...  { children }
 // A statement ends at the end of its line (or ';'). Arithmetic is written inside parentheses. This file only knows that

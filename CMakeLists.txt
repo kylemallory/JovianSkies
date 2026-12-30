@@ -97,7 +97,7 @@ if(SJ_BUILD_APP)
   target_include_directories(sj_partgen PRIVATE tools/partgen)
   target_link_libraries(sj_partgen PRIVATE sj_assets sj_core)
 
-  # Part forge: ship and cockpit parts from .forge definitions (docs/partforge.md; dev tool).
+  # Part forge: ship and cockpit parts from .forge definitions (docs/partforge/; dev tool).
   add_library(sj_forge STATIC
     tools/partforge/Lang.cpp
     tools/partforge/Field.cpp

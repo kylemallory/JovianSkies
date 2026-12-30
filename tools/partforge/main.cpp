@@ -1,4 +1,4 @@
-// sj_partforge: turns .forge definitions into part folders for the game (docs/partforge.md).
+// sj_partforge: turns .forge definitions into part folders for the game (docs/partforge/).
 //   sj_partforge check   side-stick.forge                    parse, build and report; writes nothing
 //   sj_partforge preview side-stick.forge                    the contact sheet in a window; P saves it, Enter exports the part
 //   sj_partforge sheet   side-stick.forge --png sheet.png    the contact sheet, without a window
