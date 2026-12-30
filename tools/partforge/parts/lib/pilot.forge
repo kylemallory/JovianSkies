@@ -25,9 +25,9 @@ component hands {
 component stick-hand-place { group at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8 { anchor wrist at=(-18mm, 88mm, -92mm) } }
 # A sleeve from the shoulder to the wrist: a tapered length for each bone, blended at the elbow
 component sleeve-form {
-  param s=(0, 0, 0) e=(0, 0, 0) w=(0, 0, 0)
+  param s=(0, 0, 0) e=(0, 0, 0) w=(0, 0, 0) end=34mm to=0.9      # end: the radius at the wrist. to: how far along the forearm it stops
   capsule from=(s) to=(e) r=68mm r2=50mm blend=35mm
-  capsule from=(e) to=(e * 0.1 + w * 0.9) r=50mm r2=34mm blend=16mm
+  capsule from=(e) to=(e * (1 - to) + w * to) r=50mm r2=(end) blend=16mm
 }
 component band { param a=(0, 0, 0) b=(0, 0, 1) t=0.5 w=0.06
   cylinder r=0.105m from=(a * (1 - t) + b * t) to=(a * (1 - t - w) + b * (t + w))
@@ -49,11 +49,11 @@ component stick-hand {
     # first finger on the trigger, thumb up on the control face
     sweep cap=8mm blend=5mm { key at=(-35mm * side, 128mm, 6mm) size=10.5mm; key at=(-29mm * side, 131mm, 36mm) size=10mm; key at=(-10mm * side, 130mm, 53mm) size=9.5mm; key at=(9mm * side, 129mm, 52mm) size=8.5mm }
     sweep cap=9mm blend=12mm { key at=(-24mm * side, 112mm, -44mm) size=15mm; key at=(-20mm * side, 142mm, -40mm) size=13mm; key at=(-4mm * side, 170mm, -30mm) size=10.5mm }
-    if (cuff) {      # the sleeve's own cloth, wide enough for the wrist to move in
-      capsule from=(-18mm * side, 86.5mm, -108mm) to=(-18mm * side, 86mm, -170mm) r=39mm r2=16mm blend=6mm
-      paint SuitCloth { box size=(0.2m, 0.2m, 0.2m) at=(-18mm * side, 86mm, -192mm) }
+    if (cuff) {      # flared, and wide at the back: the slim end of the sleeve moves about inside it
+      cylinder r=50mm r2=30mm from=(-18mm * side, 86mm, -142mm) to=(-18mm * side, 87mm, -76mm) blend=5mm
+      paint SuitAccent { box size=(0.2m, 0.2m, 10mm) at=(-18mm * side, 86mm, -132mm) }
     }
-    paint SuitAccent { box size=(0.1m, 0.1m, 12mm) at=(-18mm * side, 86mm, -84mm) }
+    if (cuff == 0) { paint SuitAccent { box size=(0.1m, 0.1m, 12mm) at=(-18mm * side, 86mm, -84mm) } }
   }
 }
 

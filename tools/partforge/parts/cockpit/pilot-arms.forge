@@ -9,7 +9,7 @@ component arm-part { category cockpit; attach "cockpit.interior" }
 
 part "cockpit/glove" {
   name "Glove"
-  description "Right hand round the side-stick, with a cuff that covers the wrist as it moves. Mirror it for the left."
+  description "Right hand round the side-stick, with a flared gauntlet that the sleeve moves inside. Mirror it for the left."
   use arm-part; spec mass_kg=0
   triangles 420
   group at=(0, -20mm, 0) { use stick-hand cuff=1 fine=1.2mm }
@@ -21,7 +21,7 @@ part "cockpit/sleeve" {
   triangles 230
   use stick-hand-place as=on
   body SuitCloth name=sleeve detail=4mm tolerance=1.8mm facet=0 {
-    use sleeve-form s=(-0.19m, -0.242m, -0.056m) e=(-0.36m, -0.40m, -0.08m) w=@on.wrist
+    use sleeve-form s=(-0.19m, -0.242m, -0.056m) e=(-0.36m, -0.40m, -0.08m) w=@on.wrist end=25mm to=0.79
     paint SuitPanel { sphere r=72mm at=(-0.36m, -0.40m, -0.08m) }
     paint SuitAccent { use band a=(-0.19m, -0.242m, -0.056m) b=(-0.36m, -0.40m, -0.08m) t=0.45 }
   }
