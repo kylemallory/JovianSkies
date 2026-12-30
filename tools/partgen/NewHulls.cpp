@@ -150,8 +150,8 @@ void buildThebe(Out& out) {
         J& r = s.node("repeater_" + X, "fuselage", "weapons/plasma-repeater"); r.set("socket", "repeater_" + X); if (mir) r.set("mirror", mir);
         J& f = s.node("fin_" + X, "fuselage", "cooling/radiator-fin"); f.set("socket", "fin_" + X); if (mir) f.set("mirror", mir);
         f.set("joint", revolute({0, 0, 1}, "radiator.extension", 75, -75, -75, 0, 60));
-        place(s, "rcs_fore_" + X, "fuselage", "rcs/thruster-block", {side ? -0.78f : 0.78f, 0, 3.3f}, {}, mir);
-        place(s, "rcs_aft_" + X, "fuselage", "rcs/thruster-block", {side ? -0.9f : 0.9f, -0.05f, -3.7f}, {}, mir);
+        place(s, "rcs_fore_" + X, "fuselage", "rcs/reaction-pod", {side ? -0.78f : 0.78f, 0, 3.3f}, {}, mir);
+        place(s, "rcs_aft_" + X, "fuselage", "rcs/reaction-pod", {side ? -0.9f : 0.9f, -0.05f, -3.7f}, {}, mir);
     }
     s.node("coilgun", "fuselage", "weapons/coil-gun").set("socket", "coilgun");
     place(s, "coil", "fuselage", "shields/deflector-coil", {0, 0.1f, 3.0f}, {}, nullptr, 0.55f);
@@ -269,7 +269,7 @@ void buildAdrastea(Out& out) {
     }
     for (int k = 0; k < 4; ++k) {
         const float a = (22.5f + 90 * k) * kPi / 180;
-        place(s, QString("rcs_%1").arg(k + 1), "ring", "rcs/thruster-block", {std::cos(a) * (R + 0.45f), std::sin(a) * (R + 0.45f), -0.2f}, {0, 0, 22.5f + 90 * k});
+        place(s, QString("rcs_%1").arg(k + 1), "ring", "rcs/reaction-pod", {std::cos(a) * (R + 0.45f), std::sin(a) * (R + 0.45f), -0.2f}, {0, 0, 22.5f + 90 * k});
     }
     dropletRadiator(s, "radiator_top", "ring", {0, R + 0.62f, -0.6f}, {0, 0, 90});
     dropletRadiator(s, "radiator_bottom", "ring", {0, -R - 0.62f, -0.6f}, {0, 0, -90});
@@ -391,8 +391,8 @@ void buildHimalia(Out& out) {
         J& c = s.node("capacitor_" + X, "spine", "himalia/capacitor-bank"); c.set("socket", "capacitor_" + X);
         J& w = s.node("wing_" + X, "spine", "cooling/radiator-wing"); w.set("socket", "wing_" + X); if (mir) w.set("mirror", mir);
         w.set("joint", revolute({0, 0, 1}, "radiator.extension", 80, -80, -80, 0, 30));
-        place(s, "rcs_fore_" + X, "spine", "rcs/thruster-block", {side ? -0.5f : 0.5f, 0, 12.6f}, {}, mir);
-        place(s, "rcs_aft_" + X, "spine", "rcs/thruster-block", {side ? -0.84f : 0.84f, 0, -6.6f}, {}, mir);
+        place(s, "rcs_fore_" + X, "spine", "rcs/reaction-pod", {side ? -0.5f : 0.5f, 0, 12.6f}, {}, mir);
+        place(s, "rcs_aft_" + X, "spine", "rcs/reaction-pod", {side ? -0.84f : 0.84f, 0, -6.6f}, {}, mir);
     }
     out.write(s);
 }
@@ -512,8 +512,8 @@ void buildCarme(Out& out) {
         pnl.set("socket", "panel");
         J j = joint("stretch", {1, 0, 0}, "radiator.extension"); j.set("min", 0.02); j.set("max", 1);
         pnl.set("joint", j);
-        place(s, "rcs_fore_" + X, "truss", "rcs/station", {side ? -0.95f : 0.95f, 0, 5.6f}, {}, mir);
-        place(s, "rcs_aft_" + X, "outrigger_" + X, "rcs/station", {2.9f, 0, 2.3f});
+        place(s, "rcs_fore_" + X, "truss", "rcs/reaction-pod-heavy", {side ? -0.95f : 0.95f, 0, 5.6f}, {}, mir);
+        place(s, "rcs_aft_" + X, "outrigger_" + X, "rcs/reaction-pod-heavy", {2.9f, 0, 2.3f});
     }
     {
         J& t = place(s, "turret_dorsal", "truss", "weapons/laser-turret", {0, 0.78f, 4.6f});

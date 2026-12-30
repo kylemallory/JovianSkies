@@ -45,7 +45,10 @@ struct Material {
     QString texture;      // albedo texture file (resolved path; may be a Qt resource), multiplies color
 };
 
-enum class Vis { Always, Exterior, Interior };   // Interior: drawn only from that ship's cockpit
+// Interior: drawn from that ship's cockpit (and from outside close enough to see in). FirstPerson: only from the cockpit
+// (the pilot's arms). Pilot: the whole pilot, only where asked for (the hangar, our own ship in the chase view).
+enum class Vis { Always, Exterior, Interior, FirstPerson, Pilot };
+inline bool insideOnly(Vis v) { return v == Vis::Interior || v == Vis::FirstPerson || v == Vis::Pilot; }
 
 struct Piece { int material = 0; Vis vis = Vis::Always; MeshData mesh; };
 

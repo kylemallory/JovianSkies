@@ -207,6 +207,28 @@ static void testHitDamageByHull() {
     CHECK(World::shotLife(Weapon::Slug, big) == 4);
 }
 
+// The cockpit stick shows the flight computer's commanded turn in the pilot's frame: deflected toward a new aim while the
+// cockpit swings, centred once it holds. Pod (gimbal) and fixed cockpit both; signs as the stick's joints take them.
+static void testStickShowsCommandedTurn() {
+    auto check = [](const ShipSpec* sp) {
+        QuietWorld w;
+        if (sp) w.ship.setSpec(*sp);
+        Controls c;
+        c.podTarget = w.ship.qPod * Quat::fromAxisAngle({0, 1, 0}, 60 * kDeg);   // look left
+        for (int i = 0; i < 30; ++i) w.step(1.0 / 240, c);
+        CHECK(w.ship.tel.stick.y > 0.2);                                           // twisted left
+        CHECK(std::fabs(w.ship.tel.stick.x) < 0.1 && std::fabs(w.ship.tel.stick.z) < 0.1);
+        for (int i = 0; i < 240 * 8; ++i) w.step(1.0 / 240, c);
+        CHECK(norm(w.ship.tel.stick) < 0.05);                                      // there: centred
+        c.podTarget = w.ship.qPod * Quat::fromAxisAngle({1, 0, 0}, 30 * kDeg);    // nose down
+        for (int i = 0; i < 30; ++i) w.step(1.0 / 240, c);
+        CHECK(w.ship.tel.stick.x > 0.2);                                           // pushed forward
+    };
+    check(nullptr);
+    static const ShipSpec fixed = styled(ControlStyle::Fixed);
+    check(&fixed);
+}
+
 static void testFixedStyleTurnsHull() {
     static const ShipSpec sp = styled(ControlStyle::Fixed);
     QuietWorld w;
@@ -1472,6 +1494,7 @@ int main(int argc, char** argv) {
         {"testBodyAlignsAndBurns", testBodyAlignsAndBurns, Tier::Fast},
         {"testRatesAreNulled", testRatesAreNulled, Tier::Fast},
         {"testPodSnapIsCompensated", testPodSnapIsCompensated, Tier::Fast},
+        {"testStickShowsCommandedTurn", testStickShowsCommandedTurn, Tier::Fast},
         {"testInhibit", testInhibit, Tier::Fast},
         {"testFullThrustTowardAim", testFullThrustTowardAim, Tier::Fast},
         {"testDroneWaves", testDroneWaves, Tier::Fast},

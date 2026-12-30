@@ -85,7 +85,7 @@ std::vector<Interference> findInterference(const Library& lib, const ShipModel& 
         for (QString cur = id; !cur.isEmpty();) {
             auto it = nodeDef.find(cur);
             if (it == nodeDef.end()) return false;
-            if (it->second->vis == Vis::Interior) return true;
+            if (insideOnly(it->second->vis)) return true;
             cur = it->second->parent;
         }
         return false;
@@ -99,7 +99,7 @@ std::vector<Interference> findInterference(const Library& lib, const ShipModel& 
         const PartDef* p = n.part.isEmpty() ? nullptr : lib.part(n.part);
         if (!p || interior(n.id)) continue;
         for (const Piece& pc : p->pieces) {
-            if (pc.vis == Vis::Interior) continue;
+            if (insideOnly(pc.vis)) continue;
             const std::vector<float>& d = pc.mesh.data;
             for (size_t k = 0; k + 24 <= d.size(); k += 24) {
                 Tri t;
@@ -122,9 +122,15 @@ std::vector<Interference> findInterference(const Library& lib, const ShipModel& 
         }
 
     // The poses: a grid over the channels that move something, from each one's min to its max
+    // (not the ones that only move interior parts, which aren't tested: the stick and throttle)
+    auto onlyInside = [&](int c) {
+        for (const NodeDef& nd : def.nodes)
+            if (nd.joint.channel == def.channels[size_t(c)].name && !interior(nd.id)) return false;
+        return true;
+    };
     std::vector<int> chans;
     for (const ShipModel::Group& g : m.groups)
-        if (g.channel >= 0 && std::find(chans.begin(), chans.end(), g.channel) == chans.end()) chans.push_back(g.channel);
+        if (g.channel >= 0 && std::find(chans.begin(), chans.end(), g.channel) == chans.end() && !onlyInside(g.channel)) chans.push_back(g.channel);
     int n = std::max(2, samples);
     auto total = [&](int s) { double t = 1; for (size_t k = 0; k < chans.size(); ++k) t *= s; return t; };
     while (n > 2 && total(n) > 400) --n;
@@ -174,7 +180,7 @@ CockpitRays::CockpitRays(const Library& lib, const ShipModel& m, const QVector3D
     m.pose(QMatrix4x4(), m.defaults(), g);
     for (size_t gi = 0; gi < m.groups.size(); ++gi)
         for (const Piece& pc : m.groups[gi].pieces) {
-            if (pc.vis == Vis::Exterior) continue;
+            if (pc.vis == Vis::Exterior || pc.vis == Vis::Pilot) continue;
             if (size_t(pc.material) < lib.materials().size() && lib.materials()[size_t(pc.material)].name == QLatin1String("Glass")) continue;
             for (int v = 0; v + 2 < pc.mesh.count(); v += 3)
                 for (int k = 0; k < 3; ++k) {

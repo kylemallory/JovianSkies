@@ -25,7 +25,7 @@ Box bounds(const PartDef& p, bool exteriorOnly) {   // the part's geometry, in i
     b.lo = QVector3D(1e9f, 1e9f, 1e9f);
     b.hi = -b.lo;
     for (const Piece& pc : p.pieces) {
-        if (exteriorOnly && pc.vis == Vis::Interior) continue;
+        if (exteriorOnly && insideOnly(pc.vis)) continue;
         for (size_t i = 0; i + 2 < pc.mesh.data.size(); i += 8) {
             const QVector3D v(pc.mesh.data[i], pc.mesh.data[i + 1], pc.mesh.data[i + 2]);
             b.lo = QVector3D(std::min(b.lo.x(), v.x()), std::min(b.lo.y(), v.y()), std::min(b.lo.z(), v.z()));
@@ -236,7 +236,7 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
             }
             if (moving.isEmpty() || !under(ni.id, moving))
                 for (const Piece& pc : part->pieces) {
-                    if (pc.vis == Vis::Interior) continue;
+                    if (insideOnly(pc.vis)) continue;
                     const std::vector<float>& d = pc.mesh.data;
                     for (size_t v = 0; v + 23 < d.size(); v += 24) {
                         std::array<Vec3, 3> t;

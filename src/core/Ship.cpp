@@ -77,7 +77,7 @@ void Ship::coast(double dt, const Controls& c, const GravityFn& gravity) {
     slugs.clear();
     tel.burning = tel.hasCmd = tel.aligning = tel.firing = false;
     tel.throttle = 0;
-    tel.accel = tel.thrustCmdWorld = {};
+    tel.accel = tel.thrustCmdWorld = tel.stick = {};
     std::fill(tel.rcsLevel.begin(), tel.rcsLevel.end(), 0.0);
 }
 
@@ -114,6 +114,7 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
         aimInTurret = yc == yaw && pc == pitch;
         podGoal = q * Quat::fromAxisAngle({0, 1, 0}, yc) * Quat::fromAxisAngle({1, 0, 0}, -pc);
     }
+    Vec3 podRateCmd{};   // world, rad/s: what the gimbal motors are asked for (shown on the stick)
     {
         const double ang = angleBetween(qPod, podGoal);
         Vec3 wDes{};
@@ -122,6 +123,7 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
             if (dq.w < 0) dq = -dq;
             wDes = normalized({dq.x, dq.y, dq.z}) * std::min({sp.podRate, std::sqrt(2 * sp.podAccel * ang), ang * 20.0});
         }
+        podRateCmd = wDes;
         Vec3 dw = wDes - wPod;
         const double lim = sp.podAccel * dt, n = norm(dw);
         if (n > lim) dw = dw * (lim / n);
@@ -238,6 +240,13 @@ void Ship::step(double dt, const Controls& c, const GravityFn& gravity) {
     }
     lastQT_ = qT;
     haveLastQT_ = aimTarget;
+    {   // The stick: the commanded turn of the pilot's frame over its top rate. A fixed cockpit turns with the hull (body
+        // frame already); a pod or turret with its motors (world frame, into the pod's). Smoothed over ~0.12 s, a hand's lag.
+        const double bodyMax = c.bodyRateMax > 0 ? std::min(c.bodyRateMax, sp.bodyRateMax) : sp.bodyRateMax;
+        Vec3 raw = fixedStyle ? wDes * (1.0 / std::max(bodyMax, 1e-6)) : qPod.conj().rotate(podRateCmd) * (1.0 / std::max(sp.podRate, 1e-6));
+        raw = {std::clamp(raw.x, -1.0, 1.0), std::clamp(raw.y, -1.0, 1.0), std::clamp(raw.z, -1.0, 1.0)};
+        tel.stick += (raw - tel.stick) * std::min(1.0, dt / 0.12);
+    }
     const Vec3 Iw = mp.inertia * w;
     const Vec3 tauCmd = mp.inertia * ((wDes - w) * kAttGain + aFF) + cross(w, Iw) - tauReact;
 

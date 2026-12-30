@@ -43,6 +43,7 @@ struct ShipDraw {
     sj::Quat q;
     std::vector<double> channels;   // indexed like model->def->channels
     int skin = 0;
+    bool pilot = true;              // seat the whole pilot in it (the hangar)
 };
 
 struct RenderInput {
@@ -50,6 +51,8 @@ struct RenderInput {
     CameraState cam;
     bool cockpit = false;
     bool hangar = false;              // draw only the showcase ships (not the pilots)
+    bool holdControls = false;        // pose the cockpit stick and throttle at heldControls instead of as commanded
+    QVector4D heldControls;           // pitch, roll, yaw (-1..1), throttle (0..1)
     bool lockExposure = false;        // hold the eye adaptation where it is (hangar shots: a steady aperture)
     float fade = 1;                   // the finished image scaled toward black: 0 black, 1 full (fades between hangar shots)
     std::vector<ShipDraw> showcase;
@@ -108,7 +111,7 @@ private:
     void loadPlanetTextures();
     void uploadShip(const sj::asset::ShipModel& m, const sj::asset::Library* lib);   // lib: whose materials it uses
     void drawShip(const sj::asset::ShipModel& model, const QMatrix4x4& root, const std::vector<double>& channels, int skin,
-                  bool cockpit, std::vector<DisplayDraw>* displays, bool shadowPass = false);
+                  bool cockpit, std::vector<DisplayDraw>* displays, bool shadowPass = false, bool pilot = false);
     GLuint texture(const QString& path);   // loaded once, cached
     void buildPlanets();
     void setLights(const sj::World& w, const sj::Vec3& camPos, const QVector3D& plumePos, const QVector3D& plumeCol);

@@ -131,13 +131,18 @@ static void testLibrary() {
     if (m) {
         CHECK(m->def->flyable);
         for (const char* ch : {"gimbal.pitch", "gimbal.yaw", "gimbal.roll", "radiator.extension"}) CHECK(m->channelIndex(ch) >= 0);
-        CHECK(m->groups.size() == 8);   // body, outer, yaw, pod, struts x2, collectors x2
-        int displays = 0, exterior = 0;
+        // body, outer, yaw, pod, struts x2, collectors x2, and the controls: stick pitch, roll, twist and the throttle
+        CHECK(m->groups.size() == 12);
+        for (const char* ch : {"control.pitch", "control.roll", "control.yaw", "control.throttle"}) CHECK(m->channelIndex(ch) >= 0);
+        int displays = 0, exterior = 0, firstPerson = 0, pilot = 0;
         for (const auto& g : m->groups)
             for (const Piece& p : g.pieces) {
                 if (lib.materials()[size_t(p.material)].display >= 0) { ++displays; CHECK(p.vis == Vis::Interior); }
                 if (p.vis == Vis::Exterior) ++exterior;
+                if (p.vis == Vis::FirstPerson) ++firstPerson;   // the pilot's arms, from the seat only
+                if (p.vis == Vis::Pilot) ++pilot;               // the whole pilot, for the hangar and the chase view
             }
+        CHECK(firstPerson > 0 && pilot > 0);
         CHECK(displays == 4);   // systems, ship diagram, navigation, status console
         CHECK(exterior >= 1);   // pod glass
         // Posing: the collector slides out with the radiator channel.

@@ -39,7 +39,7 @@ std::vector<Tri> triangles(const ShipModel& m) {
         const QMatrix4x4& M = poses[g];
         const QMatrix3x3 N = M.normalMatrix();
         for (const Piece& pc : m.groups[g].pieces) {
-            if (pc.vis == Vis::Interior) continue;
+            if (insideOnly(pc.vis)) continue;
             const std::vector<float>& d = pc.mesh.data;   // 8 floats per vertex: position, normal, uv
             for (size_t v = 0; v + 23 < d.size(); v += 24) {
                 Tri t;

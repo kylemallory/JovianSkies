@@ -82,7 +82,9 @@ struct Ctx {
         if (v == "always") return Vis::Always;
         if (v == "exterior") return Vis::Exterior;
         if (v == "interior") return Vis::Interior;
-        err(where + ": \"visible\" must be \"always\", \"exterior\" or \"interior\"");
+        if (v == "first-person") return Vis::FirstPerson;
+        if (v == "pilot") return Vis::Pilot;
+        err(where + ": \"visible\" must be \"always\", \"exterior\", \"interior\", \"first-person\" or \"pilot\"");
         return Vis::Always;
     }
 };

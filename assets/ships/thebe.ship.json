@@ -47,7 +47,11 @@
       "max": 6,
       "default": 0,
       "note": "Nozzle gimbal about Y, deg"
-    }
+    },
+    {"name": "control.pitch", "min": -1, "max": 1, "default": 0, "note": "Stick fore and aft (game: the commanded pitch over its top rate)"},
+    {"name": "control.roll", "min": -1, "max": 1, "default": 0, "note": "Stick sideways (game: the commanded roll)"},
+    {"name": "control.yaw", "min": -1, "max": 1, "default": 0, "note": "Stick twist (game: the commanded yaw)"},
+    {"name": "control.throttle", "min": 0, "max": 1, "default": 0, "note": "Throttle lever (game: the main drive's throttle)"}
   ],
   "skins": [
     {
@@ -171,8 +175,8 @@
         "maxRate": 60
       }
     },
-    {"id": "rcs_fore_L", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [ 0.78, 0, 3.3 ]},
-    {"id": "rcs_aft_L", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [ 0.9, -0.05, -3.7 ]},
+    {"id": "rcs_fore_L", "parent": "fuselage", "part": "rcs/reaction-pod", "pos": [ 0.78, 0, 3.3 ]},
+    {"id": "rcs_aft_L", "parent": "fuselage", "part": "rcs/reaction-pod", "pos": [ 0.9, -0.05, -3.7 ]},
     {"id": "tank_R", "parent": "fuselage", "part": "fuel/water-tank", "socket": "tank_R"},
     {"id": "repeater_R", "parent": "fuselage", "part": "weapons/plasma-claw", "socket": "repeater_R", "mirror": "x"},
     {
@@ -196,13 +200,24 @@
         "maxRate": 60
       }
     },
-    {"id": "rcs_fore_R", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [ -0.78, 0, 3.3 ], "mirror": "x"},
-    {"id": "rcs_aft_R", "parent": "fuselage", "part": "rcs/thruster-block", "pos": [ -0.9, -0.05, -3.7 ], "mirror": "x"},
+    {"id": "rcs_fore_R", "parent": "fuselage", "part": "rcs/reaction-pod", "pos": [ -0.78, 0, 3.3 ], "mirror": "x"},
+    {"id": "rcs_aft_R", "parent": "fuselage", "part": "rcs/reaction-pod", "pos": [ -0.9, -0.05, -3.7 ], "mirror": "x"},
     {"id": "coilgun", "parent": "fuselage", "part": "weapons/coil-lance", "socket": "coilgun"},
     {"id": "coil", "parent": "fuselage", "part": "shields/deflector-coil", "pos": [ 0, 0.1, 3 ], "scale": 0.55},
     {"id": "interior", "parent": "fuselage", "part": "cockpit/gimbal/interior", "pos": [ 0, 0.8, 2.5 ], "visible": "interior", "scale": 0.6},
-    {"id": "stick", "parent": "interior", "part": "cockpit/side-stick", "pos": [ -0.33, -0.452, 0.25 ], "rot": [ 0, 0, -3 ], "scale": 0.8, "visible": "interior"},
-    {"id": "throttle", "parent": "interior", "part": "cockpit/throttle", "pos": [ 0.33, -0.452, 0.25 ], "rot": [ 0, 0, 3 ], "scale": 0.8, "visible": "interior"},
+    {"id": "cabin", "parent": "fuselage", "pos": [ 0, 0.8, 2.5 ], "visible": "interior", "note": "The seat, controls and pilot about the eye, unscaled"},
+    {"id": "seat", "parent": "cabin", "part": "cockpit/flight-seat"},
+    {"id": "stick_mount", "parent": "cabin", "pos": [ -0.33, -0.452, 0.25 ], "rot": [ 0, 0, -3 ], "scale": 0.8},
+    {"id": "stick_pitch", "parent": "stick_mount", "pos": [ 0, 0.02, 0 ], "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "control.pitch", "scale": 8, "min": -8, "max": 8}},
+    {"id": "stick_roll", "parent": "stick_pitch", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "control.roll", "scale": 8, "min": -8, "max": 8}},
+    {"id": "stick", "parent": "stick_roll", "part": "cockpit/stick-grip", "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "control.yaw", "scale": 10, "min": -10, "max": 10}},
+    {"id": "glove", "parent": "stick", "part": "cockpit/glove", "visible": "first-person"},
+    {"id": "sleeve", "parent": "cabin", "part": "cockpit/sleeve", "visible": "first-person"},
+    {"id": "throttle_mount", "parent": "cabin", "pos": [ 0.33, -0.452, 0.25 ], "rot": [ 0, 0, 3 ], "scale": 0.8},
+    {"id": "throttle", "parent": "throttle_mount", "part": "cockpit/throttle-lever", "pos": [ 0, 0.032, 0 ], "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "control.throttle", "scale": 0.112, "offset": -0.056, "min": -0.056, "max": 0.056}},
+    {"id": "throttle_arm", "parent": "throttle", "part": "cockpit/throttle-arm", "visible": "first-person"},
+    {"id": "upper_arm", "parent": "cabin", "part": "cockpit/upper-arm", "visible": "first-person"},
+    {"id": "pilot", "parent": "cabin", "part": "cockpit/pilot", "visible": "pilot"},
     {"id": "display_left", "parent": "interior", "part": "cockpit/display-left", "pos": [ 0.4207, -0.2366, 0.638 ], "rot": [ 0, 8, 0 ], "visible": "interior"},
     {"id": "display_right", "parent": "interior", "part": "cockpit/display-right", "pos": [ -0.4207, -0.2366, 0.638 ], "rot": [ 0, -8, 0 ], "visible": "interior"},
     {"id": "cage_fittings", "parent": "interior", "part": "cockpit/gimbal/cage-fittings", "visible": "interior"}

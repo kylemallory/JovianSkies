@@ -1099,6 +1099,10 @@ void GameWindow::paintGL() {
     in.world = &world_;
     in.dt = float(dt);
     in.cam = camera();
+    if (const QStringList hc = heldControls_.split(' ', Qt::SkipEmptyParts); hc.size() == 4) {
+        in.holdControls = true;
+        in.heldControls = QVector4D(hc[0].toFloat(), hc[1].toFloat(), hc[2].toFloat(), hc[3].toFloat());
+    }
     trauma_ = std::max(0.0, trauma_ - 1.6 * dt);
     if (trauma_ > 0) {   // damage shake: translation and a little rotation, scaled by trauma squared
         const double k = trauma_ * trauma_;

@@ -4,7 +4,7 @@
   "name": "Cockpit interior",
   "category": "cockpit",
   "attach": "cockpit.interior",
-  "description": "Seen only from the seat: three displays (systems left, ship diagram on the centre console, navigation right) kept out of the band the repeater fire rises through, a status console strip above the forward view, and the armrests.",
+  "description": "Seen only from the seat: three displays (systems left, ship diagram on the centre console, navigation right) kept out of the band the repeater fire rises through, and a status console strip above the forward view.",
   "specs": {"mass_kg": 0},
   "geometry": [{"mesh": "mesh.obj"}]
 }

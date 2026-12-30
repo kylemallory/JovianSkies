@@ -47,6 +47,8 @@ struct Telemetry {
     bool coilAligning = false;      // body swinging onto the aim for a coilgun shot
     bool gimbalLocked = false;
     bool dry = false;               // out of propellant: no RCS, no drives
+    Vec3 stick;                     // the commanded turn of the pilot's frame (pod or hull) over its top rate, -1..1, smoothed
+                                    // (x pitch, positive nose down; y yaw, positive left; z roll, positive right): the stick
 };
 
 struct Shot { Vec3 pos, vel; };

@@ -47,14 +47,6 @@ void buildMetis(Out& out) {
             const double a = th * sj::kDeg, r = crescentOuter(th) - 0.1;
             p.add("Accent", gen::box(0.05f, 0.04f, 0.45f), T(float(r * std::cos(a)), 0.38f, float(r * std::sin(a))) * rotY(float(90 - th)));
         }
-        {   // RCS block at the arm's inboard end: a dark metal cube with four nozzles (it was a glossy cyan dome)
-            const QMatrix4x4 rb = T(2.45f, 0.05f, 1.85f);
-            p.add("Tungsten", gen::box(0.2f, 0.2f, 0.2f), rb);
-            p.add("Dark", gen::cylinderZ(0.03f, 0.05f, 0.08f, 10, true), rb * T(0, 0, 0.14f));
-            p.add("Dark", gen::cylinderZ(0.03f, 0.05f, 0.08f, 10, true), rb * T(0, 0, -0.14f) * rotY(180));
-            p.add("Dark", gen::cylinderZ(0.03f, 0.05f, 0.08f, 10, true), rb * T(0, 0.14f, 0) * rotX(-90));
-            p.add("Dark", gen::cylinderZ(0.03f, 0.05f, 0.08f, 10, true), rb * T(0, -0.14f, 0) * rotX(90));
-        }
         p.socket("nacelle", "drive.nacelle", {float(kNacelleX), 0, 0});
         p.socket("tank_dorsal", "tank.water", {2.95f, 0.55f, tz});
         p.socket("tank_ventral", "tank.water", {2.95f, -0.55f, tz});
@@ -362,13 +354,6 @@ void buildMetis(Out& out) {
             }
         }
         p.add("Dark", gen::cylinderZ(0.42f, 0.42f, 0.1f, 24, true), T(0, 0, -R - 0.02f));
-        {   // the seat's back, top rail and headrest, seen through the glass from outside; from the seat the pilot's own
-            // head and shoulders are in the way (the interior part draws the bolsters, which the eye can see)
-            const QMatrix4x4 sb = T(0, -0.55f, -0.22f) * rotX(-8);
-            p.add("Dark", box(0.4f, 0.48f, 0.05f), sb, Vis::Exterior);
-            p.add("Armor", box(0.48f, 0.04f, 0.1f), sb * T(0, 0.25f, 0.0f), Vis::Exterior);
-            p.add("Armor", box(0.17f, 0.2f, 0.06f), T(0, -0.04f, -0.25f), Vis::Exterior);
-        }
         // Egress hatch on the panel behind the seat's left shoulder: a ring and a handle, seen from inside
         {
             const QVector3D hc = QVector3D(0.55f, 0.25f, -0.8f).normalized() * (R - 0.1f);
@@ -405,14 +390,14 @@ void buildMetis(Out& out) {
         p.socket("muzzle", "muzzle", {0, 0, 1.55f});
         out.write(p);
     }
-    {   // Cockpit interior: display bezels, the three screens and armrests
+    {   // Cockpit interior: display bezels and the three screens (the seat and controls are their own parts)
         Part p;
         p.id = pid("cockpit_interior");
         p.name = "Cockpit interior";
         p.category = "cockpit";
         p.attach = "cockpit.interior";
         p.description = "Seen only from the seat: three displays (systems left, ship diagram on the centre console, navigation right) "
-                        "kept out of the band the repeater fire rises through, a status console strip above the forward view, and the armrests.";
+                        "kept out of the band the repeater fire rises through, and a status console strip above the forward view.";
         p.specs.set("mass_kg", 0);   // its mass is in the pod's
         const float d = float(sj::kDeg);
         // Every block in here has its edges chamfered (owner, 2026-12-29: square corners in a cockpit read as blocky, and
@@ -639,71 +624,9 @@ void buildMetis(Out& out) {
         // The status console overhead, just inside the default view (25-35 deg up), above the gunsight pane: notices are
         // read without looking down. Its arm runs out to the shell along the line of sight, hidden behind it
         screen(3, 0.f, 34.f, 0.82f, 0.56f, 0.105f);   // near the top of the 80 deg view
-        // Seat: pan, back and armrests with side-sticks; the arms are braced under load
-        // The pilot: torso and thighs in a dark flight suit, a five-point harness in dark webbing
-        // Torso, grey flight suit: kept low and slim, so looking down you see the harness and lap past it, not a wall
-        // Back 5 cm and reclined 15 deg, so the shoulder straps on it rise toward the eye instead of running along the
-        // line of sight (seen end-on, they read as a second lap belt)
-        p.add("Tungsten", box(0.34f, 0.34f, 0.14f), T(0, -0.56f, -0.13f) * rotX(-15));
-        for (float sx : {-1.f, 1.f}) {
-            // thigh and knee, rounded (as boxes nobody read them as legs), grey flight suit lit by the screens
-            p.add("Pipe", gen::cylinderZ(0.08f, 0.06f, 0.44f, 14, true), T(sx * 0.115f, -0.75f, 0.18f) * rotX(6));   // tapering hip to knee
-            p.add("Pipe", gen::sphere(0.068f, 12, 8), T(sx * 0.115f, -0.775f, 0.41f));
-            p.add("Wall", gen::torus(0.066f, 0.01f, 6, 16), T(sx * 0.115f, -0.765f, 0.31f) * rotX(6));   // a knee-board strap: breaks the leg into thigh and knee
-            p.add("Wall", box(0.1f, 0.02f, 0.09f), T(sx * 0.115f, -0.715f, 0.41f));                 // knee pad
-            {   // shin, from the knee down to the foot plate
-                const QVector3D kn(sx * 0.115f, -0.78f, 0.42f), ft(sx * 0.12f, -1.02f, 0.6f);
-                p.add("Pipe", gen::cylinderZ(0.058f, 0.05f, (ft - kn).length(), 12, true), orientZ((kn + ft) / 2, ft - kn));
-            }
-            // Five-point harness: matte dark webbing 5 cm wide, no edging (mid-grey, then metal edges, caught the sun and
-            // read as a chrome bar). Lap belts lie across the tops of
-            // the thighs to the buckle; shoulder straps come down to it from above the frame
-            // (shoulder straps 1 cm proud of the tilted torso, so they aren't inside it; belts end at the buckle's rim)
-            const QVector3D sh(sx * 0.12f, -0.37f, -0.08f), chest(sx * 0.08f, -0.5f, -0.03f), hip(sx * 0.215f, -0.745f, 0.03f), side(sx * 0.185f, -0.69f, 0.05f),
-                            lap(sx * 0.115f, -0.665f, 0.08f), bk(sx * 0.04f, -0.645f, 0.14f);
-            auto strap = [&](QVector3D a, QVector3D b) {
-                const QMatrix4x4 st = orientZ((a + b) / 2, b - a);
-                p.add("Wall", box(0.05f, 0.008f, (b - a).length()), st);
-            };
-            strap(sh, chest);
-            strap(chest, bk);
-            strap(hip, side);   // up the side of the thigh, over its top, to the buckle: lying on the legs, not floating
-            strap(side, lap);
-            strap(lap, bk);
-        }
-        {   // crotch strap: from the buckle down between the thighs to the seat pan's front
-            const QVector3D a(0, -0.655f, 0.16f), b(0, -0.765f, 0.33f);
-            p.add("Wall", box(0.04f, 0.008f, (b - a).length()), orientZ((a + b) / 2, b - a));
-        }
-        // The rotary buckle, in front of the belts: dark metal with a thin bright rim and knob
-        p.add("Tungsten", gen::cylinderZ(0.045f, 0.045f, 0.025f, 20, true), T(0, -0.64f, 0.14f) * rotX(-60));
-        p.add("Ring", gen::torus(0.045f, 0.005f, 6, 20), T(0, -0.64f, 0.14f) * rotX(-60) * T(0, 0, 0.013f));
-        p.add("Pipe", gen::cylinderZ(0.016f, 0.016f, 0.006f, 12, true), T(0, -0.64f, 0.14f) * rotX(-60) * T(0, 0, 0.016f));
-        p.add("Hull", box(0.46f, 0.08f, 0.46f), T(0, -0.82f, 0.12f));
-        p.add("HullLight", box(0.46f, 0.02f, 0.02f), T(0, -0.77f, 0.35f));   // the seat pan's front edge
+        // The seat, the stick and throttle, the pilot's arms and the whole pilot are part forge parts (cockpit/flight-seat
+        // and the rest), mounted as ship nodes about the eye so the controls can move with what is commanded
         p.add("Ring", box(0.5f, 0.01f, 0.3f), T(0, -1.05f, 0.62f) * rotX(-20));   // deck plate under the feet
-        // Seat back: a shell with side bolsters and a light rim on the top edge. The back itself sits behind the pilot's
-        // head and shoulders, which hide it from the eye, so it is drawn from outside only; the bolsters' front edges show
-        {
-            const QMatrix4x4 sb = T(0, -0.55f, -0.22f) * rotX(-8);
-
-            for (float sx : {-1.f, 1.f}) {
-                p.add("Armor", box(0.05f, 0.46f, 0.11f), sb * T(sx * 0.215f, 0, 0.02f));   // bolster
-                p.add("Ring", box(0.012f, 0.44f, 0.012f), sb * T(sx * 0.215f, 0, 0.078f)); // its front edge
-            }
-
-        }
-        // The seat's padded back, top rail and headrest sit behind the pilot's head and shoulders, which hide them from
-        // the eye: they're in the pod part, drawn from outside only (this part's node is interior-only)
-        for (float sx : {-1.f, 1.f}) {
-            // Armrest: a dark box with a padded trough the forearm lies in (at 9 g a forearm weighs ~36 kgf) and metal top
-            // edges; the side-stick sits at its forward end, worked from the wrist. (Light, with a white pad, it read as a slab)
-            p.add("Dark", box(0.12f, 0.08f, 0.46f), T(sx * 0.34f, -0.5f, 0.12f));
-            p.add("Armor", box(0.08f, 0.012f, 0.42f), T(sx * 0.34f, -0.458f, 0.11f));   // the pad, in the trough
-            for (float ex : {-0.055f, 0.055f}) p.add("Tungsten", box(0.01f, 0.02f, 0.44f), T(sx * 0.34f + ex, -0.452f, 0.12f));   // trough sides, dark metal (light ones read as white stripes)
-            // The side-stick (right) and throttle (left) are their own parts (cockpit/side-stick, cockpit/throttle, made with
-            // tools/partforge), mounted as ship nodes on this part at the armrests' forward ends
-        }
         out.write(p);
         out.write(cage);
     }

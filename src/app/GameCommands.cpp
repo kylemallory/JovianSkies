@@ -188,6 +188,9 @@ void GameWindow::registerCommands() {
               [this, changed](bool b) { settings_.invertY = b; changed(); }, A);
 
     // ---------------- Player ----------------
+    c.addString("cockpit.hold_controls", "Hold the cockpit stick and throttle at \"pitch roll yaw throttle\" (-1..1, throttle 0..1), "
+                "to check the hands at full deflection; empty: they move with what the flight computer commands.",
+                [this] { return heldControls_; }, [this](const QString& v) { heldControls_ = v.trimmed(); });
     c.addString("player.name", "Your name, as other pilots see it.", [this] { return QString::fromStdString(world_.localName); },
                 [this, changed](const QString& v) { world_.localName = v.trimmed().left(24).toStdString(); changed(); }, A | sj::cmd::Restart);
     c.addChoice("player.faction", "Your faction; same-faction pilots are allies (green).",

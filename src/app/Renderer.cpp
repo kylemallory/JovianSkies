@@ -496,7 +496,7 @@ void Renderer::uploadShip(const asset::ShipModel& m, const asset::Library* lib) 
 }
 
 void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, const std::vector<double>& channels, int skin,
-                        bool cockpit, std::vector<DisplayDraw>* displays, bool shadowPass) {
+                        bool cockpit, std::vector<DisplayDraw>* displays, bool shadowPass, bool pilot) {
     auto it = ships_.find(&model);
     if (it == ships_.end() || !it->second.lib) return;
     const GpuShip& g = it->second;
@@ -513,6 +513,9 @@ void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, c
         prog.setUniformValue("uModel", M);
         prog.setUniformValue("uNormalMat", M.normalMatrix());
         for (const GPart& p : g.groups[gi]) {
+            // The pilot's arms only from the seat; the whole pilot only where asked for, never with the arms
+            if (p.vis == asset::Vis::FirstPerson && !cockpit) continue;
+            if (p.vis == asset::Vis::Pilot && (cockpit || !pilot)) continue;
             if (shadowPass) {   // everything casts shadows except glass (sunlight comes in through it) and screens
                 const asset::Material& sm = mats[size_t(p.mat)];
                 if (sm.display >= 0 || sm.name == "Glass") continue;
@@ -914,8 +917,9 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         QMatrix4x4 bodyM;
         Quat rel;   // cockpit (or turret) attitude relative to the hull
         float radExt = 1, throttle = 0, exhaustVel = 50e3f, radLoad = 0.45f;
-        bool burning = false, cockpit = false;
+        bool burning = false, cockpit = false, pilot = false;
         std::vector<float> rcs;
+        Vec3 stick;   // the flight computer's commanded turn, pilot's frame, -1..1 (x pitch, y yaw, z roll)
     };
     auto modelFor = [this](const ShipSpec* sp) {
         if (sp && sp->foreign) { auto f = foreign_.find(sp); if (f != foreign_.end()) return f->second; }
@@ -935,6 +939,9 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             set("gimbal.pitch", g.x / kDeg); set("gimbal.yaw", g.y / kDeg); set("gimbal.roll", g.z / kDeg);
         }
         set("radiator.extension", m.radExt);
+        // The stick and throttle in the cockpit show what the flight computer commands, on autopilot too
+        set("control.pitch", m.stick.x); set("control.yaw", m.stick.y); set("control.roll", m.stick.z);
+        set("control.throttle", m.throttle);
         return ch;
     };
     std::vector<ShipInst> ships;
@@ -950,6 +957,12 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         m.exhaustVel = float(s.exhaustVel);
         for (double lv : s.tel.rcsLevel) m.rcs.push_back(float(lv));
         m.cockpit = in.cockpit;
+        m.pilot = !in.cockpit;   // our own pilot, seen from outside
+        m.stick = s.tel.stick;
+        if (in.holdControls) {
+            m.stick = {in.heldControls.x(), in.heldControls.z(), in.heldControls.y()};   // x pitch, y yaw, z roll
+            m.throttle = in.heldControls.w();
+        }
         m.radLoad = float(std::min(1.0, (s.heat > 0 ? s.tel.reject : s.tel.waste) / std::max(1.0, s.tel.reject)));
         if (m.model) ships.push_back(m);
     }
@@ -1019,10 +1032,10 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         depthProg_.setUniformValue("uViewProj", lightVP_);
         for (const ShipInst& m : ships) {
             if ((m.bodyM.column(3).toVector3D() - focusRel).length() > shadowHalf * 2) continue;
-            drawShip(*m.model, m.bodyM, channelsFor(m), 0, m.cockpit, nullptr, true);
+            drawShip(*m.model, m.bodyM, channelsFor(m), 0, m.cockpit, nullptr, true, m.pilot);
         }
         for (const ShipDraw& sd : in.showcase)
-            if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr, true);
+            if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr, true, sd.pilot);
         glDisable(GL_POLYGON_OFFSET_FILL);
     }
 
@@ -1200,9 +1213,9 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     std::vector<DisplayDraw> displays;
     glass_.clear();
     meshProg_.setUniformValue("uGlass", 0.0f);
-    for (const ShipInst& m : ships) drawShip(*m.model, m.bodyM, channelsFor(m), 0, m.cockpit, m.cockpit ? &displays : nullptr);
+    for (const ShipInst& m : ships) drawShip(*m.model, m.bodyM, channelsFor(m), 0, m.cockpit, m.cockpit ? &displays : nullptr, false, m.pilot);
     for (const ShipDraw& sd : in.showcase)
-        if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr);
+        if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr, false, sd.pilot);
 
     screenRects_.clear();
     for (const DisplayDraw& d : displays) {   // where each cockpit screen lands in the view (NDC), so the HUD can keep off it
