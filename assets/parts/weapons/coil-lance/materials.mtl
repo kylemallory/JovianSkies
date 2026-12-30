@@ -1,0 +1,61 @@
+# Materials of weapons/coil-lance. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl ChargeLamp
+Kd 0.0012 0.0005 0.0001
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.9000 0.3736 0.0592
+Pr 0.5
+Pm 0
+d 1
+illum 2
+
+newmtl GunArmor
+Kd 0.0658 0.0781 0.0963
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.5
+Pm 0.45
+d 1
+illum 2
+
+newmtl GunCoil
+Kd 0.3838 0.0915 0.0189
+Ks 0.5 0.5 0.5
+Ns 409.6
+Ke 0.0000 0.0000 0.0000
+Pr 0.36
+Pm 0.8
+d 1
+illum 2
+
+newmtl GunDark
+Kd 0.0072 0.0090 0.0119
+Ks 0.5 0.5 0.5
+Ns 122.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.65
+Pm 0.35
+d 1
+illum 2
+
+newmtl GunEdge
+Kd 0.3297 0.3587 0.3993
+Ks 0.5 0.5 0.5
+Ns 435.6
+Ke 0.0000 0.0000 0.0000
+Pr 0.34
+Pm 0.85
+d 1
+illum 2
+
+newmtl GunMark
+Kd 0.4878 0.2932 0.0189
+Ks 0.5 0.5 0.5
+Ns 160.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.6
+Pm 0.1
+d 1
+illum 2

@@ -1,0 +1,89 @@
+# The coilgun: a bare accelerator. The coils get slimmer and stand further apart toward the muzzle, because the slug is going faster and
+# each must act for the same moment. Two spars run its whole length and end as the tines of the
+# muzzle. Its 24 rounds are in the drum at the breech, seen through the receiver's sides.
+# A drop-in for weapons/coil-gun: the same bore, muzzle point, size and figures. The capacitors are on the -X side.
+import "../lib/weapons.forge"
+
+part "weapons/coil-lance" {
+  name "Coilgun"
+  category weapon
+  attach "weapon.coilgun"
+  description "Body-fixed electromagnetic slug thrower with its capacitor bank and a 24-round drum. Real recoil; ammunition mass counts."
+  spec mass_kg=750 slug_kg=2 muzzle_velocity_km_s=8 rounds=24 damage=34 recharge_s=1.2 heat_J=64000000 life_s=3
+  param stages=9
+  slider "stages" min=6 max=12 step=1
+  triangles 3400
+  socket muzzle type="muzzle" at=(0, 0, 3m)
+
+  turn GunDark name=bore sides=10 open=1 fixed=1 { point 0 -2.84m; point 95mm -2.84m; point 80mm 2.55m; point 0 2.55m }
+
+  # ---- Accelerator: fat windings at the breech, slimmer and further apart toward the muzzle ----
+  let first=-1.0m run=3.13m
+  repeat (stages) as=i {
+    let u=(i / (stages - 1)) z=(first + run * (0.7 * u + 0.3 * u * u)) half=lerp(105mm, 62mm, u) r=lerp(172mm, 118mm, u)
+    turn GunCoil name=winding sides=8 flat=1 open=1 fixed=1 { point 80mm (z - half); point (r - 16mm) (z - half); point (r) (z - half + 16mm); point (r) (z + half - 16mm); point (r - 16mm) (z + half); point 80mm (z + half) }
+    turn GunEdge name=pole sides=8 flat=1 open=1 fixed=1 { point (r - 6mm) (z - 13mm); point (r + 13mm) (z - 9mm); point (r + 13mm) (z + 9mm); point (r - 6mm) (z + 13mm) }
+  }
+
+  # ---- Two spars run the whole length, feed every stage and end as the tines of the muzzle ----
+  mirror y {
+    loft GunArmor name=spar sides=8 corner=12mm steps=1 up=(0, 1, 0) crease=20 fixed=1 {
+      key at=(0, 214mm, -1.35m) size=(62mm, 52mm)
+      key at=(0, 208mm, -0.60m) size=(56mm, 48mm)
+      key at=(0, 152mm, 2.22m)  size=(38mm, 34mm)
+      key at=(0, 105mm, 2.33m)  size=(34mm, 18mm)      # a waist: the Thebe's shield ring passes here
+      key at=(0, 105mm, 2.47m)  size=(34mm, 18mm)
+      key at=(0, 146mm, 2.60m)  size=(50mm, 46mm)
+      key at=(0, 132mm, 2.80m)  size=(42mm, 34mm)
+      key at=(0, 112mm, 3.02m)  size=(20mm, 10mm)
+    }
+    # the charge runs up the inside of the tines
+    loft ChargeLamp name=tine-glow sides=4 power=20 steps=1 up=(0, 1, 0) fixed=1 {
+      key at=(0, 99mm, 2.61m) size=(16mm, 5mm)
+      key at=(0, 97mm, 2.80m) size=(14mm, 5mm)
+      key at=(0, 101mm, 2.97m) size=(7mm, 4mm)
+    }
+    # and along each spar's flanks, one lamp for each third of the charge
+    mirror x { repeat 3 as=i { block ChargeLamp name=charge size=(5mm, 13mm, 0.30m) at=(57mm - i * 2.4mm, 206mm - i * 8.5mm, -0.62m + i * 0.42m) rot=(1.15, -0.3, 0) } }
+  }
+  mirror x { block GunEdge name=tie size=(16mm, 0.22m, 60mm) at=(92mm, 0, 2.60m) chamfer=5mm }
+
+  # ---- Receiver: one armoured wedge, open at the sides to show the drum ----
+  body GunArmor name=receiver detail=11mm tolerance=2mm facet=1 {
+    sweep up=(0, 1, 0) power=3.4 {
+      key at=(0, 0, -2.80m) size=(130mm, 170mm)
+      key at=(0, 0, -2.62m) size=(196mm, 236mm)
+      key at=(0, 0, -1.75m) size=(204mm, 262mm)
+      key at=(0, 0, -1.16m) size=(150mm, 204mm)
+    }
+    cut bevel=14mm { box size=(0.6m, 0.27m, 0.52m) at=(0, 0, -2.29m) }
+    cut bevel=8mm { mirror x { repeat 3 as=i { box size=(70mm, 0.20m, 34mm) at=(0.205m, 0, -1.83m + i * 85mm) rot=(-24, 0, 0) } } }
+    paint GunDark { box size=(0.38m, 0.40m, 0.56m) at=(0, 0, -2.29m) }
+    paint GunDark { mirror x { box size=(30mm, 0.24m, 0.30m) at=(0.166m, 0, -1.745m) } }
+    paint GunMark { box size=(1m, 1m, 26mm) at=(0, 0, -1.93m) }
+  }
+
+  # ---- The drum: two rows of twelve slugs ----
+  turn GunDark name=drum sides=12 open=1 fixed=1 crease=20 { point 90mm -2.53m; point 122mm -2.53m; point 122mm -2.05m; point 90mm -2.05m }
+  repeat 12 as=i {
+    group rot=(0, 0, i * 30 + 15) {
+      repeat 2 as=j {
+        turn GunEdge name=slug sides=6 open=1 fixed=1 at=(140mm, 0, -2.51m + j * 0.225m) { point 0 0; point 24mm 0; point 24mm 0.14m; point 0 0.20m }
+      }
+    }
+  }
+
+  # ---- Capacitors: three cells in a cradle, a charge lamp on each ----
+  group at=(-0.35m, -0.10m, 0) {
+    repeat 3 as=i {
+      group at=(0, 0, -2.45m + i * 0.55m) {
+        turn GunDark name=cell sides=10 fixed=1 open=1 crease=20 { point 0 -0.24m; point 120mm -0.24m; point 138mm -0.215m; point 138mm 0.215m; point 120mm 0.24m; point 0 0.24m }
+        repeat 2 as=j { turn GunEdge name=band sides=10 fixed=1 open=1 { point 141mm (-0.14m + j * 0.25m); point 141mm (-0.11m + j * 0.25m) } }
+        block ChargeLamp name=lamp size=(12mm, 6mm, 0.17m) at=(0, 134mm, 0)
+      }
+    }
+    mirror y { block GunArmor name=cradle size=(0.13m, 26mm, 1.72m) at=(0, -0.143m, -1.9m) chamfer=8mm }
+    # straps to the barrel
+    repeat 2 as=i { block GunArmor name=strap size=(0.2m, 0.10m, 0.07m) at=(0.19m, 0.07m, -1.94m + i * 0.80m) chamfer=12mm }
+  }
+}

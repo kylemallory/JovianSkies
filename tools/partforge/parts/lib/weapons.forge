@@ -1,0 +1,15 @@
+# Finishes and small pieces shared by the guns, so they read as one family. Guns point along +Z; +Y is up.
+material GunArmor  color="#4a5058" metal=0.45 rough=0.5
+material GunDark   color="#1b1e22" metal=0.35 rough=0.65
+material GunEdge   color="#9aa0a8" metal=0.85 rough=0.34
+material GunCoil   color="#a5562a" metal=0.8  rough=0.36
+material GunMark   color="#b8922a" metal=0.1  rough=0.6
+material PlasmaCore color="#06090c" metal=0 rough=0.5 emissive="#58c8ff" glow=0.8
+material PlasmaHot  color="#0a0c0e" metal=0 rough=0.5 emissive="#c4ecff" glow=1.5
+material ChargeLamp color="#0c0804" metal=0 rough=0.5 emissive="#ffab4a" glow=0.9
+
+# A bar along +Z from z0 to z1, w wide and h high, its middle at (0, y)
+component bar {
+  param z0=0 z1=1m y=0 x=0 w=20mm h=20mm chamfer=0 metal=GunDark
+  block (metal) name=bar size=(w, h, z1 - z0) at=(x, y, (z0 + z1) / 2) chamfer=(chamfer)
+}

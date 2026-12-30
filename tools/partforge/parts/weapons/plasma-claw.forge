@@ -1,0 +1,86 @@
+# The plasmoid repeater: three rails close round a glowing channel and end in claws that let the plasmoid go.
+# A drop-in for weapons/plasma-repeater: the same mount, muzzle point, size and figures.
+# The rails leave a slit at the top, toward the seat, so the pilot sees the channel lit between them.
+import "../lib/weapons.forge"
+
+part "weapons/plasma-claw" {
+  name "Plasmoid repeater"
+  category weapon
+  attach "weapon.repeater"
+  description "Pod-mounted rapid-fire plasmoid gun. Three field rails squeeze each plasmoid down the channel and release it at the claws. Reactor powered, no ammunition, heat limited."
+  spec mass_kg=90 rate_hz=8 bolt_speed_km_s=20 damage=4 life_s=1 waste_W=6000000
+  param grip=1                       # how far the claws hook in over the muzzle
+  slider "grip" min=0 max=1.5
+  facet 1
+  triangles 1700
+  socket muzzle type="muzzle" at=(0, 0, 1.55m)
+
+  # ---- Breech: one armoured wedge, with the coil driver under a raised spine ----
+  body GunArmor name=breech detail=5mm tolerance=1mm {
+    sweep up=(0, 1, 0) power=3.2 {
+      key at=(0, 25mm, 0.04m) size=(80mm, 55mm, 50mm)
+      key at=(0, 25mm, 0.16m) size=(122mm, 88mm, 75mm)
+      key at=(0, 20mm, 0.38m) size=(122mm, 84mm, 82mm)
+      key at=(0, 0, 0.56m)    size=(80mm, 76mm, 76mm)
+    }
+    extrude depth=56mm at=(0, 0, 0) rot=(0, -90, 0) chamfer=8mm {      # the spine, drawn from the side: x is forward
+      point 0.07m 60mm; point 0.14m 126mm; point 0.34m 124mm; point 0.50m 74mm; point 0.50m 40mm; point 0.07m 40mm
+    }
+    # cheeks cut back for the cooling vanes
+    cut bevel=6mm { mirror x { box size=(50mm, 78mm, 0.17m) at=(126mm, 15mm, 0.27m) } }
+    paint GunDark { mirror x { box size=(56mm, 84mm, 0.176m) at=(126mm, 15mm, 0.27m) } }
+    paint GunMark { box size=(0.3m, 0.1m, 16mm) at=(0, 0.13m, 0.36m) }
+  }
+  mirror x { repeat 5 as=i { block GunEdge name=vane size=(24mm, 70mm, 9mm) at=(108mm, 15mm, 0.206m + i * 32mm) rot=(0, 24, 0) } }
+
+  # ---- Channel: the plasma's light, brighter toward the muzzle ----
+  turn PlasmaCore name=channel sides=8 open=1 fixed=1 { point 30mm 0.54m; point 26mm 1.30m }
+  turn PlasmaHot name=throat sides=8 open=1 fixed=1 { point 26mm 1.30m; point 34mm 1.43m; point 22mm 1.475m; point 0 1.485m }
+
+  # ---- Rails, a third of a turn apart: one below, two above the sides ----
+  repeat 3 as=i {
+    group rot=(0, 0, -90 + i * 120) {
+      loft GunDark name=rail sides=8 corner=7mm steps=1 up=(0, 1, 0) crease=20 fixed=1 {
+        key at=(52mm, 0, 0.52m) size=(20mm, 36mm)
+        key at=(50mm, 0, 1.18m) size=(16mm, 29mm)
+        key at=(74mm, 0, 1.31m) size=(20mm, 30mm)
+        key at=(92mm, 0, 1.40m) size=(17mm, 25mm)
+        key at=(90mm - 14mm * grip, 0, 1.49m) size=(11mm, 15mm)
+        key at=(82mm - 40mm * grip, 0, 1.56m) size=(3mm, 4mm)
+      }
+      # a worn bright edge down the back of each claw
+      loft GunEdge name=claw-edge sides=4 power=20 steps=1 up=(0, 1, 0) fixed=1 {
+        key at=(92mm, 0, 1.31m) size=(4mm, 8mm)
+        key at=(108mm, 0, 1.40m) size=(4mm, 8mm)
+        key at=(100mm - 14mm * grip, 0, 1.49m) size=(3mm, 5mm)
+      }
+    }
+  }
+
+  # ---- Field coils: closer together toward the muzzle, as the plasmoid is squeezed ----
+  repeat 5 as=i {
+    let z=(0.66m + 0.158m * i - 0.0135m * i * i)
+    turn GunCoil name=coil sides=9 flat=1 fixed=1 open=1 { point 70mm (z - 17mm); point 91mm (z - 13mm); point 91mm (z + 13mm); point 70mm (z + 17mm) }
+  }
+  # the collar where the rails enter the breech
+  turn GunEdge name=collar sides=12 open=1 fixed=1 { point 84mm 0.53m; point 94mm 0.545m; point 94mm 0.575m; point 78mm 0.59m; point 40mm 0.59m }
+
+  # ---- Radiator blades swept back from the breech: eight shots a second is a lot of heat ----
+  mirror x {
+    repeat 2 as=i {
+      loft GunDark name=blade sides=4 power=20 steps=1 up=(0, 0, 1) fixed=1 {
+        key at=(96mm, 62mm - i * 84mm, 0.34m) size=(5mm, 105mm)
+        key at=(178mm, 98mm - i * 150mm, 0.19m) size=(2mm, 48mm)
+      }
+    }
+  }
+
+  # ---- Two power leads back into the mount ----
+  mirror x {
+    loft GunDark name=lead sides=6 steps=2 fixed=1 {
+      key at=(34mm, 55mm, 0.10m) size=15mm
+      key at=(34mm, 60mm, -0.04m) size=15mm
+      key at=(20mm, 50mm, -0.27m) size=15mm
+    }
+  }
+}
