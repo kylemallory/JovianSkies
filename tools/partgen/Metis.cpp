@@ -534,6 +534,16 @@ void buildMetis(Out& out) {
         p.add("Gold", gen::cylinderZ(0.052f, 0.052f, 0.025f, 14, true), T(-0.53f, -0.45f, -0.17f) * rotX(-75));   // painted band, not a light
         for (float dz : {-0.1f, 0.1f}) p.add("Ring", gen::cylinderZ(0.054f, 0.054f, 0.015f, 14, true), T(-0.53f, -0.45f, -0.17f) * rotX(-75) * T(0, 0, dz));   // clamps
         p.add("Tungsten", gen::cylinderZ(0.018f, 0.018f, 0.06f, 8, true), T(-0.53f, -0.28f, -0.125f) * rotX(-75));   // valve
+        // The fittings that belong to the Metis pod's cage (grab handles on its members, the roll bearing and its union and
+        // hoses, the water-jacket manifold) are a part of their own: hulls with a different shell mount bulkheads and
+        // frames made for theirs, and these would float in them
+        Part cage;
+        cage.id = "cockpit/gimbal/cage-fittings";
+        cage.name = "Pod cage fittings";
+        cage.category = "cockpit";
+        cage.description = "Seen only from the seat, inside the SJ-2's spherical pod: grab handles on the cage, the roll bearing behind "
+                           "the seat with its rotary union and hoses, and the water-jacket manifold. Mount it on the cockpit interior.";
+        cage.specs.set("mass_kg", 0);
         // Grab handles on the frame beside the screens: each runs along the most upright member near the bearing, on two
         // standoffs to it, so it is plainly bolted to structure (they once sat on a sphere and floated in the panes)
         {
@@ -552,11 +562,11 @@ void buildMetis(Out& out) {
                 }
                 if (bestScore < -1e8f) continue;
                 const QVector3D p0 = (ba + (bb - ba) * 0.28f) * (R - 0.19f), p1 = (ba + (bb - ba) * 0.72f) * (R - 0.19f);
-                p.add("Ring", gen::cylinderZ(0.012f, 0.012f, (p1 - p0).length(), 10, true), orientZ((p0 + p1) / 2, p1 - p0));
+                cage.add("Ring", gen::cylinderZ(0.012f, 0.012f, (p1 - p0).length(), 10, true), orientZ((p0 + p1) / 2, p1 - p0));
                 for (const QVector3D& e : {p0, p1}) {   // standoffs out to the member's inner face
                     const QVector3D n = e.normalized(), q = n * (R - 0.115f);
-                    p.add("Tungsten", gen::cylinderZ(0.009f, 0.009f, (q - e).length(), 8, true), orientZ((e + q) / 2, q - e));
-                    p.add("Tungsten", box(0.04f, 0.04f, 0.012f), orientZ(q, n));   // foot plate on the member
+                    cage.add("Tungsten", gen::cylinderZ(0.009f, 0.009f, (q - e).length(), 8, true), orientZ((e + q) / 2, q - e));
+                    cage.add("Tungsten", box(0.04f, 0.04f, 0.012f), orientZ(q, n));   // foot plate on the member
                 }
             }
         }
@@ -565,26 +575,26 @@ void buildMetis(Out& out) {
             // spreading its load into the cage's nodes (this part is drawn from the seat only)
             const mgen::Polyhedron P = mgen::soccerBall();
             const float R = float(kPodR), zr = -(0.915f * R - 0.06f);   // just inside the rear hexagon's panel (0.915 R out)
-            p.add("Frame", gen::torus(0.3f, 0.035f, 8, 40), T(0, 0, zr));
-            p.add("Tungsten", gen::torus(0.24f, 0.015f, 6, 40), T(0, 0, zr + 0.02f));   // the race, a step in
+            cage.add("Frame", gen::torus(0.3f, 0.035f, 8, 40), T(0, 0, zr));
+            cage.add("Tungsten", gen::torus(0.24f, 0.015f, 6, 40), T(0, 0, zr + 0.02f));   // the race, a step in
             for (const QVector3D& v : P.verts) {
                 if (v.normalized().z() > -0.62f) continue;   // the nodes round the bearing
                 const QVector3D q = v.normalized() * (R - 0.06f);
                 const QVector3D on = QVector3D(q.x(), q.y(), 0).normalized() * 0.3f + QVector3D(0, 0, zr);
-                p.add("Frame", box(0.06f, 0.06f, (q - on).length()), orientZ((q + on) / 2, q - on));
-                p.add("Tungsten", box(0.1f, 0.1f, 0.015f), orientZ(q - (q - on).normalized() * 0.01f, q - on));   // foot plate at the node
+                cage.add("Frame", box(0.06f, 0.06f, (q - on).length()), orientZ((q + on) / 2, q - on));
+                cage.add("Tungsten", box(0.1f, 0.1f, 0.015f), orientZ(q - (q - on).normalized() * 0.01f, q - on));   // foot plate at the node
             }
             // Everything the pod needs crosses this joint: a rotary union on the axis (coolant, air, power and data),
             // with two coolant hoses to the nearest jacket ports and a cable bundle to the seat
-            p.add("Frame", gen::cylinderZ(0.1f, 0.1f, 0.03f, 20, true), T(0, 0, zr + 0.03f));
-            p.add("Pipe", gen::cylinderZ(0.07f, 0.07f, 0.12f, 16, true), T(0, 0, zr + 0.1f));
-            p.add("Ring", gen::torus(0.07f, 0.008f, 6, 20), T(0, 0, zr + 0.16f));
+            cage.add("Frame", gen::cylinderZ(0.1f, 0.1f, 0.03f, 20, true), T(0, 0, zr + 0.03f));
+            cage.add("Pipe", gen::cylinderZ(0.07f, 0.07f, 0.12f, 16, true), T(0, 0, zr + 0.1f));
+            cage.add("Ring", gen::torus(0.07f, 0.008f, 6, 20), T(0, 0, zr + 0.16f));
             auto line = [&](QVector3D a, QVector3D b, QVector3D bow, float r) {   // a hose: three straight runs with a gentle bend
                 QVector3D prev = a;
                 for (int k = 1; k <= 3; ++k) {
                     const float t = k / 3.f;
                     const QVector3D q = a + (b - a) * t + bow * (4 * t * (1 - t));
-                    p.add("Dark", gen::cylinderZ(r, r, (q - prev).length() + r, 8, true), orientZ((prev + q) / 2, q - prev));
+                    cage.add("Dark", gen::cylinderZ(r, r, (q - prev).length() + r, 8, true), orientZ((prev + q) / 2, q - prev));
                     prev = q;
                 }
             };
@@ -613,17 +623,17 @@ void buildMetis(Out& out) {
                 const QVector3D a = P.verts[size_t(i)], b = P.verts[size_t(j)];
                 if (a.z() > -0.25f || b.z() > -0.25f || std::fabs(a.y()) > 0.45f || std::fabs(b.y()) > 0.45f) continue;   // the band behind the seat
                 const QVector3D pa = a * rp, pb = b * rp;
-                p.add("Pipe", gen::cylinderZ(0.0125f, 0.0125f, (pb - pa).length(), 8, true), orientZ((pa + pb) / 2, pb - pa));   // grey: copper read as a second frame colour
-                for (const QVector3D& v : {a, b}) p.add("Tungsten", gen::cylinderZ(0.02f, 0.02f, 0.03f, 8, true), orientZ(v * (R - 0.11f), v));   // pipe clamp at the node (the hub shows round it)
+                cage.add("Pipe", gen::cylinderZ(0.0125f, 0.0125f, (pb - pa).length(), 8, true), orientZ((pa + pb) / 2, pb - pa));   // grey: copper read as a second frame colour
+                for (const QVector3D& v : {a, b}) cage.add("Tungsten", gen::cylinderZ(0.02f, 0.02f, 0.03f, 8, true), orientZ(v * (R - 0.11f), v));   // pipe clamp at the node (the hub shows round it)
             }
             for (float az : {125.f, 235.f}) {   // valves on the members nearest these bearings
                 const QVector3D want(std::sin(az * d), 0.1f, std::cos(az * d));
                 size_t best = 0;
                 for (size_t k = 0; k < P.verts.size(); ++k) if ((P.verts[k] - want.normalized()).length() < (P.verts[best] - want.normalized()).length()) best = k;
                 const QVector3D at = P.verts[best];
-                p.add("Tungsten", box(0.07f, 0.07f, 0.06f), orientZ(at * (R - 0.13f), at));
-                p.add("Pipe", box(0.1f, 0.014f, 0.014f), orientZ(at * (R - 0.175f), at));   // T-handle, plain metal (it read as a lamp)
-                p.add("Pipe", box(0.014f, 0.014f, 0.05f), orientZ(at * (R - 0.155f), at));
+                cage.add("Tungsten", box(0.07f, 0.07f, 0.06f), orientZ(at * (R - 0.13f), at));
+                cage.add("Pipe", box(0.1f, 0.014f, 0.014f), orientZ(at * (R - 0.175f), at));   // T-handle, plain metal (it read as a lamp)
+                cage.add("Pipe", box(0.014f, 0.014f, 0.05f), orientZ(at * (R - 0.155f), at));
             }
         }
         // The status console overhead, just inside the default view (25-35 deg up), above the gunsight pane: notices are
@@ -695,6 +705,7 @@ void buildMetis(Out& out) {
             // tools/partforge), mounted as ship nodes on this part at the armrests' forward ends
         }
         out.write(p);
+        out.write(cage);
     }
 
     // ---------------- Assembly ----------------
