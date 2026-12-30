@@ -411,30 +411,38 @@ bool World::supplierWanted(const Tanker& t, bool linked) const {
     return false;
 }
 
-bool World::supplierMeeting(const Tanker& t, Frame& meet) const {
+bool World::supplierMeeting(const Tanker& t, bool linked, Frame& meet) const {
     const BoomSpec& b = t.ship.spec->boom;
     if (!b.present() || !t.boom.presented) return false;
     const Frame bodyW{t.ship.bodyOrigin(), t.ship.q};
     const Frame theirOut = bodyW * boomFace(b, b.out);
-    double best = kCooperateRange;
+    const Vec3 theirNow = (bodyW * boomFace(b, t.boom.ch)).p;
+    double best = 1e18;
     bool found = false;
     // A receiving coupling (a boom on a port of type Fuel) out near ours: its out face and where its face is now, world
-    auto consider = [&](const ShipSpec& rs, const Frame& rbody, const BoomPose& now) {
+    auto consider = [&](const ShipSpec& rs, const Frame& rbody, const BoomPose& now, bool coupled) {
         if (!rs.boom.present() || rs.boom.port < 0 || rs.ports[size_t(rs.boom.port)].type != Port::Type::Fuel) return;
-        const double d = norm((rbody * boomFace(rs.boom, now)).p - theirOut.p);
+        const Vec3 rNow = (rbody * boomFace(rs.boom, now)).p;
+        const double d = norm(rNow - theirOut.p);
         const Frame rOut = rbody * boomFace(rs.boom, rs.boom.out);
-        if (d >= best || boomAimError(rOut.q, theirOut.q) > kCaptureCone + 15) return;
+        // On our coupling (held by the magnets or locked: within their reach of it), always; otherwise only when
+        // close and near face to face
+        const bool held = coupled && norm(rNow - theirNow) < kCaptureRange * 1.5;
+        if (!held && (d >= kCooperateRange || boomAimError(rOut.q, theirOut.q) > kCaptureCone + 15)) return;
+        if (d >= best) return;
         best = d;
         found = true;
         const Frame m = boomMeeting(rOut, theirOut);
         meet = Frame{bodyW.q.conj().rotate(m.p - bodyW.p), bodyW.q.conj() * m.q};
     };
-    if (hasBoom() && self.alive) consider(*ship.spec, Frame{ship.bodyOrigin(), ship.q}, boom.ch);
+    if (hasBoom() && self.alive)
+        consider(*ship.spec, Frame{ship.bodyOrigin(), ship.q}, boom.ch,
+                 boom.partner == t.id && (boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked));
     for (const RemoteShip& r : remotes) {
         if (r.drone || !r.st.alive || !r.spec || !r.vis.boomOn) continue;
         BoomPose now{};
         for (int k = 0; k < kBoomChannels; ++k) now[size_t(k)] = r.vis.boomCh[size_t(k)];
-        consider(*r.spec, Frame{r.pos, r.q}, now);
+        consider(*r.spec, Frame{r.pos, r.q}, now, linked);   // a guest's link to it (a guest's capture isn't sent; it is brief)
     }
     return found;
 }
@@ -552,7 +560,9 @@ BoomPartner World::boomPartner() const {
         const Frame bodyW{ship.bodyOrigin(), ship.q};
         const Frame theirOut = Frame{v.origin, v.q} * boomFace(v.spec->boom, v.spec->boom.out);
         const Frame myOut = bodyW * boomFace(bs, bs.out);
-        pt.meetValid = norm(myFaceW - theirOut.p) < kCooperateRange && boomAimError(myOut.q, theirOut.q) <= kCaptureCone + 15;
+        const bool held = boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked;
+        pt.meetValid = (held && norm(myFaceW - pw) < kCaptureRange * 1.5)   // on their coupling: always (as supplierMeeting)
+                    || (norm(myFaceW - theirOut.p) < kCooperateRange && boomAimError(myOut.q, theirOut.q) <= kCaptureCone + 15);
         if (pt.meetValid) {
             const Frame m = boomMeeting(myOut, theirOut);
             pt.meet = Frame{ship.q.conj().rotate(m.p - bodyW.p), ship.q.conj() * m.q};
@@ -767,7 +777,7 @@ void World::stepTankers(double dt) {
         {
             const bool want = supplierWanted(t, linked);
             Frame meet;
-            const bool meeting = supplierMeeting(t, meet);
+            const bool meeting = supplierMeeting(t, linked, meet);
             if (t.ship.spec->boom.present()) stepSupplierBoom(t.ship.spec->boom, t.boom, want, meeting ? &meet : nullptr, dt);
             else { t.boom.out = want; t.boom.presented = want; }
         }

@@ -272,7 +272,7 @@ public:
     // meeting its boom reaches for (its body frame), if a receiving coupling is within kCooperateRange of it.
     bool supplierWanted(const Tanker& t, bool linked) const;
     bool wantsResupply() const;   // ours: the boom out (or a line asked for with a probe)
-    bool supplierMeeting(const Tanker& t, Frame& meet) const;
+    bool supplierMeeting(const Tanker& t, bool linked, Frame& meet) const;   // linked: a guest is on its line
     // Host: a guest's fuel link, as its pilot reports it: the line's pull on that pilot (the supplier takes the
     // opposite until the next report) and what moved since the last one, taken from the supplier's stock
     void remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, double water, int rounds);

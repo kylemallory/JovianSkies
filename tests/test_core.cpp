@@ -501,6 +501,16 @@ static void testBoomAlign() {
             CHECK(t.boom.reaching && moved > 2);
             CHECK(aimAtCapture >= 0 && aimAtCapture < kCaptureCone);
             CHECK(w.boom.phase == BoomState::Phase::Locked && aim < kLockAim && w.fuel.hold);
+            // Locked, the tanker swings 60 degrees (forced, against its attitude hold): its boom keeps reaching with ours
+            // and the lock holds
+            Tanker& tk = w.tankers[size_t(i)];
+            const BoomPose before = tk.boom.ch;
+            for (int k = 0; k < 240 * 10; ++k) { tk.ship.w = tk.ship.q.rotate({6 * kDeg, 0, 0}); w.step(1.0 / 240, c); }
+            double swung = 0;
+            for (int k = 0; k < kBoomChannels; ++k) swung = std::max(swung, std::fabs(tk.boom.ch[size_t(k)] - before[size_t(k)]));
+            std::printf("  locked, tanker swung 60 deg: its boom moved %.1f, reaching %d, strain %.2f m, link %d\n", swung, int(tk.boom.reaching),
+                        w.boom.strain, int(w.fuel.state));
+            CHECK(tk.boom.reaching && swung > 5 && w.fuel.state == FuelLink::State::Linked && w.boom.phase == BoomState::Phase::Locked);
         }
     }
 }
