@@ -57,10 +57,12 @@ part "weapons/plasma-claw" {
     }
   }
 
-  # ---- Field coils: closer together toward the muzzle, as the plasmoid is squeezed ----
+  # ---- Field coils: closer together toward the muzzle, as the plasmoid is squeezed. Gunmetal with a lit seam,
+  # so blue means plasma and the copper is the coilgun's alone ----
   repeat 5 as=i {
     let z=(0.66m + 0.158m * i - 0.0135m * i * i)
-    turn GunCoil name=coil sides=9 flat=1 fixed=1 open=1 { point 70mm (z - 17mm); point 91mm (z - 13mm); point 91mm (z + 13mm); point 70mm (z + 17mm) }
+    turn GunSteel name=coil sides=9 flat=1 fixed=1 open=1 { point 70mm (z - 17mm); point 91mm (z - 13mm); point 91mm (z + 13mm); point 70mm (z + 17mm) }
+    turn PlasmaCore name=coil-glow sides=9 flat=1 fixed=1 open=1 { point 90mm (z - 4mm); point 92.5mm (z - 3mm); point 92.5mm (z + 3mm); point 90mm (z + 4mm) }
   }
   # the collar where the rails enter the breech
   turn GunEdge name=collar sides=12 open=1 fixed=1 { point 84mm 0.53m; point 94mm 0.545m; point 94mm 0.575m; point 78mm 0.59m; point 40mm 0.59m }
