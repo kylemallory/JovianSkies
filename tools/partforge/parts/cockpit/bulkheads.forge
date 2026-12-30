@@ -1,0 +1,33 @@
+# Aft bulkheads for the fixed-cockpit hulls, one design at each hull's size. Each is in its hull part's own frame: mount it
+# on the pod, turret or cab with no offset.
+import "../lib/pressure-hull.forge"
+
+component about {
+  category cockpit; attach "cockpit.bulkhead"
+  spec mass_kg=0
+}
+
+part "cockpit/bulkhead-amalthea" {      # amalthea/crew-pod: octagonal, eye at z 2.55
+  name "Aft bulkhead (Amalthea)"
+  description "Octagonal pressure bulkhead behind the seat: a dogged hatch on eight beams, lockers and vents. Seen from inside only."
+  use about
+  group at=(0, 0, 1.15m) visible=interior { use bulkhead r=1.081m hatch=0.35m beams=8 reach=1.06m pad=0.3m trim=TrimCyan }
+}
+part "cockpit/bulkhead-carme" {         # the same pod
+  name "Aft bulkhead (Carme)"
+  description "Octagonal pressure bulkhead behind the seat, with a work light over the hatch. Seen from inside only."
+  use about
+  group at=(0, 0, 1.15m) visible=interior { use bulkhead r=1.081m hatch=0.35m beams=8 reach=1.06m pad=0.3m trim=TrimOrange light=1 }
+}
+part "cockpit/bulkhead-himalia" {       # himalia/cab: hexagonal with corners at top and bottom, eye at (0, 0.1, 0.3)
+  name "Aft bulkhead (Himalia)"
+  description "Hexagonal pressure bulkhead behind the seat: a dogged hatch on six beams. Seen from inside only."
+  use about
+  group at=(0, 0, -1.0m) visible=interior { use bulkhead r=0.8m sides=6 turn=30 hatch=0.28m beams=6 beamturn=30 reach=0.78m pad=0.22m trim=TrimYellow rails=0 }
+}
+part "cockpit/bulkhead-adrastea" {      # adrastea/turret-pod: a sphere of 1.16 m, eye at its centre
+  name "Aft bulkhead (Adrastea)"
+  description "Round pressure bulkhead closing the back of the turret sphere, its hatch on eight beams. Seen from inside only."
+  use about
+  group at=(0, 0, -0.85m) visible=interior { use bulkhead r=0.785m sides=24 turn=0 hatch=0.27m beams=8 reach=0.77m pad=0.2m trim=TrimYellow }
+}

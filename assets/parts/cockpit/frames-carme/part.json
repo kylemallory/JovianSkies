@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/frames-carme",
+  "name": "Wall frames (Carme)",
+  "category": "cockpit",
+  "attach": "cockpit.frames",
+  "description": "Ring frames and stringers inside the octagonal crew pod, with a quilted water-jacket band behind the seat. Seen from inside only.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ]
+}

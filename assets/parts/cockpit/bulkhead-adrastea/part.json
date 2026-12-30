@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/bulkhead-adrastea",
+  "name": "Aft bulkhead (Adrastea)",
+  "category": "",
+  "description": "Round pressure bulkhead closing the back of the turret sphere, its hatch on eight beams. Seen from inside only.",
+  "geometry": [
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ]
+}

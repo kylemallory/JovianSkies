@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/frames-amalthea",
+  "name": "Wall frames (Amalthea)",
+  "category": "cockpit",
+  "attach": "cockpit.frames",
+  "description": "Ring frames and stringers inside the octagonal crew pod, with grab rails and lockers by the seat. Seen from inside only.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ]
+}

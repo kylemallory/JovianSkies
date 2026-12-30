@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "himalia/barrel-shroud",
+  "name": "Barrel shroud",
+  "category": "weapon",
+  "attach": "himalia.barrel",
+  "description": "Eight-sided thermal shroud over the spinal coils, in jointed sections. The last coils before the muzzle stay bare.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

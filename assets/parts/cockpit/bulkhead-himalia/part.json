@@ -1,0 +1,10 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/bulkhead-himalia",
+  "name": "Aft bulkhead (Himalia)",
+  "category": "",
+  "description": "Hexagonal pressure bulkhead behind the seat: a dogged hatch on six beams. Seen from inside only.",
+  "geometry": [
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ]
+}

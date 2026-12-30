@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "cockpit/frames-adrastea",
+  "name": "Wall frames (Adrastea)",
+  "category": "cockpit",
+  "attach": "cockpit.frames",
+  "description": "Ribs inside the turret sphere, framing the window and meeting the aft bulkhead. Seen from inside only.",
+  "specs": {"mass_kg": 0},
+  "geometry": [
+    {"mesh": "mesh.interior.obj", "visible": "interior"}
+  ]
+}

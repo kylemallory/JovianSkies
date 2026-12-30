@@ -1,0 +1,31 @@
+# Materials of himalia/barrel-shroud. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl Dark
+Kd 0.0060 0.0078 0.0104
+Ks 0.5 0.5 0.5
+Ns 22.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.85
+Pm 0.25
+d 1
+illum 2
+
+newmtl Frame
+Kd 0.0041 0.0055 0.0072
+Ks 0.5 0.5 0.5
+Ns 160.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.6
+Pm 0.4
+d 1
+illum 2
+
+newmtl ShroudDark
+Kd 0.0050 0.0060 0.0078
+Ks 0.5 0.5 0.5
+Ns 22.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.85
+Pm 0.3
+d 1
+illum 2

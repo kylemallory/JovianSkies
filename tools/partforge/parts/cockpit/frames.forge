@@ -1,0 +1,71 @@
+# Wall frames and stringers for the fixed-cockpit hulls: dark, about 4 cm proud, from the bulkhead to the glazing. Each is
+# in its hull part's own frame, mounted with no offset.
+import "../lib/pressure-hull.forge"
+
+# amalthea/crew-pod: the wall's corners are 1.07 m out at z 0.32, 1.10 at 2.5 and 1.00 at 3.2. The floor flat is under the deck
+component crew-pod-frames {
+  param trim=TrimCyan
+  use ring-frame r=1.087m z=1.62m
+  use ring-frame r=1.094m z=2.08m
+  use ring-frame r=1.100m z=2.52m
+  use ring-frame r=1.050m z=2.86m deep=40mm
+  use ring-frame r=1.005m z=3.16m deep=40mm wide=60mm
+  use stringers r0=1.083m r1=1.100m z0=1.18m z1=2.50m skip=5
+  use stringers r0=1.100m r1=1.004m z0=2.50m z1=3.17m skip=5
+  # by the shoulders: a grab rail, and a padded locker, on each side wall
+  mirror x {
+    group at=(-1.0m, 0, 2.30m) rot=(0, 90, 0) { use grab-rail length=0.34m trim=(trim) }
+    group at=(-0.995m, 0, 1.85m) rot=(0, 90, 0) { block HullPad name=locker size=(0.3m, 0.33m, 50mm) chamfer=12mm; block (trim) name=tab size=(40mm, 16mm, 8mm) at=(0, 0.1m, 28mm) }
+  }
+}
+
+part "cockpit/frames-amalthea" {
+  name "Wall frames (Amalthea)"; category cockpit; attach "cockpit.frames"
+  description "Ring frames and stringers inside the octagonal crew pod, with grab rails and lockers by the seat. Seen from inside only."
+  spec mass_kg=0
+  group visible=interior { use crew-pod-frames trim=TrimCyan }
+}
+part "cockpit/frames-carme" {
+  name "Wall frames (Carme)"; category cockpit; attach "cockpit.frames"
+  description "Ring frames and stringers inside the octagonal crew pod, with a quilted water-jacket band behind the seat. Seen from inside only."
+  spec mass_kg=0
+  group visible=interior {
+    use crew-pod-frames trim=TrimOrange
+    # the water jacket's inner blanket, strapped down between the first two frames
+    use ring-frame r=1.085m z=1.39m deep=55mm wide=0.34m metal=HullPad
+    use ring-frame r=1.084m z=1.31m deep=62mm wide=30mm metal=TrimOrange
+    use ring-frame r=1.086m z=1.47m deep=62mm wide=30mm metal=TrimOrange
+  }
+}
+part "cockpit/frames-himalia" {       # himalia/cab: corners 0.80 m out, at top and bottom, z -1.0 to 0.8
+  name "Wall frames (Himalia)"; category cockpit; attach "cockpit.frames"
+  description "Ring frames and stringers inside the hexagonal cab, with grab rails by the seat. Seen from inside only."
+  spec mass_kg=0
+  group visible=interior {
+    use ring-frame r=0.8m z=-0.58m sides=6 turn=30 deep=40mm wide=60mm
+    use ring-frame r=0.8m z=-0.12m sides=6 turn=30 deep=40mm wide=60mm
+    use ring-frame r=0.8m z=0.34m sides=6 turn=30 deep=40mm wide=60mm
+    use ring-frame r=0.8m z=0.77m sides=6 turn=30 deep=40mm wide=50mm
+    use stringers r0=0.8m r1=0.8m z0=-0.97m z1=0.78m sides=6 turn=30 gap=0.38m deep=35mm wide=36mm
+    mirror x { group at=(-0.69m, 0, 0.11m) rot=(0, 90, 0) { use grab-rail length=0.26m trim=TrimYellow } }
+  }
+}
+part "cockpit/frames-adrastea" {      # adrastea/turret-pod: a sphere of 1.16 m; the window is 45 deg either side, 25 up, 22 down
+  name "Wall frames (Adrastea)"; category cockpit; attach "cockpit.frames"
+  description "Ribs inside the turret sphere, framing the window and meeting the aft bulkhead. Seen from inside only."
+  spec mass_kg=0
+  group visible=interior {
+    # upright ribs: beside the window, abeam, and on the quarters. In each group x is outward along the bearing, y is up
+    mirror x {
+      repeat 3 as=i { group rot=(0, if(i == 0, -39, if(i == 1, 0, 26)), 0) { use arc-rib r=1.16m from=-62 to=62 steps=8 } }
+      group at=(1.105m, 0, 0) rot=(0, -90, 0) { use grab-rail length=0.3m trim=TrimYellow }
+    }
+    # level ribs above and below the window, all the way round to the bulkhead
+    repeat 2 as=i {
+      let e=if(i == 0, 30, -27)
+      group at=(0, 1.16m * sin(e), 0) rot=(-90, 0, 0) { use arc-rib r=(1.16m * cos(e)) from=-236 to=56 steps=20 w=26mm }
+    }
+    # caps where the upright ribs end
+    mirror y { group at=(0, 1.16m * sin(62), 0) rot=(-90, 0, 0) { use arc-rib r=(1.16m * cos(62)) from=0 to=360 steps=16 w=26mm } }
+  }
+}

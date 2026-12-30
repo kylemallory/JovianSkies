@@ -1,0 +1,117 @@
+# Structure for the inside of a crew compartment: bulkheads, ring frames, stringers. Drawn from inside only.
+# Everything is about the +Z axis, in the hull part's own frame. Radii are to the corners of the hull's section, as in
+# partgen's lathes: sides= how many, turn= the angle of a corner. Beams sink 1 cm into the wall, so nothing floats.
+
+material TrimYellow color="#b8922a" metal=0.1 rough=0.6
+material TrimCyan   color="#2c7f99" metal=0.1 rough=0.6
+material TrimOrange color="#b5531f" metal=0.1 rough=0.6
+material RibDark    color="#121417" metal=0.05 rough=0.95      # matte: the sun comes straight in and glints on anything less
+material HullPad    color="#24282d" metal=0.1 rough=0.9
+material WorkLight  color="#1a140a" metal=0 rough=0.5 emissive="#ffb45a" glow=1.1
+
+# A frame round the wall, standing `deep` proud of it
+component ring-frame {
+  param r=1m z=0 sides=8 turn=22.5 deep=45mm wide=70mm metal=RibDark
+  group at=(0, 0, z) rot=(0, 0, turn) {
+    turn (metal) name=ring-frame sides=(sides) flat=1 fixed=1 crease=20 {
+      point (r + 10mm) (-wide / 2); point (r + 10mm) (wide / 2); point (r - deep) (wide * 0.3); point (r - deep) (-wide * 0.3)
+    }
+  }
+}
+
+# Pairs of stringers along each flat of the wall, from z0 to z1 (radii r0, r1). skip: a flat to leave bare (the floor)
+component stringers {
+  param r0=1m r1=1m z0=0 z1=1m sides=8 turn=22.5 deep=40mm wide=45mm gap=0.42m skip=-1
+  let k=cos(180 / sides)
+  repeat (sides) as=i {
+    if (i != skip) {
+      group rot=(0, 0, turn + (i + 0.5) * 360 / sides) {
+        repeat 2 as=j {
+          let y=((j - 0.5) * gap)
+          block RibDark name=stringer size=(deep + 10mm, wide, sqrt((z1 - z0) * (z1 - z0) + (r1 - r0) * (r1 - r0) * k * k)) at=((r0 + r1) / 2 * k - deep / 2 + 5mm, y, (z0 + z1) / 2) rot=(0, atan2((r1 - r0) * k, z1 - z0), 0)
+        }
+      }
+    }
+  }
+}
+
+# A bent grab rail along +Y, standing off the XY plane
+component grab-rail {
+  param length=0.3m trim=TrimYellow
+  loft (trim) name=grab-rail sides=6 steps=1 up=(1, 0, 0) fixed=1 {
+    key at=(0, -length / 2, 0) size=9mm
+    key at=(0, -length / 2 + 15mm, 45mm) size=9mm
+    key at=(0, length / 2 - 15mm, 45mm) size=9mm
+    key at=(0, length / 2, 0) size=9mm
+  }
+}
+
+# A bulkhead across the hull at z=0, seen from +Z: a hatch, and beams from its coaming to the shell
+component bulkhead {
+  param r=1m sides=8 turn=22.5        # the wall it closes
+  param hatch=0.35m                   # radius of the door
+  param beams=8 beamturn=22.5 reach=1m      # reach: where the beams meet the shell
+  param pad=0.3m trim=TrimYellow light=0 rails=1
+
+  group rot=(0, 0, turn) {
+    turn Dark name=web sides=(sides) flat=1 fixed=1 { point (hatch) -40mm; point (r + 15mm) -40mm; point (r + 15mm) 0; point (hatch) 0 }
+  }
+  use ring-frame r=(r) z=35mm sides=(sides) turn=(turn) deep=60mm wide=80mm
+
+  # beams: wide at the shell, where a foot spreads the load
+  repeat (beams) as=i {
+    group rot=(0, 0, beamturn + i * 360 / beams) {
+      loft Frame name=beam sides=4 power=20 steps=1 up=(0, 0, 1) fixed=1 crease=20 {
+        key at=(hatch + 40mm, 0, 24mm) size=(26mm, 30mm)
+        key at=(reach - 0.16m, 0, 24mm) size=(30mm, 34mm)
+        key at=(reach - 0.05m, 0, 24mm) size=(58mm, 40mm)
+        key at=(reach, 0, 24mm) size=(62mm, 40mm)
+      }
+    }
+    # between them, by turns: a padded locker with a latch, and a louvred vent
+    group rot=(0, 0, beamturn + (i + 0.5) * 360 / beams) {
+      group at=((hatch + 0.05m + reach * cos(180 / beams)) / 2, 0, 0) {
+        if (i - 2 * floor(i / 2) < 0.5) {
+          block HullPad name=locker size=(pad, pad * 1.05, 34mm) at=(0, 0, 17mm) chamfer=9mm
+          block Tungsten name=latch size=(16mm, pad * 0.3, 9mm) at=(-pad * 0.36, 0, 37mm)
+          block (trim) name=tab size=(16mm, 26mm, 10mm) at=(-pad * 0.36, 0, 39mm)
+        }
+        if (i - 2 * floor(i / 2) > 0.5) {
+          block Frame name=vent size=(pad * 0.8, pad * 0.9, 14mm) at=(0, 0, 7mm)
+          repeat 4 as=j { block Tungsten name=louvre size=(pad * 0.1, pad * 0.74, 14mm) at=((j - 1.5) * pad * 0.18, 0, 15mm) rot=(0, 35, 0) }
+        }
+      }
+    }
+  }
+
+  # the hatch: a coaming, a dished door, dogs round its edge and a handwheel
+  turn Tungsten name=coaming sides=20 fixed=1 crease=30 {
+    point (hatch - 15mm) -20mm; point (hatch + 62mm) -20mm; point (hatch + 62mm) 40mm; point (hatch + 45mm) 62mm; point (hatch + 8mm) 62mm; point (hatch - 15mm) 40mm
+  }
+  turn (trim) name=coaming-stripe sides=20 fixed=1 open=1 { point (hatch + 41mm) 63.5mm; point (hatch + 24mm) 63.5mm }
+  turn Wall name=door sides=20 fixed=1 open=1 crease=20 {
+    point (hatch - 10mm) 12mm; point (hatch * 0.86) 30mm; point (hatch * 0.80) 30mm; point (hatch * 0.74) 18mm; point (hatch * 0.40) 40mm; point 0 46mm
+  }
+  repeat 6 as=i {
+    group rot=(0, 0, 30 + i * 60) { block Ring name=dog size=(0.085m, 30mm, 20mm) at=(hatch - 14mm, 0, 56mm) chamfer=5mm }
+  }
+  turn (trim) name=handwheel sides=14 fixed=1 { point 0.088m 84mm; point 0.104m 84mm; point 0.104m 98mm; point 0.088m 98mm }
+  repeat 3 as=i { group rot=(0, 0, 90 + i * 120) { block Ring name=wheel-spoke size=(0.09m, 14mm, 9mm) at=(0.046m, 0, 90mm) } }
+  turn Tungsten name=hub sides=10 fixed=1 open=1 { point 28mm 36mm; point 24mm 100mm; point 0 104mm }
+
+  if (rails) { mirror x { group at=(hatch + 0.115m, 0, 0) { use grab-rail length=0.3m trim=(trim) } } }
+  if (light) {      # a work light over the hatch
+    group at=(0, hatch + 0.13m, 75mm) rot=(20, 0, 0) {
+      block Tungsten name="light-case" size=(0.26m, 0.07m, 0.05m) chamfer=10mm
+      block WorkLight name="light" size=(0.22m, 0.04m, 6mm) at=(0, 0, 26mm)
+    }
+  }
+}
+
+# An arc in the XY plane about the origin, for ribs in a round hull: half thickness t (toward the centre), half width w
+component arc-rib {
+  param r=1m from=0 to=90 steps=6 t=27mm w=30mm metal=RibDark
+  loft (metal) name=rib sides=4 power=20 steps=1 up=(0, 0, 1) fixed=1 {
+    repeat (steps + 1) as=i { let a=(from + (to - from) * i / steps); key at=((r - t + 8mm) * cos(a), (r - t + 8mm) * sin(a), 0) size=(t, w) }
+  }
+}

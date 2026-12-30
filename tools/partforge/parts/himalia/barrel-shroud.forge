@@ -1,0 +1,26 @@
+# A dark sleeve over the Himalia's spinal coils, in the frame of himalia/spinal-coilgun: mount it on the spine, no offset.
+# The coils are 0.51 m out, one every 0.8 m; those from z 11.9 on stay bare, just short of the muzzle.
+import "../lib/pressure-hull.forge"
+
+material ShroudDark color="#17191c" metal=0.3 rough=0.85
+
+part "himalia/barrel-shroud" {
+  name "Barrel shroud"; category weapon; attach "himalia.barrel"
+  description "Eight-sided thermal shroud over the spinal coils, in jointed sections. The last coils before the muzzle stay bare."
+  spec mass_kg=0
+  let r=0.572m            # to the corners: the flats clear the coils by 1.8 cm
+  group rot=(0, 0, 22.5) {
+    repeat 7 as=i {       # sections 2.4 m long, with a dark gap between and a lip at each end
+      let a=(-5.35m + i * 2.4m) b=(a + 2.36m)
+      turn ShroudDark name=section sides=8 flat=1 fixed=1 crease=20 {
+        point (r - 45mm) (a); point (r - 12mm) (a); point (r + 14mm) (a + 40mm); point (r + 14mm) (a + 0.13m); point (r) (a + 0.17m)
+        point (r) (b - 0.17m); point (r + 14mm) (b - 0.13m); point (r + 14mm) (b - 40mm); point (r - 12mm) (b); point (r - 45mm) (b)
+      }
+    }
+    # behind the gaps, so no coil shows through
+    turn Dark name=liner sides=8 flat=1 fixed=1 open=1 { point (r - 22mm) -5.3m; point (r - 22mm) 11.4m }
+  }
+  # service covers along the top, and a cable duct down each shoulder
+  repeat 7 as=i { block Frame name=cover size=(0.24m, 26mm, 0.9m) at=(0, r * cos(22.5) + 8mm, -4.17m + i * 2.4m) chamfer=9mm }
+  mirror x { group rot=(0, 0, 45) { block Frame name=duct size=(45mm, 90mm, 16.2m) at=(r * cos(22.5) + 12mm, 0, 3.05m) chamfer=14mm } }
+}

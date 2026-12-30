@@ -1,0 +1,21 @@
+# Materials of cockpit/frames-adrastea. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl RibDark
+Kd 0.0029 0.0037 0.0050
+Ks 0.5 0.5 0.5
+Ns 2.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.95
+Pm 0.05
+d 1
+illum 2
+
+newmtl TrimYellow
+Kd 0.4878 0.2932 0.0189
+Ks 0.5 0.5 0.5
+Ns 160.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.6
+Pm 0.1
+d 1
+illum 2
