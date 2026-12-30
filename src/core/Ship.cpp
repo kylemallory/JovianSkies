@@ -71,9 +71,11 @@ bool Ship::settled(const Controls& c) const {
 }
 
 void Ship::coast(double dt, const Controls& c, const GravityFn& gravity) {
-    vel += gravity(pos) * (0.5 * dt);
+    const Vec3 aExt = extF_ / mp.mass;   // a fuel line's pull on a station, which only ever coasts (its torque is ignored)
+    vel += (gravity(pos) + aExt) * (0.5 * dt);
     pos += vel * dt;
-    vel += gravity(pos) * (0.5 * dt);
+    vel += (gravity(pos) + aExt) * (0.5 * dt);
+    extF_ = extTau_ = {};
     w = {};                                        // attitude held exactly
     qPod = c.gimbalLocked ? q : c.podTarget;       // the gimbal finishes its last fraction of a degree
     tel.mainThrust = tel.rcsThrust = 0;

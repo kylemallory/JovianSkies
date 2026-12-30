@@ -261,7 +261,7 @@ int main(int argc, char** argv) {
                 for (const QString& p : problems) std::printf("             does not fly: %s\n", qPrintable(p));
                 continue;
             }
-            {   // The pilot's view of the sky at eye level and 20 deg up: aim for about 160 deg of the forward 180
+            if (!s.station) {   // The pilot's view of the sky at eye level and 20 deg up: aim for about 160 deg of the forward 180
                 const QVector3D eye(float(s.eye.x), float(s.eye.y), float(s.eye.z));
                 const auto lv = sj::asset::cockpitView(lib, *m, eye, 0), up = sj::asset::cockpitView(lib, *m, eye, 20);
                 std::printf("             view from the seat: %d of the forward 180 deg clear at eye level (to %d left, %d right), %d at 20 deg up\n",
@@ -277,7 +277,7 @@ int main(int argc, char** argv) {
                     if (p.type == sj::Port::Type::FuelSupply) std::printf(", %.0f m line, %.0f kg/s", p.reach, p.rate);
                     std::printf("\n");
                 }
-                if (!probe) std::printf("             no fuel probe: this ship can't take on water\n");
+                if (!probe && !s.station) std::printf("             no fuel probe: this ship can't take on water\n");
             }
             const std::vector<int> ammo(s.coilguns.muzzles.size(), s.coilguns.rounds);
             const sj::MassProps full = sj::massProps(s, s.propMax, 1.0, ammo), dry = sj::massProps(s, 0, 1.0, ammo);

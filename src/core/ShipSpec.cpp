@@ -88,7 +88,7 @@ uint64_t specFingerprint(const ShipSpec& sp) {
     c.n(sp.boundRadius); c.n(sp.coreRadius);
     c.n(double(sp.hullKey.size())); for (double h : sp.hullKey) c.n(h);
     c.n(double(sp.ports.size())); for (const Port& p : sp.ports) { c.s(p.id); c.n(int(p.type)); c.v(p.pos); c.v(p.dir); c.n(p.reach); c.n(p.rate); }
-    c.n(sp.cargoWater);
+    c.n(sp.cargoWater); c.n(sp.station);
     uint64_t h = 1469598103934665603ull;   // FNV-1a 64
     for (unsigned char ch : c.t) { h ^= ch; h *= 1099511628211ull; }
     return h;

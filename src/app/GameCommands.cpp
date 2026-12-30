@@ -375,29 +375,30 @@ void GameWindow::registerCommands() {
     c.addCommand("hangar.skin.next", "", "Next skin for the hangar ship.", [this](const QStringList&) { return cmd_.execute("cycle hangar.skin"); });
     c.addCommand("target.cycle", "", "Lock the next hostile target (again to release).", [this](const QStringList&) { cycleTarget(); return QString(); });
     // Refuelling (design note "Refuelling 2a"): ask the nearest tanker for a line, or let go of it
-    c.addCommand("refuel", "", "Ask the nearest tanker for a fuel line (again to let go). It links after 3 s within reach and under 0.5 m/s.",
+    c.addCommand("refuel", "", "Ask the nearest tanker or depot for a fuel line (again to let go). It links after 3 s within reach and under 0.5 m/s.",
                  [this](const QStringList&) {
                      const std::string r = world_.refuelToggle();
                      if (r.empty()) return QString();
                      const auto sup = world_.nearestSupplier();
                      if (r == "linking") {
-                         toast(QString("Fuel line asked for: close to %1 m of the drogue, under 0.5 m/s").arg(world_.fuelLine.length, 0, 'f', 0));
-                         qInfo("refuel: asked tanker %d at %.0f m (%.0f kg and %d rounds to give)", sup.id, sup.dist, sup.stock, sup.rounds);
+                         toast(QString("Fuel line asked for: close to %1 m, under 0.5 m/s").arg(world_.fuelLine.length, 0, 'f', 0));
+                         qInfo("refuel: asked supplier %d at %.0f m (%.0f kg and %d rounds to give)", sup.id, sup.dist, sup.stock, sup.rounds);
                      } else if (r == "released") {
                          toast("Fuel line released");
                          qInfo("refuel: released after %.0f kg, %d rounds", world_.fuel.water, world_.fuel.rounds);
                      } else toast("Can't refuel: " + QString::fromStdString(r));
                      return QString::fromStdString(r);
                  }).flags = sj::cmd::Flight;
-    c.addCommand("refuel.tanker", "[metres]", "Testing, solo or host: a drone tanker this far ahead (default 300 m), moving with us.",
+    c.addCommand("refuel.tanker", "[metres] [depot]", "Testing, solo or host: a drone tanker (or with \"depot\", a depot) this far ahead (default 300 m), moving with us.",
                  [this](const QStringList& a) {
                      if (!world_.authority) return QString("error: only the host places tankers");
                      const double d = a.isEmpty() ? 300 : std::clamp(a[0].toDouble(), 15.0, 20000.0);
+                     const bool depot = a.value(1) == "depot";
                      const sj::Vec3 fwd = world_.ship.bodyForward();
-                     const int id = world_.addTanker(world_.ship.pos + fwd * d, world_.ship.vel, fwd);
-                     if (id < 0) return QString("error: no tanker hull (the Carme's ship file)");
-                     qInfo("refuel: tanker %d placed %.0f m ahead", id, d);
-                     return QString("tanker %1, %2 m ahead").arg(id).arg(d, 0, 'f', 0);
+                     const int id = world_.addTanker(world_.ship.pos + fwd * d, world_.ship.vel, fwd, depot);
+                     if (id < 0) return QString("error: no %1 hull (its ship file)").arg(depot ? "depot" : "tanker");
+                     qInfo("refuel: %s %d placed %.0f m ahead", depot ? "depot" : "tanker", id, d);
+                     return QString("%1 %2, %3 m ahead").arg(depot ? "depot" : "tanker").arg(id).arg(d, 0, 'f', 0);
                  });
     c.addCommand("drone.place", "<bearing deg> <range m> [elevation deg]",
                  "Place one hostile drone relative to your view (bearing positive left, 180 = astern). Alone only: for staging shots and tests.",
@@ -630,14 +631,15 @@ void GameWindow::registerCommands() {
     c.addChoice("ship.hull", "The ship you fly. Solo, it changes at once (tanks and magazines full); in a shared game, at your next spawn.",
                 [] {
                     QVector<Option> o;
-                    for (const sj::ShipSpec* s : sj::shipSpecs()) o << Option{QString::fromStdString(s->id), QString::fromStdString(s->name)};
+                    for (const sj::ShipSpec* s : sj::shipSpecs())
+                        if (!s->station) o << Option{QString::fromStdString(s->id), QString::fromStdString(s->name)};
                     if (o.isEmpty()) o << Option{"metis", "SJ-2 Metis"};
                     return o;
                 },
                 [this] { return QString::fromStdString((world_.hull ? world_.hull : world_.ship.spec)->id); },
                 [this](const QString& v) {
                     const sj::ShipSpec* s = sj::findShipSpec(v.toStdString());
-                    if (!s) return;
+                    if (!s || s->station) return;
                     world_.hull = s;
                     const bool now = !sharedGame() || s == world_.ship.spec;
                     if (s != world_.ship.spec && now) {   // solo: swap in place, same position, velocity and attitude

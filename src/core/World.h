@@ -129,7 +129,10 @@ struct Drone { int id; int level; Ship ship; DroneAI ai; double burn = 0; };
 inline constexpr int kTankerRounds = 40;            // coilgun rounds carried to give
 inline constexpr double kTankerHoldRange = 1000;    // m: a pilot this close and it holds still with its boom down
 inline constexpr double kTankerStandoff = 12500;    // m beyond the drone zone's edge, on the pilots' side (user: 10-15 km)
-struct Tanker { int id; Ship ship; int rounds = kTankerRounds; double boom = 0; double burn = 0; };
+// The depot is kept in the same list: a station that never moves under its own power, its 50 m hose always ready.
+inline constexpr int kDepotRounds = 200;
+inline constexpr double kDepotOut = 11000;          // m from the first zone on the pilots' side (near where they respawn)
+struct Tanker { int id; Ship ship; int rounds = kTankerRounds; double boom = 0; double burn = 0; bool depot = false; };
 
 // Jupiter's atmosphere acting on a ship this step (telemetry for the HUD and the ship bus).
 struct Atmosphere {
@@ -211,7 +214,7 @@ public:
     // so does staging a fight for screenshots and tests.)
     int addDrone(const Vec3& pos, const Vec3& vel, const Vec3& look);
     // Host: a drone tanker of hull tankerHull at pos (nose toward look). Returns its id, or -1 without a hull.
-    int addTanker(const Vec3& pos, const Vec3& vel, const Vec3& look);
+    int addTanker(const Vec3& pos, const Vec3& vel, const Vec3& look, bool depot = false);
     // Refuelling (receiver side, our ship): the refuel key. Asks for a link to the nearest supplier, or ends ours.
     // Returns what happened, for a toast: "linking", "released", or why it can't ("no supplier in range", ...).
     std::string refuelToggle();
@@ -252,6 +255,7 @@ public:
 
     // Refuelling (design note "Refuelling 2a")
     const ShipSpec* tankerHull = nullptr;      // the drone tanker's hull (the app sets the Carme); none: no tankers
+    const ShipSpec* depotHull = nullptr;       // the fuel depot (the app sets "depot"); placed with the first wave
     std::vector<Tanker> tankers;               // host
     bool tankersEnabled = true;                // a tanker comes with each wave (if tankerHull is set)
     FuelLink fuel;                             // our ship's link, as receiver

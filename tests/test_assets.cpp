@@ -116,7 +116,8 @@ static void testLibrary() {
     for (const QString& w : lib.warnings()) std::printf("  warning: %s\n", qPrintable(w));
     CHECK(ok);
     CHECK(lib.warnings().isEmpty());
-    CHECK(lib.ships().size() == 7);
+    CHECK(lib.ships().size() == 8);   // seven hulls and the fuel depot
+    CHECK(lib.ship("depot") && !lib.ship("depot")->def->flyable);
     for (const char* id : {"metis", "amalthea", "thebe", "adrastea", "himalia", "carme", "elara"}) {
         const ShipModel* s = lib.ship(id);
         CHECK(s);
@@ -299,7 +300,7 @@ static void testOverlayFolders() {
     CHECK(ok);
     CHECK(lib.ship("thebe") && lib.ship("thebe")->def->name == "Thebe Mk2");
     CHECK(lib.ship("kestrel") && lib.ship("metis"));
-    CHECK(lib.ships().size() == 8);
+    CHECK(lib.ships().size() == 9);
 
     put("dup/ships/a.ship.json", t);
     put("dup/ships/b.ship.json", t);   // kestrel twice in one folder
@@ -417,6 +418,17 @@ static void testFuelPorts() {
     CHECK(drogue->pos.y < -7 && drogue->pos.z < -13);     // stowed it would sit up along the truss, near y -1
     CHECK(drogue->dir.y < -0.3 && drogue->dir.z < -0.7);
     CHECK(drogue->reach == 15 && drogue->rate == 25);
+    // The depot: a station (no drives needed), its 50 m hose underneath facing down, all its water to give
+    const ShipModel* d = lib.ship("depot");
+    CHECK(d);
+    if (!d) return;
+    sj::ShipSpec ds;
+    problems.clear();
+    CHECK(buildShipSpec(lib, *d, ds, problems));
+    CHECK(ds.station && ds.cargoWater == ds.propMax && ds.propMax >= 70000);
+    const sj::Port* hose = nullptr;
+    for (const sj::Port& p : ds.ports) if (p.type == sj::Port::Type::FuelSupply) hose = &p;
+    CHECK(hose && hose->reach == 50 && hose->dir.y < -0.99);
 }
 
 static void testShots() {
@@ -600,6 +612,7 @@ static void testEveryHullFlies() {
     CHECK(lib.load(SJ_ASSET_DIR));
     const sj::Ship::GravityFn none = [](const sj::Vec3&) { return sj::Vec3{}; };
     for (const ShipModel* m : lib.ships()) {
+        if (!m->def->flyable) continue;   // the depot never flies
         static std::vector<std::unique_ptr<sj::ShipSpec>> keep;   // Ship holds a pointer to its spec
         keep.push_back(std::make_unique<sj::ShipSpec>());
         QStringList problems;
@@ -631,6 +644,7 @@ static void testConformanceEveryHull() {
     Library lib;
     CHECK(lib.load(SJ_ASSET_DIR));
     for (const ShipModel* m : lib.ships()) {
+        if (!m->def->flyable) continue;
         sj::ShipSpec spec;
         QStringList problems;
         if (!buildShipSpec(lib, *m, spec, problems)) { CHECK(false); continue; }

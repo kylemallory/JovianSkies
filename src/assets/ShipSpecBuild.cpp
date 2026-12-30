@@ -87,7 +87,9 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
     s.name = def.name.toStdString();
     const QString ctl = fl.value("control").toString("fixed");
     s.control = ctl == "gimbal" ? ControlStyle::Gimbal : ctl == "turret" ? ControlStyle::Turret : ControlStyle::Fixed;
-    if (ctl != "gimbal" && ctl != "turret" && ctl != "fixed") problems << QString("%1: unknown control \"%2\" (gimbal, fixed or turret)").arg(def.id, ctl);
+    s.station = ctl == "station";   // a fuel depot or station: never flown, so no drives or cockpit needed
+    if (ctl != "gimbal" && ctl != "turret" && ctl != "fixed" && ctl != "station")
+        problems << QString("%1: unknown control \"%2\" (gimbal, fixed, turret or station)").arg(def.id, ctl);
 
     // Node frames in the body frame: at rest, and with the radiators stowed and deployed
     auto frames = [&](const std::vector<double>& ch) {
@@ -308,9 +310,9 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
     double total = 0;
     for (const MassElement& e : s.mass) total += e.mass;
     if (total <= 0) { problems << def.id + ": no mass (parts need mass_kg)"; ok = false; }
-    if (s.drives.empty() || s.jetPower <= 0) { problems << def.id + ": no drives (parts marked \"nozzle\", and jet_power_W somewhere)"; ok = false; }
-    if (!haveCockpit) { problems << def.id + ": no cockpit (flight.cockpit names the node)"; ok = false; }
-    if (s.rcs.empty()) problems << def.id + ": no RCS: it can't turn without thrusting";
+    if (!s.station && (s.drives.empty() || s.jetPower <= 0)) { problems << def.id + ": no drives (parts marked \"nozzle\", and jet_power_W somewhere)"; ok = false; }
+    if (!s.station && !haveCockpit) { problems << def.id + ": no cockpit (flight.cockpit names the node)"; ok = false; }
+    if (!s.station && s.rcs.empty()) problems << def.id + ": no RCS: it can't turn without thrusting";
     out = std::move(s);   // filled in even when it can't fly, so callers can report what's there
     return ok;
 }

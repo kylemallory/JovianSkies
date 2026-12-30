@@ -1,0 +1,25 @@
+{
+  "format": "sj-part/1",
+  "id": "fuel/hose-reel",
+  "name": "Hose reel",
+  "category": "fuel",
+  "attach": "fuel.hose",
+  "description": "A depot's hose reel: a 50 m line pays out from the nozzle to a receiving ship's probe. The port faces along the nozzle.",
+  "specs": {
+    "mass_kg": 900,
+    "port": "fuel-supply",
+    "reach_m": 50,
+    "transfer_kg_s": 40
+  },
+  "geometry": [
+    {"shape": "box", "material": "Frame", "size": [1.6, 0.3, 1.4], "pos": [0, 0, 0.15]},
+    {"shape": "cylinder", "material": "Dark", "r": 0.55, "length": 1.2, "segments": 24, "pos": [0, 0, 0.85], "rot": [0, 90, 0]},
+    {"shape": "torus", "material": "Accent", "R": 0.56, "r": 0.04, "sides": 6, "segments": 24, "pos": [-0.58, 0, 0.85], "rot": [0, 90, 0]},
+    {"shape": "torus", "material": "Accent", "R": 0.56, "r": 0.04, "sides": 6, "segments": 24, "pos": [0.58, 0, 0.85], "rot": [0, 90, 0]},
+    {"shape": "lathe", "material": "Copper", "segments": 16, "pos": [0, 0, 1.4],
+     "profile": [[0, 0], [0.2, 0], [0.2, 0.08], [0.12, 0.2], [0.09, 0.45], [0.14, 0.5], [0.14, 0.6], [0, 0.6]]}
+  ],
+  "sockets": [
+    {"id": "face", "type": "fuel", "pos": [0, 0, 2.0]}
+  ]
+}

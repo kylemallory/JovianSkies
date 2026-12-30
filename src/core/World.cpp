@@ -188,12 +188,20 @@ void World::startWave() {
     // The tanker: an empty one leaves, and a fresh one takes station beyond the zone on the pilots' side.
     for (size_t i = 0; i < tankers.size();) {
         Tanker& t = tankers[i];
-        if (cargoLeft(t.ship) > 1 || t.rounds > 0 || (fuel.active() && fuel.supplier == t.id)) { ++i; continue; }
+        if (t.depot || cargoLeft(t.ship) > 1 || t.rounds > 0 || (fuel.active() && fuel.supplier == t.id)) { ++i; continue; }
         if (RemoteShip* r = remote(t.id)) remotes.erase(remotes.begin() + (r - remotes.data()));
         tankers.erase(tankers.begin() + long(i));
     }
     Vec3 st, sv;
-    if (tankersEnabled && tankerHull && tankers.empty() && tankerStation(st, sv)) addTanker(st, sv, normalized(zonePos - st));
+    bool haveTanker = false, haveDepot = false;
+    for (const Tanker& t : tankers) (t.depot ? haveDepot : haveTanker) = true;
+    if (tankersEnabled && tankerHull && !haveTanker && tankerStation(st, sv)) addTanker(st, sv, normalized(zonePos - st));
+    // The depot, once: near where pilots come back, a little to one side of the tanker's line so the two don't stack
+    if (tankersEnabled && depotHull && !haveDepot && tankerStation(st, sv)) {
+        const Vec3 out = normalized(st - zonePos), up = normalized(zonePos, {0, 1, 0});
+        const Vec3 at = zonePos + out * kDepotOut + normalized(cross(out, up), {1, 0, 0}) * 3000;
+        addTanker(at, zoneVel, out, true);
+    }
 }
 
 int World::addDrone(const Vec3& pos, const Vec3& vel, const Vec3& lookDir) {
@@ -215,20 +223,22 @@ int World::addDrone(const Vec3& pos, const Vec3& vel, const Vec3& lookDir) {
     return dr.id;
 }
 
-int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir) {
-    if (!tankerHull || nextTankerId_ >= kDroneIdBase) return -1;
+int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir, bool depot) {
+    const ShipSpec* hull = depot ? depotHull : tankerHull;
+    if (!hull || nextTankerId_ >= kDroneIdBase) return -1;
     const Vec3 look = normalized(lookDir, {0, 0, 1});
     Vec3 u = normalized(pos, {0, 1, 0});
     if (std::fabs(dot(u, look)) > 0.99) u = {1, 0, 0};
     const Vec3 X = normalized(cross(u, look));
-    Tanker t{nextTankerId_++, Ship(*tankerHull)};
+    Tanker t{nextTankerId_++, Ship(*hull)};
     t.ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
+    if (depot) { t.depot = true; t.rounds = kDepotRounds; t.boom = 1; }
     RemoteShip rs;
     rs.id = t.id;
-    rs.name = "TANKER";
+    rs.name = depot ? "DEPOT" : "TANKER";
     rs.faction = kNeutralFaction;
     rs.drone = true;   // flown by the host, mirrored like a drone; neutral, so nobody fights it
-    rs.spec = tankerHull;
+    rs.spec = hull;
     rs.pos = t.ship.bodyOrigin(); rs.vel = t.ship.vel; rs.q = t.ship.q; rs.qPod = t.ship.qPod;
     remotes.push_back(rs);
     tankers.push_back(t);
@@ -279,7 +289,7 @@ std::string World::refuelToggle() {
     const int probe = fuelProbe(*ship.spec);
     if (probe < 0) return "this ship has no fuel probe";
     const Supplier s = nearestSupplier();
-    if (s.id == kNoTarget || s.dist > 5000) return "no tanker within 5 km";
+    if (s.id == kNoTarget || s.dist > 5000) return "no tanker or depot within 5 km";
     const Ship* sup = supplierShip(s.id);
     const Port& sp = sup->spec->ports[size_t(s.port)];
     fuel = FuelLink{};
@@ -377,9 +387,15 @@ void World::stepTankers(double dt) {
         double nearest = 1e18;
         for (const Vec3& h : humans) nearest = std::min(nearest, norm(h - t.ship.bodyOrigin()));
         const bool linked = fuel.active() && fuel.supplier == t.id;
-        t.boom = std::clamp(t.boom + (nearest < kTankerHoldRange || linked ? dt : -dt) / 7.0, 0.0, 1.0);
-        const Controls c = tankerControls(t, nearest < kTankerHoldRange || linked);
-        t.ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
+        Controls c;
+        if (t.depot) {   // free fall, hose out
+            c.podTarget = t.ship.qPod;
+            t.ship.coast(dt, c, [this](const Vec3& p) { return gravity(p); });
+        } else {
+            t.boom = std::clamp(t.boom + (nearest < kTankerHoldRange || linked ? dt : -dt) / 7.0, 0.0, 1.0);
+            c = tankerControls(t, nearest < kTankerHoldRange || linked);
+            t.ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
+        }
         r->pos = t.ship.bodyOrigin();
         r->vel = t.ship.vel;
         r->q = t.ship.q;

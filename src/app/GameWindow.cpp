@@ -61,6 +61,7 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2),
             if (ok) sj::registerShipSpec(std::move(spec));
         }
         world_.tankerHull = sj::findShipSpec("carme");   // the drone tanker (refuelling 2a)
+        world_.depotHull = sj::findShipSpec("depot");    // the fuel depot, its stand-in station
         world_.ship.setSpec(sj::defaultShipSpec());   // the world was made before the specs were known
         world_.ship.reset(world_.ship.pos, world_.ship.vel, world_.ship.q);
         qInfo("ship: %s, %.0f kg full, flight model from %s", world_.ship.spec->name.c_str(), world_.ship.mp.mass,
@@ -356,7 +357,8 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
         const sj::Vec3 ax = normalized(pro - dro, {0, 0, 1});
         sj::Vec3 side = cross(ax, world_.ship.q.rotate({1, 0, 0}));
         side = norm(side) > 1e-3 ? normalized(side) : sj::Vec3{0, 1, 0};
-        const double bow = d < L ? 0.5 * std::sqrt(L * L - d * d) : 0.0;   // a parabola's sag for the slack, roughly
+        // Slack shows as a gentle bow (a free-falling line has no sag to speak of): at most about an eighth of the gap
+        const double bow = d < L ? std::min(0.3 * std::sqrt(L * L - d * d), 0.12 * d + 0.5) : 0.0;
         sj::Vec3 prev = dro;
         for (int k = 1; k <= 24; ++k) {
             const double u = k / 24.0;

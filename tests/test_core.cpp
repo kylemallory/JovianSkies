@@ -231,13 +231,26 @@ static const ShipSpec& testReceiver() {
     return recv;
 }
 
+static const ShipSpec& testDepot() {
+    static ShipSpec dep = [] {
+        ShipSpec d = defaultShipSpec();
+        d.id = "test-depot";
+        d.station = true;
+        d.cargoWater = d.propMax;
+        Port h; h.id = "hose"; h.type = Port::Type::FuelSupply; h.pos = {0, -3, 0}; h.dir = {0, -1, 0}; h.reach = 50; h.rate = 40;
+        d.ports.push_back(h);
+        return d;
+    }();
+    return dep;
+}
+
 static void testTankerRefuel() {
     const ShipSpec& tank = testTanker();
     const ShipSpec& recv = testReceiver();
     QuietWorld w;
     w.ship.setSpec(recv);
     w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
-    CHECK(w.refuelToggle() == "no tanker within 5 km");
+    CHECK(w.refuelToggle() == "no tanker or depot within 5 km");
     w.tankerHull = &tank;
     const Vec3 probe = w.ship.pointWorld(recv.ports[0].pos);
     const Vec3 com = Ship(tank).mp.com;
@@ -276,11 +289,15 @@ static void testTankerStation() {
     World w;
     w.dronesPassive = true;
     w.tankerHull = &testTanker();
+    w.depotHull = &testDepot();
     w.reset();
     Controls c = holdAttitude(w.ship);
     for (int i = 0; i < 240 * 5 && w.tankers.empty(); ++i) w.step(1.0 / 240, c);
-    CHECK(w.tankers.size() == 1);
-    if (w.tankers.empty()) return;
+    CHECK(w.tankers.size() == 2);   // the tanker, and the depot once
+    if (w.tankers.size() != 2 || w.tankers[0].depot || !w.tankers[1].depot) return;
+    const Vec3 depot0 = w.tankers[1].ship.pos;
+    CHECK(w.tankers[1].boom == 1 && w.tankers[1].rounds == kDepotRounds && !w.hostile(w.tankers[1].id));
+    CHECK(std::fabs(norm(depot0 - w.zonePos) - std::hypot(kDepotOut, 3000.0)) < 200);
     const double d0 = norm(w.tankers[0].ship.pos - w.zonePos);
     CHECK_NEAR(d0, kZoneRadius + kTankerStandoff, 200);
     CHECK(dot(w.tankers[0].ship.pos - w.zonePos, w.ship.pos - w.zonePos) > 0);   // on our side of the zone
@@ -294,6 +311,7 @@ static void testTankerStation() {
     std::printf("  tanker: %.0f m from the zone at spawn; 3 km off station, back to %.0f m off after 150 s, using %.0f kg\n", d0, off,
                 fuel0 - w.tankers[0].ship.prop);
     CHECK(off < 1100);   // back in its 1 km box
+    CHECK(w.tankers.size() == 2 && norm(w.tankers[1].ship.pos - depot0) > 100);   // the depot free-falls on its own path
     CHECK(fuel0 - w.tankers[0].ship.prop < 300);
     CHECK(!w.hostile(w.tankers[0].id));
 }
