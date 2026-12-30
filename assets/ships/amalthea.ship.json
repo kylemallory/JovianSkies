@@ -203,7 +203,11 @@
         "maxTorque": 200000
       }
     },
-    {"id": "interior", "parent": "pod", "part": "cockpit/gimbal/interior", "pos": [ 0, 0.25, 2.55 ], "visible": "interior"}
+    {"id": "interior", "parent": "pod", "part": "cockpit/gimbal/interior", "pos": [ 0, 0.25, 2.55 ], "visible": "interior"},
+    {"id": "stick", "parent": "interior", "part": "cockpit/side-stick", "pos": [ -0.33, -0.452, 0.25 ], "rot": [ 0, 0, -3 ], "scale": 0.8, "visible": "interior"},
+    {"id": "throttle", "parent": "interior", "part": "cockpit/throttle", "pos": [ 0.33, -0.452, 0.25 ], "rot": [ 0, 0, 3 ], "scale": 0.8, "visible": "interior"},
+    {"id": "display_left", "parent": "interior", "part": "cockpit/display-left", "pos": [ 0.4207, -0.2366, 0.638 ], "rot": [ 0, 8, 0 ], "visible": "interior"},
+    {"id": "display_right", "parent": "interior", "part": "cockpit/display-right", "pos": [ -0.4207, -0.2366, 0.638 ], "rot": [ 0, -8, 0 ], "visible": "interior"}
   ],
   "screens": [
     {"id": "cockpit.left", "display": 0, "size": [768, 480], "task": "systems"},
