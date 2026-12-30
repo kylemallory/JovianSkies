@@ -4,6 +4,57 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: Refuelling 2a: a tether that pulls, a drone tanker and a depot (user)
+
+Roadmap item 2a. Docking with contact and a latch is 2b; salvage canisters moved to the damage milestone (3), which brings debris.
+
+- **Suppliers:**
+  - The SJ-6 Carme's boom, flown by a player or by a **drone tanker**. The host flies the tanker 10–15 km outside the drone zone, on the pilots' side, and follows the zone as it moves.
+  - The drone tanker flies for no faction. In 2a drones leave it alone and it can't be targeted.
+  - When a pilot comes within 1 km, it holds still and lowers its boom. Its 18 t of cargo water (`cargo_water_kg`) is what it gives; its own propellant is separate. Once empty, a fresh tanker comes with the next wave.
+  - **A simple depot** also free-falls near where pilots respawn, with a 50 m hose. It stands in for faction stations (milestone 5), which later replace it.
+- **Reach:** the boom about 15 m from its tip, the hose 50 m. The boom asks for close formation flying; the hose is the easy one.
+- **Receiving:** every hull gets a fuel point: a small receptacle part with `"port": "fuel"`, placed where a boom can reach it. The receiver presses a refuel key, which opens the receptacle and asks for a link.
+- **Connecting:**
+  - A link forms automatically once the receiver's fuel point is within reach and their relative speed is under 0.5 m/s, held for 3 s. The HUD counts it down. Drifting out of tolerance resets the count.
+- **The tether pulls** (user):
+  - Once connected, the line is slack until stretched past its length; beyond that it pulls both ships towards each other, like a damped spring.
+  - It breaks away safely, with a warning first, if pulled well past its length or too hard. The receptacle valve closes; nothing is damaged.
+  - Each client applies the pull to its own ship, from its partner's state carried forward to the present, so the forces are equal and opposite up to network delay.
+- **Network, only while linked:**
+  - Both partners send their state at 60 Hz instead of 30, and the host relays them at once.
+  - The host decides connect and breakaway. A breakaway needs the over-stretch to last about 0.5 s, so a late packet doesn't snap the line.
+  - The wire format changes, so the protocol version is bumped.
+- **What flows:** water, at the supplier's `transfer_kg_s` (Carme 25 kg/s), plus coilgun rounds at a slower rate. Flow stops when the receiver is full, the supplier is empty, the receiver asks again (the refuel key toggles), or the link breaks.
+- **Shown and heard:** the countdown, then flow rate, the amount taken and line tension. Warnings for a strained line and a break. Voice lines for linked, tanks full and link broken.
+- **Out of scope:** contact between hulls and the latch (2b), piloting aids for docking by hand (deferred), salvage canisters (damage milestone), faction stations (milestone 5), and drones attacking tankers.
+- **Build order:**
+  1. The link in the core (tolerance countdown, tether force, breakaway, transfer), with tests.
+  2. Fuel points on every hull, and the ports at the Carme's boom tip and on the depot.
+  3. Refuelling from a Carme in single player.
+  4. The drone tanker and the depot.
+  5. HUD and voice.
+  6. Multiplayer.
+
+### 2026-12-29: Damage: every part can be destroyed (component damage pulled forward)
+
+Kyle settled the damage discussion. This brings the workshop's component-damage milestone forward, with debris and collisions; salvage, customisation and community content stay deferred, each its own milestone.
+
+- **Toughness comes from stated mass.** A hull's structure points scale with its dry mass to the 2/3 power (armour goes with surface area): 100 × (dry mass ÷ the Metis's)^(2/3). The mass is what the ship file's parts state, so two hulls of the same size but different build differ, as they should. Every hit wears structure down.
+- **Every part has its own points** (from its own mass, the same 2/3 rule) and can be destroyed.
+  - A destroyed part breaks away **with everything mounted on it** (a strut takes its radiator).
+  - The ship's figures are rebuilt from what remains: mass, balance, inertia, drives, RCS, radiators, guns and tanks. The flight computer already flies whatever thrusters exist, so a lost drive or RCS block flies honestly with no special code.
+  - A holed tank leaks its water; water is not flammable, so it doesn't burn or explode.
+- **The ship dies** when its structure reaches zero, or when its cockpit (crew pod) is destroyed.
+- **High-energy parts take others with them.** Destroying a fusion core, a capacitor bank or a charged coilgun releases its stored energy as a blast that damages every part nearby and the structure. It can chain, and can destroy a ship outright. The amounts are a weapons-style liberty, tunable.
+  - **Gap:** there are no separate parts yet for the fusion core (it is inside the drive nacelles), life support or oxygen. Which of these become parts is decided in this milestone's plan.
+- **Where a shot lands matters.** The struck part takes the hit. Slugs count only their energy into the surface and glance off below about 20 degrees; plasma ignores the angle.
+- **Armour is a simple factor per part,** not a penetration model: the crew pod and nacelles are tough, radiators fragile (so stowing them for a fight matters more).
+- **Debris collides.** A part that breaks away drifts under gravity with its own mass and spin, can strike ships (damage from the closing energy), and fades after a few minutes. The contact physics is shared with docking (item 2b).
+- **Who sees what.** The victim's ship diagram shows each part's state and flashes struck parts; losses raise the caution and a voice call. The shooter gets a hit marker, a glance marker, and the part's name only when it is destroyed.
+- **Repairs:** only on respawn. A new life starts whole.
+- **Multiplayer:** hits carry the struck part and the angle; part losses and debris are announced, so every machine rebuilds the same ship. The host's conformance checks use the damaged ship's figures. The wire format changes (protocol bump).
+
 ### 2026-12-29: The stick and throttle show what is commanded; the pilot only where asked for
 
 - **The cockpit controls move with the flight computer's commands,** not with key presses, so they move on autopilot too. Kyle asked for this with part forge's seat and controls.
@@ -270,7 +321,7 @@ The owner reviewed the second Metis review's result: the trimmed "brief" screens
 - **Deferred:** the piloting interface for docking by hand.
 - The ship definitions from roadmap item 1 must describe docking ports and refuelling points from the start.
 
-**2026-12-28: Factions are data, with diplomacy** (user; built in roadmap milestone 4, `docs/roadmap.md`)
+**2026-12-28: Factions are data, with diplomacy** (user; built in roadmap milestone 5 (4 before damage was added, 2026-12-29), `docs/roadmap.md`)
 
 - **Any number of factions,** defined as data, not tied to moons in code. The game ships with four, one per Galilean moon (Io, Europa, Ganymede, Callisto). Players can define their own.
 - **Diplomacy:** every faction has a rating towards every other faction, which sets how hostile interactions are between their players, drones and structures. It replaces today's fixed "same faction is friendly, everyone else is hostile".

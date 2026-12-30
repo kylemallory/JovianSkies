@@ -11,31 +11,31 @@ The order of work, set by the user on 2026-12-28. Work top to bottom. Each numbe
    - Phases (design note "Every ship flies from its definition"): 1 ShipSpec in the core, 2 specs from ship files, 3 control styles, ship choice, drawing and the wire, 4 tests per hull, 5 ship agreement in multiplayer, 6 validation ships.
    - **Phase 5, ship agreement, is part of this item** (user): fingerprints, refusal of unknown hulls, conformance checks with notify, then ejecting the player from the server (disconnect) and banning, and community ship submission, validation, signing and distribution.
    - Current state and next steps: `docs/handoff-item1-ships.md`.
-   - **Discussion due soon (user, 2026-12-28): how damage works.** Today every ship has 100 hit points, and slug damage scales with slug energy. Questions to settle:
-     - Should damage scale with the target's mass and structure? A 34 t Carme and a 12 t Thebe take the same hits today.
-     - Critical components: which parts can be disabled or destroyed (drives, tanks, RCS blocks, radiators, weapons, the cockpit), and what each loss does to the ShipSpec in flight (less thrust, leaking propellant, lost turning, overheating).
-     - **Hit locations** (user): which part a shot strikes, and what that means. Hit tests already use per-part boxes (`hullKey`), so the struck part can be known. Open: whether hits show on the HUD and to the shooter, and whether location changes damage (glancing hits, the side facing the shot).
-     - Penetration and armour, against energy and momentum.
-     - How it fits the scope guard: "component damage" is a deferred workshop milestone, so the discussion decides what comes forward, and when.
+   - **Damage discussion: settled (2026-12-29),** now milestone 3 below. Design note "Damage: every part can be destroyed".
    - **Final validation** (user, 2026-12-28): once everything else is built and tested, model an Expanse-style corvette from scratch in the ship system.
      - What it is: about 46 m, crew decks stacked along the thrust axis, one powerful main drive, point-defence turrets, a keel spinal gun, docking collars and an airlock, and far more propellant than the current hulls.
      - Decided (user): an original design, committed, **plus** a local Rocinante definition that is never committed (in the git-ignored `local-assets/`, loaded with `--assets`).
      - New needs it brings, each a small decision then: turret-mounted point defence, and torpedo tubes (not simulated yet).
 2. **Refuelling support,** in phases (user, 2026-12-28):
-   - **a. Rendezvous and hose:** match orbits, hold within ~50 m, and a boom or hose transfers water. Stations and tankers (SJ-6 Carme first) and salvage canisters (see "Refuelling: stations and salvage" in the design notes).
+   - **a. Rendezvous and hose:** match orbits, hold within ~50 m, and a boom or hose transfers water. Decided 2026-12-29 (design note "Refuelling 2a"): the Carme's boom (~15 m), flown by players or as a drone tanker trailing the fight at 10–15 km, and a simple depot with a 50 m hose. A tether that pulls and breaks away safely, an automatic link after 3 s in tolerance, water and coilgun rounds. Salvage canisters moved to the damage milestone.
    - **b. Physical docking capability:** physics and collisions between ships, contact, and a latch, plus a common docking-collar part retrofitted into the current hulls. An **auto-dock** tests it. Docking will matter for more than refuelling, so it lands now.
    - **Deferred, its own effort:** the manual docking interface (piloting aids, approach displays).
    - Item 1's ship-definition architecture must already carry docking ports and refuelling points.
-3. **Player settings and UI.** Ship selection, name, faction, display colours and HUD layout in menus, plus key remapping.
-4. **Factions.**
+3. **Damage** (user, 2026-12-29; design note "Damage: every part can be destroyed"). Component damage, pulled forward from the workshop.
+   - Structure from stated dry mass; every part has points and armour; destroyed parts break away and the ShipSpec is rebuilt from what remains.
+   - High-energy parts (fusion cores, capacitors, charged coilguns) blast their neighbours. Death: structure gone or the cockpit destroyed.
+   - Debris that collides (it reuses 2b's contact physics, hence after refuelling), the victim's damage diagram, hit and glance markers for the shooter. Repairs on respawn.
+   - Open, decided in its plan: which new parts to add (a separate fusion core, life support, oxygen).
+4. **Player settings and UI.** Ship selection, name, faction, display colours and HUD layout in menus, plus key remapping.
+5. **Factions.**
    - Any number of factions, data-defined rather than tied to moons in code.
    - Each faction has a diplomacy rating towards every other faction. Stations and bases belong to a faction or are independent.
    - It ships with four, one per Galilean moon, and players can define their own.
    - See the design note "Factions are data, with diplomacy" (2026-12-28).
-5. **What affects the pilot.** Radiation, heat, oxygen and other consumables, g-forces. See "Things that can kill you on a long trip" in the design notes.
-6. **Chart plotter and advanced navigation planning.** See "Chart Plotter" in the design notes.
-7. **Autopilot tuning.** Pick up from `docs/handoff-autopilot-tuning.md`.
-8. **Ship workshop.** Component damage, debris, salvage, customisation, community content. Each is its own milestone.
+6. **What affects the pilot.** Radiation, heat, oxygen and other consumables, g-forces. See "Things that can kill you on a long trip" in the design notes.
+7. **Chart plotter and advanced navigation planning.** See "Chart Plotter" in the design notes.
+8. **Autopilot tuning.** Pick up from `docs/handoff-autopilot-tuning.md`.
+9. **Ship workshop.** Salvage, customisation, community content. Each is its own milestone.
 
 ## Also on the list (not prioritised)
 
