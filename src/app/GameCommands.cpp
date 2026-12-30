@@ -264,7 +264,7 @@ void GameWindow::registerCommands() {
                     hangarSkin_ = 0;
                     if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
                     hangarFocus_ = Vec3{};
-                    hangarShot_ = hangarShotNext_ = -1;
+                    hangarShot_ = hangarShotNext_ = hangarShotLast_ = -1;
                 });
     c.addChoice("hangar.skin", "The hangar ship's skin.",
                 [this] { QVector<Option> o; if (const auto* m = hangarShip()) for (const auto& s : m->skins) o << Option{s.id, s.name}; return o; },
@@ -307,8 +307,9 @@ void GameWindow::registerCommands() {
         const auto* m = hangarShip();
         if (!m || m->def->shots.empty()) return QString("error: this ship has no shots");
         const QString w = a.value(0);
-        if (w.isEmpty()) return startHangarShot(std::max(hangarShot_, 0));
-        const int cur = hangarShotNext_ >= 0 ? hangarShotNext_ : hangarShot_;   // repeated presses step on from the one coming
+        if (w.isEmpty()) return startHangarShot(std::max(hangarShot_ >= 0 ? hangarShot_ : hangarShotLast_, 0));
+        // Repeated presses step on from the shot coming, else the one playing, else the last one played
+        const int cur = hangarShotNext_ >= 0 ? hangarShotNext_ : hangarShot_ >= 0 ? hangarShot_ : hangarShotLast_;
         if (w == "next") return startHangarShot(cur + 1);
         if (w == "prev") return startHangarShot(cur < 0 ? -1 : cur - 1);
         bool num = false;

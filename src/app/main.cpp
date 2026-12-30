@@ -8,6 +8,8 @@
 #include "assets/Assembly.h"
 
 #include <QCommandLineParser>
+#include <QPainter>
+#include <QImage>
 #include <QGuiApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -153,6 +155,7 @@ int main(int argc, char** argv) {
     QCommandLineOption localAssets("local-assets", "Lay another asset folder (parts/, ships/) over the ships, replacing any part or ship with the same id. "
                                    "Repeatable. <app data>/local-assets is always added when it exists.", "dir");
     QCommandLineOption check("check-assets", "Validate the ship assets (see --assets), print a report, and exit.");
+    QCommandLineOption viewSheet("view-sheet", "Map what each pilot can see from the seat (sky or ship, all round) on one sheet and exit.", "file.png");
     QCommandLineOption profileSheet("profile-sheet", "Draw every ship to scale (side and top) on one contact sheet and exit.", "file.png");
     QCommandLineOption pxPerM("px-per-m", "Scale for --profile-sheet, pixels per metre (default 100: 1 px per cm).", "n", "100");
     QCommandLineOption hangar("hangar", "Open the hangar viewer: every ship on a turntable, with joints and skins.");
@@ -171,7 +174,7 @@ int main(int argc, char** argv) {
                                    "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
     parser.addOptions({shot, frames, cockpit, chase, hold, noHelp, headYaw, headPitch, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
-                       assets, localAssets, check, profileSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
+                       assets, localAssets, check, profileSheet, viewSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
     // Local ship folders (roadmap item 1, phase 5d): the user's own folder, then any given on the command line
@@ -180,6 +183,47 @@ int main(int argc, char** argv) {
         const QString own = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/local-assets";
         if (QFileInfo(own).isDir()) overlays << own;
         overlays << parser.values(localAssets);
+    }
+    if (parser.isSet(viewSheet)) {
+        // One row per ship: yaw -180..180 across (dead ahead in the middle, left on the left), pitch -60..80 up, 2 px a degree.
+        // Sky blue = clear (glass counts as clear), grey = ship; lines every 30 deg, the forward 160 deg marked in yellow.
+        sj::asset::Library lib;
+        if (!lib.load(parser.isSet(assets) ? parser.value(assets) : QStringLiteral(":/assets"), overlays)) return 1;
+        const int W = 360, H = 140, px = 2, label = 18;
+        const auto ships = lib.ships();
+        QImage img(W * px, int(ships.size()) * (H * px + label), QImage::Format_RGB32);
+        img.fill(QColor(20, 20, 24));
+        QPainter pt(&img);
+        int row = 0;
+        for (const sj::asset::ShipModel* m : ships) {
+            sj::ShipSpec s;
+            QStringList problems;
+            if (!sj::asset::buildShipSpec(lib, *m, s, problems)) continue;
+            const sj::asset::CockpitRays rays(lib, *m, QVector3D(float(s.eye.x), float(s.eye.y), float(s.eye.z)));
+            const int y0 = row * (H * px + label) + label;
+            int fwd = 0;
+            for (int j = 0; j < H; ++j)
+                for (int i = 0; i < W; ++i) {
+                    const double yaw = 180 - i - 0.5, pitch = 80 - j - 0.5;   // left of the image = left of the pilot
+                    const bool clear = !rays.blocked(sj::asset::CockpitRays::dir(yaw, pitch));
+                    if (clear && std::fabs(pitch) < 1 && std::fabs(yaw) <= 90) ++fwd;
+                    pt.fillRect(i * px, y0 + j * px, px, px, clear ? QColor(110, 160, 220) : QColor(70, 70, 76));
+                }
+            pt.setPen(QColor(0, 0, 0, 90));
+            for (int a = -180; a <= 180; a += 30) pt.drawLine((180 - a) * px, y0, (180 - a) * px, y0 + H * px);
+            for (int b = -60; b <= 80; b += 30) pt.drawLine(0, y0 + (80 - b) * px, W * px, y0 + (80 - b) * px);
+            pt.setPen(QPen(QColor(255, 210, 60), 1));
+            pt.drawLine(0, y0 + 80 * px, W * px, y0 + 80 * px);
+            pt.drawLine((180 - 80) * px, y0, (180 - 80) * px, y0 + H * px);
+            pt.drawLine((180 + 80) * px, y0, (180 + 80) * px, y0 + H * px);
+            pt.setPen(Qt::white);
+            pt.drawText(4, y0 - 4, QString("%1   eye level: %2 of the forward 180 deg clear").arg(m->def->name).arg(fwd / 2));
+            ++row;
+            std::printf("%s\n", qPrintable(m->def->id));
+        }
+        pt.end();
+        img.save(parser.value(viewSheet));
+        return 0;
     }
     if (parser.isSet(profileSheet)) {
         sj::asset::Library lib;
@@ -216,6 +260,12 @@ int main(int argc, char** argv) {
             if (!sj::asset::buildShipSpec(lib, *m, s, problems)) {
                 for (const QString& p : problems) std::printf("             does not fly: %s\n", qPrintable(p));
                 continue;
+            }
+            {   // The pilot's view of the sky at eye level and 20 deg up: aim for about 160 deg of the forward 180
+                const QVector3D eye(float(s.eye.x), float(s.eye.y), float(s.eye.z));
+                const auto lv = sj::asset::cockpitView(lib, *m, eye, 0), up = sj::asset::cockpitView(lib, *m, eye, 20);
+                std::printf("             view from the seat: %d of the forward 180 deg clear at eye level (to %d left, %d right), %d at 20 deg up\n",
+                            lv.forward, lv.left, lv.right, up.forward);
             }
             const std::vector<int> ammo(s.coilguns.muzzles.size(), s.coilguns.rounds);
             const sj::MassProps full = sj::massProps(s, s.propMax, 1.0, ammo), dry = sj::massProps(s, 0, 1.0, ammo);

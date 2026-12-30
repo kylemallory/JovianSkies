@@ -364,6 +364,26 @@ static void testEyeInCockpitFrame() {
 // Cockpit screens: the surfaces display tasks are drawn on. The Metis declares four, each backed by a Display<n>
 // material its model uses; a ship file that gives two screens one display is an error.
 // Hangar shots: a still shot, a moving one (seconds default 3), "eye" as the point looked at, and bad values refused
+// The view from the seat: the Thebe's open canopy sees most of the forward half; a ray straight into the hull is blocked.
+static void testCockpitView() {
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR));
+    const ShipModel* m = lib.ship("thebe");
+    CHECK(m);
+    if (!m) return;
+    sj::ShipSpec s;
+    QStringList problems;
+    CHECK(buildShipSpec(lib, *m, s, problems));
+    const QVector3D eye(float(s.eye.x), float(s.eye.y), float(s.eye.z));
+    const CockpitView v = cockpitView(lib, *m, eye, 0);
+    CHECK(v.clear.size() == 360);
+    CHECK(v.forward >= 140 && v.forward <= 180);
+    CHECK(v.clear[180]);                                    // dead ahead
+    const CockpitRays rays(lib, *m, eye);
+    CHECK(rays.blocked(CockpitRays::dir(0, -89)));          // straight down into the seat and hull
+    CHECK(near(CockpitRays::dir(90, 0), {1, 0, 0}));        // +x is left
+}
+
 static void testShots() {
     QTemporaryDir tmp;
     auto put = [&](const QString& rel, const QByteArray& data) {
@@ -703,6 +723,7 @@ int main() {
     testOverlayFolders();
     testScreens();
     testShots();
+    testCockpitView();
     testInterference();
     testEyeInCockpitFrame();
     testMetisSpecFromData();

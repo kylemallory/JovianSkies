@@ -216,6 +216,7 @@ private:
     int hangarShot_ = -1;    // the hangar shot playing or held (index into the ship's shots), -1 = free orbit
     double hangarShotT_ = 0; // s into it
     int hangarShotNext_ = -1;   // a shot asked for, started once the view has faded out
+    int hangarShotLast_ = -1;   // the last shot played: next/prev step on from it even after the camera was taken back
     double hangarFadeOut_ = 0;  // s of fade-out left before it starts
     static constexpr double kShotFadeOut = 0.25, kShotFadeIn = 0.4;   // s
     // Places the hangar camera: yaw/pitch in degrees (0 = dead ahead, 90 = from the right), distance in m, about a point in

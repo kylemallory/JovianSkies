@@ -1030,6 +1030,7 @@ void GameWindow::paintGL() {
                 if (hangarFadeOut_ <= 0) {
                     hangarShot_ = hangarShotNext_;
                     hangarShotNext_ = -1;
+                    hangarShotLast_ = hangarShot_;
                     hangarShotT_ = 0;
                     if (size_t(hangarShot_) < m->def->shots.size()) setHangarCamera(m->def->shots[size_t(hangarShot_)].from);
                 }
@@ -1280,6 +1281,7 @@ void GameWindow::mouseMoveEvent(QMouseEvent* e) {
     const bool alt = cmd_.actionDown("freelook") || (e->modifiers() & Qt::AltModifier);
     const double scale = (cockpit_ ? fovCockpit_ : fovChase_) / 70.0 * settings_.mouseSens;   // finer aim when zoomed in
     if (settings_.invertY) d.setY(-d.y());
+    if (hangar_ && !(e->buttons() & (Qt::LeftButton | Qt::RightButton | Qt::MiddleButton))) orbiting_ = false;   // a release we never saw
     if (!cockpit_ && (orbiting_ || (alt && captured_))) {
         hangarShot_ = hangarShotNext_ = -1;   // taking the camera ends a hangar shot where it stands
         orbitYaw_ -= d.x() * 0.005;

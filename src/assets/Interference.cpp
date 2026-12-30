@@ -165,3 +165,60 @@ std::vector<Interference> findInterference(const Library& lib, const ShipModel& 
 }
 
 }  // namespace sj::asset
+
+namespace sj::asset {
+
+CockpitRays::CockpitRays(const Library& lib, const ShipModel& m, const QVector3D& eye) : eye_(eye) {
+    // Everything the seat sees, in the ship frame: interior and always-drawn pieces, not exterior-only ones or glass
+    std::vector<QMatrix4x4> g;
+    m.pose(QMatrix4x4(), m.defaults(), g);
+    for (size_t gi = 0; gi < m.groups.size(); ++gi)
+        for (const Piece& pc : m.groups[gi].pieces) {
+            if (pc.vis == Vis::Exterior) continue;
+            if (size_t(pc.material) < lib.materials().size() && lib.materials()[size_t(pc.material)].name == QLatin1String("Glass")) continue;
+            for (int v = 0; v + 2 < pc.mesh.count(); v += 3)
+                for (int k = 0; k < 3; ++k) {
+                    const float* f = &pc.mesh.data[size_t(v + k) * 8];
+                    tris_.push_back(g[gi].map(QVector3D(f[0], f[1], f[2])));
+                }
+        }
+}
+
+bool CockpitRays::blocked(const QVector3D& d) const {   // Moller-Trumbore; the first 5 cm are the pilot's own head
+    for (size_t t = 0; t + 2 < tris_.size(); t += 3) {
+        const QVector3D e1 = tris_[t + 1] - tris_[t], e2 = tris_[t + 2] - tris_[t];
+        const QVector3D p = QVector3D::crossProduct(d, e2);
+        const float det = QVector3D::dotProduct(e1, p);
+        if (std::fabs(det) < 1e-9f) continue;
+        const float inv = 1.0f / det;
+        const QVector3D s0 = eye_ - tris_[t];
+        const float u = QVector3D::dotProduct(s0, p) * inv;
+        if (u < 0 || u > 1) continue;
+        const QVector3D q = QVector3D::crossProduct(s0, e1);
+        const float v = QVector3D::dotProduct(d, q) * inv;
+        if (v < 0 || u + v > 1) continue;
+        const float dist = QVector3D::dotProduct(e2, q) * inv;
+        if (dist > 0.05f && dist < 200.0f) return true;
+    }
+    return false;
+}
+
+QVector3D CockpitRays::dir(double yawDeg, double pitchDeg) {
+    const double y = yawDeg * 3.14159265358979 / 180, p = pitchDeg * 3.14159265358979 / 180;
+    return QVector3D(float(std::sin(y) * std::cos(p)), float(std::sin(p)), float(std::cos(y) * std::cos(p)));   // +x is left
+}
+
+CockpitView cockpitView(const Library& lib, const ShipModel& m, const QVector3D& eye, double pitchDeg) {
+    const CockpitRays rays(lib, m, eye);
+    CockpitView r;
+    r.clear.resize(360);
+    for (int i = 0; i < 360; ++i) {
+        r.clear[size_t(i)] = !rays.blocked(CockpitRays::dir(i - 180, pitchDeg));
+        if (i >= 90 && i <= 270 && r.clear[size_t(i)]) ++r.forward;
+    }
+    for (int i = 180; i <= 359; ++i) if (r.clear[size_t(i)]) r.left = i - 180;
+    for (int i = 180; i >= 0; --i) if (r.clear[size_t(i)]) r.right = 180 - i;
+    return r;
+}
+
+}  // namespace sj::asset
