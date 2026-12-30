@@ -45,7 +45,7 @@ cmake --build build                                   # the game embeds assets/
 
 - **From the seat first.** This is a first-person game. Is it hidden? Does it hide the gunsight, or anything to fly by?
 - **Read the new `CLIPS` lines.** Compare with the list before your change: some overlaps are old, or meant.
-- **From outside**, in the hangar.
+- **From outside**, in the hangar. For a cockpit part, look in through the glass too.
 
 A new part folder is picked up by the next CMake run; the build normally does this for you.
 

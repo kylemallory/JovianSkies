@@ -96,7 +96,7 @@ These work on `group`, `use`, `joint`, `socket`, `screen`, every surface and eve
 
 - **`group at= rot= { }`** places its children together.
 - **`mirror x { }`** makes its children twice: as they are, and mirrored.
-- **`visible=exterior`** or `interior`, on a `group`, `use`, `body`, `turn`, `loft` or `block`, puts it in that mesh.
+- **`visible=exterior`** or `interior`, on a `group`, `use`, `body`, `turn`, `loft` or `block`, puts it in that mesh. `interior` pieces are drawn from the seat, and through the glass from close outside; `exterior` ones only from outside.
 
 `dir=` takes the shortest turn. To face the pilot, `rot=(0, 180, 0)` keeps +Y up, where `dir=(0, 0, -1)` turns it upside down.
 

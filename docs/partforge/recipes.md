@@ -63,4 +63,5 @@ part "examples/bezel" {
 - **Measure what it must match.** Read the coordinates in the other part's `.obj`. The Himalia's cab turned out to have its corners at top and bottom, not at the sides.
 - **Sink joints a few millimetres** into the surface they meet, so nothing floats and no gap shows.
 - **Check it in every pose.** `--check-assets` prints `CLIPS` for parts that pass through each other. A narrow waist near the coilgun's muzzle is there to clear one ship's shield ring.
-- **Draw only what can be seen.** Leave hidden ends `open=1`. Mark things only the pilot sees `visible=interior`.
+- **Draw only what can be seen.** Leave hidden ends `open=1`. Mark things inside the cockpit `visible=interior`: the game skips them when the ship is far away.
+- **Mind the backs of cockpit parts.** Canopy glass is see-through from outside, and `interior` pieces are drawn when a ship is within 120 m. Close any end that can be seen through the glass.
