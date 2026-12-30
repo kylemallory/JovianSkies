@@ -483,6 +483,17 @@ void GameWindow::registerCommands() {
         } else if (r == "updated") {
             toast("Resupply request changed" + what);
             qInfo("resupply: request changed to %s", what.isEmpty() ? "everything" : qPrintable(what.mid(1)));
+        } else if (r == "extending") {
+            toast(world_.hasBoom() ? QString("Boom out%1: fly its coupling to theirs, inside 1 m and under 0.5 m/s").arg(what) : QString("Resupply asked for") + what);
+            qInfo("resupply: boom extending%s", qPrintable(what));
+        } else if (r == "retracting") {
+            toast("Boom stowing");
+            qInfo("resupply: boom stowing");
+        } else if (r == "requested") {
+            toast("Resupply request set" + what);
+            qInfo("resupply: request set to %s", what.isEmpty() ? "everything" : qPrintable(what.mid(1)));
+        } else if (r == "already out" || r == "already stowed") {
+            // nothing to say: a key pressed twice
         } else if (r == "released") {
             toast("Resupply line released");
             qInfo("resupply: released after %.0f kg, %d rounds, %.2f kg oxygen", world_.fuel.water, world_.fuel.rounds, world_.fuel.o2);
@@ -490,17 +501,17 @@ void GameWindow::registerCommands() {
         return QString::fromStdString(r);
     };
     c.addCommand("resupply", "extend|retract|toggle|request [item [amount]]...|give [item [amount]]...|ack|nak",
-                 "Resupply from a tanker, the depot or (later) any ship. extend reaches for the nearest supplier, retract lets go, "
-                 "toggle does whichever fits. request asks for items (water, oxygen, rounds), each with an optional amount; "
-                 "none named asks for everything. It links after 3 s within reach and under 0.5 m/s. give, ack and nak deal "
-                 "with another pilot (ship-to-ship exchange, not built yet).",
+                 "Resupply from a tanker, the depot or (later) any ship. extend puts the boom out (straight ahead: fly its coupling "
+                 "within 1 m of theirs, under 0.5 m/s, and the magnets lock them), retract lets go and stows it, toggle does whichever "
+                 "fits. request asks for items (water, oxygen, rounds), each with an optional amount; none named asks for everything. "
+                 "Hulls with a fixed probe ask for a line instead. give, ack and nak deal with another pilot (ship-to-ship exchange, "
+                 "not built yet).",
                  [this, resupplyReport](const QStringList& a) {
                      const QString verb = a.value(0).toLower();
                      if (verb.isEmpty()) return QString("usage: resupply extend|retract|toggle|request [item [amount]]...|give ...|ack|nak");
-                     if (verb == "extend") return world_.fuel.active() ? QString("already out") : resupplyReport(world_.resupplyRequest(sj::SupplyRequest{}), QString());
-                     if (verb == "retract") return resupplyReport(world_.resupplyRelease(), QString());
-                     if (verb == "toggle") return world_.fuel.active() ? resupplyReport(world_.resupplyRelease(), QString())
-                                                                      : resupplyReport(world_.resupplyRequest(sj::SupplyRequest{}), QString());
+                     if (verb == "extend") return resupplyReport(world_.resupplyExtend(), QString());
+                     if (verb == "retract") return resupplyReport(world_.resupplyRetract(), QString());
+                     if (verb == "toggle") return resupplyReport(world_.refuelToggle(), QString());
                      if (verb == "request") {
                          std::vector<std::string> words;
                          for (int i = 1; i < a.size(); ++i) words.push_back(a[i].toStdString());
@@ -549,7 +560,7 @@ void GameWindow::registerCommands() {
         return QString("heat %1%").arg(100 * s.heat / s.spec->heatMax, 0, 'f', 0);
     });
     c.addCommand("ship.set_prop", "<percent>",
-                 "Set the water in the tanks. Alone only: for staging shots and tests of refuelling.",
+                 "Set the water in the tanks. Alone only: for staging shots and tests of resupply.",
                  [this](const QStringList& a) {
         for (const RemoteShip& r : world_.remotes)
             if (!r.drone) return QString("error: only when you're alone");

@@ -443,7 +443,7 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
     };
     // The fuel line, once linked: straight when taut, bowed when slack (its length is fixed), white going amber then red
     // as it strains. Drawn as a thin line with a faint glow (a lit tube would be better: later).
-    if (sj::Vec3 dro, pro; world_.fuel.state == sj::FuelLink::State::Linked && world_.fuelEnds(dro, pro)) {
+    if (sj::Vec3 dro, pro; world_.fuel.state == sj::FuelLink::State::Linked && !world_.fuel.hold && world_.fuelEnds(dro, pro)) {   // a boom's lock has no line
         const double L = world_.fuelLine.length, d = norm(pro - dro);
         const double strain = std::clamp(world_.fuel.stretch / world_.fuelLine.breakStretch, 0.0, 1.0);
         const float cr = 1.0f, cg = float(1.0 - 0.6 * strain), cb = float(std::max(0.0, 0.9 - 1.2 * strain));
@@ -755,16 +755,31 @@ void GameWindow::updateAlerts(double dt) {
         const sj::FuelLink& fl = world_.fuel;
         if (world_.fuelEvents > seenFuelEvents_) {
             seenFuelEvents_ = world_.fuelEvents;
-            say(VoiceLine::FuelLinked, false, "Fuel line connected");
+            say(VoiceLine::FuelLinked, false, "Resupply line connected");
             qInfo("refuel: linked to %d (%.0f m line, %.0f kg/s)", fl.supplier, world_.fuelLine.length, world_.fuelLine.rate);
+        }
+        if (world_.boomCaptures > seenBoomCaptures_) {
+            seenBoomCaptures_ = world_.boomCaptures;
+            toast("Magnets have it: hold steady");
+            qInfo("resupply: magnets captured supplier %d's coupling (roll %.1f deg off)", world_.boom.partner, world_.boom.rollErr);
+        }
+        if (world_.fuelDoneEvents > seenFuelDone_) {
+            seenFuelDone_ = world_.fuelDoneEvents;
+            const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
+            if (limited) toast("Resupply complete: still connected ([L] lets go)");
+            else if (fl.ended == sj::FuelLink::End::Empty) toast("The tanker is empty");
+            else say(VoiceLine::TanksFull, false, "Resupply complete");
+            qInfo("resupply: done while coupled after %.0f kg, %d rounds, %.2f kg oxygen; propellant %.0f kg", fl.water, fl.rounds, fl.o2, s.prop);
         }
         const bool linked = fl.state == sj::FuelLink::State::Linked;
         if (fuelWasLinked_ && !linked) {
             using E = sj::FuelLink::End;
             const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
-            if (fl.ended == E::Full && limited) toast("Resupply complete");
-            else if (fl.ended == E::Full) say(VoiceLine::TanksFull, false, "Tanks full");
-            else if (fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "FUEL LINE BROKEN");
+            if (fl.hold && fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "RESUPPLY LINE BROKEN");
+            else if (fl.hold) {}   // let go (or lost): the toast said so, or the panel does
+            else if (fl.ended == E::Full && limited) toast("Resupply complete");
+            else if (fl.ended == E::Full) say(VoiceLine::TanksFull, false, "Resupply complete");
+            else if (fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "RESUPPLY LINE BROKEN");
             else if (fl.ended == E::Empty) toast("The tanker is empty");
             const char* why = fl.ended == E::Full ? "full" : fl.ended == E::Empty ? "supplier empty" : fl.ended == E::Broke ? "line broke"
                             : fl.ended == E::Released ? "released" : "lost";

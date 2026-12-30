@@ -195,7 +195,8 @@ private:
     int frame_ = 0;
     // Event / alert bookkeeping
     int seenShots_ = 0, seenSlugs_ = 0, seenNearMisses_ = 0, seenSpawns_ = -1, seenCoilDry_ = 0;
-    int seenFuelEvents_ = 0;            // fuel links made (World::fuelEvents)
+    int seenFuelEvents_ = 0;
+    int seenBoomCaptures_ = 0, seenFuelDone_ = 0;            // fuel links made (World::fuelEvents)
     bool fuelWasLinked_ = false;        // our fuel link was up last frame: its end is called out once
     unsigned seenEvent_ = 0;
     double lastHealth_ = sj::kShipHealth, hullDamageCooldown_ = 0, incomingCooldown_ = 0;

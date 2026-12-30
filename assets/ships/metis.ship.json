@@ -12,6 +12,7 @@
     "note": "The game flies the Metis from core/ShipDesign.h until its data-built spec (flight block + part specs) is switched on."
   },
   "flight": {
+    "resupply_boom": {"stowed": {"boom.base_bend": -90}, "out": {"boom.base_bend": 90, "boom.extension": 0.8}},
     "control": "gimbal",
     "gimbal_root": "gimbal_outer",
     "cockpit": "pod",
@@ -30,6 +31,12 @@
     "coilgun_timeout_s": 4
   },
   "channels": [
+    {"name": "boom.base_swivel", "min": -60, "max": 60, "default": 0, "note": "Resupply boom: base hinge swivel, deg (more lays it across the hull)"},
+    {"name": "boom.base_bend", "min": -90, "max": 100, "default": -90, "note": "Resupply boom: base hinge bend, deg (the stowed pose is the default)"},
+    {"name": "boom.extension", "min": 0, "max": 1, "default": 0, "note": "Resupply boom: telescope, 0 retracted to 1 extended"},
+    {"name": "boom.tip_swivel", "min": -180, "max": 180, "default": 0, "note": "Resupply boom: tip hinge swivel, deg"},
+    {"name": "boom.tip_bend", "min": -90, "max": 90, "default": 0, "note": "Resupply boom: tip hinge bend, deg"},
+    {"name": "boom.tip_roll", "min": -60, "max": 60, "default": 0, "note": "Resupply boom: the coupling's roll on its neck, deg"},
     {
       "name": "gimbal.pitch",
       "min": -40,
@@ -250,7 +257,16 @@
     {"id": "display_left", "parent": "interior", "part": "cockpit/display-left", "pos": [ 0.4207, -0.2366, 0.638 ], "rot": [ 0, 8, 0 ], "visible": "interior"},
     {"id": "display_right", "parent": "interior", "part": "cockpit/display-right", "pos": [ -0.4207, -0.2366, 0.638 ], "rot": [ 0, -8, 0 ], "visible": "interior"},
     {"id": "cage_fittings", "parent": "interior", "part": "cockpit/gimbal/cage-fittings", "visible": "interior"},
-    {"id": "fuel_probe", "parent": "body", "part": "fuel/probe", "pos": [ -2.75, 1.05, 0.6 ], "rot": [ -30, 0, 0 ]}
+    {"id": "boom_mount", "parent": "body", "part": "boom/fighter-mount", "pos": [-2.75, 1.05, 0.6], "note": "The resupply boom (design note Refuelling 2b): swivel, bend, telescope, swivel, bend, roll"},
+    {"id": "boom_base_fork", "parent": "boom_mount", "part": "boom/fighter-fork", "socket": "pivot", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.base_swivel", "scale": 1, "min": -60, "max": 60}},
+    {"id": "boom_tube_1", "parent": "boom_base_fork", "part": "boom/fighter-tube-1", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.base_bend", "scale": 1, "min": -90, "max": 100}},
+    {"id": "boom_tube_2", "parent": "boom_tube_1", "part": "boom/fighter-tube-2", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
+    {"id": "boom_tube_3", "parent": "boom_tube_2", "part": "boom/fighter-tube-3", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
+    {"id": "boom_tube_4", "parent": "boom_tube_3", "part": "boom/fighter-tube-4", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
+    {"id": "boom_tube_5", "parent": "boom_tube_4", "part": "boom/fighter-tube-5", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
+    {"id": "boom_tip_fork", "parent": "boom_tube_5", "part": "boom/tip-fork", "socket": "tip", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_swivel", "scale": 1, "min": -180, "max": 180}},
+    {"id": "boom_tip_tongue", "parent": "boom_tip_fork", "part": "boom/tip-tongue", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.tip_bend", "scale": 1, "min": -90, "max": 90}},
+    {"id": "boom_coupling", "parent": "boom_tip_tongue", "part": "boom/fighter-coupling", "socket": "coupling", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_roll", "scale": 1, "min": -60, "max": 60}}
   ],
   "screens": [
     {"id": "cockpit.left", "display": 0, "size": [768, 480], "task": "systems"},

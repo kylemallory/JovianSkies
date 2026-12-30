@@ -48,6 +48,12 @@ FuelFlow stepFuelLink(FuelLink& l, const TetherSpec& t, const PortState& s, cons
         out.brokeNow = true;
         return out;
     }
+    if (l.hold && l.done) {   // locked and finished: the line still pulls; it flows again only when there's room again
+        if (n.room > 1 && n.stock > 1) l.done = false;
+        else if (n.roundsRoom > 0 && n.roundsStock > 0) l.done = false;
+        else if (n.o2Room > 0.05) l.done = false;
+        else return out;
+    }
     out.water = std::clamp(std::min({t.rate * dt, n.room, n.stock}), 0.0, 1e30);
     l.water += out.water;
     if (n.roundsRoom > 0 && n.roundsStock > 0) {
@@ -60,8 +66,9 @@ FuelFlow stepFuelLink(FuelLink& l, const TetherSpec& t, const PortState& s, cons
     const bool waterDone = n.room - out.water <= 1e-6, roundsDone = n.roundsRoom - out.rounds <= 0 || n.roundsStock - out.rounds <= 0;
     const bool dry = n.stock - out.water <= 1e-6;
     if ((waterDone || dry) && roundsDone && o2Done) {
-        l.state = FuelLink::State::Idle;
         l.ended = waterDone ? FuelLink::End::Full : FuelLink::End::Empty;
+        if (l.hold) { l.done = true; out.doneNow = true; }
+        else l.state = FuelLink::State::Idle;
     }
     return out;
 }

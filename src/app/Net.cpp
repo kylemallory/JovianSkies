@@ -24,7 +24,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3131;   // "SJ11": refuelling (boom, supplier stock, fuel links); SJ10 community ships
+constexpr quint32 kMagic = 0x534A3132;   // "SJ12": resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are interpolated a measured delay (Interp::target) behind the shared (host-synchronised) game clock, using the
@@ -74,16 +74,18 @@ const ShipSpec* agreedHull(const HullId& h, QString& why, bool atHost) {
 void writeTime(QDataStream& s, double t) { s << qint64(std::llround(t * 1e6)); }
 double readTime(QDataStream& s) { qint64 us; s >> us; return us / 1e6; }
 void writeVis(QDataStream& s, const ShipVisual& v) {
-    s << quint8((v.burning ? 1 : 0) | (v.firing ? 2 : 0) | (v.coilAligning ? 4 : 0))
+    s << quint8((v.burning ? 1 : 0) | (v.firing ? 2 : 0) | (v.coilAligning ? 4 : 0) | (v.boomOn ? 8 : 0))
       << v.throttle << v.radExt << v.exhaustVel << v.convergeRange << v.boom;
     for (unsigned char c : v.rcs) s << quint8(c);
+    if (v.boomOn) for (float c : v.boomCh) s << c;   // the resupply boom's pose
 }
 ShipVisual readVis(QDataStream& s) {
     ShipVisual v;
     quint8 f;
     s >> f >> v.throttle >> v.radExt >> v.exhaustVel >> v.convergeRange >> v.boom;
-    v.burning = f & 1; v.firing = f & 2; v.coilAligning = f & 4;
+    v.burning = f & 1; v.firing = f & 2; v.coilAligning = f & 4; v.boomOn = f & 8;
     for (unsigned char& c : v.rcs) { quint8 b; s >> b; c = b; }
+    if (v.boomOn) for (float& c : v.boomCh) { s >> c; if (!std::isfinite(c)) c = 0; }
     return v;
 }
 void writeShot(QDataStream& s, const ShotEvent& e) {

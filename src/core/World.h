@@ -95,6 +95,8 @@ struct ShipVisual {
     float throttle = 0, radExt = 1, exhaustVel = 50e3f, convergeRange = 1500;
     std::array<unsigned char, 20> rcs{};   // RCS nozzle levels, 0..255
     float boom = 0;                        // a tanker's refuelling boom: 0 stowed, 1 lowered and extended
+    bool boomOn = false;                   // a pilot's resupply boom, posed by boomCh (else a tanker's by boom)
+    std::array<float, kBoomChannels> boomCh{};
 };
 
 struct RemoteShip {
@@ -225,6 +227,18 @@ public:
     // the request, counting from now), and let it go. Return "linking", "updated", "released", or why not.
     std::string resupplyRequest(const SupplyRequest& want);
     std::string resupplyRelease();
+    // The resupply boom (design note "Refuelling 2b"), on hulls that carry one: extend it (straight ahead), retract it (let
+    // go and stow). Hulls with a fixed probe ask for a line instead. Return "extending", "retracting", "linking", ...
+    bool hasBoom() const {   // a receiving boom (a Carme's boom supplies: its pilot still takes water by the probe)
+        return ship.spec && ship.spec->boom.present() && ship.spec->ports[size_t(ship.spec->boom.port)].type == Port::Type::Fuel;
+    }
+    std::string resupplyExtend();
+    std::string resupplyRetract();
+    BoomState boom;                            // our boom
+    int fuelDoneEvents = 0;                    // a locked boom finished what was asked (it stays locked)
+    int boomCaptures = 0;                      // the magnets took hold
+    Vec3 portBody(int k) const;                // our port k, body frame (a boom's moves with it)
+    BoomPartner boomPartner() const;           // the supplier coupling our boom would mate with (or is mated with)
     struct Supplier { int id = kNoTarget; int port = -1; double dist = 1e18; double stock = 0; int rounds = 0; };
     Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers and the depot; later players' Carmes)
     // A supplier as we see it: the host flies it (tankers), a guest mirrors it (a neutral remote with a supply port)
@@ -235,8 +249,12 @@ public:
         double boom = 0, cargo = 0;      // boom deployed 0..1; water to give, kg
         double age = 0;                  // s since a guest's mirror was last placed (carried on its velocity since)
         int rounds = 0;
+        BoomPose ch{};                   // its boom's pose (from boom, 0..1)
+        Vec3 portBody(int k) const;      // port k, its body frame
         Vec3 portPos(int k) const;
         Vec3 portVel(int k) const;
+        Quat portQ(int k) const;         // the port's frame, world (+Z out of the face)
+        bool presented() const { return boom >= 0.99; }
     };
     bool supplierView(int id, SupplierView& v) const;
     // Host: a guest's fuel link, as its pilot reports it: the line's pull on that pilot (the supplier takes the
@@ -370,7 +388,8 @@ private:
     void stepDrones(double dt);
     void stepTankers(double dt);
     Controls tankerControls(const Tanker& t, bool hold) const;
-    void stepFuel(double dt);                  // our link: before the ships step, so the pull acts this step
+    void stepFuel(double dt);
+    void stepBoom(double dt);                  // our link: before the ships step, so the pull acts this step
     Controls droneControls(Drone& d, const RemoteShip& self, double dt);
     Drone* drone(int id);
 };

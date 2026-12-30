@@ -232,6 +232,53 @@ static const ShipSpec& testReceiver() {
     return recv;
 }
 
+// A boom like the fighter's: swivel about the hull's normal, bend, a 3.4 m telescope on 1.4 m, a tip swivel and bend, the
+// coupling's roll. root: the mount, its +Z out of the hull.
+static BoomSpec testBoomChain(const Frame& root, double extLen) {
+    BoomSpec b;
+    b.root = root;
+    auto link = [&](Vec3 at, int type, Vec3 axis, int ch, double scale) {
+        BoomLink l; l.base = {at, Quat{}}; l.type = type; l.axis = axis; l.channel = ch; l.scale = scale; b.links.push_back(l); };
+    link({0, 0, 0.2}, 1, {0, 0, 1}, kBaseSwivel, 1);
+    link({0, 0, 0}, 1, {1, 0, 0}, kBaseBend, 1);   // bend 0: along the mount's +Z (out of the hull); +90 tips it over towards the mount's -Y
+    link({0, 0, 1.4}, 2, {0, 0, 1}, kExtension, extLen);
+    link({0, 0, 0}, 1, {0, 0, 1}, kTipSwivel, 1);
+    link({0, 0, 0}, 1, {1, 0, 0}, kTipBend, 1);
+    link({0, 0, 0.1}, 1, {0, 0, 1}, kTipRoll, 1);
+    b.face = {{0, 0, 0.087}, Quat{}};
+    b.extLength = extLen;
+    b.lo = {-180, -105, 0, -180, -90, -60};
+    b.hi = {180, 105, 1, 180, 90, 60};
+    return b;
+}
+static const ShipSpec& testBoomReceiver() {
+    static ShipSpec recv = [] {
+        ShipSpec r = testReceiver();
+        r.id = "test-boom-receiver";
+        // The mount on the dorsal hull, +Z up: out is bent 90 (straight ahead along the hull's +Z), stowed -90 (back)
+        r.boom = testBoomChain({{0, 1.2, 1}, Quat::fromBasis({1, 0, 0}, {0, 0, -1}, {0, 1, 0})}, 3.4);
+        r.boom.stowed = {0, -90, 0, 0, 0, 0};
+        r.boom.out = {0, 90, 0.8, 0, 0, 0};   // telescope travel left both ways
+        r.boom.port = 0;
+        return r;
+    }();
+    return recv;
+}
+static const ShipSpec& testBoomTanker() {
+    static ShipSpec tank = [] {
+        ShipSpec t = testTanker();
+        t.id = "test-boom-tanker";
+        // Hanging under the hull and presented lowered (bend 50) and extended
+        t.boom = testBoomChain({{0, -1.5, -4}, Quat::fromBasis({-1, 0, 0}, {0, 0, -1}, {0, -1, 0})}, 14.9);
+        t.boom.stowed = {0, 90, 0, 0, 0, 0};
+        t.boom.out = {0, 50, 1, 0, 0, 0};
+        t.boom.port = 0;
+        t.ports[0].reach = 20;
+        return t;
+    }();
+    return tank;
+}
+
 static const ShipSpec& testDepot() {
     static ShipSpec dep = [] {
         ShipSpec d = defaultShipSpec();
@@ -332,6 +379,69 @@ static void testResupplyRequest() {
     std::printf("  then 100 kg more after %.1f kg: %.1f kg in all\n", moved, w.fuel.water);
     CHECK_NEAR(w.fuel.water, moved + 100, 0.5);
     CHECK(w.resupplyRelease() == "no line to let go");
+}
+
+// The boom end to end: extended, it points ahead; a tanker's presented coupling 0.6 m from ours, turned 40 degrees in roll,
+// is captured, pulled in with the roll matched to a petal, and locked; it fills what was asked and stays locked; dragged
+// apart it breaks away safely; held more than 1 m apart for 3 s it straightens back out.
+static void testBoomCapture() {
+    const ShipSpec& recv = testBoomReceiver();
+    const ShipSpec& tank = testBoomTanker();
+    QuietWorld w;
+    w.ship.setSpec(recv);
+    w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
+    w.boom = BoomState{}; w.boom.ch = recv.boom.stowed;
+    w.tankerHull = &tank;
+    Controls c = holdAttitude(w.ship);
+    CHECK(w.hasBoom() && w.resupplyExtend() == "extending" && w.resupplyExtend() == "already out");
+    for (int i = 0; i < 240 * 8; ++i) w.step(1.0 / 240, c);
+    const Frame out = boomFace(recv.boom, w.boom.ch);
+    CHECK(norm(out.p - boomFace(recv.boom, recv.boom.out).p) < 1e-6 && out.q.rotate({0, 0, 1}).z > 0.999);
+    // The tanker, placed so its coupling faces ours 0.6 m ahead (face to face, one turned 180 about Y, then 40 of roll)
+    const Vec3 myFace = w.ship.pointWorld(out.p), fwd = w.ship.q.rotate(out.q.rotate({0, 0, 1}));
+    const Quat wantFace = w.ship.q * out.q * Quat::fromAxisAngle({0, 1, 0}, kPi) * Quat::fromAxisAngle({0, 0, 1}, 40 * kDeg);
+    const int id = w.addTanker(myFace + fwd * 20.0, w.ship.vel, fwd);
+    CHECK(id >= 0);
+    if (id < 0) return;
+    Tanker& t = w.tankers[0];
+    t.boom = 1;
+    const Frame tf = boomFace(tank.boom, tank.boom.out);
+    t.ship.q = wantFace * tf.q.conj();
+    t.ship.qPod = t.ship.q;
+    t.ship.pos = t.ship.pos + (myFace + fwd * 0.6) - t.ship.pointWorld(tf.p);
+    t.ship.vel = w.ship.vel;
+    t.ship.w = {};
+    double capturedAt = -1, lockedAt = -1, rollAtCapture = 0;
+    for (int i = 0; i < 240 * 10 && w.boom.phase != BoomState::Phase::Locked; ++i) {
+        w.step(1.0 / 240, c);
+        if (capturedAt < 0 && w.boom.phase == BoomState::Phase::Capture) { capturedAt = w.time; rollAtCapture = w.boom.rollErr; }
+    }
+    lockedAt = w.time;
+    std::printf("  boom: captured %s with the roll %.1f deg off, locked after %.1f s more, roll %.2f deg off, link %d\n", capturedAt >= 0 ? "at once" : "never",
+                rollAtCapture, lockedAt - capturedAt, w.boom.rollErr, int(w.fuel.state));
+    CHECK(std::fabs(std::fabs(rollAtCapture) - 40) < 2);
+    CHECK(capturedAt >= 0 && w.boom.phase == BoomState::Phase::Locked && std::fabs(w.boom.rollErr) < kRollTolerance);
+    CHECK(w.fuel.state == FuelLink::State::Linked && w.fuel.hold && w.fuelEvents == 1);
+    CHECK(lockedAt - capturedAt > 1.5 && lockedAt - capturedAt < 4);   // 0.5 m pulled in at 0.25 m/s
+    // Full at the lock, so done at once; 300 kg burned while coupled flows again, and it stays locked
+    const int done0 = w.fuelDoneEvents;
+    w.ship.prop = recv.propMax - 300;
+    for (int i = 0; i < 240 * 20 && w.fuelDoneEvents == done0; ++i) w.step(1.0 / 240, c);
+    CHECK(w.fuelDoneEvents == done0 + 1 && w.fuel.state == FuelLink::State::Linked && w.boom.phase == BoomState::Phase::Locked);
+    CHECK_NEAR(w.ship.prop, recv.propMax, 1e-3);
+    // Drag the tanker away at 1 m/s: the booms follow until the hinges and telescope run out, then it breaks away
+    for (int i = 0; i < 240 * 12 && w.fuel.active(); ++i) { t.ship.vel = w.ship.vel + fwd * 1.0; w.step(1.0 / 240, c); }
+    std::printf("  dragged away: link %d (ended %d), boom phase %d, strain %.2f m\n", int(w.fuel.state), int(w.fuel.ended), int(w.boom.phase), w.boom.strain);
+    CHECK(w.fuel.state == FuelLink::State::Broken && w.fuel.ended == FuelLink::End::Broke);
+    w.step(1.0 / 240, c);
+    CHECK(w.boom.phase == BoomState::Phase::Recover);
+    const BoomPose held = w.boom.ch;
+    for (int i = 0; i < 240 * 2; ++i) w.step(1.0 / 240, c);
+    CHECK(w.boom.ch == held);   // holds where it was until 3 s apart
+    for (int i = 0; i < 240 * 12; ++i) w.step(1.0 / 240, c);
+    std::printf("  then straightened: phase %d, bend %.1f, ext %.2f\n", int(w.boom.phase), w.boom.ch[kBaseBend], w.boom.ch[kExtension]);
+    CHECK(w.boom.phase == BoomState::Phase::Free && std::fabs(w.boom.ch[kBaseBend] - 90) < 0.5 && std::fabs(w.boom.ch[kExtension] - 0.8) < 0.01);
+    CHECK(w.resupplyRetract() == "retracting");
 }
 
 // Targeting a tanker: it can be locked (but isn't a fight), and the rendezvous gives the closure, the closest approach
@@ -1977,6 +2087,7 @@ int main(int argc, char** argv) {
         {"testTargetSelection", testTargetSelection, Tier::Fast},
         {"testFlightAssistLogic", testFlightAssistLogic, Tier::Fast},
         {"testResupplyRequest", testResupplyRequest, Tier::Fast},
+        {"testBoomCapture", testBoomCapture, Tier::Fast},
         {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},
         {"testGuestRefuel", testGuestRefuel, Tier::Fast},
         {"testTankerStation", testTankerStation, Tier::Fast},

@@ -882,7 +882,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         p.drawEllipse(dp, 6.0, 6.0);
         p.drawLine(dp + QPointF(-10, 0), dp + QPointF(-6, 0)); p.drawLine(dp + QPointF(6, 0), dp + QPointF(10, 0));
         p.drawLine(dp + QPointF(0, -10), dp + QPointF(0, -6)); p.drawLine(dp + QPointF(0, 6), dp + QPointF(0, 10));
-        const QString dl = z.boom > 0.99 ? QString("DROGUE %1  %2 m/s").arg(fmtDist(z.probeDist), fmt(z.probeRel, z.probeRel < 10 ? 2 : 1))
+        const QString dl = z.boom > 0.99 ? QString(w.hasBoom() ? "COUPLING %1  %2 m/s" : "DROGUE %1  %2 m/s").arg(fmtDist(z.probeDist), fmt(z.probeRel, z.probeRel < 10 ? 2 : 1))
                                          : QString("BOOM %1%").arg(fmt(100 * z.boom, 0));
         haloLabel(p, dp + QPointF(-QFontMetricsF(mono(kFine)).horizontalAdvance(dl) / 2, 24), dl, dc, kFine);
     };
@@ -1688,15 +1688,51 @@ QStringList warnings(const HudContext& c) {
         else warn << QString("JUPITER ATMOSPHERE: heating %1 MW, drag %2 g").arg(fmt(a.heatW / 1e6, 0), fmt(a.dragG, 2));
     }
     if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
-    if (w.fuel.state == FuelLink::State::Linked && w.fuel.stretch > w.fuelLine.breakStretch) warn << "FUEL LINE BREAKING — CLOSE IN";
+    if (w.fuel.state == FuelLink::State::Linked && w.fuel.stretch > w.fuelLine.breakStretch)
+        warn << "RESUPPLY LINE BREAKING — CLOSE IN";
     return warn;
 }
 
 // The fuel line (refuelling 2a), under the banners: while linking, range and relative speed against their limits and the
 // 3 s hold; once linked, the flow, what's been taken and the line's tension; then for 5 s, why it ended.
+static void drawPanelBox(QPainter& p, const HudContext& c, double top, const QStringList& lines, const std::vector<QColor>& cols, double bar);
+
+// The boom out and no link yet: our coupling against the nearest presented supplier coupling within 60 m (range and speed
+// against the magnets' limits), then the capture (the gap closing, the roll turning true)
+static bool drawBoomApproach(QPainter& p, const HudContext& c, double top) {
+    const World& w = *c.world;
+    if (!w.hasBoom() || w.fuel.active() || (!w.boom.extended && w.boom.phase == BoomState::Phase::Free)) return false;
+    const BoomPartner pt = w.boomPartner();
+    QStringList lines;
+    std::vector<QColor> cols;
+    double bar = -1;
+    const RemoteShip* r = pt.valid ? w.remote(pt.id) : nullptr;
+    const QString who = r ? QString::fromStdString(r->name) : QString("TANKER");
+    if (w.boom.phase == BoomState::Phase::Capture) {
+        lines << QString("MAGNETS — %1").arg(who) << QString("GAP %1 m    ROLL %2°").arg(fmt(w.boom.gap, 2), fmt(w.boom.rollErr, 1));
+        cols = {kCyan, std::fabs(w.boom.rollErr) < kRollTolerance ? kHud : kAmber};
+        bar = 1 - std::clamp(w.boom.gap / kCaptureRange, 0.0, 1.0);
+    } else if (w.boom.phase == BoomState::Phase::Recover) {
+        lines << "BOOM FREE" << "straightens 3 s after you part";
+        cols = {kHud, kHudSub};
+    } else {
+        if (!pt.valid) return false;
+        const double d = norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p), rel = norm(pt.relVel);
+        if (d > 60) return false;
+        const bool inR = d <= kCaptureRange, inV = rel < kCaptureSpeed;
+        lines << QString("COUPLING — %1").arg(who)
+              << QString("RANGE %1 m / %2    REL %3 m/s / %4").arg(fmt(d, d < 10 ? 2 : 1), fmt(kCaptureRange, 1), fmt(rel, 2), fmt(kCaptureSpeed, 1))
+              << QString(!inV ? "match speed" : !inR ? "fly the coupling to theirs" : "capturing");
+        cols = {kHud, inR && inV ? kHud : kAmber, kHudSub};
+    }
+    drawPanelBox(p, c, top, lines, cols, bar);
+    return true;
+}
+
 static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
     const World& w = *c.world;
     const FuelLink& fl = w.fuel;
+    if (drawBoomApproach(p, c, top)) return;
     static double endedAt = -1, lastActive = -1;
     static FuelLink last;
     if (fl.active()) { lastActive = w.time; last = fl; endedAt = -1; }
@@ -1712,8 +1748,8 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
     double bar = -1;
     if (showEnd) {
         using E = FuelLink::End;
-        const QString why = fl.ended == E::Full ? "TANKS FULL" : fl.ended == E::Empty ? who + " EMPTY" : fl.ended == E::Broke ? "FUEL LINE BROKE"
-                          : fl.ended == E::Released ? "FUEL LINE RELEASED" : "FUEL LINE LOST";
+        const QString why = fl.ended == E::Broke ? QString("RESUPPLY LINE BROKE AWAY") : fl.ended == E::Released ? QString("RESUPPLY LINE RELEASED")
+                          : fl.ended == E::Full ? QString("RESUPPLY COMPLETE") : fl.ended == E::Empty ? who + " EMPTY" : QString("RESUPPLY LINE LOST");
         lines << why << QString("took %1 kg, %2 rounds").arg(fmt(fl.water, 0)).arg(fl.rounds);
         cols = {fl.ended == E::Broke ? kWarn : kHud, kHudSub};
     } else {
@@ -1723,7 +1759,7 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
         if (fl.state == FuelLink::State::Linking) {
             const bool inR = range <= w.fuelLine.length, inV = rel < w.fuelLine.speedTol;
             World::SupplierView sv;
-            lines << QString("FUEL LINE — %1").arg(who);
+            lines << QString("RESUPPLY LINE — %1").arg(who);
             cols.push_back(kHud);
             if (w.supplierView(fl.supplier, sv) && sv.boom < 0.99) { lines << "boom coming down"; cols.push_back(kHudSub); }
             else {
@@ -1736,15 +1772,29 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
         } else {
             const Ship& s = w.ship;
             const bool strained = fl.stretch > w.fuelLine.strain;
-            lines << QString("FUEL LINK — %1    +%2 kg/s").arg(who, fmt(w.fuelLine.rate, 0));
+            if (fl.hold) {   // a boom's lock
+                lines << QString("RESUPPLY LINE — %1    %2").arg(who, fl.done ? QString("COMPLETE") : QString("+%1 kg/s").arg(fmt(w.fuelLine.rate, 0)));
+                cols.push_back(kHud);
+                lines << QString("took %1 kg, %2 rounds, %3 kg O2    PROP %4%").arg(fmt(fl.water, 0)).arg(fl.rounds).arg(fmt(fl.o2, 2)).arg(fmt(100 * s.prop / s.spec->propMax, 0));
+                cols.push_back(kHudSub);
+                lines << QString("STRAIN %1 m / %2    TENSION %3 kN%4    [L] lets go").arg(fmt(std::max(0.0, fl.stretch), 2), fmt(w.fuelLine.breakStretch, 1), fmt(fl.tension / 1000, 1), strained ? QString("  STRAINED") : QString());
+                cols.push_back(strained ? kAmber : kHudSub);
+            } else {
+            lines << QString("RESUPPLY LINE — %1    +%2 kg/s").arg(who, fmt(w.fuelLine.rate, 0));
             cols.push_back(kHud);
             lines << QString("took %1 kg, %2 rounds    PROP %3%").arg(fmt(fl.water, 0)).arg(fl.rounds).arg(fmt(100 * s.prop / s.spec->propMax, 0));
             cols.push_back(kHudSub);
             lines << QString("LINE %1 m / %2    TENSION %3 kN%4").arg(fmt(range, 1), fmt(w.fuelLine.length, 0), fmt(fl.tension / 1000, 1), strained ? QString("  STRAINED") : QString());
             cols.push_back(strained ? kAmber : kHudSub);
+            }
             bar = std::clamp(s.prop / s.spec->propMax, 0.0, 1.0);
         }
     }
+    drawPanelBox(p, c, top, lines, cols, bar);
+}
+
+static void drawPanelBox(QPainter& p, const HudContext& c, double top, const QStringList& lines, const std::vector<QColor>& cols, double bar) {
+    const double W = c.size.width();
     p.setFont(mono(kFine, true));
     const QFontMetricsF fm(p.font());
     double tw = 0;
@@ -2819,14 +2869,20 @@ void navRendezvous(QPainter& p, const QSizeF& a, const HudContext& c) {
     if (z.supplier) {
         if (z.boom < 0.99) row("BOOM", z.range < 1000 ? QString("DEPLOYING %1%").arg(fmt(100 * z.boom, 0)) : QString("STOWED — deploys inside 1 km"), kAm);
         else {
-            const double reach = tgt && tgt->spec && z.port >= 0 ? tgt->spec->ports[size_t(z.port)].reach : w.fuelLine.length;
             const QColor ok(110, 235, 140);
-            row("DROGUE", QString("%1 / %2 m").arg(fmt(z.probeDist, z.probeDist < 100 ? 1 : 0), fmt(reach, 0)), z.probeDist <= reach ? ok : kWh);
-            row("REL SPEED", QString("%1 / %2 m/s").arg(fmt(z.probeRel, 2), fmt(w.fuelLine.speedTol, 1)), z.probeRel < w.fuelLine.speedTol ? ok : kWh);
+            if (w.hasBoom()) {   // couplings: within 1 m and under 0.5 m/s the magnets take hold
+                row("COUPLING", QString("%1 / %2 m").arg(fmt(z.probeDist, z.probeDist < 100 ? 2 : 0), fmt(kCaptureRange, 1)), z.probeDist <= kCaptureRange ? ok : kWh);
+                row("REL SPEED", QString("%1 / %2 m/s").arg(fmt(z.probeRel, 2), fmt(kCaptureSpeed, 1)), z.probeRel < kCaptureSpeed ? ok : kWh);
+            } else {
+                const double reach = tgt && tgt->spec && z.port >= 0 ? tgt->spec->ports[size_t(z.port)].reach : w.fuelLine.length;
+                row("DROGUE", QString("%1 / %2 m").arg(fmt(z.probeDist, z.probeDist < 100 ? 1 : 0), fmt(reach, 0)), z.probeDist <= reach ? ok : kWh);
+                row("REL SPEED", QString("%1 / %2 m/s").arg(fmt(z.probeRel, 2), fmt(w.fuelLine.speedTol, 1)), z.probeRel < w.fuelLine.speedTol ? ok : kWh);
+            }
         }
         if (w.supplierView(w.focusId, v))
             row("STOCK", QString("%1 kg water   %2 rounds").arg(fmt(v.cargo, 0)).arg(v.rounds), v.cargo > 1 || v.rounds > 0 ? kWh : kAm);
-        if (w.fuel.state == FuelLink::State::Idle) row("", "[L] asks for a line", kSub);
+        if (w.hasBoom() && !w.boom.extended && w.boom.phase == BoomState::Phase::Free) row("", "[L] extends the boom", kSub);
+        else if (!w.hasBoom() && w.fuel.state == FuelLink::State::Idle) row("", "[L] asks for a resupply line", kSub);
     }
     contactRows(p, a, c, y + 6, 2, false);
 }
