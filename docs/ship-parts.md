@@ -119,7 +119,10 @@ The hull for hits and contact is each part's exterior bounding box. Parts on joi
 
 - A transform (see below).
 - `"material"`: required for shapes; for meshes it overrides every `usemtl`.
-- `"visible"`: `always` (default), `exterior` or `interior`.
+- `"visible"`: `always` (default), `exterior`, `interior`, `first-person` or `pilot`.
+  - `interior`: from the seat, and from outside when close enough to see in through the glass.
+  - `first-person`: from the seat only (the pilot's arms).
+  - `pilot`: only in the hangar and for your own ship in the chase view (the whole pilot). It is never drawn with the arms.
 
 **Shapes (the shape library):**
 
@@ -204,6 +207,7 @@ The hull for hits and contact is each part's exterior bounding box. Parts on joi
 
 - **Value:** joint value = channel × `scale` + `offset`, clamped to `min`/`max`. For example, a fin that folds 75° down when stowed uses `"scale": 75, "offset": -75`.
 - **Channels** are the ship's named inputs. The game sets them (Metis: `gimbal.pitch`, `gimbal.yaw`, `gimbal.roll`, `radiator.extension`), and the hangar sweeps them through `min`–`max`.
+- **Cockpit controls:** `control.pitch`, `control.roll` and `control.yaw` (−1..1) are the flight computer's commanded turn of the pilot's frame (the pod, or the hull with a fixed cockpit) over its top rate; `control.throttle` (0..1) is the main drive's throttle. They move the stick and throttle (see `docs/partforge/into-the-game.md`, "Controls that move"), on autopilot too. `cockpit.hold_controls "p r y t"` holds them still for checking.
 - **Declared constraints:** `maxRate`, `maxTorque` (revolute) or `maxForce`, `stiffness` and `damping` (for torsion). They are recorded but not simulated yet.
 
 **How it is drawn.** Everything fixed to the root, or to the same moving node, is merged into one mesh per material, so a ship is only a few draw calls. Each moving node starts its own merged group.

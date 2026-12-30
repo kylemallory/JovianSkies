@@ -4,6 +4,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-29: The stick and throttle show what is commanded; the pilot only where asked for
+
+- **The cockpit controls move with the flight computer's commands,** not with key presses, so they move on autopilot too. Kyle asked for this with part forge's seat and controls.
+  - The stick is the commanded turn of the pilot's frame (the pod's motors, or the hull for a fixed cockpit) over its top rate, smoothed over 0.12 s (a hand's lag). It leans while the cockpit swings onto the aim and centres when it gets there.
+  - The throttle lever follows the main drive's throttle: fully back at idle.
+  - Travel stays within part forge's limits (8, 8 and 10 degrees; 56 mm either way), where the cuffs hide the joins in the arms.
+- **The arms are drawn only from the seat; the whole pilot only in the hangar and for our own ship in the chase view.** Other ships show an empty seat: arms without a body would float, and a pilot in every ship costs triangles nobody sees.
+- **One stick and a throttle on every hull for now.** Twin sticks are built but unassigned until Kyle picks hulls.
+- **The view from the seat is measured:** the target is about 160 degrees of sky across the forward view (Kyle: no "soda can with a hole poked in the bottom"). `--check-assets` reports it; `--view-sheet` maps it.
+
 ### 2026-12-29: Hangar shots, with fixed studio lights
 
 - **Each ship file lists its close-up shots** (`docs/ship-parts.md`, "Shots"). Players step through them in the hangar; they are also how we inspect ships. Kyle's idea: browse a ship up close, with short camera moves.
