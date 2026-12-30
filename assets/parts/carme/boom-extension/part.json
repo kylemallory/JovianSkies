@@ -4,7 +4,8 @@
   "name": "Refuelling boom (extension and drogue)",
   "category": "utility",
   "attach": "boom.extension",
-  "description": "Telescoping inner tube and the drogue the receiving ship docks its probe into.",
-  "specs": {"mass_kg": 150},
-  "geometry": [{"mesh": "mesh.obj"}]
+  "description": "Telescoping inner tube and the drogue. A 15 m line pays out from the drogue to the receiving ship's probe.",
+  "specs": {"mass_kg": 150, "port": "fuel-supply", "reach_m": 15, "transfer_kg_s": 25},
+  "geometry": [{"mesh": "mesh.obj"}],
+  "sockets": [{"id": "face", "type": "fuel.drogue", "pos": [0, 0, -4.1], "rot": [0, 180, 0]}]
 }

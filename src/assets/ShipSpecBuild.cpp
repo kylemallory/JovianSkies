@@ -101,6 +101,11 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
     const std::vector<QMatrix4x4> rest = frames(ch);
     std::vector<QMatrix4x4> stowed = rest, deployed = rest;
     if (rc >= 0) { ch[size_t(rc)] = 0; stowed = frames(ch); ch[size_t(rc)] = 1; deployed = frames(ch); }
+    // Ports are where they work: every channel at its top (a refuelling boom lowered and extended), the pilot's controls aside
+    std::vector<double> chOut = model.defaults();
+    for (size_t k = 0; k < chOut.size() && k < def.channels.size(); ++k)
+        if (!def.channels[k].name.startsWith("control.")) chOut[k] = def.channels[k].max;
+    const std::vector<QMatrix4x4> working = frames(chOut);
 
     // Which nodes ride the gimbal (decoupled): the subtree under flight.gimbal_root
     std::map<QString, QString> parentOf;
@@ -220,12 +225,23 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
         }
         if (sp.contains("rejection_W")) s.radCapacity += num(sp, "rejection_W", 0);
         // Ports: a docking collar or refuelling point, facing the part's +Z from its "face" socket (or origin)
+        // (the face socket's own +Z if it is turned), measured with moving parts out
         if (sp.contains("port")) {
             Port pt;
             pt.id = ni.id.toStdString();
-            pt.type = sp.value("port").toString() == "fuel" ? Port::Type::Fuel : Port::Type::Dock;
-            pt.pos = socketPos("face", v3(M.map(QVector3D())));
-            pt.dir = normalized(v3(M.mapVector(QVector3D(0, 0, 1))));
+            const QString ty = sp.value("port").toString();
+            pt.type = ty == "fuel" ? Port::Type::Fuel : ty == "fuel-supply" ? Port::Type::FuelSupply : Port::Type::Dock;
+            if (ty != "fuel" && ty != "fuel-supply" && ty != "dock")
+                problems << QString("%1: part %2: unknown port \"%3\" (dock, fuel or fuel-supply)").arg(def.id, ni.part, ty);
+            const QMatrix4x4& W = working[i];
+            const Socket* face = part->socket("face");
+            const QMatrix4x4 F = face ? W * face->xf : W;
+            pt.pos = v3(F.map(QVector3D()));
+            pt.dir = normalized(v3(F.mapVector(QVector3D(0, 0, 1))));
+            if (pt.type == Port::Type::FuelSupply) {
+                pt.reach = num(sp, "reach_m", 15);
+                pt.rate = num(sp, "transfer_kg_s", 25);
+            }
             s.ports.push_back(pt);
         }
         // Hull: the part's exterior surfaces (radiators deployed), and the bounding sphere around everything

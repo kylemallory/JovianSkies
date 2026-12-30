@@ -460,7 +460,7 @@ void buildCarme(Out& out) {
         b.name = "Refuelling boom (outer tube)";
         b.category = "utility";
         b.description = "Hinged ventral boom. Swings down and telescopes aft to pass water to a ship holding station behind and below.";
-        b.specs.set("mass_kg", 400); b.specs.set("transfer_kg_s", 25);
+        b.specs.set("mass_kg", 400);
         b.add("Armor", gen::box(0.6f, 0.4f, 1.0f), T(0, 0, 0.3f));
         b.add("Dark", gen::cylinderZ(0.16f, 0.16f, 0.8f, 12, true), rotY(90));
         b.add("Pipe", gen::cylinderZ(0.16f, 0.16f, 6.0f, 12, false), T(0, 0, -3.0f));
@@ -472,12 +472,14 @@ void buildCarme(Out& out) {
         e.name = "Refuelling boom (extension and drogue)";
         e.category = "utility";
         e.attach = "boom.extension";
-        e.description = "Telescoping inner tube and the drogue the receiving ship docks its probe into.";
+        e.description = "Telescoping inner tube and the drogue. A 15 m line pays out from the drogue to the receiving ship's probe.";
         e.specs.set("mass_kg", 150);
+        e.specs.set("port", "fuel-supply"); e.specs.set("reach_m", 15); e.specs.set("transfer_kg_s", 25);
         e.add("Pipe", gen::cylinderZ(0.11f, 0.11f, 7.0f, 12, false));   // stays inside the outer tube at full extension
         e.add("Dark", gen::cylinderZ(0.45f, 0.13f, 0.6f, 16, false), T(0, 0, -3.75f));
         e.add("Copper", gen::torus(0.45f, 0.05f, 8, 32), T(0, 0, -4.05f));
         e.add("Accent", gen::torus(0.46f, 0.02f, 6, 32), T(0, 0, -4.1f));
+        e.socket("face", "fuel.drogue", {0, 0, -4.1f}, {0, 180, 0});   // the drogue's mouth, facing aft along the boom
         out.write(e);
     }
 

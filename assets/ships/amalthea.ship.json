@@ -224,7 +224,8 @@
     {"id": "display_left", "parent": "interior", "part": "cockpit/display-left", "pos": [ 0.4207, -0.2366, 0.638 ], "rot": [ 0, 8, 0 ], "visible": "interior"},
     {"id": "display_right", "parent": "interior", "part": "cockpit/display-right", "pos": [ -0.4207, -0.2366, 0.638 ], "rot": [ 0, -8, 0 ], "visible": "interior"},
     {"id": "bulkhead", "parent": "pod", "part": "cockpit/bulkhead-amalthea", "visible": "interior"},
-    {"id": "frames", "parent": "pod", "part": "cockpit/frames-amalthea", "visible": "interior"}
+    {"id": "frames", "parent": "pod", "part": "cockpit/frames-amalthea", "visible": "interior"},
+    {"id": "fuel_probe", "parent": "pod", "part": "fuel/probe", "pos": [ -0.5, 1.1, 1.8 ], "rot": [ -30, 0, 0 ]}
   ],
   "screens": [
     {"id": "cockpit.left", "display": 0, "size": [768, 480], "task": "systems"},

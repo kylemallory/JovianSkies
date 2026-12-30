@@ -180,7 +180,8 @@
     {"id": "display_right", "parent": "interior", "part": "cockpit/display-right", "pos": [ -0.4207, -0.2366, 0.638 ], "rot": [ 0, -8, 0 ], "visible": "interior"},
     {"id": "bulkhead", "parent": "cab", "part": "cockpit/bulkhead-himalia", "visible": "interior"},
     {"id": "frames", "parent": "cab", "part": "cockpit/frames-himalia", "visible": "interior"},
-    {"id": "shroud", "parent": "spine", "part": "himalia/barrel-shroud"}
+    {"id": "shroud", "parent": "spine", "part": "himalia/barrel-shroud"},
+    {"id": "fuel_probe", "parent": "spine", "part": "fuel/probe", "pos": [ -0.2, 0.5, 5.0 ], "rot": [ -30, 0, 0 ]}
   ],
   "screens": [
     {"id": "cockpit.left", "display": 0, "size": [768, 480], "task": "systems"},

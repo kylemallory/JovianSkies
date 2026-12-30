@@ -389,6 +389,36 @@ static void testCockpitView() {
     CHECK(near(CockpitRays::dir(90, 0), {1, 0, 0}));        // +x is left
 }
 
+// Refuelling ports (roadmap 2a): every flyable hull carries a fuel probe; the Carme's drogue is measured with the boom
+// lowered and extended (well below and aft of the truss, facing aft and down), with its line length and flow rate.
+static void testFuelPorts() {
+    Library lib;
+    CHECK(lib.load(SJ_ASSET_DIR));
+    for (const ShipModel* m : lib.ships()) {
+        if (!m->def->flyable) continue;
+        sj::ShipSpec s;
+        QStringList problems;
+        CHECK(buildShipSpec(lib, *m, s, problems));
+        int probes = 0;
+        for (const sj::Port& p : s.ports) probes += p.type == sj::Port::Type::Fuel;
+        if (probes != 1) std::printf("FAIL %s has %d fuel probes\n", qPrintable(m->def->id), probes);
+        CHECK(probes == 1);
+    }
+    const ShipModel* c = lib.ship("carme");
+    CHECK(c);
+    if (!c) return;
+    sj::ShipSpec s;
+    QStringList problems;
+    CHECK(buildShipSpec(lib, *c, s, problems));
+    const sj::Port* drogue = nullptr;
+    for (const sj::Port& p : s.ports) if (p.type == sj::Port::Type::FuelSupply) drogue = &p;
+    CHECK(drogue);
+    if (!drogue) return;
+    CHECK(drogue->pos.y < -7 && drogue->pos.z < -13);     // stowed it would sit up along the truss, near y -1
+    CHECK(drogue->dir.y < -0.3 && drogue->dir.z < -0.7);
+    CHECK(drogue->reach == 15 && drogue->rate == 25);
+}
+
 static void testShots() {
     QTemporaryDir tmp;
     auto put = [&](const QString& rel, const QByteArray& data) {
@@ -729,6 +759,7 @@ int main() {
     testScreens();
     testShots();
     testCockpitView();
+    testFuelPorts();
     testInterference();
     testEyeInCockpitFrame();
     testMetisSpecFromData();

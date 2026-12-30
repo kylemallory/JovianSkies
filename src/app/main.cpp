@@ -267,6 +267,18 @@ int main(int argc, char** argv) {
                 std::printf("             view from the seat: %d of the forward 180 deg clear at eye level (to %d left, %d right), %d at 20 deg up\n",
                             lv.forward, lv.left, lv.right, up.forward);
             }
+            {   // Docking collars and refuelling points: where, facing which way (a flyable ship needs a fuel probe to refuel)
+                bool probe = false;
+                for (const sj::Port& p : s.ports) {
+                    const char* ty = p.type == sj::Port::Type::Fuel ? "fuel probe" : p.type == sj::Port::Type::FuelSupply ? "fuel supply" : "dock";
+                    probe |= p.type == sj::Port::Type::Fuel;
+                    std::printf("             port %s (%s) at %.2f %.2f %.2f facing %.2f %.2f %.2f", p.id.c_str(), ty, p.pos.x, p.pos.y, p.pos.z, p.dir.x,
+                                p.dir.y, p.dir.z);
+                    if (p.type == sj::Port::Type::FuelSupply) std::printf(", %.0f m line, %.0f kg/s", p.reach, p.rate);
+                    std::printf("\n");
+                }
+                if (!probe) std::printf("             no fuel probe: this ship can't take on water\n");
+            }
             const std::vector<int> ammo(s.coilguns.muzzles.size(), s.coilguns.rounds);
             const sj::MassProps full = sj::massProps(s, s.propMax, 1.0, ammo), dry = sj::massProps(s, 0, 1.0, ammo);
             std::printf("             %.1f t full (%.1f t water), drive %.0f GW: %.1f g full, %.1f g dry; turns at up to %.0f deg/s\n",

@@ -411,7 +411,8 @@
         -13.4
       ],
       "mirror": "x"
-    }
+    },
+    {"id": "fuel_probe", "parent": "hull", "part": "fuel/probe", "pos": [ -1.0, 1.55, 17.7 ], "rot": [ -30, 0, 0 ]}
   ],
   "shots": [
     {"id": "nose", "name": "The nose", "from": {"yaw": 25, "pitch": 10, "dist": 16, "look": [0, 0, 12]}, "to": {"yaw": -25, "pitch": 8, "dist": 14, "look": [0, 0, 12]}, "seconds": 5},

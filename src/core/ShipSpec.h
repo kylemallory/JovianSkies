@@ -60,10 +60,12 @@ struct CoilgunSpec {         // body-fixed coilguns: the body swings onto the ai
 };
 
 struct Port {                // docking collars and refuelling points (roadmap item 2)
-    enum class Type { Dock, Fuel };
+    enum class Type { Dock, Fuel, FuelSupply };   // Fuel: a receiver's probe; FuelSupply: a boom's drogue or a hose
     std::string id;
     Type type = Type::Dock;
-    Vec3 pos, dir;                // body frame: the port face and its outward normal
+    Vec3 pos, dir;                // body frame, with moving parts deployed (a boom lowered): the port face and its outward normal
+    double reach = 0;             // FuelSupply: the line's length, m
+    double rate = 0;              // FuelSupply: kg/s of water
 };
 
 enum class ControlStyle { Gimbal, Fixed, Turret };
