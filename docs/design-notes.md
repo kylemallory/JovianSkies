@@ -4,6 +4,14 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: One resupply command, for every inventory (user)
+
+- **`resupply extend|retract|request [...]|give [...]|ack|nak`** is the whole interface, for the boom and for agreeing what moves (Kyle's suggestion). `toggle` was added so one key (L) can reach out and let go. `refuel` stays as the old name for `resupply toggle`.
+- **Everything that can be resupplied moves:** water (propellant), coilgun rounds and the pilot's oxygen now; more inventories join the same list as they appear. `request water 2000 rounds` asks for only the named items, each with an optional amount; `request` alone asks for everything. A new request on a line counts from what has already moved.
+- **Suppliers' oxygen isn't tracked:** a tanker carries far more than a pod's 2.5 kg, so it isn't on the wire. The receiver computes what flows (as it already did), so the request list needs no wire change.
+- **Until the booms land,** the line stands in for them: `extend` asks the nearest supplier for one, `retract` lets go.
+- **`give`, `ack` and `nak` answer another pilot.** They belong to ship-to-ship exchange (the milestone after 2b) and say so for now. Tankers and the depot give without asking.
+
 ### 2026-12-30: Refuelling 2b: telescoping booms that couple magnetically, and close-quarters flight aids (user)
 
 - **Why:** the first hand-flown refuels worked (Carme and depot, both full) but felt unlike what Kyle imagined: he wanted hardware, a boom and a coupling you fly into, not a drawn line that links after a 3 s hold. Corrections near the tanker were too coarse even on the RCS jets, and `match` (B) had to be held all the way in.

@@ -761,12 +761,14 @@ void GameWindow::updateAlerts(double dt) {
         const bool linked = fl.state == sj::FuelLink::State::Linked;
         if (fuelWasLinked_ && !linked) {
             using E = sj::FuelLink::End;
-            if (fl.ended == E::Full) say(VoiceLine::TanksFull, false, "Tanks full");
+            const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
+            if (fl.ended == E::Full && limited) toast("Resupply complete");
+            else if (fl.ended == E::Full) say(VoiceLine::TanksFull, false, "Tanks full");
             else if (fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "FUEL LINE BROKEN");
             else if (fl.ended == E::Empty) toast("The tanker is empty");
             const char* why = fl.ended == E::Full ? "full" : fl.ended == E::Empty ? "supplier empty" : fl.ended == E::Broke ? "line broke"
                             : fl.ended == E::Released ? "released" : "lost";
-            qInfo("refuel: ended (%s) after %.0f kg and %d rounds; propellant %.0f kg", why, fl.water, fl.rounds, s.prop);
+            qInfo("refuel: ended (%s) after %.0f kg, %d rounds and %.2f kg oxygen; propellant %.0f kg", why, fl.water, fl.rounds, fl.o2, s.prop);
         }
         fuelWasLinked_ = linked;
     }

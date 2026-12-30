@@ -221,6 +221,10 @@ public:
     // Refuelling (receiver side, our ship): the refuel key. Asks for a link to the nearest supplier, or ends ours.
     // Returns what happened, for a toast: "linking", "released", or why it can't ("no supplier in range", ...).
     std::string refuelToggle();
+    // Resupply ("resupply" command): ask the nearest supplier for a line carrying what's asked (on a line already: change
+    // the request, counting from now), and let it go. Return "linking", "updated", "released", or why not.
+    std::string resupplyRequest(const SupplyRequest& want);
+    std::string resupplyRelease();
     struct Supplier { int id = kNoTarget; int port = -1; double dist = 1e18; double stock = 0; int rounds = 0; };
     Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers and the depot; later players' Carmes)
     // A supplier as we see it: the host flies it (tankers), a guest mirrors it (a neutral remote with a supply port)
@@ -300,6 +304,7 @@ public:
     bool tankersEnabled = true;                // a tanker comes with each wave (if tankerHull is set)
     FuelLink fuel;                             // our ship's link, as receiver
     TetherSpec fuelLine;                       // its line (reach and rate from the supplier's port)
+    SupplyRequest fuelWant;                    // what that link is asked to carry (caps on the link's totals)
     int fuelEvents = 0;                        // counter: links made, for sound and the HUD (with fuel.ended for why one ended)
     Vec3 fuelForce;                            // the line's pull on us last step, N (a guest reports it to the host)
     struct RemotePull { int receiver, supplier, port; Vec3 force; double until; };   // force: on the supplier's port

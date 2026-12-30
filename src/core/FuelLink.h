@@ -6,9 +6,14 @@
 // speed is under the tolerance, held for linkHold seconds. Drifting out of tolerance restarts the count.
 // Linked: the line is slack up to its length; past it, it pulls both ports together like a damped spring. It breaks away
 // (safely: the valve closes) when stretched past breakStretch for breakHold seconds, so a late network packet can't
-// snap it, or at once past twice that. Water flows at the supplier's rate, and coilgun rounds one per roundEvery seconds.
+// snap it, or at once past twice that. Water flows at the supplier's rate, coilgun rounds one per roundEvery seconds, and
+// the pilot's oxygen at o2Rate (suppliers carry far more oxygen than a pod holds, so their stock isn't tracked).
+// What moves is everything the receiver can take, or only what it asked for (SupplyRequest, the "resupply request" command).
 
 #include "core/Math.h"
+
+#include <string>
+#include <vector>
 
 namespace sj {
 
@@ -23,7 +28,19 @@ struct TetherSpec {
     double strain = 1.5;         // m past its length: the "line strained" warning
     double rate = 25;            // kg/s of water
     double roundEvery = 4;       // s per coilgun round
+    double o2Rate = 0.05;        // kg/s of oxygen (a pod's 2.5 kg reserve in under a minute)
 };
+
+// What the receiver asked for: an amount of each item, or -1 for as much as it can take. Amounts count over the link.
+struct SupplyRequest {
+    double water = -1;           // kg
+    double o2 = -1;              // kg
+    int rounds = -1;             // coilgun rounds
+};
+// Words after "resupply request": items, each optionally followed by an amount ("water 2000 rounds"). Naming any item
+// asks for only the named ones; naming none asks for everything. Items: water (propellant), oxygen (o2), rounds (ammo,
+// coil). Returns an error, or "" when it parsed.
+std::string parseSupplyRequest(const std::vector<std::string>& words, SupplyRequest& out);
 
 struct PortState { Vec3 pos, vel; };   // a port's world position and velocity
 
@@ -44,6 +61,7 @@ struct FuelLink {
     double tension = 0;      // N, now
     double water = 0;        // kg moved over this link
     int rounds = 0;          // coilgun rounds moved
+    double o2 = 0;           // kg of oxygen moved
     double roundT = 0;       // s towards the next round
 
     bool active() const { return state == State::Linking || state == State::Linked; }
@@ -55,10 +73,12 @@ struct FuelNeeds {
     double stock = 0;        // kg the supplier can give
     int roundsRoom = 0;      // rounds the receiver's magazines can take
     int roundsStock = 0;     // rounds the supplier can give
+    double o2Room = 0;       // kg of oxygen the receiver's pod can take
 };
 struct FuelFlow {
     double water = 0;        // kg moved this step
     int rounds = 0;          // rounds moved this step
+    double o2 = 0;           // kg of oxygen moved this step
     Vec3 force;              // on the receiver's port, world, N (the supplier's gets -force)
     bool linkedNow = false, brokeNow = false;   // events this step
 };

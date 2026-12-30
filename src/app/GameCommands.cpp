@@ -31,7 +31,7 @@ bind W +thrust.forward; bind S +thrust.back; bind A +thrust.left; bind D +thrust
 bind LEFT +aim.left; bind RIGHT +aim.right; bind UP +aim.up; bind DOWN +aim.down; bind Q +roll.left; bind E +roll.right
 bind B +match; bind SPACE +fire; bind MOUSE1 +fire; bind C coilgun.fire; bind MOUSE2 coilgun.fire
 bind ALT +freelook; bind BACKSPACE +eject
-bind L refuel; bind T target.next; bind MOUSE4 target.reticule; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
+bind L "resupply toggle"; bind T target.next; bind MOUSE4 target.reticule; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
 bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
 bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
 bind F3 "display.cycle cockpit.left systems navigation"; bind F4 "display.cycle cockpit.right targeting navigation"
@@ -470,21 +470,51 @@ void GameWindow::registerCommands() {
             return QString();
         });
     }
-    // Refuelling (design note "Refuelling 2a"): ask the nearest tanker for a line, or let go of it
-    c.addCommand("refuel", "", "Ask the nearest tanker or depot for a fuel line (again to let go). It links after 3 s within reach and under 0.5 m/s.",
-                 [this](const QStringList&) {
-                     const std::string r = world_.refuelToggle();
-                     if (r.empty()) return QString();
-                     const auto sup = world_.nearestSupplier();
-                     if (r == "linking") {
-                         toast(QString("Fuel line asked for: close to %1 m, under 0.5 m/s").arg(world_.fuelLine.length, 0, 'f', 0));
-                         qInfo("refuel: asked supplier %d at %.0f m (%.0f kg and %d rounds to give)", sup.id, sup.dist, sup.stock, sup.rounds);
-                     } else if (r == "released") {
-                         toast("Fuel line released");
-                         qInfo("refuel: released after %.0f kg, %d rounds", world_.fuel.water, world_.fuel.rounds);
-                     } else toast("Can't refuel: " + QString::fromStdString(r));
-                     return QString::fromStdString(r);
+    // Resupply (design notes "Refuelling 2a", "Refuelling 2b" and "One resupply command"): one command for the boom and
+    // for agreeing what moves. Until the booms land, the line stands in for them: extend asks the nearest supplier for one,
+    // retract lets go. give, ack and nak answer another pilot, which comes with ship-to-ship exchange.
+    auto resupplyReport = [this](const std::string& r, const QString& what) {
+        if (r.empty()) return QString();
+        const auto sup = world_.nearestSupplier();
+        if (r == "linking") {
+            toast(QString("Resupply asked for%1: close to %2 m, under 0.5 m/s").arg(what).arg(world_.fuelLine.length, 0, 'f', 0));
+            qInfo("resupply: asked supplier %d at %.0f m for %s (%.0f kg and %d rounds to give)", sup.id, sup.dist,
+                  what.isEmpty() ? "everything" : qPrintable(what.mid(1)), sup.stock, sup.rounds);
+        } else if (r == "updated") {
+            toast("Resupply request changed" + what);
+            qInfo("resupply: request changed to %s", what.isEmpty() ? "everything" : qPrintable(what.mid(1)));
+        } else if (r == "released") {
+            toast("Resupply line released");
+            qInfo("resupply: released after %.0f kg, %d rounds, %.2f kg oxygen", world_.fuel.water, world_.fuel.rounds, world_.fuel.o2);
+        } else toast("Can't resupply: " + QString::fromStdString(r));
+        return QString::fromStdString(r);
+    };
+    c.addCommand("resupply", "extend|retract|toggle|request [item [amount]]...|give [item [amount]]...|ack|nak",
+                 "Resupply from a tanker, the depot or (later) any ship. extend reaches for the nearest supplier, retract lets go, "
+                 "toggle does whichever fits. request asks for items (water, oxygen, rounds), each with an optional amount; "
+                 "none named asks for everything. It links after 3 s within reach and under 0.5 m/s. give, ack and nak deal "
+                 "with another pilot (ship-to-ship exchange, not built yet).",
+                 [this, resupplyReport](const QStringList& a) {
+                     const QString verb = a.value(0).toLower();
+                     if (verb.isEmpty()) return QString("usage: resupply extend|retract|toggle|request [item [amount]]...|give ...|ack|nak");
+                     if (verb == "extend") return world_.fuel.active() ? QString("already out") : resupplyReport(world_.resupplyRequest(sj::SupplyRequest{}), QString());
+                     if (verb == "retract") return resupplyReport(world_.resupplyRelease(), QString());
+                     if (verb == "toggle") return world_.fuel.active() ? resupplyReport(world_.resupplyRelease(), QString())
+                                                                      : resupplyReport(world_.resupplyRequest(sj::SupplyRequest{}), QString());
+                     if (verb == "request") {
+                         std::vector<std::string> words;
+                         for (int i = 1; i < a.size(); ++i) words.push_back(a[i].toStdString());
+                         sj::SupplyRequest want;
+                         const std::string err = sj::parseSupplyRequest(words, want);
+                         if (!err.empty()) return QString("error: ") + QString::fromStdString(err);
+                         return resupplyReport(world_.resupplyRequest(want), words.empty() ? QString() : " " + a.mid(1).join(' '));
+                     }
+                     if (verb == "give" || verb == "ack" || verb == "nak")
+                         return QString("error: %1 answers another pilot: ship-to-ship exchange isn't built yet (tankers and the depot give without asking)").arg(verb);
+                     return QString("error: no such resupply action: %1").arg(verb);
                  }).flags = sj::cmd::Flight;
+    c.addCommand("refuel", "", "Old name for \"resupply toggle\".", [this](const QStringList&) {
+        return cmd_.execute("resupply toggle"); }).flags = sj::cmd::Flight;
     c.addCommand("refuel.tanker", "[metres] [depot]", "Testing, solo or host: a drone tanker (or with \"depot\", a depot) this far ahead (default 300 m), moving with us.",
                  [this](const QStringList& a) {
                      if (!world_.authority) return QString("error: only the host places tankers");
@@ -1043,6 +1073,7 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
             {"Target under the reticule", "target.reticule"}, {"Nearest target", "target.nearest"}, {"Nearest hostile", "target.nearest hostile"},
             {"Next hostile", "target.next hostile"}, {"Next friendly", "target.next friendly"}, {"Next neutral (tankers)", "target.next neutral"},
             {"Release target", "target.clear"}, {"Relative dampeners", "toggle ship.dampeners"},
+            {"Resupply: reach out / let go", "resupply toggle"}, {"Resupply: everything", "resupply request"},
             {"Thrust limit up", "inc ship.thrust_limit 5"}, {"Thrust limit down", "inc ship.thrust_limit -5"}, {"Lock gimbal forward", "toggle ship.gimbal_lock"},
             {"Radiators", "toggle ship.radiators"}, {"Velocity reference", "cycle view.ref"}, {"Cockpit / chase view", "toggle view.cockpit"},
             {"Zoom in", "view.zoom -5"}, {"Zoom out", "view.zoom 5"}, {"Exhaust velocity up", "inc ship.exhaust_kms 10"},

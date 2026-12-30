@@ -284,6 +284,56 @@ static void testTankerRefuel() {
     CHECK(w.refuelToggle() == "released" && w.fuel.ended == FuelLink::End::Released);
 }
 
+// Resupply requests: the words parse (items, amounts, errors); a line asked for 200 kg of water carries just that and no
+// rounds; the pod's oxygen tops up; changing the request on the line counts from what has already moved.
+static void testResupplyRequest() {
+    SupplyRequest r;
+    CHECK(parseSupplyRequest({}, r).empty() && r.water < 0 && r.o2 < 0 && r.rounds < 0);
+    CHECK(parseSupplyRequest({"water", "2000", "ammo"}, r).empty() && r.water == 2000 && r.rounds == -1 && r.o2 == 0);
+    CHECK(parseSupplyRequest({"O2"}, r).empty() && r.o2 == -1 && r.water == 0 && r.rounds == 0);
+    CHECK(parseSupplyRequest({"rounds", "3"}, r).empty() && r.rounds == 3 && r.water == 0);
+    CHECK(parseSupplyRequest({"beer"}, r).find("no such item") == 0);
+    CHECK(parseSupplyRequest({"water", "-5"}, r).find("amounts") == 0);
+
+    const ShipSpec& tank = testTanker();
+    const ShipSpec& recv = testReceiver();
+    QuietWorld w;
+    w.ship.setSpec(recv);
+    w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
+    w.tankerHull = &tank;
+    const Vec3 probe = w.ship.pointWorld(recv.ports[0].pos);
+    w.addTanker(probe + Vec3{0, 0, 10} - tank.ports[0].pos + Ship(tank).mp.com, w.ship.vel, {0, 0, 1});
+    w.ship.prop = recv.propMax - 1000;
+    w.ship.ammo[0] = recv.coilguns.rounds - 2;
+    w.ship.o2 = kO2Reserve - 0.5;
+    SupplyRequest want;
+    CHECK(parseSupplyRequest({"water", "200", "oxygen"}, want).empty());
+    const double prop0 = w.ship.prop;
+    CHECK(w.resupplyRequest(want) == "linking");
+    Controls c = holdAttitude(w.ship);
+    for (int i = 0; i < 240 * 40 && w.fuel.active(); ++i) w.step(1.0 / 240, c);
+    std::printf("  asked 200 kg and oxygen: took %.1f kg, %d rounds, %.3f kg oxygen; ended %d\n", w.fuel.water, w.fuel.rounds, w.fuel.o2, int(w.fuel.ended));
+    CHECK_NEAR(w.ship.prop - prop0, 200, 0.5);
+    CHECK(w.fuel.rounds == 0 && w.ship.ammo[0] == recv.coilguns.rounds - 2);
+    CHECK_NEAR(w.ship.o2, kO2Reserve, 1e-6);
+    CHECK(w.fuel.ended == FuelLink::End::Full);
+    // On a new line, everything; after some water, ask for 100 kg more: 100 kg on top of what has moved
+    CHECK(w.resupplyRequest(SupplyRequest{}) == "linking");
+    double moved = 0;
+    for (int i = 0; i < 240 * 30 && w.fuel.active(); ++i) {
+        w.step(1.0 / 240, c);
+        if (w.fuel.state == FuelLink::State::Linked && w.fuel.water > 50) { moved = w.fuel.water; break; }
+    }
+    CHECK(moved > 50);
+    SupplyRequest more;
+    CHECK(parseSupplyRequest({"water", "100"}, more).empty());
+    CHECK(w.resupplyRequest(more) == "updated");
+    for (int i = 0; i < 240 * 30 && w.fuel.active(); ++i) w.step(1.0 / 240, c);
+    std::printf("  then 100 kg more after %.1f kg: %.1f kg in all\n", moved, w.fuel.water);
+    CHECK_NEAR(w.fuel.water, moved + 100, 0.5);
+    CHECK(w.resupplyRelease() == "no line to let go");
+}
+
 // Targeting a tanker: it can be locked (but isn't a fight), and the rendezvous gives the closure, the closest approach
 // (checked against a brute-force search along the straight-line drift) and the drogue against our probe.
 static void testRendezvous() {
@@ -1926,6 +1976,7 @@ int main(int argc, char** argv) {
         {"testRendezvous", testRendezvous, Tier::Fast},
         {"testTargetSelection", testTargetSelection, Tier::Fast},
         {"testFlightAssistLogic", testFlightAssistLogic, Tier::Fast},
+        {"testResupplyRequest", testResupplyRequest, Tier::Fast},
         {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},
         {"testGuestRefuel", testGuestRefuel, Tier::Fast},
         {"testTankerStation", testTankerStation, Tier::Fast},

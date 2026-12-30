@@ -409,7 +409,24 @@ void World::remoteFuel(int receiver, int supplier, int supplierPort, const Vec3&
 }
 
 std::string World::refuelToggle() {
-    if (fuel.active()) { fuel.state = FuelLink::State::Idle; fuel.ended = FuelLink::End::Released; return "released"; }
+    if (fuel.active()) return resupplyRelease();
+    return resupplyRequest(SupplyRequest{});
+}
+
+std::string World::resupplyRelease() {
+    if (!fuel.active()) return "no line to let go";
+    fuel.state = FuelLink::State::Idle; fuel.ended = FuelLink::End::Released;
+    return "released";
+}
+
+std::string World::resupplyRequest(const SupplyRequest& want) {
+    if (fuel.active()) {   // a new request on the same line: amounts count from what has moved so far
+        fuelWant = want;
+        if (want.water >= 0) fuelWant.water += fuel.water;
+        if (want.o2 >= 0) fuelWant.o2 += fuel.o2;
+        if (want.rounds >= 0) fuelWant.rounds += fuel.rounds;
+        return "updated";
+    }
     if (!self.alive) return "";
     const int probe = fuelProbe(*ship.spec);
     if (probe < 0) return "this ship has no fuel probe";
@@ -425,6 +442,7 @@ std::string World::refuelToggle() {
     fuelLine = TetherSpec{};
     fuelLine.length = sp.reach;
     fuelLine.rate = sp.rate;
+    fuelWant = want;
     return "linking";
 }
 
@@ -446,11 +464,17 @@ void World::stepFuel(double dt) {
     n.stock = v.cargo;
     for (int a2 : ship.ammo) n.roundsRoom += std::max(0, me.coilguns.rounds - a2);
     n.roundsStock = v.rounds;
+    n.o2Room = std::max(0.0, kO2Reserve - ship.o2);
+    // Only what was asked for (the link's totals reset when it forms, so the caps count from there)
+    if (fuelWant.water >= 0) n.room = std::min(n.room, std::max(0.0, fuelWant.water - (fuel.state == FuelLink::State::Linked ? fuel.water : 0)));
+    if (fuelWant.o2 >= 0) n.o2Room = std::min(n.o2Room, std::max(0.0, fuelWant.o2 - (fuel.state == FuelLink::State::Linked ? fuel.o2 : 0)));
+    if (fuelWant.rounds >= 0) n.roundsRoom = std::min(n.roundsRoom, std::max(0, fuelWant.rounds - (fuel.state == FuelLink::State::Linked ? fuel.rounds : 0)));
     const FuelFlow f = stepFuelLink(fuel, fuelLine, a, b, n, dt);
     if (f.linkedNow) ++fuelEvents;
     ship.applyForce(f.force, rp.pos);
     fuelForce = f.force;
     ship.prop += f.water;
+    ship.o2 = std::min(kO2Reserve, ship.o2 + f.o2);
     int moved = 0;
     for (int k = 0; k < f.rounds && !ship.ammo.empty(); ++k) {
         auto low = std::min_element(ship.ammo.begin(), ship.ammo.end());

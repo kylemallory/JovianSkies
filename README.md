@@ -45,8 +45,10 @@ Keyboard and mouse. Press **F1** in the game for the controls and a legend of ev
   (`MWHEELUP`, `MWHEELDOWN`, and a second wheel's `MWHEELLEFT`, `MWHEELRIGHT`), with modifiers if you like (`CTRL+T`).
 - **Binding keys:** in the menu's Keys tab, pick an action and press what you want (a key, mouse button, wheel or
   combination), then confirm. In the console, `bind <command>` does the same; `bind <key> <command>` still works.
-- **Refuelling:** lock a tanker or the depot (`target.next neutral`), fly to its drogue (marked, with range and speed from
-  your probe), and press **L**. Hold within reach and under 0.5 m/s for 3 s and the line links.
+- **Resupply:** lock a tanker or the depot (`target.next neutral`), fly to its drogue (marked, with range and speed from
+  your probe), and press **L** (`resupply toggle`). Hold within reach and under 0.5 m/s for 3 s and the line links. It
+  carries water, coilgun rounds and oxygen; `resupply request water 2000 rounds` asks for only those (amounts optional),
+  and `resupply retract` lets go.
 - **Flying close:** **X** toggles relative dampeners: with a target locked you hold still against it, and thrust moves
   you relative to it. Within 500 m of a locked target, taps on the thrusters are fine nudges and longer holds ramp up to a
   gentle cap (`ship.proximity_assist`). The thrust limit (`ship.thrust_limit`, the second wheel or **[** **]**) shows on
