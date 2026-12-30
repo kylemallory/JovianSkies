@@ -47,7 +47,7 @@ struct JointInfo { QString name, type; Vec3 value, min, max; };
 
 struct PartModel {
     QString id, name, category, attach, description;
-    std::vector<std::pair<QString, double>> specs;
+    std::vector<std::pair<QString, Value>> specs;   // a number, a vector or text
     int budget = 0;                      // most triangles the whole part may have; 0: whatever the tolerances need
     double density = 1;                  // scales every surface's triangles, about in proportion: bodies' tolerances, turns' and lofts' sides
     double facet = 0;                    // 0: smooth, as drawn. 1: flat facets and chamfers

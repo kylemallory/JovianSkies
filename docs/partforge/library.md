@@ -55,6 +55,23 @@ About the Z axis. Radii are to the *corners* of the hull's section: `sides` says
 
 Materials: `TrimYellow TrimCyan TrimOrange RibDark HullPad WorkLight`.
 
+## `boom.forge`: the resupply boom
+
++Z runs along the boom. `k=1` is the tip hinge's size.
+
+| Component | What | Params |
+|---|---|---|
+| `hinge-fork` | the cheeks and hub, at the origin, with a collar behind (-Z) | `k` (1), `d` (78mm: hub to slab. More bends further: 100 degrees at 78, 105 or more at 94) |
+| `hinge-tongue` | the half that bends in it, with a collar ahead (+Z) | `k` (1), `d` (78mm) |
+| `hinge-collar` | a swivel collar | `k` (1), `d` (78mm) |
+| `ring` | one band of an eight-sided outside, with a flat on top | `r0`, `z0` to `r1`, `z1` (60mm, 0 to 60mm, 10mm), `sides` (8), `metal` (BoomDark) |
+| `lug` | a plate with a rounded end, about the origin; its square end is at z = -`to` | `r` (60mm), `half` (9mm: half its thickness), `to` (92mm), `metal` (BoomShell) |
+| `tube` | an eight-sided telescoping tube with a lit end | `r` (70mm), `bore` (61mm: the next tube), `z0` (0), `z1` (1m), `line` (12mm: its lit end), `metal` (BoomTube) |
+| `mount`, `head`, `last-tube` | the boom's own pieces | see the file |
+| `coupling` | the magnetic coupling | |
+
+Materials: `BoomShell BoomTube BoomDark BoomField BoomMagnet`.
+
 ## `weapons.forge`: finishes for guns
 
 `bar`: a straight bar along Z. Params: `z0` (0), `z1` (1m), `x`, `y` (0), `w`, `h` (20mm), `chamfer` (0), `metal` (GunDark).

@@ -1,0 +1,14 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/tip-tongue",
+  "name": "Boom tip hinge, tongue",
+  "category": "utility",
+  "description": "The tip hinge's tongue: bends in the fork and carries the coupling.",
+  "specs": {"mass_kg": 1},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "coupling", "type": "boom.coupling", "pos": [0, 0, 0.112]}
+  ]
+}
