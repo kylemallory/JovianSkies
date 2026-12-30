@@ -74,7 +74,7 @@ const ShipSpec* agreedHull(const HullId& h, QString& why, bool atHost) {
 void writeTime(QDataStream& s, double t) { s << qint64(std::llround(t * 1e6)); }
 double readTime(QDataStream& s) { qint64 us; s >> us; return us / 1e6; }
 void writeVis(QDataStream& s, const ShipVisual& v) {
-    s << quint8((v.burning ? 1 : 0) | (v.firing ? 2 : 0) | (v.coilAligning ? 4 : 0) | (v.boomOn ? 8 : 0))
+    s << quint8((v.burning ? 1 : 0) | (v.firing ? 2 : 0) | (v.coilAligning ? 4 : 0) | (v.boomOn ? 8 : 0) | (v.wantsResupply ? 16 : 0))
       << v.throttle << v.radExt << v.exhaustVel << v.convergeRange << v.boom;
     for (unsigned char c : v.rcs) s << quint8(c);
     if (v.boomOn) for (float c : v.boomCh) s << c;   // the resupply boom's pose
@@ -83,7 +83,7 @@ ShipVisual readVis(QDataStream& s) {
     ShipVisual v;
     quint8 f;
     s >> f >> v.throttle >> v.radExt >> v.exhaustVel >> v.convergeRange >> v.boom;
-    v.burning = f & 1; v.firing = f & 2; v.coilAligning = f & 4; v.boomOn = f & 8;
+    v.burning = f & 1; v.firing = f & 2; v.coilAligning = f & 4; v.boomOn = f & 8; v.wantsResupply = f & 16;
     for (unsigned char& c : v.rcs) { quint8 b; s >> b; c = b; }
     if (v.boomOn) for (float& c : v.boomCh) { s >> c; if (!std::isfinite(c)) c = 0; }
     return v;
@@ -652,6 +652,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         const ShipVisual vis = readVis(s);
         s >> alive >> faction >> life;
         const HullId hull = readHull(s);
+        qint32 focus = sj::kNoTarget;
+        s >> focus;
         quint8 fuelSt;
         qint32 fuelSup = -1; quint8 fuelPort = 0; float fuelWater = 0; quint16 fuelRounds = 0; Vec3 fuelF;
         s >> fuelSt;
@@ -708,6 +710,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         if (r->spec != hullSpec) qInfo("net: %s flies the %s", r->name.c_str(), hullSpec->name.c_str());
         r->spec = hullSpec;
         r->vis = vis;
+        r->focus = focus;
         r->faction = std::min<int>(faction, kFactionCount - 1);
         if (r->st.respawnIn > 1e8) {   // first state: in the game
             r->st.alive = true; r->st.respawnIn = 0; r->st.spawnedAt = w_.time;
@@ -1012,6 +1015,7 @@ void NetSession::sendShipState() {
     writeVis(s, w_.localVisual(convergeRange_));
     s << w_.self.alive << quint8(w_.localFaction) << quint32(w_.lives);
     writeHull(s, *me.spec);
+    s << qint32(w_.focusId);   // our target: a supplier we have targeted close by presents its boom
     {   // our fuel link: the host keeps the supplier's books and gives it the line's pull
         const sj::FuelLink& fl = w_.fuel;
         // 3: ended, with its final totals (what moved in the step it ended is otherwise never reported)

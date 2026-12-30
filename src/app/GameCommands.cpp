@@ -198,6 +198,8 @@ void GameWindow::registerCommands() {
     c.addString("cockpit.hold_controls", "Hold the cockpit stick and throttle at \"pitch roll yaw throttle\" (-1..1, throttle 0..1), "
                 "to check the hands at full deflection; empty: they move with what the flight computer commands.",
                 [this] { return heldControls_; }, [this](const QString& v) { heldControls_ = v.trimmed(); });
+    c.addString("ui.resupply_screen", "The cockpit screen that shows the resupply display while your boom is out (empty: none). "
+                "It goes back to its own display after.", [this] { return resupplyScreen_; }, [this](const QString& v) { resupplyScreen_ = v.trimmed(); }, A);
     c.addString("player.name", "Your name, as other pilots see it.", [this] { return QString::fromStdString(world_.localName); },
                 [this, changed](const QString& v) { world_.localName = v.trimmed().left(24).toStdString(); changed(); }, A | sj::cmd::Restart);
     c.addChoice("player.faction", "Your faction; same-faction pilots are allies (green).",
@@ -526,15 +528,16 @@ void GameWindow::registerCommands() {
                  }).flags = sj::cmd::Flight;
     c.addCommand("refuel", "", "Old name for \"resupply toggle\".", [this](const QStringList&) {
         return cmd_.execute("resupply toggle"); }).flags = sj::cmd::Flight;
-    c.addCommand("refuel.tanker", "[metres] [depot] [coupling [roll]]", "Testing, solo or host: a drone tanker (or with \"depot\", a depot) this far ahead (default 300 m), moving with us. "
-                 "With \"coupling\": placed so its coupling faces our boom's (out) this far ahead of it, turned roll degrees.",
+    c.addCommand("refuel.tanker", "[metres] [depot] [coupling [roll [tilt]]]", "Testing, solo or host: a drone tanker (or with \"depot\", a depot) this far ahead (default 300 m), moving with us. "
+                 "With \"coupling\": placed so its coupling faces our boom's (out) this far ahead of it, turned roll degrees and tilted tilt degrees.",
                  [this](const QStringList& a) {
                      if (!world_.authority) return QString("error: only the host places tankers");
                      if (a.contains("coupling")) {
                          const int ci = int(a.indexOf("coupling"));
                          const double d = a.isEmpty() || a[0] == "coupling" || a[0] == "depot" ? 2.0 : std::clamp(a[0].toDouble(), 0.2, 50.0);
-                         const int id = world_.addTankerAtCoupling(d, a.contains("depot"), a.value(ci + 1).toDouble());
+                         const int id = world_.addTankerAtCoupling(d, a.contains("depot"), a.value(ci + 1).toDouble(), a.value(ci + 2).toDouble());
                          if (id < 0) return QString("error: needs a boom on our hull and on the supplier");
+                         lockTarget(id);   // targeted, so its boom stays out
                          qInfo("refuel: %s %d placed, its coupling %.1f m from our boom's", a.contains("depot") ? "depot" : "tanker", id, d);
                          return QString("supplier %1, coupling %2 m ahead of ours").arg(id).arg(d, 0, 'f', 1);
                      }
@@ -543,6 +546,7 @@ void GameWindow::registerCommands() {
                      const sj::Vec3 fwd = world_.ship.bodyForward();
                      const int id = world_.addTanker(world_.ship.pos + fwd * d, world_.ship.vel, fwd, depot);
                      if (id < 0) return QString("error: no %1 hull (its ship file)").arg(depot ? "depot" : "tanker");
+                     lockTarget(id);
                      qInfo("refuel: %s %d placed %.0f m ahead", depot ? "depot" : "tanker", id, d);
                      return QString("%1 %2, %3 m ahead").arg(depot ? "depot" : "tanker").arg(id).arg(d, 0, 'f', 0);
                  });

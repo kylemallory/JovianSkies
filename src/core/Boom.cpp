@@ -32,7 +32,7 @@ BoomPose boomBlend(const BoomSpec& b, double f) {
 
 namespace {
 constexpr int kN = 5;               // solved: both hinges and the telescope (the roll is matched separately)
-constexpr double kAimWeight = 0.3;  // m of position worth a radian of the face's aim
+constexpr double kAimWeight = 1.0;  // m of position worth a radian of the face's aim (face to face matters as much as place)
 
 void residual(const BoomSpec& b, const BoomPose& ch, const Vec3& p, const Vec3& n, double e[6]) {
     const Frame f = boomFace(b, ch);
@@ -93,6 +93,27 @@ double boomRollError(const Quat& mine, const Quat& theirs) {
     return a;
 }
 
+double boomAimError(const Quat& mine, const Quat& theirs) {
+    return std::acos(std::clamp(-dot(mine.rotate({0, 0, 1}), theirs.rotate({0, 0, 1})), -1.0, 1.0)) / kDeg;
+}
+
+Frame boomMeeting(const Frame& mine, const Frame& theirs) {
+    const Vec3 a = mine.q.rotate({0, 0, 1}), b = theirs.q.rotate({0, 0, 1});
+    Vec3 z = a - b;
+    z = norm(z) > 1e-9 ? normalized(z) : a;
+    const Vec3 x = std::fabs(z.y) < 0.9 ? normalized(cross({0, 1, 0}, z)) : normalized(cross({1, 0, 0}, z));
+    return Frame{(mine.p + theirs.p) * 0.5, Quat::fromBasis(x, cross(z, x), z)};
+}
+
+double boomDeployed(const BoomSpec& b, const BoomPose& ch) {
+    double f = 1;
+    for (int k = 0; k < kBoomChannels; ++k) {
+        const double span = std::fabs(b.out[size_t(k)] - b.stowed[size_t(k)]);
+        if (span > 1e-9) f = std::min(f, 1 - std::fabs(ch[size_t(k)] - b.out[size_t(k)]) / span);
+    }
+    return std::clamp(f, 0.0, 1.0);
+}
+
 namespace {
 void moveToward(const BoomSpec& b, BoomPose& ch, const BoomPose& want, double dt, double factor) {
     for (int k = 0; k < kBoomChannels; ++k) {
@@ -102,6 +123,24 @@ void moveToward(const BoomSpec& b, BoomPose& ch, const BoomPose& want, double dt
 }
 }
 
+void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Frame* meet, double dt) {
+    s.out = wantOut;
+    if (!wantOut) s.presented = false;
+    s.reaching = wantOut && s.presented && meet;
+    BoomPose want = wantOut ? b.out : b.stowed;
+    if (s.reaching) {
+        want = s.ch;
+        boomSolve(b, want, meet->p, meet->q.rotate({0, 0, -1}));
+        want[kTipRoll] = s.ch[kTipRoll];   // the receiver turns its coupling to fit
+    }
+    moveToward(b, s.ch, want, dt, s.reaching ? kBoomFastFactor : 1);
+    if (wantOut && !s.presented) {
+        bool there = true;
+        for (int k = 0; k < kBoomChannels; ++k) there = there && std::fabs(s.ch[size_t(k)] - b.out[size_t(k)]) < (k == kExtension ? 0.005 : 0.5);
+        s.presented = there;
+    }
+}
+
 BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, double dt) {
     BoomEvents ev;
     const Frame me = boomFace(b, s.ch);
@@ -109,7 +148,8 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
     switch (s.phase) {
     case BoomState::Phase::Free:
         moveToward(b, s.ch, s.extended ? b.out : b.stowed, dt, 1);
-        if (s.extended && pt.valid && dist < kCaptureRange && norm(pt.relVel) < kCaptureSpeed) {
+        if (pt.valid) s.aimErr = boomAimError(me.q, pt.face.q);
+        if (s.extended && pt.valid && dist < kCaptureRange && norm(pt.relVel) < kCaptureSpeed && s.aimErr < kCaptureCone) {
             s.phase = BoomState::Phase::Capture;
             s.gap = dist;
             s.partner = pt.id; s.partnerPort = pt.port;
@@ -121,18 +161,26 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
     case BoomState::Phase::Locked: {
         if (!pt.valid || pt.id != s.partner || pt.port != s.partnerPort) { s.phase = BoomState::Phase::Recover; s.apart = 0; ev.lost = true; break; }
         if (s.phase == BoomState::Phase::Capture) s.gap = std::max(0.0, s.gap - kPullSpeed * dt);
-        const Vec3 n = pt.face.q.rotate({0, 0, 1});
+        // Both booms reach for the meeting (each turning half the difference); without one, ours goes to their face
+        const double gap = s.phase == BoomState::Phase::Locked ? 0.0 : s.gap;
         BoomPose want = s.ch;
-        boomSolve(b, want, pt.face.p + n * (s.phase == BoomState::Phase::Locked ? 0.0 : s.gap), n * -1.0);
+        if (pt.meetValid) {   // facing along the meeting's axis, to where their face is (theirs may fall short of the meeting)
+            const Vec3 axis = pt.meet.q.rotate({0, 0, 1});
+            boomSolve(b, want, pt.face.p - axis * gap, axis);
+        } else {
+            const Vec3 n = pt.face.q.rotate({0, 0, 1});
+            boomSolve(b, want, pt.face.p + n * gap, n * -1.0);
+        }
         s.rollErr = boomRollError(boomFace(b, want).q, pt.face.q);
         want[kTipRoll] = std::clamp(want[kTipRoll] + s.rollErr, b.lo[kTipRoll], b.hi[kTipRoll]);
         moveToward(b, s.ch, want, dt, kBoomFastFactor);
         const Frame f = boomFace(b, s.ch);
         const double d = norm(pt.face.p - f.p);
         s.rollErr = boomRollError(f.q, pt.face.q);
+        s.aimErr = boomAimError(f.q, pt.face.q);
         if (s.phase == BoomState::Phase::Capture) {
             if (d > kCaptureRange * 1.5) { s.phase = BoomState::Phase::Recover; s.apart = 0; ev.lost = true; break; }   // pulled out of the magnets' hold
-            if (s.gap <= kSnapGap && d < kSnapGap + 0.05 && std::fabs(s.rollErr) < kRollTolerance) { s.phase = BoomState::Phase::Locked; s.gap = 0; ev.locked = true; }
+            if (s.gap <= kSnapGap && d < kSnapGap + 0.05 && std::fabs(s.rollErr) < kRollTolerance && s.aimErr < kLockAim) { s.phase = BoomState::Phase::Locked; s.gap = 0; ev.locked = true; }
         } else s.strain = d;
         break;
     }

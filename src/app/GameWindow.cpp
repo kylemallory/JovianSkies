@@ -608,6 +608,22 @@ void GameWindow::updateAudio(double) {
 
 // Focus: a target the pilot locked (target.* commands) stays until it dies or is released. Otherwise the hostile nearest
 // the aim (within 15 degrees); otherwise keep the current one while it lives, else the nearest hostile.
+void GameWindow::updateResupplyScreen() {
+    // Shown while our boom is out or coupled (or, with a probe, a line asked for); the screen gets its own task back after.
+    // A direct swap, not display.assign: it isn't the player's layout, so it is never saved.
+    const bool want = world_.self.alive && world_.wantsResupply() && !resupplyScreen_.isEmpty();
+    auto find = [this](const QString& id) -> ScreenSurface* {
+        for (ScreenSurface& sc : surfaces_.screens()) if (sc.def.id == id) return &sc;
+        return nullptr;
+    };
+    if (!resupplyOn_.isEmpty() && (!want || resupplyOn_ != resupplyScreen_)) {
+        if (ScreenSurface* sc = find(resupplyOn_); sc && sc->task == "resupply") sc->task = resupplySaved_;
+        resupplyOn_.clear();
+    }
+    if (want && resupplyOn_.isEmpty())
+        if (ScreenSurface* sc = find(resupplyScreen_); sc && sc->task != "resupply") { resupplySaved_ = sc->task; sc->task = "resupply"; resupplyOn_ = resupplyScreen_; }
+}
+
 void GameWindow::lockTarget(int id) {
     if (id == sj::kNoTarget) return;
     world_.focusId = id;
@@ -1239,6 +1255,7 @@ void GameWindow::paintGL() {
         return;
     }
     updateFocus();
+    updateResupplyScreen();
     processEvents();
     updateAlerts(dt);
     updateAudio(dt);

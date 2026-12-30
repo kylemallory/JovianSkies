@@ -62,6 +62,27 @@ inline constexpr double kRecoverTime = 3.0;     // ...for this long, and a free 
 inline constexpr double kBoomTurnRate = 30;     // deg/s, free
 inline constexpr double kBoomExtendRate = 0.25; // per s, free (0..1)
 inline constexpr double kBoomFastFactor = 6;    // captured or locked, the hinges follow the coupling this much faster
+inline constexpr double kCaptureCone = 25;      // deg off face to face: further off and the magnets don't take hold
+inline constexpr double kLockAim = 2;           // deg: the couplings lock only this near face to face
+inline constexpr double kCooperateRange = 3;    // m: a supplier's boom reaches to meet a receiving coupling this close to it
+inline constexpr double kPresentRange = 75;     // m: a supplier's boom comes out for a pilot this close who has it targeted
+
+double boomAimError(const Quat& mine, const Quat& theirs);   // deg between our face's +Z and their face's -Z (0: face to face)
+// Where two couplings meet, from both booms' out faces in one frame: halfway between them, its +Z on the line both share
+// (the first one's facing). Each boom turns half the difference, so neither has to bend the whole way.
+Frame boomMeeting(const Frame& mine, const Frame& theirs);
+
+// A supplier's boom (tankers, the depot): stowed until a pilot wants it, then out and held there, reaching to meet a
+// receiving coupling once one comes close.
+struct SupplierBoom {
+    BoomPose ch{};
+    bool out = false;           // wanted out (coming out or out)
+    bool presented = false;     // has reached its out pose: it can be coupled (stays so while it reaches to meet one)
+    bool reaching = false;      // moving to meet a coupling
+};
+// meet: the meeting in the supplier's body frame (its face goes to meet.p, facing meet's -Z); null: hold the out pose.
+void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Frame* meet, double dt);
+double boomDeployed(const BoomSpec& b, const BoomPose& ch);   // 0 stowed .. 1 out
 
 struct BoomState {
     enum class Phase { Free, Capture, Locked, Recover };
@@ -72,6 +93,7 @@ struct BoomState {
     double apart = 0;            // s more than kRecoverApart from the partner (Recover)
     double strain = 0;           // m the face falls short of the partner's (Locked: the line takes the rest)
     double rollErr = 0;          // deg
+    double aimErr = 0;           // deg off face to face (the nearest supplier coupling, or the partner's)
     int partner = -1, partnerPort = -1;
 };
 
@@ -81,6 +103,8 @@ struct BoomPartner {
     int id = -1, port = -1;
     Frame face;
     Vec3 relVel;                 // its face's velocity less ours, m/s
+    bool meetValid = false;      // both booms reach for this meeting (boomMeeting of the two out faces), our body frame
+    Frame meet;
 };
 struct BoomEvents { bool captured = false, locked = false, lost = false; };
 

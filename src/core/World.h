@@ -97,6 +97,7 @@ struct ShipVisual {
     float boom = 0;                        // a tanker's refuelling boom: 0 stowed, 1 lowered and extended
     bool boomOn = false;                   // a pilot's resupply boom, posed by boomCh (else a tanker's by boom)
     std::array<float, kBoomChannels> boomCh{};
+    bool wantsResupply = false;            // its pilot has the boom out (or, with a probe, asked for a line): suppliers present theirs
 };
 
 struct RemoteShip {
@@ -113,6 +114,7 @@ struct RemoteShip {
     double at = -1;                              // the game time pos refers to (a guest's mirrors; -1: now)
     double cargo = 0;                            // a supplier's water to give, kg, and rounds (tankers; from the host)
     int rounds = 0;
+    int focus = kNoTarget;                       // a guest pilot's target, as it reports it (host: suppliers present their booms)
 };
 
 // AI pilot state for one drone (host only).
@@ -137,7 +139,12 @@ inline constexpr double kTankerStandoff = 12500;    // m beyond the drone zone's
 // The depot is kept in the same list: a station that never moves under its own power, its 50 m hose always ready.
 inline constexpr int kDepotRounds = 200;
 inline constexpr double kDepotOut = 11000;          // m from the first zone on the pilots' side (near where they respawn)
-struct Tanker { int id; Ship ship; int rounds = kTankerRounds; double boom = 0; double burn = 0; bool depot = false; };
+struct Tanker {
+    int id; Ship ship; int rounds = kTankerRounds;
+    SupplierBoom boom;          // stowed until a pilot inside kPresentRange targets it (or is coupled to it)
+    double burn = 0; bool depot = false;
+    double deployed() const;    // 0 stowed .. 1 presented
+};
 
 // Jupiter's atmosphere acting on a ship this step (telemetry for the HUD and the ship bus).
 struct Atmosphere {
@@ -222,7 +229,7 @@ public:
     int addTanker(const Vec3& pos, const Vec3& vel, const Vec3& look, bool depot = false);
     // Testing and staging: a tanker (or depot) placed so its presented coupling faces our boom's, out, d metres ahead of it,
     // turned rollDeg off a petal match, moving with us. Needs a boom. Returns its id, or -1.
-    int addTankerAtCoupling(double d, bool depot, double rollDeg);
+    int addTankerAtCoupling(double d, bool depot, double rollDeg, double tiltDeg = 0);   // tilt: about our coupling's X
     // Refuelling (receiver side, our ship): the refuel key. Asks for a link to the nearest supplier, or ends ours.
     // Returns what happened, for a toast: "linking", "released", or why it can't ("no supplier in range", ...).
     std::string refuelToggle();
@@ -260,6 +267,11 @@ public:
         bool presented() const { return boom >= 0.99; }
     };
     bool supplierView(int id, SupplierView& v) const;
+    // Host: whether a supplier's boom is wanted out (a pilot inside kPresentRange has it targeted, or is coupled), and the
+    // meeting its boom reaches for (its body frame), if a receiving coupling is within kCooperateRange of it.
+    bool supplierWanted(const Tanker& t, bool linked) const;
+    bool wantsResupply() const;   // ours: the boom out (or a line asked for with a probe)
+    bool supplierMeeting(const Tanker& t, Frame& meet) const;
     // Host: a guest's fuel link, as its pilot reports it: the line's pull on that pilot (the supplier takes the
     // opposite until the next report) and what moved since the last one, taken from the supplier's stock
     void remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, double water, int rounds);

@@ -1761,7 +1761,7 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
             World::SupplierView sv;
             lines << QString("RESUPPLY LINE — %1").arg(who);
             cols.push_back(kHud);
-            if (w.supplierView(fl.supplier, sv) && sv.boom < 0.99) { lines << "boom coming down"; cols.push_back(kHudSub); }
+            if (w.supplierView(fl.supplier, sv) && sv.boom < 0.99) { lines << "boom coming out"; cols.push_back(kHudSub); }
             else {
                 lines << QString("RANGE %1 m / %2    REL %3 m/s / %4").arg(fmt(range, range < 100 ? 1 : 0), fmt(w.fuelLine.length, 0), fmt(rel, 2), fmt(w.fuelLine.speedTol, 1));
                 cols.push_back(inR && inV ? kHud : kAmber);
@@ -2703,6 +2703,113 @@ void taskShip(QPainter& p, const QSizeF& a, const HudContext& c) {
     if (c.shaped) { p.setPen(kCy); p.drawText(QRectF(x0, bot + 38, lw - 16, 14), Qt::AlignCenter, "FINE"); }
 }
 
+// RESUPPLY: a scope looking down our coupling's axis, and the numbers that matter for mating it. The partner coupling is the
+// ring (where it is across our axis, rings at 0.1, 1, 5 and 20 m), the cross is how far its face is turned from ours (the
+// dashed circle is the magnets' 25 degrees), and the three ticks on the ring are its petals against ours (at the top).
+// Both centred, ticks lined up: mated.
+void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    const World& w = *c.world;
+    const World::Rendezvous z = w.rendezvous();
+    const bool boomHull = w.hasBoom();
+    const BoomPartner pt = boomHull ? w.boomPartner() : BoomPartner{};
+    using P = BoomState::Phase;
+    const P ph = w.boom.phase;
+    const QString state = !boomHull ? QString("PROBE") : ph == P::Locked ? QString("LOCKED") : ph == P::Capture ? QString("MAGNETS")
+                        : ph == P::Recover ? QString("BROKEN AWAY") : w.boom.extended ? QString("BOOM OUT") : QString("BOOM STOWED");
+    const int lv = ph == P::Recover ? 1 : 0;
+    panelBase(p, a, lv);
+    panelHeader(p, a, "RESUPPLY", "COUPLING // " + state, lv);
+    if (!w.self.alive) return;
+    // The scope
+    const QPointF o(136, 186);
+    const double R = 122;
+    auto radial = [&](double m) { return R * std::log10(1 + m / 0.1) / std::log10(1 + 20 / 0.1); };
+    p.setBrush(Qt::NoBrush);
+    for (double m : {0.1, 1.0, 5.0, 20.0}) {
+        p.setPen(QPen(m == 1.0 ? kEdgeHi : kEdge, m == 1.0 ? 1.6 : 1));
+        const double r = radial(m);
+        p.drawEllipse(o, r, r);
+        p.setFont(mono(9)); p.setPen(kSub);
+        p.drawText(QPointF(o.x() + r * 0.72 + 2, o.y() - r * 0.72 - 2), m < 1 ? QString("0.1") : QString::number(int(m)));
+    }
+    p.setPen(QPen(kEdge, 1));
+    p.drawLine(QPointF(o.x() - R, o.y()), QPointF(o.x() + R, o.y()));
+    p.drawLine(QPointF(o.x(), o.y() - R), QPointF(o.x(), o.y() + R));
+    const double coneR = R * 0.55;   // the cross's scale: 25 deg here
+    p.setPen(QPen(alpha(kCy, 120), 1, Qt::DashLine)); p.drawEllipse(o, coneR, coneR);
+    // Our petals: three ticks round the centre (one at the top)
+    p.setPen(QPen(kWh, 2));
+    for (int k = 0; k < 3; ++k) { const double t = (90 + 120 * k) * kDeg; p.drawLine(o + QPointF(std::cos(t), -std::sin(t)) * 10, o + QPointF(std::cos(t), -std::sin(t)) * 18); }
+    if (!boomHull) {
+        std::vector<Row> rs;
+        p.setFont(mono(12)); p.setPen(kLbl);
+        p.drawText(QRectF(272, 56, a.width() - 282, 60), Qt::AlignLeft | Qt::TextWordWrap, "No boom on this hull: [L] asks the supplier for a line.");
+        if (z.supplier) {
+            chip(p, QRectF(272, 120, a.width() - 282, 40), "DROGUE", fmtDist(z.probeDist) + "  " + fmt(z.probeRel, 2) + " m/s", z.probeRel > 0.5 ? 1 : 0);
+        }
+        return;
+    }
+    const Frame me = boomFace(w.ship.spec->boom, w.boom.ch);
+    if (pt.valid) {
+        const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // their face in our face's frame: +Z ahead
+        const Vec3 v = me.q.conj().rotate(pt.relVel);
+        const Vec3 tz = me.q.conj().rotate(pt.face.q.rotate({0, 0, 1}));   // their facing: mated, it is our -Z
+        const double lat = std::hypot(rel.x, rel.y), dist = norm(rel);
+        const bool near = dist < 25;
+        // Their ring, across our axis (screen x = our face's +X, up = +Y)
+        const QPointF at = o + (lat > 1e-6 ? QPointF(rel.x, -rel.y) / lat * radial(lat) : QPointF());
+        const QColor rc = ph == P::Locked ? kCy : dist < kCaptureRange ? kWh : kAm;
+        if (near) {
+            p.setPen(QPen(rc, 2.2)); p.setBrush(Qt::NoBrush);
+            p.drawEllipse(at, 14, 14);
+            // Their petals, against ours (their X seen from our face, mirrored as it faces us)
+            const Vec3 tx = me.q.conj().rotate(pt.face.q.rotate({1, 0, 0}));
+            const double roll0 = std::atan2(-tx.y, -tx.x);
+            p.setPen(QPen(rc, 2));
+            for (int k = 0; k < 3; ++k) { const double t = roll0 + (90 + 120 * k) * kDeg; p.drawLine(at + QPointF(std::cos(t), -std::sin(t)) * 15, at + QPointF(std::cos(t), -std::sin(t)) * 22); }
+            // How far their face is turned from ours
+            const double tilt = std::acos(std::clamp(-tz.z, -1.0, 1.0)) / kDeg, th = std::hypot(tz.x, tz.y);
+            const QPointF cx = o + (th > 1e-6 ? QPointF(-tz.x, tz.y) / th : QPointF()) * std::min(R, coneR * tilt / kCaptureCone);
+            const QColor tc = tilt < kLockAim ? kCy : tilt < kCaptureCone ? kWh : kAm;
+            p.setPen(QPen(tc, 2.2));
+            p.drawLine(cx - QPointF(8, 8), cx + QPointF(8, 8)); p.drawLine(cx - QPointF(-8, 8), cx + QPointF(-8, 8));
+        } else {
+            p.setFont(mono(12)); p.setPen(kSub);
+            p.drawText(QRectF(o.x() - R, o.y() + R - 20, 2 * R, 18), Qt::AlignCenter, "partner beyond 25 m");
+        }
+        const double closing = -v.z;
+        const double aim = w.boom.aimErr;
+        const double roll = ph == P::Free ? boomRollError(me.q, pt.face.q) : w.boom.rollErr;
+        const double x0 = 272, cw = (a.width() - x0 - 10 - 8) / 2;
+        chip(p, QRectF(x0, 52, cw, 40), "RANGE  / 1.0 m", dist < 10 ? fmt(dist, 2) + " m" : fmtDist(dist), dist < kCaptureRange ? 0 : 1);
+        chip(p, QRectF(x0 + cw + 8, 52, cw, 40), "CLOSING / 0.5", fmt(closing, 2) + " m/s", norm(pt.relVel) < kCaptureSpeed ? 0 : 1);
+        chip(p, QRectF(x0, 98, cw, 40), "ACROSS", fmt(lat, 2) + " m", 0);
+        chip(p, QRectF(x0 + cw + 8, 98, cw, 40), "ANGLE  / 25°", fmt(aim, 1) + "°", aim < kCaptureCone ? 0 : 1);
+        chip(p, QRectF(x0, 144, cw, 40), "ROLL  (magnets fix it)", fmt(roll, 1) + "°", 0);
+        QString st;
+        int sl = 0;
+        if (ph == P::Capture) st = "GAP " + fmt(w.boom.gap, 2) + " m";
+        else if (ph == P::Locked) { st = "STRAIN " + fmt(w.boom.strain, 2) + " / 0.4"; sl = w.boom.strain > 0.25 ? 1 : 0; }
+        else st = pt.meetValid ? "BOTH REACHING" : dist < kCooperateRange ? "TURN TO FACE IT" : "CLOSE IN";
+        chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
+        p.setFont(mono(11)); p.setPen(kLbl);
+        const QString hint = ph == P::Locked ? "Locked. [L] lets go."
+                           : ph == P::Capture ? "Hold steady: the magnets pull it in and turn it to fit."
+                           : "Put the ring and the cross in the middle, then close under 0.5 m/s.";
+        p.drawText(QRectF(x0, 194, a.width() - x0 - 10, 60), Qt::AlignLeft | Qt::TextWordWrap, hint);
+    } else {
+        p.setFont(mono(12)); p.setPen(kLbl);
+        QString msg;
+        if (!z.valid || !z.supplier) msg = "Target a tanker or the depot (T).";
+        else if (!w.boom.extended) msg = "Extend the boom [L]: inside 75 m the supplier puts its own out.";
+        else if (z.range > kPresentRange) msg = QString("Close to %1 m: its boom comes out inside 75 m.").arg(fmtDist(z.range));
+        else msg = QString("Its boom is coming out (%1%).").arg(fmt(100 * z.boom, 0));
+        p.drawText(QRectF(272, 56, a.width() - 282, 120), Qt::AlignLeft | Qt::TextWordWrap, msg);
+        if (z.valid && z.supplier) chip(p, QRectF(272, 180, a.width() - 282, 40), "SUPPLIER", fmtDist(z.range) + "  " + fmt(z.relSpeed, 2) + " m/s", 0);
+    }
+}
+
 // NAVIGATION cruising: the orbit drawn about its body (heights stretched so they show), and the numbers beside it
 void navCruise(QPainter& p, const QSizeF& a, const HudContext& c) {
     using namespace sty;
@@ -2867,7 +2974,7 @@ void navRendezvous(QPainter& p, const QSizeF& a, const HudContext& c) {
     };
     World::SupplierView v;
     if (z.supplier) {
-        if (z.boom < 0.99) row("BOOM", z.range < 1000 ? QString("DEPLOYING %1%").arg(fmt(100 * z.boom, 0)) : QString("STOWED — deploys inside 1 km"), kAm);
+        if (z.boom < 0.99) row("BOOM", z.boom > 0.005 ? QString("DEPLOYING %1%").arg(fmt(100 * z.boom, 0)) : QString("STOWED — comes out inside %1 m").arg(int(kPresentRange)), kAm);
         else {
             const QColor ok(110, 235, 140);
             if (w.hasBoom()) {   // couplings: within 1 m and under 0.5 m/s the magnets take hold
@@ -3027,6 +3134,7 @@ const std::vector<DisplayTask>& displayTasks() {
         {"status.brief", "Ammunition, propellant, heat and radiators in four large cells (cockpit strip).", {640, 120}, true, taskStatusBrief},
         {"status", "Status strip: what the ship is doing, a master caution lamp, recent notices, and heat, hull, propellant, dose, oxygen and coilgun tiles.", {1024, 192}, true, taskStatus, true},
         {"status.list", "Status console as text: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatusList},
+        {"resupply", "Resupply: a scope down the coupling's axis (where the partner coupling is, how far it is turned, its petals), range, closing speed and the magnets.", {512, 320}, true, taskResupply, true},
         {"burn.preview", "The next burn: your path now and after it, and what it changes.", {512, 320}, false, taskBurnPreview},
     };
     return tasks;

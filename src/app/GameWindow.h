@@ -97,6 +97,8 @@ private:
     void updateHeadMotion(double dt);
     void updateFocus();
     void lockTarget(int id);
+    void updateResupplyScreen();   // the resupply display on ui.resupply_screen while resupplying, the screen's own task after
+    QString resupplyScreen_ = "cockpit.right", resupplySaved_, resupplyOn_;
     void processEvents();
     void updateAlerts(double dt);
     void toast(const QString& text, double seconds = 4.0);

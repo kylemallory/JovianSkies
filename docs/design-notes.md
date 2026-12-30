@@ -4,6 +4,20 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Couplings meet face to face; suppliers come out on request (boom, second cut)
+
+Kyle flew the first cut: the couplings locked crossed at 90 degrees, the depot's boom never moved to help, and judging the coupling in 3D on a flat screen was hard.
+
+- **Face to face is required.** The magnets take hold only within 25 degrees of face to face; the couplings lock only within 2 degrees (with the 0.1 m gap and the roll true).
+- **Both booms reach.** Within 3 m, both booms turn toward one meeting worked out from both out poses (halfway between, on the line both share), each taking half the turn. Ours aims at where their face actually is, so it covers whatever theirs can't reach.
+- **When a supplier's boom comes out (Kyle):**
+  - A piloted ship's boom moves only when its pilot says so. Giving from a piloted ship is still parked (`resupply give`).
+  - An unmanned supplier (tanker, depot) puts its boom out only for a pilot within 75 m who has it targeted and whose own boom is out. A probe hull asking for a line counts as out. All pilots are friends or neutrals to a supplier, and drones never target one.
+  - Extending ours asks for theirs; stowing ours (or letting go) tells it we're done, and it stows.
+  - Coupled, it stays out until the link ends.
+- **A resupply display** (`resupply`) shows a scope down our coupling's axis: where their coupling is across it, how far its face is turned, its petals against ours, and range, closing speed and the magnets' state. It replaces the right-hand screen while our boom is out (`ui.resupply_screen`), and that screen gets its own display back after.
+- **Later, maybe:** move the Metis's boom nearer the pilot, in line with the forward view (Kyle's first thought); the display comes first.
+
 ### 2026-12-30: The boom as built (refuelling 2b, first cut)
 
 - **The core copies the boom's joint chain from the assembly,** so its coupling is exactly where the mesh draws it; a damped least-squares solver aims it from where it is (so a swivel near straight never spins).
