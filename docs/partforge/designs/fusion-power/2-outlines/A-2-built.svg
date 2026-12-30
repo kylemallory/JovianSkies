@@ -1,6 +1,7 @@
 <!-- title: Drums: built up -->
 <!-- scale: 30 -->
-<!-- text: Four or five cores in 3.9 m of length, 3.8 m across: the smallest. -->
+<!-- text: Three cores in 3.9 m of length, 3.8 m across: the smallest. -->
+<!-- minus: five cores need a wider junction: 4.8 m across -->
 <!-- ship: short, broad or saucer-like hulls -->
 <path d="M118 116L22 68M118 164L22 212" stroke="#4d555e" stroke-width="3" fill="none"/>
 <rect class="solid" x="115.5" y="113" width="5" height="54"/>
