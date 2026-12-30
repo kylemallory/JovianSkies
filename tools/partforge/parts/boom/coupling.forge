@@ -1,25 +1,25 @@
-# The tip of every resupply boom: the pivot's cross and fork, and the magnetic coupling. One coupling design for all: the three
+# The tip of every resupply boom: the pivot's cross and outer loop, and the magnetic coupling. One coupling design for all: the three
 # parts differ only in what they supply and in the figures of the boom they end.
 import "../lib/boom.forge"
 
 part "boom/tip-cross" {
   name "Boom tip pivot"; category utility
   attach "boom.tip"
-  description "The tip pivot's cross: turns about Y in the last tube's fork."
+  description "The tip pivot's cross: turns about Y on the last tube's swivel."
   spec mass_kg=1
-  use cross s=0.7
+  use cross
 }
 part "boom/tip-fork" {
   name "Boom tip fork"; category utility
-  description "The tip pivot's outer fork: turns about X, and carries the coupling."
+  description "The tip pivot's outer loop: turns about X, and carries the coupling."
   spec mass_kg=2
   use tip-fork
-  socket coupling type="boom.coupling" at=(0, 0, 0.11m)
+  socket coupling type="boom.coupling" at=(0, 0, 0.165m)
 }
 component coupling-part {
   category utility
   attach "boom.coupling"
-  spec mass_kg=10 tip_pivot_to_face_m=0.185 base_limit_deg=45 tip_limit_deg=60
+  spec mass_kg=10 tip_pivot_to_face_m=0.24 base_limit_deg=45 tip_limit_deg=60
   use coupling
   socket face type="fuel" at=(0, 0, 75mm)
 }
@@ -27,17 +27,17 @@ part "boom/fighter-coupling" {
   name "Magnetic coupling"
   description "Mates with any other coupling, face to face. The receiving end."
   use coupling-part
-  spec port="fuel" boom_min_m=1.55 boom_max_m=5.0 base_pivot=(0, 0.2, 0.22)
+  spec port="fuel" boom_min_m=1.66 boom_max_m=5.0 base_pivot=(0, 0.2, 0.24)
 }
 part "boom/supplier-coupling" {
   name "Magnetic coupling, tanker"
   description "Mates with any other coupling, face to face. Gives 25 kg/s."
   use coupling-part
-  spec port="fuel-supply" reach_m=20 transfer_kg_s=25 boom_min_m=5.1 boom_max_m=20 base_pivot=(0, 0.36, 0.506)
+  spec port="fuel-supply" reach_m=20 transfer_kg_s=25 boom_min_m=5.15 boom_max_m=20 base_pivot=(0, 0.36, 0.5)
 }
 part "boom/supplier-coupling-depot" {
   name "Magnetic coupling, depot"
   description "Mates with any other coupling, face to face. Gives 40 kg/s."
   use coupling-part
-  spec port="fuel-supply" reach_m=20 transfer_kg_s=40 boom_min_m=5.1 boom_max_m=20 base_pivot=(0, 0.36, 0.506)
+  spec port="fuel-supply" reach_m=20 transfer_kg_s=40 boom_min_m=5.15 boom_max_m=20 base_pivot=(0, 0.36, 0.5)
 }

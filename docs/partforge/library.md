@@ -57,12 +57,13 @@ Materials: `TrimYellow TrimCyan TrimOrange RibDark HullPad WorkLight`.
 
 ## `boom.forge`: the resupply boom
 
-+Z runs along the boom. Each pivot is a `cross` between two `fork`s, with both axes through the origin. `s=1` is the fighter's size.
++Z runs along the boom. The supply line is the hinge: each pivot is a `cross` between two `loop`s of pipe, with both axes through the origin. `k=1` is the tip's size, a 50 mm bore.
 
 | Component | What | Params |
 |---|---|---|
-| `fork` | two prongs above and below the pivot. Turn it `(0, 180, 90)` for the other half | `s` (1), `back` (s x 115mm) |
-| `cross` | the pivot's cross | `s` (1) |
+| `loop` | pipe from the yaw swivel round to the axis behind the pivot. Turn it `(0, 180, 90)` for the other half | `k` (1), `tail` (17mm: straight pipe at its end) |
+| `cross` | the elbow between the two swivels | `k` (1) |
+| `swivel` | half a swivel: a ring round the pipe | `k` (1), `r` (38mm), `l` (10mm), `metal` (BoomPin) |
 | `tube` | a telescoping tube with its collar | `r` (70mm), `bore` (61mm: the next tube), `z0` (0), `z1` (1m), `ring` (40mm), `lip` (6mm), `mark` (0: no painted band), `sides` (16) |
 | `mount`, `stow-arm`, `head`, `last-tube`, `tip-fork` | the boom's own pieces | see the file |
 | `coupling` | the magnetic coupling | |

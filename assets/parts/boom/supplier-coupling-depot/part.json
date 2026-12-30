@@ -5,7 +5,7 @@
   "category": "utility",
   "attach": "boom.coupling",
   "description": "Mates with any other coupling, face to face. Gives 40 kg/s.",
-  "specs": {"mass_kg": 10, "tip_pivot_to_face_m": 0.185, "base_limit_deg": 45, "tip_limit_deg": 60, "port": "fuel-supply", "reach_m": 20, "transfer_kg_s": 40, "boom_min_m": 5.1, "boom_max_m": 20, "base_pivot": [0, 0.36, 0.506]},
+  "specs": {"mass_kg": 10, "tip_pivot_to_face_m": 0.24, "base_limit_deg": 45, "tip_limit_deg": 60, "port": "fuel-supply", "reach_m": 20, "transfer_kg_s": 40, "boom_min_m": 5.15, "boom_max_m": 20, "base_pivot": [0, 0.36, 0.5]},
   "geometry": [
     {"mesh": "mesh.obj"}
   ],

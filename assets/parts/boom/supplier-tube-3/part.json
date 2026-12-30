@@ -3,7 +3,7 @@
   "id": "boom/supplier-tube-3",
   "name": "Supplier boom: tube 3",
   "category": "utility",
-  "description": "Slides 3.725 m out of tube 2.",
+  "description": "Slides 3.7125 m out of tube 2.",
   "specs": {"mass_kg": 40},
   "geometry": [
     {"mesh": "mesh.obj"}

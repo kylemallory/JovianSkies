@@ -4,7 +4,7 @@
   "name": "Boom tip pivot",
   "category": "utility",
   "attach": "boom.tip",
-  "description": "The tip pivot's cross: turns about Y in the last tube's fork.",
+  "description": "The tip pivot's cross: turns about Y on the last tube's swivel.",
   "specs": {"mass_kg": 1},
   "geometry": [
     {"mesh": "mesh.obj"}

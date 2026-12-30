@@ -1,11 +1,21 @@
 # Materials of boom/fighter-cross. Names in assets/palette.json use the palette in the game; the others are this part's own.
 
-newmtl BoomPin
-Kd 0.4045 0.4313 0.4647
+newmtl BoomCollar
+Kd 0.0127 0.0161 0.0210
 Ks 0.5 0.5 0.5
-Ns 640.0
+Ns 302.5
 Ke 0.0000 0.0000 0.0000
-Pr 0.2
-Pm 0.95
+Pr 0.45
+Pm 0.6
+d 1
+illum 2
+
+newmtl BoomFork
+Kd 0.1087 0.1247 0.1480
+Ks 0.5 0.5 0.5
+Ns 336.4
+Ke 0.0000 0.0000 0.0000
+Pr 0.42
+Pm 0.55
 d 1
 illum 2

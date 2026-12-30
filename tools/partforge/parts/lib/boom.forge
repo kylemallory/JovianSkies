@@ -8,24 +8,31 @@ material BoomPin    color="#a9aeb4" metal=0.95 rough=0.2
 material BoomMark   color="#c8862c" metal=0.1  rough=0.6
 material BoomMagnet color="#120b04" metal=0 rough=0.6 emissive="#ffae4a" glow=1.5   # used only on the coupling's magnet
 
-# A fork with its prongs above and below the pivot (the origin) and its bridge behind it. s=1 is the fighter's base pivot.
-component fork {
-  param s=1 back=(s * 115mm)
-  let w=(s * 32mm) gap=(s * 62mm) t=(s * 22mm)
-  body BoomFork name=fork detail=(s * 4mm) tolerance=(s * 0.8mm) facet=1 {
-    box size=(w * 2, gap * 2 + t, s * 30mm) at=(0, 0, -back - s * 15mm) chamfer=(s * 5mm)
-    mirror y {
-      cylinder r=(w) length=(t) at=(0, gap, 0) rot=(90, 0, 0)
-      box size=(w * 1.25, t, back + s * 10mm) at=(0, gap, -(back + s * 10mm) / 2)   # slim, so the two forks pass at full tilt
-    }
+# The supply line is the hinge: rigid pipe with a swivel on each axis, as on a ship-loading arm, so nothing has to bend. The line
+# comes in along Z, loops round to enter the pivot along Y (the yaw swivel), turns through 90 degrees in the cross, leaves along
+# X (the pitch swivel) and loops back to Z. k=1 is the tip's size: a 50 mm bore in 58 mm pipe.
+component swivel {   # a swivel's half: a bolted ring round the pipe, from z = 0 along +Z
+  param k=1 r=38mm l=10mm metal=BoomPin
+  turn (metal) name=swivel sides=14 open=1 { point (k * 28mm) 0; point (k * r) 0; point (k * r) (k * l); point (k * 28mm) (k * l) }
+}
+component loop {   # the fixed half: from the yaw swivel below the pivot (the origin) round and back to the axis at z = -148 mm, then `tail` on
+  param k=1 tail=17mm
+  loft BoomFork name=loop sides=12 steps=1 open=both {
+    key at=(0, k * -56mm, 0) size=(k * 29mm)
+    repeat 4 as=i { let q=(i * 30) ; key at=(0, k * (-60mm - 44mm * sin(q)), k * (-44mm + 44mm * cos(q))) size=(k * 29mm) }
+    repeat 3 as=i { let q=(30 + i * 30) ; key at=(0, k * (-52mm - 52mm * cos(q)), k * (-44mm - 52mm * sin(q))) size=(k * 29mm) }
+    repeat 3 as=i { let q=(30 + i * 30) ; key at=(0, k * (-52mm + 52mm * sin(q)), k * (-148mm + 52mm * cos(q))) size=(k * 29mm) }
+    key at=(0, 0, k * -148mm - tail) size=(k * 29mm)
   }
-  mirror y { turn BoomPin name=cap sides=10 open=1 at=(0, gap + t / 2, 0) rot=(-90, 0, 0) { point (s * 17mm) (s * -1mm); point (s * 14mm) (s * 5mm); point 0 (s * 5mm) } }
+  use swivel k=(k) at=(0, k * -54mm, 0) rot=(90, 0, 0)
 }
 component cross {
-  param s=1
-  block BoomPin name=cross size=(s * 58mm, s * 58mm, s * 40mm) chamfer=(s * 8mm)
-  turn BoomPin name=pin_y sides=10 rot=(90, 0, 0) open=1 { point (s * 15mm) (s * -56mm); point (s * 15mm) (s * 56mm) }
-  turn BoomPin name=pin_x sides=10 rot=(0, 90, 0) open=1 { point (s * 15mm) (s * -56mm); point (s * 15mm) (s * 56mm) }
+  param k=1
+  loft BoomFork name=elbow sides=12 steps=1 open=both {
+    repeat 5 as=i { let q=(i * 22.5) ; key at=(k * (46mm - 46mm * cos(q)), k * (-46mm + 46mm * sin(q)), 0) size=(k * 29mm) }
+  }
+  use swivel k=(k) metal=BoomCollar r=40mm at=(0, k * -53mm, 0) rot=(-90, 0, 0)
+  use swivel k=(k) metal=BoomCollar r=40mm at=(k * 53mm, 0, 0) rot=(0, -90, 0)
 }
 # One tube, drawn where it sits with the boom retracted: from z0 to z1, its collar at z1. `bore` is the next tube's radius.
 component tube {
@@ -37,58 +44,79 @@ component tube {
   # a painted band that slides into view only when the tube is almost fully out
   if (mark > 0) { turn BoomMark name="mark" sides=(sides) open=1 { point (r + 0.4mm) (mark); point (r + 0.4mm) (mark + ring * 1.4) } }
 }
-# The mount: a base plate on the hull (y = 0) and two cheeks that hold the stowing hinge at height h
+# The mount: a base plate on the hull (y = 0). The line rises from it and turns into the stowing hinge, a third swivel, at height h;
+# a cheek carries the hinge's other end.
 component mount {
-  param s=1 h=0.2m
-  body BoomFork name=base detail=(s * 5mm) tolerance=(s * 1mm) facet=1 {
-    box size=(s * 0.22m, s * 26mm, s * 0.26m) at=(0, s * 13mm, 0) chamfer=(s * 8mm)
-    mirror x {
-      cylinder r=(s * 42mm) length=(s * 22mm) at=(s * 64mm, h, 0) rot=(0, 90, 0)
-      extrude depth=(s * 22mm) at=(s * 64mm, 0, 0) rot=(0, 90, 0) { point (s * -95mm) (s * 20mm); point (s * 95mm) (s * 20mm); point (s * 41mm) (h + s * 8mm); point (s * -41mm) (h + s * 8mm) }
-    }
+  param k=1.1 h=0.2m
+  block BoomFork name=plate size=(k * 0.27m, k * 24mm, k * 0.24m) at=(k * -10mm, k * 12mm, 0) chamfer=(k * 7mm)
+  loft BoomFork name=riser sides=12 steps=1 open=both {
+    key at=(k * -98mm, k * 20mm, 0) size=(k * 29mm)
+    repeat 4 as=i { let q=(i * 30) ; key at=(k * (-54mm - 44mm * cos(q)), h - k * 44mm + k * 44mm * sin(q), 0) size=(k * 29mm) }
   }
-  mirror x {
-    turn BoomCollar name=motor sides=12 at=(s * 75mm, h, 0) rot=(0, 90, 0) open=1 { point (s * 32mm) (s * -2mm); point (s * 32mm) (s * 20mm); point (s * 26mm) (s * 26mm); point 0 (s * 26mm) }
-    mirror z { turn BoomPin name=bolt sides=6 flat=1 at=(s * 95mm, s * 25mm, s * 0.112m) rot=(-90, 0, 0) open=1 { point (s * 8mm) 0; point (s * 8mm) (s * 6mm); point 0 (s * 6mm) } }
+  turn BoomCollar name=foot sides=14 at=(k * -98mm, k * 22mm, 0) rot=(-90, 0, 0) open=1 { point (k * 37mm) 0; point (k * 37mm) (k * 10mm); point (k * 28mm) (k * 16mm) }
+  use swivel k=(k) at=(k * -54mm, h, 0) rot=(0, -90, 0)
+  body BoomFork name=cheek detail=(k * 5mm) tolerance=(k * 1mm) facet=1 {
+    cylinder r=(k * 36mm) length=(k * 22mm) at=(k * 68mm, h, 0) rot=(0, 90, 0)
+    extrude depth=(k * 22mm) at=(k * 68mm, 0, 0) rot=(0, 90, 0) { point (k * -85mm) (k * 18mm); point (k * 85mm) (k * 18mm); point (k * 35mm) (h + k * 7mm); point (k * -35mm) (h + k * 7mm) }
   }
+  turn BoomCollar name=motor sides=12 at=(k * 79mm, h, 0) rot=(0, 90, 0) open=1 { point (k * 30mm) (k * -2mm); point (k * 30mm) (k * 22mm); point (k * 24mm) (k * 28mm); point 0 (k * 28mm) }
 }
-# The stowing arm: a barrel in the mount's hinge (the origin), and the base pivot's fork, `reach` ahead
+# The stowing arm: the line from the stowing hinge (the origin) to the base pivot, `reach` ahead
 component stow-arm {
-  param s=1 reach=0.22m
-  turn BoomPin name=barrel sides=14 rot=(0, 90, 0) { point 0 (s * -52mm); point (s * 34mm) (s * -52mm); point (s * 34mm) (s * 52mm); point 0 (s * 52mm) }
-  block BoomFork name=neck size=(s * 56mm, s * 52mm, reach - s * 0.12m) at=(0, 0, (reach - s * 0.12m) / 2) chamfer=(s * 5mm)
-  use fork s=(s) at=(0, 0, reach)
+  param k=1.1 reach=0.24m
+  loft BoomFork name=elbow sides=12 steps=1 open=both {
+    repeat 5 as=i { let q=(i * 22.5) ; key at=(k * (-46mm + 46mm * sin(q)), 0, k * (46mm - 46mm * cos(q))) size=(k * 29mm) }
+    key at=(0, 0, reach - k * 0.147m) size=(k * 29mm)
+  }
+  use swivel k=(k) metal=BoomCollar r=40mm at=(k * -53mm, 0, 0) rot=(0, 90, 0)
+  turn BoomPin name=trunnion sides=12 rot=(0, 90, 0) open=1 { point (k * 22mm) (k * -20mm); point (k * 22mm) (k * 60mm) }
+  use loop k=(k) tail=0.1mm at=(0, 0, reach)
 }
-# The base pivot's outer fork (prongs left and right, bridge ahead) with the first tube
+# The base pivot's outer loop with the first tube
 component head {
-  param s=1 r=70mm bore=61mm z1=1m ring=40mm lip=6mm
-  use fork s=(s) rot=(0, 180, 90)
-  turn BoomCollar name=root sides=16 open=1 { point 0 (s * 0.14m); point (r) (s * 0.147m); point (r + lip) (s * 0.153m); point (r + lip) (s * 0.19m); point (r) (s * 0.196m) }
-  use tube r=(r) bore=(bore) z0=(s * 0.19m) z1=(z1) ring=(ring) lip=(lip)
+  param k=1.1 r=70mm bore=61mm z1=1m ring=40mm lip=6mm
+  use loop k=(k) rot=(0, 180, 90)
+  turn BoomCollar name=root sides=16 open=1 { point (k * 28mm) (k * 0.158m); point (r) (k * 0.165m); point (r + lip) (k * 0.17m); point (r + lip) (k * 0.195m); point (r) (k * 0.2m) }
+  use tube r=(r) bore=(bore) z0=(k * 0.195m) z1=(z1) ring=(ring) lip=(lip)
 }
-# The last tube: necks down to the tip pivot's fork. `tip` is the pivot's place
+# The last tube: necks down to the tip pivot's loop. `tip` is the pivot's place
 component last-tube {
-  param r=34mm z0=0 z1=1m tip=1.1m ring=40mm lip=6mm mark=0
+  param r=34mm z0=0 z1=1m tip=1.17m ring=40mm lip=6mm mark=0
   use tube r=(r) bore=20mm z0=(z0) z1=(z1) ring=(ring) lip=(lip) mark=(mark)
-  turn BoomCollar name=nose sides=16 open=1 { point (min(r, 60mm)) (z1 - 1mm); point 36mm (tip - 0.098m); point 0 (tip - 0.098m) }
-  use fork s=0.7 back=0.08m at=(0, 0, tip)
+  turn BoomCollar name=nose sides=16 open=1 { point (min(r, 60mm)) (z1 - 1mm); point 36mm (tip - 0.16m); point 36mm (tip - 0.152m); point 28mm (tip - 0.148m) }
+  use loop at=(0, 0, tip)
 }
-# The tip pivot's outer fork, carrying the coupling on a round neck: the coupling can turn on it. Its seat is 110 mm ahead
+# The tip pivot's outer loop. The coupling sits on its last swivel, 165 mm ahead, and can turn there
 component tip-fork {
-  use fork s=0.7 back=0.084m rot=(0, 180, 90)
-  turn BoomCollar name=neck sides=14 open=1 { point 24mm 0.102m; point 24mm 0.112m }
+  use loop rot=(0, 180, 90)
+  use swivel at=(0, 0, 0.154m)
 }
-# The magnetic coupling: 0.35 m across, the same on every boom. Any two mate face to face: the three guides of one pass between
-# the other's, outside its rim. Origin: its seat on the neck; the face is 75 mm ahead.
+# The magnetic coupling, the same on every boom. Any two mate face to face: the magnets pull them in, and the three slim petals of
+# one slide between the other's and turn it into line. Origin: its seat on the last swivel; the face is 75 mm ahead.
 component coupling {
-  let face=75mm
-  turn HullLight name=rim sides=24 rot=(0, 0, 7.5) open=1 {   # turned so that a flat faces each guide
-    point 0.145m 28mm; point 0.15m 33mm; point 0.15m (face - 6mm); point 0.144m face; point 0.124m face; point 0.124m (face - 10mm)
+  let face=75mm out=48mm
+  turn HullLight name=rim sides=24 rot=(0, 0, 7.5) open=1 {
+    point 0.142m 28mm; point 0.147m 33mm; point 0.147m (face - 6mm); point 0.142m face; point 0.124m face; point 0.124m (face - 10mm)
     point 80mm (face - 10mm); point 80mm face; point 52mm face; point 50mm (face - 30mm)
   }
-  turn BoomCollar name=back sides=24 rot=(0, 0, 7.5) open=1 { point 24mm 0; point 52mm 6mm; point 0.112m 22mm; point 0.146m 30mm }
+  turn BoomCollar name=back sides=24 rot=(0, 0, 7.5) open=1 { point 28mm 0; point 40mm 0; point 40mm 10mm; point 56mm 12mm; point 0.112m 22mm; point 0.143m 30mm }
   # a lit ring on the back too: the pilot flies their own coupling from behind it
   turn BoomMagnet name=back_ring sides=24 rot=(0, 0, 7.5) open=1 { point 0.118m 19mm; point 0.128m 19mm; point 0.131m 26.6mm }
+  # the petals: curved plates that hug the rim, 57 degrees wide at the face and 20 at the tip, leaning out a little
+  body HullLight name=petals detail=2.5mm tolerance=0.7mm crease=30 {
+    revolve { point 0.144m 24mm; point 0.149m (face - 4mm); point 0.155m (face + out); point 0.160m (face + out); point 0.160m (face - 4mm); point 0.156m 24mm }
+    cut { cylinder r=0.1445m length=0.4m }
+    common {
+      repeat 3 as=i {
+        group rot=(0, 0, i * 120) {
+          extrude depth=60mm at=(0.155m, 0, 0) rot=(90, 0, 90) {
+            point -60mm 24mm; point 60mm 24mm; point 73mm 38mm; point 73mm (face); point 27mm (face + out); point -27mm (face + out); point -73mm (face); point -73mm 38mm
+          }
+        }
+      }
+    }
+    paint BoomMark { cylinder r=0.3m length=20mm at=(0, 0, face + out) }
+  }
   # the magnet: a lit ring, with three dark clamps across it
   turn BoomMagnet name=magnet sides=30 open=1 { point 0.123m (face - 4mm); point 0.118m (face - 1mm); point 86mm (face - 1mm); point 81mm (face - 4mm) }
   repeat 3 as=i { group rot=(0, 0, 60 + i * 120) { block BoomCollar name=clamp size=(42mm, 16mm, 8mm) at=(0.102m, 0, face - 4.5mm) chamfer=2mm } }
@@ -96,17 +124,8 @@ component coupling {
   turn Copper name=valve sides=16 open=1 { point 50mm (face - 28mm); point 36mm (face - 26mm); point 33mm (face - 8mm); point 26mm (face - 8mm); point 22mm (face - 18mm); point 0 (face - 14mm) }
   repeat 3 as=i {
     group rot=(0, 0, i * 120) {
-      # a guide: flat, 40 mm past the face, leaning out at its end to gather the other coupling in
-      loft HullLight name=guide sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) {
-        key at=(0.160m, 0, 20mm) size=(56mm, 8mm)
-        key at=(0.160m, 0, face + 12mm) size=(52mm, 8mm)
-        key at=(0.168m, 0, face + 40mm) size=(36mm, 4mm)
-      }
-      block BoomFork name=bracket size=(24mm, 60mm, 26mm) at=(0.145m, 0, 46mm)
-      block BoomFork name=rib size=(74mm, 12mm, 22mm) at=(79mm, 0, 19mm) rot=(0, -14, 0) chamfer=3mm
-      # lit marks on the guide's back and outside: this is the side the pilot sees of their own coupling
-      block BoomMagnet name=tick size=(9mm, 44mm, 3mm) at=(0.160m, 0, 19.5mm)
-      block BoomMark name=stripe size=(2mm, 40mm, 22mm) at=(0.168m, 0, face - 14mm)
+      block BoomFork name=rib size=(66mm, 12mm, 22mm) at=(83mm, 0, 19mm) rot=(0, -14, 0) chamfer=3mm
+      block BoomMagnet name=tick size=(6mm, 60mm, 3mm) at=(0.1505m, 0, 23.5mm)
     }
   }
 }

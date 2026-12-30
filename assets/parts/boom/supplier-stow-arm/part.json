@@ -10,6 +10,6 @@
     {"mesh": "mesh.obj"}
   ],
   "sockets": [
-    {"id": "pivot", "type": "boom.pivot", "pos": [0, 0, 0.506]}
+    {"id": "pivot", "type": "boom.pivot", "pos": [0, 0, 0.5]}
   ]
 }
