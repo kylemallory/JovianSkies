@@ -1,0 +1,47 @@
+{
+ "format": "sj-ship/1",
+ "id": "bench-junction",
+ "name": "Bench: three drums round a junction",
+ "class": "",
+ "description": "",
+ "flight": {
+  "control": "station"
+ },
+ "specs": {},
+ "nodes": [
+  {
+   "id": "root"
+  },
+  {
+   "id": "nozzle",
+   "parent": "root",
+   "part": "fusion/nozzle-small"
+  },
+  {
+   "id": "junction",
+   "parent": "nozzle",
+   "part": "fusion/junction",
+   "socket": "plasma"
+  },
+  {
+   "id": "drum_front",
+   "parent": "junction",
+   "part": "fusion/drum-core",
+   "socket": "front"
+  },
+  {
+   "id": "drum_top",
+   "parent": "junction",
+   "part": "fusion/drum-core",
+   "socket": "top"
+  },
+  {
+   "id": "drum_bottom",
+   "parent": "junction",
+   "part": "fusion/drum-core",
+   "socket": "bottom"
+  }
+ ],
+ "channels": [],
+ "skins": []
+}

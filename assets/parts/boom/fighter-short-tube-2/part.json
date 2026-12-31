@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/fighter-short-tube-2",
+  "name": "Short fighter boom: tube 2",
+  "category": "utility",
+  "description": "Slides 0.35 m out of tube 1.",
+  "specs": {"mass_kg": 3.5},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

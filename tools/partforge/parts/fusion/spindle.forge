@@ -1,0 +1,82 @@
+# The spindle core: a straight column of plasma, bounced between two strong magnets. 3.7 m long, 1.6 m across.
+# It has one plasma port, at the back; the front is the service end, so a hatch ahead of it reaches everything.
+# The origin is the face of its port. Its feet, under the heavy front magnet, are on -Y.
+import "../lib/fusion.forge"
+
+# Round the column, every 45 degrees: a tie rail, then a service line straight behind its socket. The fuel guns stand between them.
+component end-magnet {   # an armoured ring with its winding in a groove
+  param rin=0.44m rout=0.80m half=0.24m
+  use fband s=12 r0=(rin) z0=(-half) r1=(rout - 50mm) z1=(-half) metal=BoomDark
+  use fband s=12 r0=(rout - 50mm) z0=(-half) r1=(rout) z1=(-half + 50mm)
+  use fband s=12 r0=(rout) z0=(-half + 50mm) r1=(rout) z1=(-half * 0.42)
+  use fband s=12 r0=(rout - 15mm) z0=(-half * 0.42) r1=(rout - 15mm) z1=(half * 0.42) metal=FusionCoil
+  use fband s=12 r0=(rout) z0=(half * 0.42) r1=(rout) z1=(half - 50mm)
+  use fband s=12 r0=(rout) z0=(half - 50mm) r1=(rout - 50mm) z1=(half)
+  use fband s=12 r0=(rout - 50mm) z0=(half) r1=(rin) z1=(half) metal=BoomDark
+}
+component middle-coil {   # keeps the column straight and off the wall
+  use fband s=8 r0=0.44m z0=-0.10m r1=0.54m z1=-45mm metal=FusionCoil
+  use fband s=8 r0=0.56m z0=-45mm r1=0.56m z1=45mm
+  use fband s=8 r0=0.54m z0=45mm r1=0.44m z1=0.10m metal=FusionCoil
+}
+component tie-rail {   # the end magnets pull at each other very hard: this keeps them apart. Its ends spread the load
+  loft HullLight name=rail sides=4 power=20 steps=1 flat=1 up=(0, 1, 0) open=both {
+    key at=(0.60m, 0, 0.60m) size=(75mm, 0.13m)
+    key at=(0.61m, 0, 0.82m) size=(55mm, 70mm)
+    key at=(0.61m, 0, 2.48m) size=(55mm, 70mm)
+    key at=(0.63m, 0, 2.72m) size=(95mm, 0.15m)
+  }
+}
+component fuel-gun {   # fires fast fuel into the column: feeds it and heats it at once
+  group at=(0.42m, 0, 1.81m) dir=(0.75, 0, 1) {
+    use fpipe a=(0, 0, 0) b=(0, 0, 0.26m) r=50mm metal=BoomTube
+    use fband s=8 r0=50mm z0=0.23m r1=80mm z1=0.23m metal=Hull
+    use fband s=8 r0=80mm z0=0.23m r1=80mm z1=0.33m
+    use fband s=8 r0=84mm z0=0.33m r1=84mm z1=0.38m metal=FusionFuel
+    use fband s=8 r0=80mm z0=0.38m r1=80mm z1=0.48m
+    use fband s=8 r0=80mm z0=0.48m r1=0 z1=0.51m metal=Hull
+  }
+}
+part "fusion/spindle-core" {
+  name "Spindle core"; category drive; attach "fusion.plasma"
+  description "A fusion reactor: a straight column of plasma, bounced between two strong magnets. Long and slim, where the drum is short and wide. Its one port is at the back; the front opens for service. A clip-in flask holds its fuel."
+  spec mass_kg=1900 jet_power_W=19500000000 exhaust_velocity_km_s=(50, 300)
+  triangles 1800; solid 1
+  use fusion-port rot=(0, 180, 0) jaws=0
+  use fband s=12 r0=0.56m z0=0.125m r1=0.63m z1=0.30m metal=Hull
+  use end-magnet rout=0.68m half=0.16m at=(0, 0, 0.46m)
+  use fband s=8 r0=0.44m z0=0.60m r1=0.44m z1=2.72m metal=Hull      # the cooled wall
+  repeat 4 as=i { use fband s=8 r0=0.448m z0=(1.055m + i * 0.38m) r1=0.448m z1=(1.125m + i * 0.38m) metal=FusionPlasma }      # narrow windows between the coils
+  repeat 5 as=i { use middle-coil at=(0, 0, 0.90m + i * 0.38m) }
+  use end-magnet at=(0, 0, 2.94m)
+  repeat 4 as=i {
+    use tie-rail rot=(0, 0, i * 90)
+    use fuel-gun rot=(0, 0, 22.5 + i * 90)
+    group rot=(0, 0, i * 90) { block Hull name=clamp size=(90mm, 0.20m, 0.36m) at=(0.785m, 0, 2.94m) }      # carries the rail over the magnet
+  }
+  # Services, from the port to the front
+  group rot=(0, 0, 45) { use fpipe a=(0.53m, 0, 0.60m) b=(0.53m, 0, 3.40m) }
+  group rot=(0, 0, 135) { use fpipe a=(0.53m, 0, 0.60m) b=(0.53m, 0, 3.40m) }
+  group rot=(0, 0, 225) { use fpipe a=(0.53m, 0, 0.60m) b=(0.53m, 0, 3.40m) metal=FusionPower }
+  group rot=(0, 0, 315) { use fpipe a=(0.53m, 0, 0.60m) b=(0.53m, 0, 3.40m) metal=FusionData }
+  mirror y {
+    use fpipe a=(-0.60m, 0.10m, 3.16m) b=(-0.60m, 0.10m, 3.40m) metal=FusionCold      # helium, from the cold box to the magnets
+    use fpipe a=(0.60m, 0.10m, 3.16m) b=(0.60m, 0.10m, 3.40m) metal=FusionFuel       # to the guns
+  }
+  # The power plates catch what leaks forward
+  use fband s=8 r0=0.44m z0=3.17m r1=0.44m z1=3.23m metal=FusionCoil
+  use fband s=8 r0=0.46m z0=3.23m r1=0.46m z1=3.29m metal=FusionPower
+  use fband s=8 r0=0.44m z0=3.29m r1=0.44m z1=3.39m metal=FusionCoil
+  # The service end
+  use fband s=12 r0=0.44m z0=3.38m r1=0.72m z1=3.38m metal=BoomDark
+  use fband s=12 r0=0.72m z0=3.38m r1=0.72m z1=3.44m
+  use fband s=12 r0=0.72m z0=3.44m r1=0 z1=3.44m metal=BoomDark
+  group at=(0, 0, 3.44m) {
+    use cold-unit at=(-0.40m, 0, 0); use control-unit; use fuel-flask at=(0.38m, 0, 0)
+    block FusionFuel name=grip size=(50mm, 0.16m, 40mm) at=(0.38m, -20mm, 0.28m)
+  }
+  repeat 2 as=i { group rot=(0, 0, -110 + i * 40) {
+    block Hull name=leg size=(0.18m, 0.14m, 0.26m) at=(0.86m, 0, 2.94m)
+    block HullLight name=foot size=(60mm, 0.22m, 0.42m) at=(0.95m, 0, 2.94m)
+  } }
+}

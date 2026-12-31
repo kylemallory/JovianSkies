@@ -1,0 +1,14 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-ring",
+  "name": "Docking passage: mating ring",
+  "category": "docking",
+  "description": "The large ship's mating ring. Mates with a small ship's docking collar, face to face.",
+  "specs": {"mass_kg": 90, "port": "dock", "bore_m": 0.72, "passage_min_m": 0.9, "passage_max_m": 3, "base_pivot": [0, 0, 0.46], "tip_pivot_to_face_m": 0.19, "tilt_limit_deg": 5},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "face", "type": "dock", "pos": [0, 0, 0.19]}
+  ]
+}

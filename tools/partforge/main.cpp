@@ -34,8 +34,8 @@ int main(int argc, char** argv) {
         lib("lib", "Another folder to find imports in (repeatable).", "dir"), pose("pose", "Pose a joint: name=value or name=x,y,z (repeatable).", "joint"),
         set("set", "Override a part's param: name=value, in metres and degrees (repeatable).", "param"), views("views", "The sheet's four views.", "a,b,c,d"),
         wire("wire", "Show the triangles on the sheet."), angle("angle", "The three-quarter view's yaw and pitch, degrees.", "yaw,pitch"), panel("panel", "Pixels per panel (default 640).", "px"),
-        zoom("zoom", "Magnify the three-quarter view.", "factor"), zup("z-up", "The .obj has Z up (and its back toward +Y)."), density("density", "Triangle density, instead of the part's own (1: as drawn, 0.5: about half).", "x"), facet("facet", "How blocky, instead of the part's own figure: 0 smooth, 1 flat facets.", "x"), budget("triangles", "The most triangles a part may have, instead of its own figure.", "n"), palette("palette", "The game's palette (default: <out>/palette.json, else assets/palette.json).", "file");
-    cl.addOptions({part, out, png, force, lib, pose, set, views, wire, angle, panel, zoom, zup, budget, density, facet, palette});
+        zoom("zoom", "Magnify the three-quarter view.", "factor"), zup("z-up", "The .obj has Z up (and its back toward +Y)."), density("density", "Triangle density, instead of the part's own (1: as drawn, 0.5: about half).", "x"), facet("facet", "How blocky, instead of the part's own figure: 0 smooth, 1 flat facets.", "x"), solid("solid", "Leave out triangles that can't be seen from outside: 1 or 0, instead of the part's own figure.", "0|1"), budget("triangles", "The most triangles a part may have, instead of its own figure.", "n"), palette("palette", "The game's palette (default: <out>/palette.json, else assets/palette.json).", "file");
+    cl.addOptions({part, out, png, force, lib, pose, set, views, wire, angle, panel, zoom, zup, budget, density, facet, solid, palette});
     cl.process(app);
     const QStringList pos = cl.positionalArguments();
     if (pos.size() != 2 || !QStringList{"check", "preview", "sheet", "build"}.contains(pos[0])) { std::fprintf(stderr, "%s", qPrintable(cl.helpText())); return 2; }
@@ -64,8 +64,9 @@ int main(int argc, char** argv) {
 
         if (cl.isSet(budget)) in.budget = int(number(cl.value(budget)));
         if (cl.isSet(density)) in.density = number(cl.value(density));
+        if (cl.isSet(solid)) in.solid = number(cl.value(solid)) != 0;
         if (cl.isSet(facet)) in.facet = number(cl.value(facet));
-        auto make = [](const Program& p, const QString& id) { return meshPart(p.build(id)); };
+        auto make = [](const Program& p, const QString& id) { return buildPart(p, id); };
         if (pos[1].endsWith(".obj", Qt::CaseInsensitive)) {   // any mesh on the same sheet, to compare with
             if (pos[0] != "sheet") throw Error("only `sheet` takes an .obj");
             Materials own;
@@ -94,10 +95,10 @@ int main(int argc, char** argv) {
             std::mutex lock;   // the window builds on another thread, which swaps `prog`
             auto current = [&] { const std::lock_guard g(lock); return prog; };
             PreviewWindow w(ids, [&](const QString& id, const Tuning& t) {
-                    BuildInputs i = in; i.density = t.density; i.facet = t.facet; i.budget = t.budget;
+                    BuildInputs i = in; i.density = t.density; i.facet = t.facet; i.budget = t.budget; i.solid = t.solid;
                     for (const auto& [k, v] : t.set) i.set[k] = v;
                     auto p = std::make_shared<Program>(i); p->load(pos[1]); Built b = make(*p, id); checkMaterials(b, pal, p->materials()); const std::lock_guard g(lock); prog = p; return b; },
-                [&] { return current()->materials(); }, [&] { return current()->files(); }, pal, o, Tuning{in.density, in.facet, in.budget, in.set},
+                [&] { return current()->materials(); }, [&] { return current()->files(); }, pal, o, Tuning{in.density, in.facet, in.budget, in.solid, in.set},
                 [&](const Built& b, const QImage& img) { const QString f = pngFor(b.part.id); if (!img.save(f)) throw Error("cannot write " + f); return "Saved " + QFileInfo(f).absoluteFilePath(); },
                 [&](const Built& b) { exportPart(b, pal, current()->materials(), source, cl.value(out), cl.isSet(force)); return "Exported to " + cl.value(out) + "/parts/" + b.part.id; });
             w.show();
@@ -109,6 +110,7 @@ int main(int argc, char** argv) {
             const Built b = make(*prog, id);
             checkMaterials(b, pal, prog->materials());
             std::printf("%s: %d triangles, %lld ms\n", qPrintable(id), b.triangles, static_cast<long long>(t.elapsed()));
+            if (b.part.solid) std::printf("  %d hidden triangles left out (the list below counts them)\n", b.hidden);
             for (const auto& s : b.stats) {
                 if (!s.dense) { std::printf("  %-14s %5d triangles, regular\n", qPrintable(s.name), s.triangles); continue; }
                 std::printf("  %-14s %5d triangles (from %d), off the surface by %.2f mm at most (asked %.2f), grid %.2f mm%s\n", qPrintable(s.name), s.triangles, s.dense, s.deviation * 1e3, s.tolerance * 1e3,

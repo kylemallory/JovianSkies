@@ -1,0 +1,110 @@
+# The docking passage: for people, between two ships. The small ship has only the collar. The large one has the same mating ring on
+# telescoping tubes: it reaches out to 3 m, catches the collar, and draws the ship in to 0.9 m. A pivot at each end tips 5 degrees
+# each way about X and Y; nothing swivels. Each moving piece is a part: docs/partforge/into-the-game.md.
+import "../lib/passage.forge"
+
+let base_z=0.46m      # the base pivot, from the hull
+let tip_z=0.71m       # the tip pivot with the tubes in
+
+part "docking/passage-collar" {
+  name "Docking collar, small ship"; category docking
+  attach "dock.collar"
+  description "The small ship's half of the docking passage: a mating ring round a hatch. Fits over any bulkhead's hatch."
+  spec mass_kg=120 port="dock" bore_m=0.72
+  use foot r=0.60m top=0.1m
+  use mating-ring face=0.2m
+  use band r0=0.375m z0=0.1m r1=0.36m z1=0
+  socket face type="dock" at=(0, 0, 0.2m)
+  socket door type="dock.door" at=(-0.36m, 0, 0)
+}
+part "docking/passage-door" {
+  name "Docking hatch"; category docking
+  attach "dock.door"
+  description "The hatch in either end of the docking passage. Hinged at its edge: it opens into the ship."
+  spec mass_kg=35
+  use hatch at=(0.36m, 0, 5mm)
+}
+part "docking/passage-mount" {
+  name "Docking passage: mount"; category docking
+  attach "dock.collar"
+  description "The large ship's end of the docking passage: a foot on the hull, and the cheeks its tubes tip in."
+  spec mass_kg=260
+  use foot r=0.66m top=0.12m
+  use band r0=0.66m z0=0.12m r1=0.66m z1=0.32m metal=BoomShell
+  use band r0=0.66m z0=0.32m r1=0.57m z1=0.34m
+  use band r0=0.57m z0=0.34m r1=0.57m z1=10mm
+  use band r0=0.57m z0=10mm r1=0.36m z1=10mm
+  use band r0=0.36m z0=10mm r1=0.36m z1=0
+  group at=(0, 0, base_z) { mirror x { use cheek x=0.625m to=0.15m } }
+  socket pivot type="dock.pivot" at=(0, 0, base_z)
+  socket door type="dock.door" at=(-0.36m, 0, 0)
+}
+part "docking/passage-base-frame" {
+  name "Docking passage: base pivot frame"; category docking
+  attach "dock.pivot"
+  description "Tips about X in the mount's cheeks; the tubes tip about Y in it."
+  spec mass_kg=30
+  use gimbal-frame rin=0.53m rout=0.575m half=45mm
+  group rot=(0, 0, 90) { mirror x { group at=(0.557m, 0, 0) rot=(0, 90, 0) { use ring r0=70mm z0=0 r1=60mm z1=25mm; use ring r0=60mm z0=25mm r1=45mm z1=25mm metal=BoomField; use ring r0=45mm z0=25mm r1=0 z1=29mm metal=BoomShell } } }
+}
+part "docking/passage-tube-1" {
+  name "Docking passage: tube 1"; category docking
+  description "The outer tube: tips on the base pivot."
+  spec mass_kg=60
+  use passage-tube r=0.510m bore=0.488m z0=(0.08m - base_z) z1=(0.56m - base_z) metal=BoomShell
+}
+part "docking/passage-tube-2" {
+  name "Docking passage: tube 2"; category docking
+  description "Slides 0.42 m out of tube 1."
+  spec mass_kg=42
+  use passage-tube r=0.485m bore=0.463m z0=(0.09m - base_z) z1=(0.57m - base_z)
+}
+part "docking/passage-tube-3" {
+  name "Docking passage: tube 3"; category docking
+  description "Slides 0.42 m out of tube 2."
+  spec mass_kg=40
+  use passage-tube r=0.460m bore=0.438m z0=(0.10m - base_z) z1=(0.58m - base_z)
+}
+part "docking/passage-tube-4" {
+  name "Docking passage: tube 4"; category docking
+  description "Slides 0.42 m out of tube 3."
+  spec mass_kg=38
+  use passage-tube r=0.435m bore=0.413m z0=(0.11m - base_z) z1=(0.59m - base_z)
+}
+part "docking/passage-tube-5" {
+  name "Docking passage: tube 5"; category docking
+  description "Slides 0.42 m out of tube 4."
+  spec mass_kg=36
+  use passage-tube r=0.410m bore=0.388m z0=(0.12m - base_z) z1=(0.60m - base_z)
+}
+part "docking/passage-tube-6" {
+  name "Docking passage: tube 6"; category docking
+  description "Slides 0.42 m out of tube 5. Carries the tip pivot."
+  spec mass_kg=40
+  use passage-tube r=0.385m bore=0.373m z0=(0.13m - base_z) z1=(0.73m - base_z)
+  group at=(0, 0, tip_z - base_z) { mirror x {
+    use cheek x=0.470m r=42mm half=14mm to=75mm
+    block BoomDark name=arm size=(0.11m, 84mm, 30mm) at=(0.429m, 0, -75mm)
+  } }
+  socket tip type="dock.pivot" at=(0, 0, tip_z - base_z)
+}
+part "docking/passage-tip-frame" {
+  name "Docking passage: tip pivot frame"; category docking
+  attach "dock.pivot"
+  description "Tips about X on the last tube; the mating ring tips about Y in it."
+  spec mass_kg=12
+  use gimbal-frame rin=0.425m rout=0.455m half=22mm
+}
+part "docking/passage-ring" {
+  name "Docking passage: mating ring"; category docking
+  description "The large ship's mating ring. Mates with a small ship's docking collar, face to face."
+  spec mass_kg=90 port="dock" bore_m=0.72 passage_min_m=0.9 passage_max_m=3 base_pivot=(0, 0, 0.46) tip_pivot_to_face_m=0.19 tilt_limit_deg=5
+  use mating-ring face=(0.9m - tip_z)
+  use band r0=0.41m z0=0.09m r1=0.60m z1=0.09m      # its back
+  use band r0=0.41m z0=-10mm r1=0.41m z1=0.09m      # the sleeve over the last tube
+  use band r0=0.40m z0=0.09m r1=0.40m z1=-10mm
+  use band r0=0.40m z0=-10mm r1=0.41m z1=-10mm
+  use band r0=0.40m z0=0.09m r1=0.375m z1=0.09m
+  group rot=(0, 0, 90) { mirror x { group rot=(0, 180, 0) { use cheek x=0.470m r=42mm half=14mm to=95mm } } }
+  socket face type="dock" at=(0, 0, 0.9m - tip_z)
+}

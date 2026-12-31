@@ -61,3 +61,61 @@ part "examples/supplier-boom" {
     } } } } }
   } }
 }
+
+part "examples/fighter-short-boom" {
+  name "Fighter short boom, moving"; category utility
+  description "The short fighter boom put together, to try its joints with the sliders. Not a game part."
+  param base_swivel=0 base_bend=90 extension=0.5 tip_swivel=0 tip_bend=0 tip_roll=0
+  slider "base_swivel" min=-180 max=180 step=5
+  slider "base_bend" min=-105 max=105 step=5
+  slider "extension" min=0 max=1 step=0.05
+  slider "tip_swivel" min=-180 max=180 step=5
+  slider "tip_bend" min=-90 max=90 step=5
+  slider "tip_roll" min=-60 max=60 step=5
+  use "boom/fighter-mount"
+  group at=(0, 0.2m, 0) rot=(-90, 0, 0) { joint swivel axis=(0, 0, 1) min=-180 max=180 rest=(base_swivel) {
+    use "boom/fighter-fork"
+    joint bend axis=(1, 0, 0) min=-105 max=105 rest=(base_bend) { use "boom/fighter-short-tube-1"
+    joint slide_2 type=slide axis=(0, 0, 1) min=0 max=0.35 rest=(extension * 0.35) { use "boom/fighter-short-tube-2"
+    joint slide_3 type=slide axis=(0, 0, 1) min=0 max=0.35 rest=(extension * 0.35) { use "boom/fighter-short-tube-3"
+    joint slide_4 type=slide axis=(0, 0, 1) min=0 max=0.35 rest=(extension * 0.35) { use "boom/fighter-short-tube-4"
+    joint slide_5 type=slide axis=(0, 0, 1) min=0 max=0.35 rest=(extension * 0.35) { use "boom/fighter-short-tube-5"
+    joint end_swivel at=(0, 0, 0.913m) axis=(0, 0, 1) min=-180 max=180 rest=(tip_swivel) {
+      use "boom/tip-fork"
+      joint end_bend axis=(1, 0, 0) min=-90 max=90 rest=(tip_bend) {
+        use "boom/tip-tongue"
+        joint end_roll at=(0, 0, 0.112m) axis=(0, 0, 1) min=-60 max=60 rest=(tip_roll) { use "boom/fighter-short-coupling" }
+      }
+    }
+    } } } } }
+  } }
+}
+
+part "examples/supplier-short-boom" {
+  name "Supplier short boom, moving"; category utility
+  description "The short supplier boom put together, to try its joints with the sliders. Not a game part."
+  param base_swivel=0 base_bend=55 extension=0.5 tip_swivel=0 tip_bend=0 tip_roll=0
+  slider "base_swivel" min=-180 max=180 step=5
+  slider "base_bend" min=-105 max=105 step=5
+  slider "extension" min=0 max=1 step=0.05
+  slider "tip_swivel" min=-180 max=180 step=5
+  slider "tip_bend" min=-90 max=90 step=5
+  slider "tip_roll" min=-60 max=60 step=5
+  use "boom/supplier-mount"
+  group at=(0, 0.4m, 0) rot=(-90, 0, 0) { joint swivel axis=(0, 0, 1) min=-180 max=180 rest=(base_swivel) {
+    use "boom/supplier-fork"
+    joint bend axis=(1, 0, 0) min=-105 max=105 rest=(base_bend) { use "boom/supplier-short-tube-1"
+    joint slide_2 type=slide axis=(0, 0, 1) min=0 max=1.75 rest=(extension * 1.75) { use "boom/supplier-short-tube-2"
+    joint slide_3 type=slide axis=(0, 0, 1) min=0 max=1.75 rest=(extension * 1.75) { use "boom/supplier-short-tube-3"
+    joint slide_4 type=slide axis=(0, 0, 1) min=0 max=1.75 rest=(extension * 1.75) { use "boom/supplier-short-tube-4"
+    joint slide_5 type=slide axis=(0, 0, 1) min=0 max=1.75 rest=(extension * 1.75) { use "boom/supplier-short-tube-5"
+    joint end_swivel at=(0, 0, 2.813m) axis=(0, 0, 1) min=-180 max=180 rest=(tip_swivel) {
+      use "boom/tip-fork"
+      joint end_bend axis=(1, 0, 0) min=-90 max=90 rest=(tip_bend) {
+        use "boom/tip-tongue"
+        joint end_roll at=(0, 0, 0.112m) axis=(0, 0, 1) min=-60 max=60 rest=(tip_roll) { use "boom/supplier-short-coupling" }
+      }
+    }
+    } } } } }
+  } }
+}

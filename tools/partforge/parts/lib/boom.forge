@@ -13,7 +13,7 @@ material BoomMagnet color="#04090d" metal=0 rough=0.5 emissive="#7ad6ff" glow=1.
 # too small to see from the cockpit. An eight-sided `ring` has a flat on top.
 component ring {   # a band of the boom's outside, from radius r0 at z0 to r1 at z1
   param r0=60mm z0=0 r1=60mm z1=10mm sides=8 metal=BoomDark
-  turn (metal) name="ring" sides=(sides) flat=1 rot=(0, 0, 180 / sides) open=1 { point (r0) (z0); point (r1) (z1) }
+  turn (metal) name="ring" sides=(sides) flat=1 half=1 open=1 { point (r0) (z0); point (r1) (z1) }
 }
 # A plate with a rounded end: half of a hinge, seen from the side. The round end is about the origin, the square one at z = -to
 component lug {
@@ -84,6 +84,24 @@ component last-tube {
   use ring r0=(r) z0=(z1 - line) r1=(r) z1=(z1) metal=BoomField
   use ring r0=(r) z0=(z1) r1=64mm z1=(tip - 0.112m) metal=BoomShell
 }
+# Three petals against the flats of a twelve-sided rim of radius k * 147 mm, whose face is at z = face. They are wide at the face,
+# narrow at the tip, and pass it by kz * 48 mm. Two sets face to face turn each other into line.
+component petals {
+  param k=1 kz=1 face=75mm
+  repeat 3 as=i {
+    group rot=(0, 0, i * 120) {
+      loft BoomShell name=petal sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) open=end {
+        key at=(k * 0.1445m, 0, face - kz * 46mm) size=(k * 66mm, k * 3.5mm)   # its root is sunk in the rim
+        key at=(k * 0.1465m, 0, face) size=(k * 76mm, k * 3.5mm)
+        key at=(k * 0.153m, 0, face + kz * 42mm) size=(k * 33mm, k * 3mm)
+      }
+      loft BoomField name=tip sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) open=start {
+        key at=(k * 0.153m, 0, face + kz * 42mm) size=(k * 33mm, k * 3mm)
+        key at=(k * 0.154m, 0, face + kz * 48mm) size=(k * 27mm, k * 3mm)
+      }
+    }
+  }
+}
 # The magnetic coupling, the same on every boom. Any two mate face to face: the magnets pull them in, and the three slim petals of
 # one slide between the other's and turn it into line. Origin: its seat on the tip hinge's collar; the face is 75 mm ahead.
 component coupling {
@@ -95,17 +113,5 @@ component coupling {
   use ring sides=12 r0=0.122m z0=(face) r1=80mm z1=(face) metal=BoomMagnet
   use ring sides=12 r0=80mm z0=(face) r1=50mm z1=(face) metal=BoomShell
   use ring sides=12 r0=50mm z0=(face) r1=0 z1=(face - 22mm) metal=Copper   # the valve, in its well
-  repeat 3 as=i {
-    group rot=(0, 0, i * 120) {   # the petals: plates against the rim's flats, wide at the face and narrow at the tip
-      loft BoomShell name=petal sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) open=end {
-        key at=(0.1445m, 0, 29mm) size=(66mm, 3.5mm)   # its root is sunk in the rim
-        key at=(0.1465m, 0, face) size=(76mm, 3.5mm)
-        key at=(0.153m, 0, face + 42mm) size=(33mm, 3mm)
-      }
-      loft BoomField name=tip sides=4 power=20 steps=1 crease=20 up=(1, 0, 0) open=start {
-        key at=(0.153m, 0, face + 42mm) size=(33mm, 3mm)
-        key at=(0.154m, 0, face + 48mm) size=(27mm, 3mm)
-      }
-    }
-  }
+  use petals
 }

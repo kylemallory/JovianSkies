@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "carriage/small-cage",
+  "name": "Carriage cage, small",
+  "category": "structure",
+  "attach": "carriage.port",
+  "description": "A square cage inside the hull, open at a port in the skin. A sled slides along it.",
+  "specs": {"mass_kg": 25, "bore_m": 0.4, "travel_m": 1.86},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "sled", "type": "carriage.sled", "pos": [0, 0, -1.86]}
+  ]
+}

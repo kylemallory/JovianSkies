@@ -1,0 +1,35 @@
+{
+ "format": "sj-ship/1",
+ "id": "bench-mixed",
+ "name": "Bench: a spindle ahead of a drum",
+ "class": "",
+ "description": "",
+ "flight": {
+  "control": "station"
+ },
+ "specs": {},
+ "nodes": [
+  {
+   "id": "root"
+  },
+  {
+   "id": "nozzle",
+   "parent": "root",
+   "part": "fusion/nozzle-small"
+  },
+  {
+   "id": "drum",
+   "parent": "nozzle",
+   "part": "fusion/drum-core",
+   "socket": "plasma"
+  },
+  {
+   "id": "spindle",
+   "parent": "drum",
+   "part": "fusion/spindle-core",
+   "socket": "front"
+  }
+ ],
+ "channels": [],
+ "skins": []
+}

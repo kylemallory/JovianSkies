@@ -8,6 +8,7 @@
 
 | Page | Read it when |
 |---|---|
+| [Designs](designs/) | you want the thinking behind a part: briefs, concept diagrams, decisions (made with the `part-design` skill) |
 | [Tutorial](tutorial.md) | you are new: build the floodlight above in four steps |
 | [The tool](tool.md) | you want the commands, options or preview window keys |
 | [Language](language.md) | you need the rules: values, params, components, joints |
@@ -18,6 +19,7 @@
 | [Into the game](into-the-game.md) | the part is ready to mount on a ship |
 | [Troubleshooting](troubleshooting.md) | you have an error message, or the result looks wrong |
 | [How it works](internals.md) | you are changing the forge itself |
+| [Parts wanted](parts-wanted.md) | you are looking for the next part to make |
 
 ## Quick start
 
@@ -62,5 +64,5 @@ The forge doesn't make textures, animation, or ship files.
 
 - `tools/partforge/`: the tool.
 - `tools/partforge/parts/`: the definitions. `lib/` holds components to import; the other folders hold parts, named as in `assets/parts/`.
-- `parts/examples/`: `floodlight` (the tutorial), `showcase` (one of everything; the pictures on these pages), `landing-leg` (joints and inverse kinematics), `resupply-boom` (a mechanism with a slider for every joint).
+- `parts/examples/`: `floodlight` (the tutorial), `showcase` (one of everything; the pictures on these pages), `landing-leg` (joints and inverse kinematics), `resupply-boom` and `docking-passage` (mechanisms with a slider for every joint).
 - `tests/test_forge.cpp`: builds every definition one folder below `parts/`, so the examples can't go stale.

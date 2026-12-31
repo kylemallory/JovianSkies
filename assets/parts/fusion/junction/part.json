@@ -1,0 +1,17 @@
+{
+  "format": "sj-part/1",
+  "id": "fusion/junction",
+  "name": "Plasma junction",
+  "category": "drive",
+  "attach": "fusion.plasma",
+  "description": "Steers the plasma of up to three cores into one stream. A port with no core shuts itself.",
+  "specs": {"mass_kg": 900},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "front", "type": "fusion.plasma", "pos": [0, 0, 2.8]},
+    {"id": "top", "type": "fusion.plasma", "pos": [0, 0.93, 1.4], "rot": [-90, 90, 0]},
+    {"id": "bottom", "type": "fusion.plasma", "pos": [0, -0.93, 1.4], "rot": [90, -90, 0]}
+  ]
+}

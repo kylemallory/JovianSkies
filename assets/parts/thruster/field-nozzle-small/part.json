@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "thruster/field-nozzle-small",
+  "name": "Field nozzle, small",
+  "category": "drive",
+  "attach": "nozzle.magnetic.small",
+  "description": "Superconducting field coils on armoured struts shape the exhaust. Nothing solid touches the plasma.",
+  "specs": {"mass_kg": 230, "nozzle": 1},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

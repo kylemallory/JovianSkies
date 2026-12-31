@@ -163,6 +163,13 @@ Kyle flew the first cut: the couplings locked crossed at 90 degrees, the depot's
 - **Until the booms land,** the line stands in for them: `extend` asks the nearest supplier for one, `retract` lets go.
 - **`give`, `ack` and `nak` answer another pilot.** They belong to ship-to-ship exchange (the milestone after 2b) and say so for now. Tankers and the depot give without asking.
 
+### 2026-12-30: Parts are building blocks; hulls come after (user)
+
+- New parts are designed as blocks for new ships with their own design language, not around the existing ships. Blocks are assembled first, then a hull is designed to enclose them.
+- Parts go through stages, with a choice by the user at each: overview, how it works (its place in the ship, then its sub-components), conceptual mockup, refined mockup, final build. The process is the `part-design` skill; each design is kept in `docs/partforge/designs/`.
+- Triangle budget: about 1,200 for a ship part; key components, such as a fusion core, may have more.
+- Features with no use in space (nose cones, streamlining) are dropped. A power source need not be joined to its nozzle.
+
 ### 2026-12-30: Refuelling 2b: telescoping booms that couple magnetically, and close-quarters flight aids (user)
 
 - **Why:** the first hand-flown refuels worked (Carme and depot, both full) but felt unlike what Kyle imagined: he wanted hardware, a boom and a coupling you fly into, not a drawn line that links after a 3 s hold. Corrections near the tanker were too coarse even on the RCS jets, and `match` (B) had to be held all the way in.

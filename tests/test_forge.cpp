@@ -123,7 +123,54 @@ static void testSkins() {
     // The budget reaches bodies, and says so when it can't be met
     const QByteArray sphere = "part \"t/p\" { triangles 200; body Hull detail=2mm tolerance=0.4mm { sphere r=50mm } }";
     CHECK(meshPart(model(sphere)).triangles <= 200);
+    // buildPart: turns, lofts and blocks give up detail as well, and only when they must
+    const auto whole = [](const QByteArray& text, int budget) {
+        QTemporaryDir d; QFile f(d.filePath("t.forge")); CHECK(f.open(QIODevice::WriteOnly)); f.write(text); f.close();
+        BuildInputs in; in.budget = budget; Program p(in); p.load(f.fileName()); return buildPart(p, "t/p"); };
+    const QByteArray skins = "part \"t/p\" { turn Hull sides=48 { point 0 0; point 30mm 0; point 30mm 50mm; point 0 50mm }; block Hull size=(20mm, 20mm, 20mm) chamfer=2mm }";
+    const int full = whole(skins, 0).triangles;
+    CHECK(whole(skins, full).triangles == full);
+    const Built half = whole(skins, full / 2);
+    CHECK(half.triangles <= full / 2 && half.triangles > full / 4); CHECK(half.part.warnings.isEmpty());
+    CHECK(!whole(skins, 10).part.warnings.isEmpty()); CHECK(whole(skins, 10).triangles < half.triangles);
     CHECK(!meshPart(model("part \"t/p\" { triangles 5; turn Hull { point 0 0; point 30mm 0; point 0 50mm } }")).part.warnings.isEmpty());
+}
+
+// Two halves, one turned round to face the other, meet corner to corner at any density
+static void testHalves() {
+    for (int sides : {48, 40, 24, 10}) for (double d : {0.9, 0.6, 0.35, 0.28, 0.22, 0.16, 0.1}) for (int half : {0, 1}) {
+        BuildInputs in; in.density = d;
+        const Built b = meshPart(model(QString("part \"t/p\" { repeat 2 as=k { group rot=(0, k * 180, 0) { turn Hull sides=%1 open=1 half=%2 { point 1 0; point 1 1 } } } }").arg(sides).arg(half).toUtf8(), in));
+        std::vector<QVector3D> front, back;   // the corners each half has on the seam, z = 0
+        const MeshData& m = b.geo[0].at("Hull");
+        for (size_t i = 0, n = m.data.size() / 2; i < m.data.size(); i += 8) if (std::fabs(m.data[i + 2]) < 1e-5f) (i < n ? front : back).push_back({m.data[i], m.data[i + 1], 0});
+        CHECK(!front.empty() && front.size() == back.size());
+        for (const QVector3D& p : front) CHECK(std::any_of(back.begin(), back.end(), [&](const QVector3D& q) { return (p - q).length() < 1e-4f; }));
+    }
+}
+
+// A flat loft: each corner's normal is its own face's, and its ends have no middle point
+static void testFlatLoft() {
+    const QByteArray body = " sides=4 power=20 steps=1 { key at=(0, 0, 0) size=0.1; key at=(0, 0, 1) size=0.1; key at=(1, 0, 2) size=0.1 } }";
+    const Built round = meshPart(model("part \"t/p\" { loft Hull" + body)), flat = meshPart(model("part \"t/p\" { loft Hull flat=1" + body));
+    CHECK(round.triangles == 24 && flat.triangles == 20);
+    for (const auto& s : flat.stats) CHECK(s.open == 0);
+    const std::vector<float>& d = flat.geo[0].at("Hull").data;
+    for (size_t i = 0; i + 23 < d.size(); i += 24) {
+        const QVector3D a(d[i], d[i + 1], d[i + 2]), b(d[i + 8], d[i + 9], d[i + 10]), c(d[i + 16], d[i + 17], d[i + 18]), n = QVector3D::crossProduct(b - a, c - a).normalized();
+        for (size_t k : {size_t(3), size_t(11), size_t(19)}) CHECK(QVector3D::dotProduct(n, {d[i + k], d[i + k + 1], d[i + k + 2]}) > 0.99f);
+    }
+}
+
+// `solid 1` leaves out what can't be seen from outside, and nothing else
+static void testHidden() {
+    const auto count = [](const QByteArray& shapes) { Built b = meshPart(model("part \"t/p\" { " + shapes + " }")); const int all = b.triangles, gone = dropHidden(b); CHECK(b.triangles == all - gone); return gone; };
+    CHECK(count("block Hull size=(1, 1, 1)") == 0);
+    CHECK(count("block Hull size=(1, 1, 1); block Gold size=(0.5, 0.5, 0.5)") == 12);                       // buried
+    CHECK(count("block Hull size=(1, 1, 1); block Gold size=(0.2, 0.2, 0.4) at=(0, 0, 0.6)") == 2);         // half sunk: its foot
+    CHECK(count("block Glass size=(1, 1, 1); block Gold size=(0.5, 0.5, 0.5)") == 0);                       // seen through glass
+    CHECK(count("turn Hull sides=16 open=1 { point 0.5 0; point 0.5 1 }; block Gold size=(0.2, 0.2, 0.2) at=(0, 0, 0.5)") == 0);   // down an open tube
+    CHECK(count("mirror z { group at=(0, 0, 0.501) { block Hull size=(1, 1, 1) } }") == 0);                 // a 2 mm gap shows a sliver
 }
 
 // One figure tunes the triangles of every kind of surface, and outside settings replace the part's own
@@ -224,7 +271,9 @@ static void testParts() {
                 Program p{BuildInputs{}};
                 p.load(src + "/tools/partforge/parts/" + folder + "/" + f);
                 for (const QString& id : p.partIds()) {
-                    const Built b = meshPart(p.build(id));
+                    const PartModel drawn = p.build(id);
+                    const Built b = drawn.solid ? buildPart(p, id) : meshPart(drawn);   // a solid part's budget counts what is left of it
+                    if (drawn.solid) CHECK(b.stats.size() == meshPart(drawn).stats.size() && b.part.fixedTriangles() == drawn.fixedTriangles());   // fits as drawn, not made coarser
                     checkMaterials(b, pal, p.materials());
                     for (const auto& s : b.stats) CHECK(s.open == 0);
                     for (const QString& w : b.part.warnings) { std::printf("FAIL %s: %s\n", qPrintable(id), qPrintable(w)); ++failures; }
@@ -242,7 +291,7 @@ int main(int argc, char** argv) {
     QTemporaryDir d; dir = &d;
     const QString only = argc > 1 ? argv[1] : "";
     try {
-        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testDensity(); testFacets(); testScreen(); testJoints(); testExport(); }
+        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testHalves(); testHidden(); testFlatLoft(); testDensity(); testFacets(); testScreen(); testJoints(); testExport(); }
         if (only != "units") testParts();
     } catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++failures; }
     std::printf(failures ? "%d failure(s)\n" : "forge tests OK\n", failures);

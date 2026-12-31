@@ -1,0 +1,63 @@
+<!-- title: 2B. Inside a brick core -->
+<!-- text: Tiny pellets, each set off by lasers, many times a second. A 2 m cube. -->
+<!-- area: 650 460 -->
+<!-- part: 317 248 110 350 | Burst | A pellet the size of a pinhead goes off in the middle, again and again. | A round chamber inside a cube. -->
+<!-- part: 425 140 530 90 | Lasers | Eight, one in each corner, all hit the pellet at the same moment. | Barrels through all eight corners: the main feature. -->
+<!-- part: 501 240 575 240 | Capacitors | Store the charge for each laser flash. | A bank of cells covering one whole side. -->
+<!-- part: 403 310 540 350 | Catching magnets | Their field is a springy cup: it catches each blast and throws it out aft. | Heavy coils at the closed end. -->
+<!-- part: 232 150 120 130 | Door magnets | Hold the way out open, and shape the bursts into a steady stream. | A collar at the plasma port. -->
+<!-- part: 325 68 250 50 | Pellet feeder | Drops pellets, one by one, from a cold magazine. | A magazine on top. -->
+<!-- part: 349 367 465 415 | Cooled wall | Takes the flash of each burst; liquid metal takes the heat away. | A sphere, with pipes round it. -->
+<!-- part: 265 415 175 430 | Cold and control boxes | Chill the magnets; time the lasers to a billionth of a second. | Two boxes underneath. -->
+<!-- part: 184 322 118 380 | Frame | Keeps the lasers aimed while the chamber hammers. | A stiff cube frame, with the core&#39;s mounts. -->
+<!-- finding: A brick can&#39;t have ports on all six sides: magnets, feeder, capacitors and boxes need five of them. It joins one way, like a spindle, so it loses its main advantage. -->
+<!-- finding: Pulsed, so it would throb and flicker. The other two burn steadily. -->
+<path class="solid" d="M225 90H425L475 140V340L425 390H225L175 340V140z"/>
+<circle class="wall" cx="325" cy="240" r="118" style="fill:#fff"/>
+<path class="hotgas" d="M175 188H213Q275 168 335 178Q387 194 387 240Q387 286 335 302Q275 312 213 292H175z"/>
+<circle cx="325" cy="240" r="9" fill="#8a3fd1"/>
+<path d="M339 240L349 240" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M337 247L346 252" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M332 252L337 261" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M325 254L325 264" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M318 252L313 261" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M313 247L304 252" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M311 240L301 240" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M313 233L304 228" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M318 228L313 219" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M325 226L325 216" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M332 228L337 219" stroke="#8a3fd1" stroke-width="2"/>
+<path d="M337 233L346 228" stroke="#8a3fd1" stroke-width="2"/>
+<g transform="translate(325 240) rotate(45)">
+<path d="M26 0H104" stroke="#e05a2b" stroke-width="2" stroke-dasharray="7 4"/>
+<rect class="electric" x="104" y="-17" width="82" height="34" rx="3"/>
+</g>
+<g transform="translate(325 240) rotate(135)">
+<path d="M26 0H104" stroke="#e05a2b" stroke-width="2" stroke-dasharray="7 4"/>
+<rect class="electric" x="104" y="-17" width="82" height="34" rx="3"/>
+</g>
+<g transform="translate(325 240) rotate(225)">
+<path d="M26 0H104" stroke="#e05a2b" stroke-width="2" stroke-dasharray="7 4"/>
+<rect class="electric" x="104" y="-17" width="82" height="34" rx="3"/>
+</g>
+<g transform="translate(325 240) rotate(315)">
+<path d="M26 0H104" stroke="#e05a2b" stroke-width="2" stroke-dasharray="7 4"/>
+<rect class="electric" x="104" y="-17" width="82" height="34" rx="3"/>
+</g>
+<rect class="coil" x="391" y="152" width="24" height="44" rx="3"/>
+<rect class="coil" x="221" y="138" width="22" height="28" rx="3"/>
+<circle class="pipe-heat" cx="301" cy="113" r="6"/>
+<circle class="pipe-heat" cx="349" cy="113" r="6"/>
+<rect class="coil" x="391" y="284" width="24" height="44" rx="3"/>
+<rect class="coil" x="221" y="314" width="22" height="28" rx="3"/>
+<circle class="pipe-heat" cx="301" cy="367" r="6"/>
+<circle class="pipe-heat" cx="349" cy="367" r="6"/>
+<rect class="coil" x="425" y="206" width="20" height="68" rx="3"/>
+<rect class="fuel" x="303" y="44" width="44" height="44" rx="18"/>
+<path class="fuelline" d="M325 88V224"/>
+<rect class="electric" x="479" y="178" width="44" height="124" rx="3"/>
+<rect class="brain" x="355" y="394" width="60" height="38" rx="3"/>
+<rect class="pipe-cold" x="235" y="394" width="60" height="38" rx="3"/>
+<path class="plasma" d="M215 240H110"/>
+<text class="note" x="85" y="220" text-anchor="middle">to the nozzle</text>
+<text class="note" x="325" y="24" text-anchor="middle">cut through the side</text>

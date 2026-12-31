@@ -68,9 +68,63 @@ Materials: `TrimYellow TrimCyan TrimOrange RibDark HullPad WorkLight`.
 | `lug` | a plate with a rounded end, about the origin; its square end is at z = -`to` | `r` (60mm), `half` (9mm: half its thickness), `to` (92mm), `metal` (BoomShell) |
 | `tube` | an eight-sided telescoping tube with a lit end | `r` (70mm), `bore` (61mm: the next tube), `z0` (0), `z1` (1m), `line` (12mm: its lit end), `metal` (BoomTube) |
 | `mount`, `head`, `last-tube` | the boom's own pieces | see the file |
+| `petals` | three petals on a twelve-sided rim | `k` (1: a rim of 147 mm), `kz` (1: how far they reach), `face` (75mm) |
 | `coupling` | the magnetic coupling | |
 
 Materials: `BoomShell BoomTube BoomDark BoomField BoomMagnet`.
+
+## `passage.forge`: the docking passage
+
++Z points out of the hull. Twelve-sided, in `boom.forge`'s materials, and it imports that file.
+
+| Component | What | Params |
+|---|---|---|
+| `mating-ring` | the magnetic ring and petals, the same on both ships | `face` (0.2m: where its face is), `deep` (0.1m) |
+| `foot` | the flare on the hull | `r` (0.66m), `top` (0.1m) |
+| `cheek` | a pivot's rounded cheek with its hub, at x | `x` (0.63m), `r` (90mm), `half` (25mm), `to` (0.12m) |
+| `gimbal-frame` | the frame between a pivot's two axes | `rin` (0.53m), `rout` (0.58m), `half` (45mm) |
+| `passage-tube` | a tube with an inside | `r` (0.5m), `bore` (0.485m), `z0`, `z1`, `metal` |
+| `hatch` | a dished door with dogs and a handwheel | `r` (0.355m) |
+| `band` | one band of a twelve-sided surface | `r0`, `z0` to `r1`, `z1`, `metal` |
+
+## `drive.forge`: fusion drives
+
++Z is forward, inboard is -X. Drawn at the medium size; `s` is the number of sides (8, 12 or 16).
+
+| Component | What | Params |
+|---|---|---|
+| `torus-body`, `mirror-body`, `pulse-body` | the three drives | `s` (12), `coils` (3, 5) or `rows` (2) |
+| `nozzle-body` | the field nozzle | `s` (12), `coils` (3) |
+| `drive-ends` | the nose, throat and shadow plate they share | `s` |
+| `field-coil` | a square magnet round the axis, lit on its aft face | `rin`, `rout`, `z0`, `z1`, `s`, `outside` (BoomDark), `open` (1: draw the winding inside) |
+| `spine` | a long armoured block with sloped ends, lying at x = `r` | `r`, `z0`, `z1`, `wide` (half its width), `high`, `slope`, `metal` (HullLight) |
+| `drive-band` | one band of the surface | `r0`, `z0` to `r1`, `z1`, `s`, `metal` |
+
+Materials: `DriveCoil DrivePlasma`, and `boom.forge`'s.
+
+## `fusion.forge`: the fusion kit
+
++Z is forward. For the blocks in `parts/fusion/`.
+
+| Component | What | Params |
+|---|---|---|
+| `fusion-port` | the plasma port, its face at z = 0 looking along +Z | `jaws` (1: something joins on to it; 0: the plain one, at a block's origin), `iris` (1), `depth` (0.13m), `s` (12) |
+| `fband` | one band of the surface | `r0`, `z0` to `r1`, `z1`, `s` (24), `metal` |
+| `fpipe` | a straight pipe with open ends | `a`, `b`, `r` (30mm), `s` (6), `metal` |
+| `cold-unit`, `control-unit`, `fuel-flask` | the service boxes, standing on z = 0 | |
+
+Materials, one for each service: `FusionCoolant` (orange), `FusionCold` (teal, helium), `FusionWater` (blue), `FusionFuel` (pink), `FusionPower` (yellow), `FusionData` (violet). Also `FusionPlasma FusionStatus FusionLeaf FusionCoil`.
+
+## `carriage.forge`: cages and sleds
+
++Z is the way out, and the port is at z = 0.
+
+| Component | What | Params |
+|---|---|---|
+| `carriage-cage` | the fixed cage: a port frame, four rails, a rear frame | `bore` (0.40m, clear inside), `travel` (1.86m), `sled` (0.12m, its depth), `rail` (36mm) |
+| `carriage-sled` | the block that slides in it | `bore`, `sled` |
+| `carriage-frame` | a square frame round a hole | `w` (half the hole), `rim`, `deep`, `metal` |
+| `square-band` | one band of a square tube | `w0`, `z0` to `w1`, `z1` (half-widths), `metal` |
 
 ## `weapons.forge`: finishes for guns
 

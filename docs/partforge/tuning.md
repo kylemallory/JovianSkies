@@ -4,19 +4,29 @@
 
 | Control | In the file | Command line | What it does |
 |---|---|---|---|
-| Density | `density 1` | `--density 0.5` | Scales everything: bodies' tolerances, and the sides of turns and lofts. 1 is as drawn |
+| Density | `density 1` | `--density 0.5` | Scales everything: bodies' tolerances, and the sides of turns and lofts. 1 is as drawn. At 0.5 and below, blocks lose their chamfers |
 | Budget | `triangles 1700` | `--triangles 1000` | A ceiling for the part |
+| Solid | `solid 1` | `--solid 1` | Leaves out triangles that can't be seen from outside |
 | One body | `tolerance=0.3mm` | | How far its mesh may stray |
 | One turn or loft | `sides=12 steps=2` | | Exact |
 | Keep out of it | `fixed=1` | | Density leaves this one alone |
 
-**Budget.** When the part is over, all its bodies are loosened together until it fits, up to about six times their tolerance. If that isn't enough it stops and warns, because the shape would start to collapse. Turns, lofts, blocks and screens keep what they were given. The file's figure is for density 1 and scales with it; `--triangles` is taken as it is.
+**Budget.** When the part is over, all its bodies are loosened together until it fits, up to about six times their tolerance. If that isn't enough, turns and lofts lose sides and, in the end, blocks lose their chamfers. When nothing more can go it stops and warns; in the preview window the budget turns orange and shows the real count. To go lower, leave things out. Screens, and anything with `fixed=1`, keep what they were given. The file's figure is for density 1 and scales with it; `--triangles` is taken as it is.
+
+**Solid.** Turns, lofts and blocks simply overlap, so where they run into each other some triangles are buried. `solid 1` finds every triangle that can't be seen, from either side, from any direction outside the part, and leaves it out. On a part built of many pieces that is about a quarter. The budget counts what is left.
+
+- It drops whole triangles. One that is partly buried stays whole: cutting it along the join would usually make more triangles, not fewer.
+- For real unions and cuts, use a `body`: those are true solids, with nothing inside.
+- Glass counts as see-through. Don't use it for a part the pilot sits inside, because the inside can't be seen from outside.
+- It takes a second or a few, so turn it on once the shape is settled.
+
+**Matching halves.** Lower density keeps a multiple of four sides where a shape had one (or of two), so mirrored halves still meet corner to corner. For flats that line up between rings of different kinds, give each turn `half=1`: it starts half a side round, whatever its number of sides. Don't write that as `rot=(0, 0, 180 / sides)`, which goes wrong when the density changes.
 
 **Density isn't quite proportional.** Blocks, screens and small round things have a floor. The side-stick without a budget:
 
 | Density | 0.25 | 0.5 | 1 | 2 |
 |---|---|---|---|---|
-| Triangles | 1,112 | 1,402 | 2,262 | 4,210 |
+| Triangles | 1,200 | 1,456 | 2,262 | 4,210 |
 
 To go much lower, leave things out. The side-stick's `fine=0` drops its small fittings and comes to 649.
 

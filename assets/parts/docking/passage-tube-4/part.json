@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-tube-4",
+  "name": "Docking passage: tube 4",
+  "category": "docking",
+  "description": "Slides 0.42 m out of tube 3.",
+  "specs": {"mass_kg": 38},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

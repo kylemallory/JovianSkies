@@ -1,0 +1,11 @@
+# Materials of carriage/small-sled. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl BoomTube
+Kd 0.0254 0.0329 0.0446
+Ks 0.5 0.5 0.5
+Ns 547.6
+Ke 0.0000 0.0000 0.0000
+Pr 0.26
+Pm 0.85
+d 1
+illum 2

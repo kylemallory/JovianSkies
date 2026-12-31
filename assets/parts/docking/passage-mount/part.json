@@ -1,0 +1,16 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-mount",
+  "name": "Docking passage: mount",
+  "category": "docking",
+  "attach": "dock.collar",
+  "description": "The large ship's end of the docking passage: a foot on the hull, and the cheeks its tubes tip in.",
+  "specs": {"mass_kg": 260},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "pivot", "type": "dock.pivot", "pos": [0, 0, 0.46]},
+    {"id": "door", "type": "dock.door", "pos": [-0.36, 0, 0]}
+  ]
+}

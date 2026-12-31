@@ -1,0 +1,41 @@
+{
+ "format": "sj-ship/1",
+ "id": "bench-far",
+ "name": "Bench: a drum two ducts ahead of its nozzle",
+ "class": "",
+ "description": "",
+ "flight": {
+  "control": "station"
+ },
+ "specs": {},
+ "nodes": [
+  {
+   "id": "root"
+  },
+  {
+   "id": "nozzle",
+   "parent": "root",
+   "part": "fusion/nozzle-small"
+  },
+  {
+   "id": "duct_1",
+   "parent": "nozzle",
+   "part": "fusion/duct",
+   "socket": "plasma"
+  },
+  {
+   "id": "duct_2",
+   "parent": "duct_1",
+   "part": "fusion/duct",
+   "socket": "front"
+  },
+  {
+   "id": "drum",
+   "parent": "duct_2",
+   "part": "fusion/drum-core",
+   "socket": "front"
+  }
+ ],
+ "channels": [],
+ "skins": []
+}

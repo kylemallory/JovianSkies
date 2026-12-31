@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-door",
+  "name": "Docking hatch",
+  "category": "docking",
+  "attach": "dock.door",
+  "description": "The hatch in either end of the docking passage. Hinged at its edge: it opens into the ship.",
+  "specs": {"mass_kg": 35},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

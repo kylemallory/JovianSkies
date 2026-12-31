@@ -1,0 +1,53 @@
+<!-- title: 2B. Inside a spindle core -->
+<!-- text: A straight column of plasma, bounced between two strong magnets. 3.6 m long, 1.6 m across. -->
+<!-- area: 670 480 -->
+<!-- part: 280.0 240 280.0 415 | Plasma column | Fuel burns along the middle, bouncing from end to end. | The long, straight shape. -->
+<!-- part: 497.5 150 505.0 75 | Front magnet | The strongest. It pinches the column shut, so little gets out forward. | The biggest, heaviest collar. -->
+<!-- part: 134.5 150 130.0 75 | Aft magnet | Slightly weaker, so the plasma leaks out this way, already aimed at the nozzle. | A smaller collar at the port end. -->
+<!-- part: 262.0 154 242.5 75 | Middle coils | Keep the column straight and off the wall. | Five copper rings. -->
+<!-- part: 407.5 112 370.0 75 | Fuel guns | Fire fast beams of fuel into the column: they feed it and heat it at once. | Slanted barrels: a feature the model lacks. -->
+<!-- part: 536.5 270 505.0 405 | Power plates | Catch the little plasma that does leak forward and turn it into electricity. | The front end is closed: no port there. -->
+<!-- part: 347.5 310 347.5 415 | Cooled wall | Catches light and stray particles; liquid metal takes the heat away. | A tube between the coils, with pipes along it. -->
+<!-- part: 190.0 344 182.5 405 | Tie rails | The two end magnets pull at each other very hard; the rails keep them apart. | Four thick rails, end to end. -->
+<!-- part: 602.5 178 580.0 75 | Service end | Cold box, control box and fuel flask, together. | A flat front end with boxes, easy to reach. -->
+<!-- finding: A spindle has one plasma port, at the back. The front, where the model has a second port, becomes the service end. -->
+<!-- finding: The two end magnets should differ in size, so you can tell the front from the back. -->
+<!-- finding: In a bundle, every service end faces forward: one hatch reaches them all. -->
+<rect class="solid" x="85" y="127" width="480" height="18" rx="3"/>
+<rect class="solid" x="85" y="335" width="480" height="18" rx="3"/>
+<path class="hotgas" d="M55.0 186H92.5Q130.0 216 175.0 188Q325 176 467.5 188Q497.5 218 523.0 226V254Q497.5 262 467.5 292Q325 304 175.0 292Q130.0 264 92.5 294H55.0z"/>
+<ellipse cx="325" cy="240" rx="135" ry="17" fill="#8a3fd1"/>
+<path class="wall" d="M160.0 170H475.0"/>
+<rect class="coil" x="116" y="142" width="34" height="60" rx="3"/>
+<rect class="coil" x="470" y="106" width="56" height="96" rx="3"/>
+<rect class="coil" x="194" y="144" width="22" height="20" rx="3"/>
+<rect class="coil" x="251" y="144" width="22" height="20" rx="3"/>
+<rect class="coil" x="308" y="144" width="22" height="20" rx="3"/>
+<rect class="coil" x="365" y="144" width="22" height="20" rx="3"/>
+<rect class="coil" x="422" y="144" width="22" height="20" rx="3"/>
+<circle class="pipe-heat" cx="233.5" cy="160" r="5"/>
+<circle class="pipe-heat" cx="290.5" cy="160" r="5"/>
+<circle class="pipe-heat" cx="347.5" cy="160" r="5"/>
+<circle class="pipe-heat" cx="404.5" cy="160" r="5"/>
+<path class="wall" d="M160.0 310H475.0"/>
+<rect class="coil" x="116" y="278" width="34" height="60" rx="3"/>
+<rect class="coil" x="470" y="278" width="56" height="96" rx="3"/>
+<rect class="coil" x="194" y="316" width="22" height="20" rx="3"/>
+<rect class="coil" x="251" y="316" width="22" height="20" rx="3"/>
+<rect class="coil" x="308" y="316" width="22" height="20" rx="3"/>
+<rect class="coil" x="365" y="316" width="22" height="20" rx="3"/>
+<rect class="coil" x="422" y="316" width="22" height="20" rx="3"/>
+<circle class="pipe-heat" cx="233.5" cy="320" r="5"/>
+<circle class="pipe-heat" cx="290.5" cy="320" r="5"/>
+<circle class="pipe-heat" cx="347.5" cy="320" r="5"/>
+<circle class="pipe-heat" cx="404.5" cy="320" r="5"/>
+<path class="fuel" d="M407.5 90L425.5 98L388.0 174L370.0 170z"/>
+<path class="fuel" d="M407.5 390L425.5 382L388.0 306L370.0 310z"/>
+<rect class="electric" x="526" y="196" width="22" height="88" rx="3"/>
+<rect class="electric" x="553" y="206" width="14" height="68" rx="3"/>
+<rect class="pipe-cold" x="572.5" y="150" width="52" height="56" rx="3"/>
+<rect class="brain" x="572.5" y="210" width="52" height="58" rx="3"/>
+<rect class="fuel" x="572.5" y="274" width="52" height="56" rx="16"/>
+<path class="plasma" d="M62.5 240H13.0"/>
+<text class="note" x="50" y="170" text-anchor="middle">to the nozzle</text>
+<text class="note" x="325" y="30" text-anchor="middle">cut through the side</text>

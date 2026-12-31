@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="1206" viewBox="0 0 1020 1206"><style>
+text{font-family:sans-serif;fill:#22262b} .title{font-size:19px;font-weight:bold} .body{font-size:13px} .note{font-size:12px;fill:#59616b}
+.hull{fill:#eef0f2;stroke:#8b949e;stroke-width:2} .solid{fill:#b9c0c8;stroke:#4d555e;stroke-width:2}
+.hidden{fill:none;stroke:#8b949e;stroke-width:2;stroke-dasharray:6 5}
+.people{fill:#d5efdd;stroke:#2f9a55;stroke-width:2} .hot{fill:#d1462f;fill-opacity:.18;stroke:none}
+.power{fill:none;stroke:#c98a00;stroke-width:4;marker-end:url(#a-power)}
+.water{fill:none;stroke:#2a7fd4;stroke-width:4;marker-end:url(#a-water)}
+.plasma{fill:none;stroke:#8a3fd1;stroke-width:4;marker-end:url(#a-plasma)}
+.heat{fill:none;stroke:#d1462f;stroke-width:4;marker-end:url(#a-heat)}
+</style><defs><marker id="a-power" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5z" fill="#c98a00"/></marker><marker id="a-water" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5z" fill="#2a7fd4"/></marker><marker id="a-plasma" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5z" fill="#8a3fd1"/></marker><marker id="a-heat" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5z" fill="#d1462f"/></marker>
+<g id="core"><circle r="29" fill="#e9dcf7" stroke="#8a3fd1" stroke-width="3"/><circle r="12" fill="#8a3fd1"/></g>
+<g id="ring"><rect x="-13" y="-50" width="26" height="28" rx="12" fill="#e9dcf7" stroke="#8a3fd1" stroke-width="3"/><rect x="-13" y="22" width="26" height="28" rx="12" fill="#e9dcf7" stroke="#8a3fd1" stroke-width="3"/><circle cy="-36" r="5" fill="#8a3fd1"/><circle cy="36" r="5" fill="#8a3fd1"/></g>
+<g id="nozzle"><path d="M30 -14L-30 -40M30 14L-30 40" stroke="#4d555e" stroke-width="3" fill="none"/><path d="M26 -17V17M0 -28V28M-28 -40V40" stroke="#8a3fd1" stroke-width="4" fill="none"/></g>
+<g id="tank"><rect x="-44" y="-19" width="88" height="38" rx="19" fill="#d6e8fa" stroke="#2a7fd4" stroke-width="3"/></g>
+<g id="crew"><rect x="-29" y="-21" width="58" height="42" rx="9" fill="#d5efdd" stroke="#2f9a55" stroke-width="3"/><circle cx="4" cy="-6" r="6" fill="#2f9a55"/><path d="M-6 13a10 10 0 0 1 20 0z" fill="#2f9a55"/></g>
+<g id="shield"><rect x="-5" y="-30" width="10" height="60" fill="#4d555e"/></g>
+<g id="radiator"><rect x="-45" y="-4" width="90" height="8" fill="#f5cfc8" stroke="#d1462f" stroke-width="2"/></g>
+<g id="battery"><rect x="-19" y="-12" width="38" height="24" fill="#fbeccb" stroke="#c98a00" stroke-width="3"/><path d="M2 -9L-6 2H0L-2 9L6 -2H0z" fill="#c98a00"/></g>
+<g id="hinge"><circle r="9" fill="#fff" stroke="#22262b" stroke-width="3"/><circle r="2.5" fill="#22262b"/></g>
+<g id="pilot" fill="#2f9a55"><circle cy="-30" r="6"/><rect x="-8" y="-23" width="16" height="28" rx="5"/><rect x="-7" y="5" width="6" height="31" rx="2"/><rect x="1" y="5" width="6" height="31" rx="2"/></g>
+</defs><rect width="1020" height="1206" fill="#f4f6f8"/><text x="20" y="36" style="font-size:24px;font-weight:bold">Fusion power: three outlines for the kit</text><text class="note" x="1000" y="36" text-anchor="end">forward is right</text><g transform="translate(20 56)"><rect width="480" height="352" rx="8" fill="#fff" stroke="#cfd5db"/><svg width="480" height="260" viewBox="0 0 480 260"><path class="solid" d="M38.5 56H57.5L64.5 63V127L57.5 134H38.5L31.5 127V63z"/>
+<path d="M48 56V134" stroke="#8a3fd1" stroke-width="4" fill="none"/>
+<path d="M30 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M66 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<circle class="solid" cx="125" cy="95" r="39"/>
+<circle cx="125" cy="95" r="29" fill="none" stroke="#8a3fd1" stroke-width="4"/>
+<circle cx="125" cy="95" r="12" fill="#8a3fd1" stroke="#4d555e" stroke-width="2"/>
+<text class="note" x="85" y="152" text-anchor="middle">core: side, end</text>
+<path class="solid" d="M189.5 83H260.5L262.5 85V105L260.5 107H189.5L187.5 105V85z"/>
+<path d="M186 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M264 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="225" y="152" text-anchor="middle">duct</text>
+<path class="solid" d="M278 71H342L352 81V109L342 119H278L268 109V81z"/>
+<path d="M267 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M353 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M298 70H322" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M298 120H322" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="310" y="152" text-anchor="middle">junction</text>
+<path d="M435 81L381 59M435 109L381 131" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="432.5" y="78" width="5" height="34"/>
+<rect class="solid" x="404.75" y="67" width="6.5" height="56"/>
+<rect class="solid" x="377" y="56" width="8" height="78"/>
+<path d="M437 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="410" y="152" text-anchor="middle">nozzle</text>
+<use href="#pilot" transform="translate(440 195) scale(.75)"/></svg><text class="title" x="14" y="26">A. Drums: the blocks</text><path d="M14 248h30.0" stroke="#22262b" stroke-width="3"/><text class="note" x="14" y="242">1 m</text><text class="body" x="14" y="274">Core: a flat drum, 2.6 m across and 1.1 m thick, a port on each face.</text><text class="body" x="14" y="294">+ stacks like coins; the plasma ring glows round its edge</text><text class="body" x="14" y="314">− wide: too fat for a slim ship</text></g><g transform="translate(520 56)"><rect width="480" height="352" rx="8" fill="#fff" stroke="#cfd5db"/><svg width="480" height="260" viewBox="0 0 480 260"><path d="M118 116L22 68M118 164L22 212" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="115.5" y="113" width="5" height="54"/>
+<rect class="solid" x="83" y="97" width="6" height="86"/>
+<rect class="solid" x="50.5" y="81" width="7" height="118"/>
+<rect class="solid" x="18" y="65" width="8" height="150"/>
+<path d="M120 128V152" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path class="solid" d="M130 116H194L204 126V154L194 164H130L120 154V126z"/>
+<path class="solid" d="M130 83H194L201 90V109L194 116H130L123 109V90z"/>
+<path d="M123 99.5H201" stroke="#8a3fd1" stroke-width="4" fill="none"/>
+<path class="solid" d="M130 164H194L201 171V190L194 197H130L123 190V171z"/>
+<path d="M123 180.5H201" stroke="#8a3fd1" stroke-width="4" fill="none"/>
+<path class="solid" d="M211 101H230L237 108V172L230 179H211L204 172V108z"/>
+<path d="M220.5 101V179" stroke="#8a3fd1" stroke-width="4" fill="none"/>
+<text class="note" x="185" y="232" text-anchor="middle">drums face inwards round a junction</text>
+<path d="M345 106L291 84M345 134L291 156" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="342.5" y="103" width="5" height="34"/>
+<rect class="solid" x="314.75" y="92" width="6.5" height="56"/>
+<rect class="solid" x="287" y="81" width="8" height="78"/>
+<path d="M347 108V132" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path class="solid" d="M354.5 81H373.5L380.5 88V152L373.5 159H354.5L347.5 152V88z"/>
+<path d="M364 81V159" stroke="#8a3fd1" stroke-width="4" fill="none"/>
+<path class="solid" d="M389.5 81H408.5L415.5 88V152L408.5 159H389.5L382.5 152V88z"/>
+<path d="M399 81V159" stroke="#8a3fd1" stroke-width="4" fill="none"/>
+<text class="note" x="365" y="182" text-anchor="middle">two stacked</text>
+<use href="#pilot" transform="translate(455 195) scale(.75)"/></svg><text class="title" x="14" y="26">A. Drums: built up</text><path d="M14 248h30.0" stroke="#22262b" stroke-width="3"/><text class="note" x="14" y="242">1 m</text><text class="body" x="14" y="274">Three cores in 3.9 m of length, 3.8 m across: the smallest.</text><text class="body" x="14" y="294">− five cores need a wider junction: 4.8 m across</text><text class="body" x="14" y="314">Invites: short, broad or saucer-like hulls</text></g><g transform="translate(20 428)"><rect width="480" height="352" rx="8" fill="#fff" stroke="#cfd5db"/><svg width="480" height="260" viewBox="0 0 480 260"><path class="solid" d="M31 77H109L112 80V110L109 113H31L28 110V80z"/>
+<path d="M30 89H110M30 101H110" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="42" y="75" width="8" height="40"/>
+<rect class="solid" x="66" y="75" width="8" height="40"/>
+<rect class="solid" x="90" y="75" width="8" height="40"/>
+<path class="solid" d="M20 70.5H26L30 74.5V115.5L26 119.5H20L16 115.5V74.5z"/>
+<path class="solid" d="M114 70.5H120L124 74.5V115.5L120 119.5H114L110 115.5V74.5z"/>
+<path d="M14 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M126 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<circle class="solid" cx="165" cy="95" r="24.5"/>
+<circle cx="165" cy="95" r="12" fill="#8a3fd1" stroke="#4d555e" stroke-width="2"/>
+<text class="note" x="95" y="152" text-anchor="middle">core: side, end</text>
+<path class="solid" d="M214.5 83H285.5L287.5 85V105L285.5 107H214.5L212.5 105V85z"/>
+<path d="M211 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M289 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="250" y="152" text-anchor="middle">duct</text>
+<path class="solid" d="M318 81L332 55H346V135H332L318 109z"/>
+<path d="M316 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M348 62V80" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M348 86V104" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M348 110V128" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="332" y="152" text-anchor="middle">collector</text>
+<path d="M450 81L396 59M450 109L396 131" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="447.5" y="78" width="5" height="34"/>
+<rect class="solid" x="419.75" y="67" width="6.5" height="56"/>
+<rect class="solid" x="392" y="56" width="8" height="78"/>
+<path d="M452 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="425" y="152" text-anchor="middle">nozzle</text>
+<use href="#pilot" transform="translate(440 195) scale(.75)"/></svg><text class="title" x="14" y="26">B. Spindles: the blocks</text><path d="M14 248h30.0" stroke="#22262b" stroke-width="3"/><text class="note" x="14" y="242">1 m</text><text class="body" x="14" y="274">Core: a bar 3.6 m long and 1.6 m across, a port at each end.</text><text class="body" x="14" y="294">+ slim; bundles like a revolver; the plasma column shows along it</text><text class="body" x="14" y="314">− long; joins only end to end</text></g><g transform="translate(520 428)"><rect width="480" height="352" rx="8" fill="#fff" stroke="#cfd5db"/><svg width="480" height="260" viewBox="0 0 480 260"><path d="M112 116L16 68M112 164L16 212" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="109.5" y="113" width="5" height="54"/>
+<rect class="solid" x="77" y="97" width="6" height="86"/>
+<rect class="solid" x="44.5" y="81" width="7" height="118"/>
+<rect class="solid" x="12" y="65" width="8" height="150"/>
+<path d="M114 128V152" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path class="solid" d="M116 118L136 70H152V210H136L116 162z"/>
+<path class="solid" d="M169 69H247L250 72V102L247 105H169L166 102V72z"/>
+<path d="M168 81H248M168 93H248" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="180" y="67" width="8" height="40"/>
+<rect class="solid" x="204" y="67" width="8" height="40"/>
+<rect class="solid" x="228" y="67" width="8" height="40"/>
+<path class="solid" d="M158 62.5H164L168 66.5V107.5L164 111.5H158L154 107.5V66.5z"/>
+<path class="solid" d="M252 62.5H258L262 66.5V107.5L258 111.5H252L248 107.5V66.5z"/>
+<path class="solid" d="M169 175H247L250 178V208L247 211H169L166 208V178z"/>
+<path d="M168 187H248M168 199H248" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="180" y="173" width="8" height="40"/>
+<rect class="solid" x="204" y="173" width="8" height="40"/>
+<rect class="solid" x="228" y="173" width="8" height="40"/>
+<path class="solid" d="M158 168.5H164L168 172.5V213.5L164 217.5H158L154 213.5V172.5z"/>
+<path class="solid" d="M252 168.5H258L262 172.5V213.5L258 217.5H252L248 213.5V172.5z"/>
+<path class="solid" d="M169 122H247L250 125V155L247 158H169L166 155V125z"/>
+<path d="M168 134H248M168 146H248" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="180" y="120" width="8" height="40"/>
+<rect class="solid" x="204" y="120" width="8" height="40"/>
+<rect class="solid" x="228" y="120" width="8" height="40"/>
+<path class="solid" d="M158 115.5H164L168 119.5V160.5L164 164.5H158L154 160.5V119.5z"/>
+<path class="solid" d="M252 115.5H258L262 119.5V160.5L258 164.5H252L248 160.5V119.5z"/>
+<text class="note" x="205" y="236" text-anchor="middle">a bundle of three to six</text>
+<path d="M335 106L281 84M335 134L281 156" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="332.5" y="103" width="5" height="34"/>
+<rect class="solid" x="304.75" y="92" width="6.5" height="56"/>
+<rect class="solid" x="277" y="81" width="8" height="78"/>
+<path d="M337 108V132" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path class="solid" d="M353 102H431L434 105V135L431 138H353L350 135V105z"/>
+<path d="M352 114H432M352 126H432" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="364" y="100" width="8" height="40"/>
+<rect class="solid" x="388" y="100" width="8" height="40"/>
+<rect class="solid" x="412" y="100" width="8" height="40"/>
+<path class="solid" d="M342 95.5H348L352 99.5V140.5L348 144.5H342L338 140.5V99.5z"/>
+<path class="solid" d="M436 95.5H442L446 99.5V140.5L442 144.5H436L432 140.5V99.5z"/>
+<text class="note" x="385" y="172" text-anchor="middle">one to one</text>
+<use href="#pilot" transform="translate(462 195) scale(.75)"/></svg><text class="title" x="14" y="26">B. Spindles: built up</text><path d="M14 248h30.0" stroke="#22262b" stroke-width="3"/><text class="note" x="14" y="242">1 m</text><text class="body" x="14" y="274">Three to six cores in 4.8 m of length, about 5 m across.</text><text class="body" x="14" y="294">Invites: needles, darts and long-spined ships</text></g><g transform="translate(20 800)"><rect width="480" height="352" rx="8" fill="#fff" stroke="#cfd5db"/><svg width="480" height="260" viewBox="0 0 480 260"><path class="solid" d="M29 65H61L75 79V111L61 125H29L15 111V79z"/>
+<circle cx="45" cy="95" r="20" fill="none" stroke="#4d555e" stroke-width="2"/>
+<path d="M14 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M76 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M33 64H57" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M33 126H57" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<circle cx="45" cy="95" r="12" fill="#8a3fd1" stroke="#4d555e" stroke-width="2"/>
+<text class="note" x="45" y="152" text-anchor="middle">core: any side</text>
+<path class="solid" d="M114.5 83H185.5L187.5 85V105L185.5 107H114.5L112.5 105V85z"/>
+<path d="M111 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M189 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="150" y="152" text-anchor="middle">duct</text>
+<path class="solid" d="M239 65H271L285 79V111L271 125H239L225 111V79z"/>
+<path d="M224 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M286 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M243 64H267" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path d="M243 126H267" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="255" y="152" text-anchor="middle">junction</text>
+<path d="M415 81L361 59M415 109L361 131" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="412.5" y="78" width="5" height="34"/>
+<rect class="solid" x="384.75" y="67" width="6.5" height="56"/>
+<rect class="solid" x="357" y="56" width="8" height="78"/>
+<path d="M417 83V107" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="390" y="152" text-anchor="middle">nozzle</text>
+<use href="#pilot" transform="translate(440 195) scale(.75)"/></svg><text class="title" x="14" y="26">C. Bricks: the blocks</text><path d="M14 248h30.0" stroke="#22262b" stroke-width="3"/><text class="note" x="14" y="242">1 m</text><text class="body" x="14" y="274">Core: a round chamber in a 2 m cube frame, a port on all six sides.</text><text class="body" x="14" y="294">+ joins any way; the easiest to build ships from</text><text class="body" x="14" y="314">− boxy; the glow only shows through its ports</text></g><g transform="translate(520 800)"><rect width="480" height="352" rx="8" fill="#fff" stroke="#cfd5db"/><svg width="480" height="260" viewBox="0 0 480 260"><path d="M112 111L16 63M112 159L16 207" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="109.5" y="108" width="5" height="54"/>
+<rect class="solid" x="77" y="92" width="6" height="86"/>
+<rect class="solid" x="44.5" y="76" width="7" height="118"/>
+<rect class="solid" x="12" y="60" width="8" height="150"/>
+<path d="M114 123V147" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path class="solid" d="M130 105H162L176 119V151L162 165H130L116 151V119z"/>
+<path class="solid" d="M130 45H162L176 59V91L162 105H130L116 91V59z"/>
+<circle cx="146" cy="75" r="20" fill="none" stroke="#4d555e" stroke-width="2"/>
+<path class="solid" d="M130 165H162L176 179V211L162 225H130L116 211V179z"/>
+<circle cx="146" cy="195" r="20" fill="none" stroke="#4d555e" stroke-width="2"/>
+<path class="solid" d="M190 105H222L236 119V151L222 165H190L176 151V119z"/>
+<circle cx="206" cy="135" r="20" fill="none" stroke="#4d555e" stroke-width="2"/>
+<circle cx="146" cy="135" r="12" fill="#8a3fd1" stroke="#4d555e" stroke-width="2"/>
+<text class="note" x="255" y="215" text-anchor="middle">cores on every side</text>
+<path d="M345 96L291 74M345 124L291 146" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="342.5" y="93" width="5" height="34"/>
+<rect class="solid" x="314.75" y="82" width="6.5" height="56"/>
+<rect class="solid" x="287" y="71" width="8" height="78"/>
+<path d="M347 98V122" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path class="solid" d="M361 80H393L407 94V126L393 140H361L347 126V94z"/>
+<circle cx="377" cy="110" r="20" fill="none" stroke="#4d555e" stroke-width="2"/>
+<path d="M346 98V122" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<text class="note" x="365" y="165" text-anchor="middle">one to one</text>
+<use href="#pilot" transform="translate(455 195) scale(.75)"/></svg><text class="title" x="14" y="26">C. Bricks: built up</text><path d="M14 248h30.0" stroke="#22262b" stroke-width="3"/><text class="note" x="14" y="242">1 m</text><text class="body" x="14" y="274">Up to five cores in 4 m of length, 6 m across. Grows in 2 m steps.</text><text class="body" x="14" y="294">Invites: blocky, modular ships: haulers, stations, gunships</text></g></svg>

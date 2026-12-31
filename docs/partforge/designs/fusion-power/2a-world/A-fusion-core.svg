@@ -1,0 +1,55 @@
+<!-- title: 2A. Where a fusion core fits in the ship -->
+<!-- text: Everything that passes in or out of one core. Forward is right. Not to scale: positions are only for reading. -->
+<!-- area: 690 460 -->
+<!-- columns: Connection | What passes | So the parts need -->
+<!-- part: 348 267 348 320 | Plasma | Thin, very hot gas leaves the core and is steered to the nozzle without touching a wall. | One 0.8 m port. The duct can be long, short or left out. -->
+<!-- part: 133 160 100 150 | Water | The propellant. It joins at the nozzle: little water is fast and thrifty, much water pushes hard. Up to 16 kg a second for each core. | A pipe and pump on the nozzle, about 50 mm for each core feeding it. None on the core. -->
+<!-- part: 452 332 500 336 | Fuel | Deuterium and helium-3. A core burns only about 0.2 kg an hour at full power. | No fuel line at all: a flask that clips onto the core, swapped by hand. -->
+<!-- part: 430 150 405 128 | Heat | About 7 MW of waste heat for each core, carried off by hot liquid metal and sent back cooler. | Two 60 mm pipes, out and back. Radiators can be anywhere. -->
+<!-- part: 362 187 385 165 | Start power | A big jolt lights the core. After that it feeds itself. | A thick cable. One start bank can light several cores in turn. -->
+<!-- part: 536 188 510 165 | Ship power | A little of the plasma&#39;s energy is turned into electricity, for the core&#39;s own magnets and then the ship. | A power socket, two ways. -->
+<!-- part: 535 360 505 385 | Control | Shape of the magnets&#39; field, fuel, start and stop. Reports health. | A control box on each core, and a thin data line. -->
+<!-- part: 568 325 600 340 | Radiation | X-rays and some neutrons fly out in straight lines, all ways. | A tungsten shield between core and crew; distance helps. Its own block. -->
+<!-- part: 190 418 235 372 | Force | The nozzle pushes the ship. The core only has to be held still. | Strong mounts on the nozzle, light ones on the core. -->
+<!-- finding: The water main goes to the nozzle, not the core. The brief had this wrong. -->
+<!-- finding: The core needs only four small connections besides plasma: coolant out, coolant back, power and data. They can all run through the collar of the plasma port, so joining two blocks connects everything in one go. -->
+<!-- finding: Choosing deuterium and helium-3 as the fuel is new. It makes few neutrons and a plasma that magnets can steer. -->
+<path class="force" d="M150 330V418H430V318"/>
+<rect class="solid" x="215" y="400" width="150" height="42" rx="8"/>
+<text class="big" x="290" y="426" text-anchor="middle">Ship frame</text>
+<rect class="hotgas" x="375" y="215" width="150" height="104" rx="8"/>
+<text class="big" x="450" y="265" text-anchor="middle">Fusion core</text>
+<text class="note" x="450" y="283" text-anchor="middle">19.5 GW</text>
+<rect class="hotgas" x="225" y="238" width="90" height="58" rx="8"/>
+<text class="big" x="270" y="272" text-anchor="middle">Duct</text>
+<rect class="coil" x="85" y="215" width="95" height="115" rx="8"/>
+<text class="big" x="132.5" y="277.5" text-anchor="middle">Nozzle</text>
+<path class="plasma" d="M372 267H322"/>
+<path class="plasma" d="M222 267H188"/>
+<path class="plasma" d="M82 272H22"/>
+<rect class="pipe-water" x="60" y="50" width="150" height="54" rx="8"/>
+<text class="big" x="135" y="75" text-anchor="middle">Water tank</text>
+<text class="note" x="135" y="93" text-anchor="middle">tonnes</text>
+<path class="water" d="M133 106V207"/>
+<rect class="pipe-heat" x="375" y="40" width="150" height="54" rx="8"/>
+<text class="big" x="450" y="65" text-anchor="middle">Radiators</text>
+<text class="note" x="450" y="83" text-anchor="middle">1,500 K</text>
+<path class="heat" d="M430 212V103"/>
+<path class="heat" d="M470 97V207"/>
+<rect class="electric" x="255" y="130" width="85" height="42" rx="8"/>
+<text class="big" x="297.5" y="156" text-anchor="middle">Start bank</text>
+<path class="power" d="M340 160L380 208"/>
+<rect class="electric" x="545" y="110" width="125" height="46" rx="8"/>
+<text class="big" x="607.5" y="138" text-anchor="middle">Ship power</text>
+<path class="power" d="M512 212L560 163"/>
+<rect class="brain" x="545" y="400" width="125" height="46" rx="8"/>
+<text class="big" x="607.5" y="428" text-anchor="middle">Flight computer</text>
+<path class="data" d="M560 398L512 322"/>
+<path class="data" d="M560 440V455H128V334"/>
+<rect class="fuel" x="400" y="346" width="80" height="34" rx="8"/>
+<text class="big" x="440" y="368" text-anchor="middle">Fuel flask</text>
+<path class="fuelline" d="M452 346V320"/>
+<rect class="solid" x="560" y="195" width="16" height="145" rx="2"/>
+<rect class="people" x="600" y="235" width="80" height="62" rx="8"/>
+<text class="big" x="640" y="271" text-anchor="middle">Crew</text>
+<text class="note" x="52" y="258" text-anchor="middle">thrust</text>

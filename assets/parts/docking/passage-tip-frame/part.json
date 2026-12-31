@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-tip-frame",
+  "name": "Docking passage: tip pivot frame",
+  "category": "docking",
+  "attach": "dock.pivot",
+  "description": "Tips about X on the last tube; the mating ring tips about Y in it.",
+  "specs": {"mass_kg": 12},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

@@ -1,0 +1,7 @@
+<!-- title: Sled on two rails, boom on its side -->
+<!-- text: No cage. The boom is bolted to the sled sideways and folds flat. -->
+<!-- plus: fewest pieces -->
+<!-- minus: reach leans to one side; the boom rides unprotected -->
+<path class="hull" d="M262 40h9v26h-9zM262 118h9v44h-9zM262 214h9v42h-9z"/>
+<rect class="solid" x="82.6" y="110.0" width="179.4" height="5.0"/><rect style="fill:#8fd3a8;stroke:#2f9a55;stroke-width:2" x="96.4" y="102.0" width="26.0" height="8.0"/><path d="M112.0 83.0L250.0 83.0L250.0 95.0L112.0 95.0zM248.2 73.8L259.2 73.8L259.2 104.2L248.2 104.2z" style="fill:#fff;stroke:#22262b;stroke-width:2"/><circle cx="112.04000000000002" cy="89" r="7.4" style="fill:#22262b"/><rect class="solid" x="82.6" y="206.0" width="179.4" height="5.0"/><rect style="fill:#8fd3a8;stroke:#2f9a55;stroke-width:2" x="254.0" y="198.0" width="32.0" height="8.0"/><path d="M276.4 181.4L359.5 89.1L367.5 96.3L284.4 188.6zM352.2 84.8L358.9 77.4L379.2 95.7L372.6 103.1z" style="fill:#fff;stroke:#22262b;stroke-width:2"/><circle cx="280.4" cy="185" r="6.6" style="fill:#22262b"/><path class="hidden" d="M269.6 123.9A62 62 0 0 1 340.6 200.0"/>
+<text class="note" x="300" y="60">stowed</text><text class="note" x="345" y="225">out</text>

@@ -1,0 +1,11 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-tube-1",
+  "name": "Docking passage: tube 1",
+  "category": "docking",
+  "description": "The outer tube: tips on the base pivot.",
+  "specs": {"mass_kg": 60},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

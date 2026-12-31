@@ -1,0 +1,9 @@
+<!-- title: One big core, several nozzles -->
+<!-- text: Ducts split the plasma between nozzles set wide apart. -->
+<!-- plus: one core to guard; nozzles can sit out on arms -->
+<!-- minus: lose the core and everything stops -->
+<!-- ship: a wide, flat ship: a manta or a crescent -->
+<use href="#nozzle" transform="translate(75 70) scale(.8)"/><use href="#nozzle" transform="translate(75 143) scale(.8)"/><use href="#nozzle" transform="translate(75 216) scale(.8)"/>
+<path class="plasma" d="M225 122L108 72"/><path class="plasma" d="M215 143H110"/><path class="plasma" d="M225 164L108 214"/>
+<use href="#core" transform="translate(255 143) scale(1.4)"/><use href="#shield" transform="translate(318 143) scale(1 1.5)"/>
+<use href="#tank" transform="translate(385 98) scale(.9)"/><use href="#tank" transform="translate(385 188) scale(.9)"/><use href="#crew" transform="translate(430 143) scale(.8)"/>

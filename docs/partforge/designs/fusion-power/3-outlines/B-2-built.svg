@@ -1,0 +1,47 @@
+<!-- title: Spindles: built up -->
+<!-- scale: 30 -->
+<!-- text: Three to six cores in 4.8 m of length, about 5 m across. -->
+<!-- ship: needles, darts and long-spined ships -->
+<path d="M112 116L16 68M112 164L16 212" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="109.5" y="113" width="5" height="54"/>
+<rect class="solid" x="77" y="97" width="6" height="86"/>
+<rect class="solid" x="44.5" y="81" width="7" height="118"/>
+<rect class="solid" x="12" y="65" width="8" height="150"/>
+<path d="M114 128V152" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path class="solid" d="M116 118L136 70H152V210H136L116 162z"/>
+<path class="solid" d="M169 69H247L250 72V102L247 105H169L166 102V72z"/>
+<path d="M168 81H248M168 93H248" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="180" y="67" width="8" height="40"/>
+<rect class="solid" x="204" y="67" width="8" height="40"/>
+<rect class="solid" x="228" y="67" width="8" height="40"/>
+<path class="solid" d="M158 62.5H164L168 66.5V107.5L164 111.5H158L154 107.5V66.5z"/>
+<path class="solid" d="M252 62.5H258L262 66.5V107.5L258 111.5H252L248 107.5V66.5z"/>
+<path class="solid" d="M169 175H247L250 178V208L247 211H169L166 208V178z"/>
+<path d="M168 187H248M168 199H248" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="180" y="173" width="8" height="40"/>
+<rect class="solid" x="204" y="173" width="8" height="40"/>
+<rect class="solid" x="228" y="173" width="8" height="40"/>
+<path class="solid" d="M158 168.5H164L168 172.5V213.5L164 217.5H158L154 213.5V172.5z"/>
+<path class="solid" d="M252 168.5H258L262 172.5V213.5L258 217.5H252L248 213.5V172.5z"/>
+<path class="solid" d="M169 122H247L250 125V155L247 158H169L166 155V125z"/>
+<path d="M168 134H248M168 146H248" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="180" y="120" width="8" height="40"/>
+<rect class="solid" x="204" y="120" width="8" height="40"/>
+<rect class="solid" x="228" y="120" width="8" height="40"/>
+<path class="solid" d="M158 115.5H164L168 119.5V160.5L164 164.5H158L154 160.5V119.5z"/>
+<path class="solid" d="M252 115.5H258L262 119.5V160.5L258 164.5H252L248 160.5V119.5z"/>
+<text class="note" x="205" y="236" text-anchor="middle">a bundle of three to six</text>
+<path d="M335 106L281 84M335 134L281 156" stroke="#4d555e" stroke-width="3" fill="none"/>
+<rect class="solid" x="332.5" y="103" width="5" height="34"/>
+<rect class="solid" x="304.75" y="92" width="6.5" height="56"/>
+<rect class="solid" x="277" y="81" width="8" height="78"/>
+<path d="M337 108V132" stroke="#8a3fd1" stroke-width="5" fill="none"/>
+<path class="solid" d="M353 102H431L434 105V135L431 138H353L350 135V105z"/>
+<path d="M352 114H432M352 126H432" stroke="#8a3fd1" stroke-width="3" fill="none"/>
+<rect class="solid" x="364" y="100" width="8" height="40"/>
+<rect class="solid" x="388" y="100" width="8" height="40"/>
+<rect class="solid" x="412" y="100" width="8" height="40"/>
+<path class="solid" d="M342 95.5H348L352 99.5V140.5L348 144.5H342L338 140.5V99.5z"/>
+<path class="solid" d="M436 95.5H442L446 99.5V140.5L442 144.5H436L432 140.5V99.5z"/>
+<text class="note" x="385" y="172" text-anchor="middle">one to one</text>
+<use href="#pilot" transform="translate(462 195) scale(.75)"/>

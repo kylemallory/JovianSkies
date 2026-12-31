@@ -55,7 +55,7 @@ Inside a `part`, in any order:
 | `attach "cockpit.control"` | the socket type it fits |
 | `description "..."` | |
 | `spec mass_kg=90 rate_hz=8` | the figures the flight model reads (`ship-parts.md` lists them). Use `mass_kg=0` for parts that are only looks. A figure can also be a vector, or text in quotes: `port="fuel"` |
-| `triangles 1700`, `density 1`, `facet 0` | see [Tuning](tuning.md) |
+| `triangles 1700`, `density 1`, `facet 0`, `solid 1` | see [Tuning](tuning.md) |
 | `slider "r" min=6mm max=20mm step=1mm` | a param to offer in the preview window. The name goes in quotes |
 
 These lines may also be in a component the part uses, so parts of a family can share them (sliders, `density` and `facet` can't). A figure given twice takes the later value. When a whole part is used inside another part, only its shape counts.

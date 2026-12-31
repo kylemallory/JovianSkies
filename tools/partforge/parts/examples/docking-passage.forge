@@ -1,0 +1,28 @@
+# The docking passage put together, to try its joints. Not a game part.
+import "../docking/passage.forge"
+
+part "examples/docking-passage" {
+  name "Docking passage, moving"; category docking
+  description "The large ship's side put together, to try its joints with the sliders. Not a game part."
+  param extension=1 base_pitch=0 base_yaw=0 tip_pitch=0 tip_yaw=0
+  slider "extension" min=0 max=1 step=0.05
+  slider "base_pitch" min=-5 max=5 step=0.5
+  slider "base_yaw" min=-5 max=5 step=0.5
+  slider "tip_pitch" min=-5 max=5 step=0.5
+  slider "tip_yaw" min=-5 max=5 step=0.5
+  use "docking/passage-mount"
+  use "docking/passage-door" at=(-0.36m, 0, 0)
+  joint base_x at=(0, 0, 0.46m) axis=(1, 0, 0) min=-5 max=5 rest=(base_pitch) { use "docking/passage-base-frame"
+    joint base_y axis=(0, 1, 0) min=-5 max=5 rest=(base_yaw) { use "docking/passage-tube-1"
+      joint slide_2 type=slide axis=(0, 0, 1) min=0 max=0.42 rest=(extension * 0.42) { use "docking/passage-tube-2"
+      joint slide_3 type=slide axis=(0, 0, 1) min=0 max=0.42 rest=(extension * 0.42) { use "docking/passage-tube-3"
+      joint slide_4 type=slide axis=(0, 0, 1) min=0 max=0.42 rest=(extension * 0.42) { use "docking/passage-tube-4"
+      joint slide_5 type=slide axis=(0, 0, 1) min=0 max=0.42 rest=(extension * 0.42) { use "docking/passage-tube-5"
+      joint slide_6 type=slide axis=(0, 0, 1) min=0 max=0.42 rest=(extension * 0.42) { use "docking/passage-tube-6"
+        joint tip_x at=(0, 0, 0.25m) axis=(1, 0, 0) min=-5 max=5 rest=(tip_pitch) { use "docking/passage-tip-frame"
+          joint tip_y axis=(0, 1, 0) min=-5 max=5 rest=(tip_yaw) { use "docking/passage-ring" }
+        }
+      } } } } }
+    }
+  }
+}

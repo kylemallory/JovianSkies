@@ -1,0 +1,16 @@
+{
+  "format": "sj-part/1",
+  "id": "docking/passage-collar",
+  "name": "Docking collar, small ship",
+  "category": "docking",
+  "attach": "dock.collar",
+  "description": "The small ship's half of the docking passage: a mating ring round a hatch. Fits over any bulkhead's hatch.",
+  "specs": {"mass_kg": 120, "port": "dock", "bore_m": 0.72},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "face", "type": "dock", "pos": [0, 0, 0.2]},
+    {"id": "door", "type": "dock.door", "pos": [-0.36, 0, 0]}
+  ]
+}

@@ -1,0 +1,86 @@
+# Fusion drives: three designs, each in three sizes. The medium ones have the size, sockets and figures of the first drive
+# (thruster/fusion), so they go in its place on any hull. Power rises a little faster than mass with size.
+import "../lib/drive.forge"
+
+component drive { category drive; spec exhaust_velocity_km_s=(50, 300) }
+part "thruster/torus-drive-small" {
+  name "Torus drive, small"; attach "drive.nacelle.small"
+  description "A ring of plasma held by armoured magnets, with accelerator coils behind it."
+  use drive
+  spec mass_kg=700 jet_power_W=7000000000
+  use torus-body scale=0.65 s=8 coils=2
+  socket nozzle type="nozzle.magnetic.small" at=(0, 0, -1.6575m)
+  socket rcs type="rcs.block" at=(0, 0, 1.9825m)
+}
+part "thruster/torus-drive-medium" {
+  name "Torus drive, medium"; attach "drive.nacelle"
+  description "A ring of plasma held by armoured magnets, with accelerator coils behind it."
+  use drive
+  spec mass_kg=1900 jet_power_W=19500000000
+  use torus-body scale=1 s=12 coils=3
+  socket nozzle type="nozzle.magnetic" at=(0, 0, -2.55m)
+  socket rcs type="rcs.block" at=(0, 0, 3.05m)
+}
+part "thruster/torus-drive-large" {
+  name "Torus drive, large"; attach "drive.nacelle.large"
+  description "A ring of plasma held by armoured magnets, with accelerator coils behind it."
+  use drive
+  spec mass_kg=5600 jet_power_W=58500000000
+  use torus-body scale=1.6 s=16 coils=4
+  socket nozzle type="nozzle.magnetic.large" at=(0, 0, -4.08m)
+  socket rcs type="rcs.block" at=(0, 0, 4.88m)
+}
+part "thruster/mirror-drive-small" {
+  name "Mirror drive, small"; attach "drive.nacelle.small"
+  description "A column of plasma trapped between two heavy magnets, in four armoured rails."
+  use drive
+  spec mass_kg=700 jet_power_W=7000000000
+  use mirror-body scale=0.65 s=8 coils=3
+  socket nozzle type="nozzle.magnetic.small" at=(0, 0, -1.6575m)
+  socket rcs type="rcs.block" at=(0, 0, 1.9825m)
+}
+part "thruster/mirror-drive-medium" {
+  name "Mirror drive, medium"; attach "drive.nacelle"
+  description "A column of plasma trapped between two heavy magnets, in four armoured rails."
+  use drive
+  spec mass_kg=1900 jet_power_W=19500000000
+  use mirror-body scale=1 s=12 coils=5
+  socket nozzle type="nozzle.magnetic" at=(0, 0, -2.55m)
+  socket rcs type="rcs.block" at=(0, 0, 3.05m)
+}
+part "thruster/mirror-drive-large" {
+  name "Mirror drive, large"; attach "drive.nacelle.large"
+  description "A column of plasma trapped between two heavy magnets, in four armoured rails."
+  use drive
+  spec mass_kg=5600 jet_power_W=58500000000
+  use mirror-body scale=1.6 s=16 coils=7
+  socket nozzle type="nozzle.magnetic.large" at=(0, 0, -4.08m)
+  socket rcs type="rcs.block" at=(0, 0, 4.88m)
+}
+part "thruster/pulse-drive-small" {
+  name "Pulse drive, small"; attach "drive.nacelle.small"
+  description "Lasers burn fuel pellets one after another in a round chamber; the capacitors ride behind."
+  use drive
+  spec mass_kg=700 jet_power_W=7000000000
+  use pulse-body scale=0.65 s=8 rows=1
+  socket nozzle type="nozzle.magnetic.small" at=(0, 0, -1.6575m)
+  socket rcs type="rcs.block" at=(0, 0, 1.9825m)
+}
+part "thruster/pulse-drive-medium" {
+  name "Pulse drive, medium"; attach "drive.nacelle"
+  description "Lasers burn fuel pellets one after another in a round chamber; the capacitors ride behind."
+  use drive
+  spec mass_kg=1900 jet_power_W=19500000000
+  use pulse-body scale=1 s=12 rows=2
+  socket nozzle type="nozzle.magnetic" at=(0, 0, -2.55m)
+  socket rcs type="rcs.block" at=(0, 0, 3.05m)
+}
+part "thruster/pulse-drive-large" {
+  name "Pulse drive, large"; attach "drive.nacelle.large"
+  description "Lasers burn fuel pellets one after another in a round chamber; the capacitors ride behind."
+  use drive
+  spec mass_kg=5600 jet_power_W=58500000000
+  use pulse-body scale=1.6 s=16 rows=3
+  socket nozzle type="nozzle.magnetic.large" at=(0, 0, -4.08m)
+  socket rcs type="rcs.block" at=(0, 0, 4.88m)
+}

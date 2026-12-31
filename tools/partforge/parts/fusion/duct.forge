@@ -1,0 +1,34 @@
+# The plasma duct: carries plasma between blocks that can't sit together. 2.5 m long, 1.1 m across. Ducts join end to end.
+# The origin is the face of its aft port.
+import "../lib/fusion.forge"
+
+component guide-coil {   # keeps the plasma in the middle; the winding shows on both flanks of its armour
+  use fband s=8 r0=0.43m z0=-0.11m r1=0.52m z1=-40mm metal=FusionCoil
+  use fband s=8 r0=0.535m z0=-40mm r1=0.535m z1=40mm
+  use fband s=8 r0=0.52m z0=40mm r1=0.43m z1=0.11m metal=FusionCoil
+}
+component cable-tray { param metal=FusionPower     # flat, where the coolant runs in round pipes
+  loft (metal) name=tray sides=4 power=20 steps=1 flat=1 up=(1, 0, 0) open=both { key at=(0.508m, 0, -1.14m) size=(60mm, 22mm); key at=(0.508m, 0, 1.14m) size=(60mm, 22mm) }
+}
+part "fusion/duct" {
+  name "Plasma duct"; category drive; attach "fusion.plasma"
+  description "Carries plasma, held off its walls by magnets, so that a core can sit well away from its nozzle. Ducts join end to end."
+  spec mass_kg=350
+  triangles 700; solid 1
+  group at=(0, 0, 1.25m) {
+    use fusion-port at=(0, 0, 1.25m)
+    use fusion-port at=(0, 0, -1.25m) rot=(0, 180, 0) jaws=0
+    mirror z { use fband s=12 r0=0.40m z0=1.12m r1=0.56m z1=1.12m metal=BoomDark }
+    use fband s=8 r0=0.44m z0=-1.13m r1=0.44m z1=1.13m metal=Hull      # the cooled lining
+    repeat 5 as=i { use guide-coil at=(0, 0, (i - 2) * 0.42m) }
+    group rot=(0, 0, 45) { use fpipe a=(0.515m, 0, -1.14m) b=(0.515m, 0, 1.14m) }
+    group rot=(0, 0, 135) { use fpipe a=(0.515m, 0, -1.14m) b=(0.515m, 0, 1.14m) }
+    use cable-tray rot=(0, 0, 225)
+    use cable-tray rot=(0, 0, 315) metal=FusionData
+    group at=(0, 0.47m, 0.21m) {      # keeps the coils cold
+      block HullLight name=cold size=(0.26m, 0.16m, 0.30m)
+      block FusionCold name=label size=(0.27m, 0.17m, 40mm)
+    }
+  }
+  socket front type="fusion.plasma" at=(0, 0, 2.50m)
+}

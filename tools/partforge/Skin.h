@@ -11,7 +11,7 @@ std::vector<Mesh::Tri> turnSurface(std::vector<P2> profile, bool closed, int sid
 
 // Sections along a spline, as makeSweep. steps: rings per span between keys. cap0/cap1: rounding of the ends.
 // crease: rings where the surface turns more sharply than this shade as edges.
-std::vector<Mesh::Tri> loftSurface(const std::vector<Section>& keys, const Vec3& up, int sides, int steps, double cap0, double cap1, bool open0, bool open1, double creaseDeg);
+std::vector<Mesh::Tri> loftSurface(const std::vector<Section>& keys, const Vec3& up, int sides, int steps, double cap0, double cap1, bool open0, bool open1, double creaseDeg, bool flat = false);   // flat: every side shaded flat, as on a beam
 
 // Exposed by the sweep so both agree on the curve
 struct SpinePoint { Vec3 p, X, Y, T; double side, front, back, power, corner; };

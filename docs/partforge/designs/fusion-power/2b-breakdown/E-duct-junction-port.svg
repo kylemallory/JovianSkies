@@ -1,0 +1,85 @@
+<!-- title: 2B. Inside the duct, the junction and the port -->
+<!-- text: The pieces that let cores and nozzles go anywhere. -->
+<!-- area: 660 470 -->
+<!-- part: 120 66 80 26 | Guide coils | Keep the plasma in the middle all the way along. | Copper rings at even steps. -->
+<!-- part: 300 79 372 60 | Cooled lining | Catches the plasma&#39;s light; coolant runs behind it. | A plain tube between the rings. -->
+<!-- part: 250 172 372 160 | Service lines | Coolant, power and data for the block at the far end run alongside. | Pipes and a cable tray down the outside. -->
+<!-- part: 215 288 240 235 | Steering magnets | Bend each stream round the corner and merge them into one. | Heavy coils at the inner corners: the junction&#39;s bulk. -->
+<!-- part: 287 368 335 390 | Iris doors | Shut off a core that is dead, missing or being swapped. | Round doors, seen on any unused port. -->
+<!-- part: 275 434 330 455 | Balance box | Evens out the cores, so that one doesn&#39;t blow back into another. | A control box on the side. -->
+<!-- part: 451 181 415 125 | Port: service sockets | Coolant out, coolant back, power, data: four small sockets round the plasma. | The same four, in the same places, on every block. -->
+<!-- part: 607 240 635 315 | Port: latches | Four clamps pull the faces together and seal them. | Chunky clamps at the quarters. The sockets mean blocks join one way up. -->
+<!-- finding: One port design for the whole kit: 0.8 m of plasma, four service sockets and four latches. Joining two blocks connects everything except water. -->
+<!-- finding: Water never passes through the port. It goes straight from the tanks to the nozzle. -->
+<rect class="solid" x="40" y="60" width="300" height="100" rx="3"/>
+<rect class="hotgas" x="40" y="82" width="300" height="56" rx="0"/>
+<path class="plasma" d="M330 110H60"/>
+<rect class="coil" x="62" y="58" width="26" height="16" rx="3"/>
+<rect class="coil" x="62" y="146" width="26" height="16" rx="3"/>
+<rect class="coil" x="108" y="58" width="26" height="16" rx="3"/>
+<rect class="coil" x="108" y="146" width="26" height="16" rx="3"/>
+<rect class="coil" x="154" y="58" width="26" height="16" rx="3"/>
+<rect class="coil" x="154" y="146" width="26" height="16" rx="3"/>
+<rect class="coil" x="200" y="58" width="26" height="16" rx="3"/>
+<rect class="coil" x="200" y="146" width="26" height="16" rx="3"/>
+<rect class="coil" x="246" y="58" width="26" height="16" rx="3"/>
+<rect class="coil" x="246" y="146" width="26" height="16" rx="3"/>
+<rect class="coil" x="292" y="58" width="26" height="16" rx="3"/>
+<rect class="coil" x="292" y="146" width="26" height="16" rx="3"/>
+<path class="wall" d="M40 79H340"/>
+<path class="wall" d="M40 141H340"/>
+<rect class="pipe-heat" x="40" y="44" width="300" height="8" rx="3"/>
+<rect class="electric" x="40" y="168" width="300" height="7" rx="3"/>
+<rect class="solid" x="30" y="42" width="12" height="136" rx="3"/>
+<rect class="solid" x="340" y="42" width="12" height="136" rx="3"/>
+<text class="note" x="190" y="28" text-anchor="middle">Duct, cut through the side</text>
+<path class="solid" d="M60 265H270L295 290V390L270 415H60L35 390V290z"/>
+<path class="hotgas" d="M35 304H131V265H199V304H295V376H199V415H131V376H35z"/>
+<path class="plasma" d="M165 242V310"/>
+<path class="plasma" d="M165 438V370"/>
+<path class="plasma" d="M320 340H210"/>
+<path class="plasma" d="M135 340H15"/>
+<rect class="coil" x="104" y="277" width="22" height="22" rx="3"/>
+<circle class="pipe-heat" cx="87" cy="292" r="6"/>
+<rect class="coil" x="104" y="381" width="22" height="22" rx="3"/>
+<circle class="pipe-heat" cx="87" cy="388" r="6"/>
+<rect class="coil" x="204" y="277" width="22" height="22" rx="3"/>
+<circle class="pipe-heat" cx="243" cy="292" r="6"/>
+<rect class="coil" x="204" y="381" width="22" height="22" rx="3"/>
+<circle class="pipe-heat" cx="243" cy="388" r="6"/>
+<rect class="solid" x="38" y="302" width="10" height="20" rx="3"/>
+<rect class="solid" x="38" y="358" width="10" height="20" rx="3"/>
+<rect class="solid" x="282" y="302" width="10" height="20" rx="3"/>
+<rect class="solid" x="282" y="358" width="10" height="20" rx="3"/>
+<rect class="solid" x="127" y="267" width="20" height="10" rx="3"/>
+<rect class="solid" x="183" y="267" width="20" height="10" rx="3"/>
+<rect class="solid" x="127" y="403" width="20" height="10" rx="3"/>
+<rect class="solid" x="183" y="403" width="20" height="10" rx="3"/>
+<rect class="brain" x="247" y="420" width="56" height="28" rx="3"/>
+<text class="note" x="80" y="248" text-anchor="middle">Junction</text>
+<circle class="solid" cx="510" cy="240" r="95"/>
+<circle class="coil" cx="510" cy="240" r="70"/>
+<circle class="hotgas" cx="510" cy="240" r="56"/>
+<path d="M566 240L521 257" stroke="#4d555e" stroke-width="5"/>
+<path d="M538 288L501 258" stroke="#4d555e" stroke-width="5"/>
+<path d="M482 288L490 241" stroke="#4d555e" stroke-width="5"/>
+<path d="M454 240L499 223" stroke="#4d555e" stroke-width="5"/>
+<path d="M482 192L519 222" stroke="#4d555e" stroke-width="5"/>
+<path d="M538 192L530 239" stroke="#4d555e" stroke-width="5"/>
+<circle class="pipe-heat" cx="568.69" cy="298.69" r="9"/>
+<circle class="pipe-heat" cx="451.31" cy="298.69" r="9"/>
+<circle class="electric" cx="451.31" cy="181.31" r="9"/>
+<circle class="brain" cx="568.69" cy="181.31" r="9"/>
+<g transform="translate(510 240) rotate(0)">
+<rect class="solid" x="86" y="-14" width="22" height="28" rx="3"/>
+</g>
+<g transform="translate(510 240) rotate(90)">
+<rect class="solid" x="86" y="-14" width="22" height="28" rx="3"/>
+</g>
+<g transform="translate(510 240) rotate(180)">
+<rect class="solid" x="86" y="-14" width="22" height="28" rx="3"/>
+</g>
+<g transform="translate(510 240) rotate(270)">
+<rect class="solid" x="86" y="-14" width="22" height="28" rx="3"/>
+</g>
+<text class="note" x="510" y="115" text-anchor="middle">The port, face on</text>
