@@ -150,3 +150,4 @@ Kyle, 2026-12-31: "take A3 forward with slimmer arm roots", the radiators pulled
 - **Pod mount:** a square frame round the bay replaces the foot. Both arms are then the same part, mirrored.
 - **New: a shield plate** on the spar between core and pod. The tanks shield the pilot only while they are full, and there is a gap between them. Not in the balance yet: a guess of 300 to 800 kg in all.
 - Guesses: root width of 0.45 m as the least, the shield's weight, and how the services cross the pivots.
+- **From the flight session:** firing a gun pushes the ship back in the game but never turns it, so the recoil slide is for looks; build it so it can move later. The game doesn't model radiation from the cores, so the shield adds weight and something to see, but changes no dose. The square pod mount is fine.
