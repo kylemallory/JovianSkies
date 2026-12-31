@@ -135,6 +135,15 @@ void GameWindow::startBus() {
             {"want", items(world_.fuelWant)},
             {"deal_in", deal(world_.dealIn)}, {"deal_out", deal(world_.dealOut)},
             {"give_to", world_.giveTo}, {"give", items(world_.giveDeal)},
+            {"dialog", [&]() -> QJsonValue {   // the resupply dialog, if open: for tests and agents that work it like a player
+                const ResupplyDialog& d = resupplyDialog_;
+                if (!d.active()) return QJsonValue();
+                QJsonObject buttons;
+                for (const auto& [name, r] : d.hitAreas()) buttons[name] = QJsonArray{round3(r.x()), round3(r.y()), round3(r.width()), round3(r.height())};
+                return QJsonObject{{"mode", d.mode() == ResupplyDialog::Mode::Incoming ? "incoming" : "compose"}, {"offer", d.offering()},
+                                   {"water_kg", d.amount(0)}, {"oxygen_kg", d.amount(1)}, {"rounds", d.amount(2)},
+                                   {"enter", d.enterCommand()}, {"buttons_hud_px", buttons}};
+            }()},
             {"given", QJsonObject{{"water_kg", round3(world_.givenWater)}, {"oxygen_kg", round3(world_.givenO2)}, {"rounds", world_.givenRounds}}},
         };
         return o;

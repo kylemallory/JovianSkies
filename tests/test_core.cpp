@@ -746,6 +746,19 @@ static void testShipExchange() {
     stepPilots(a, b, 1.5);
     std::printf("  partner stowed: link %d, ended %d\n", int(a.fuel.state), int(a.fuel.ended));
     CHECK(!a.fuel.active() && a.fuel.ended == FuelLink::End::Released);
+    {   // What the resupply dialog offers to ask for (what we're short of) and the most we could give (what we hold)
+        QuietWorld e;
+        e.ship.setSpec(spec); e.ship.reset(e.ship.pos, e.ship.vel, e.ship.q);
+        e.ship.prop = spec.propMax - 750;
+        e.ship.o2 = sj::kO2Reserve - 0.5;
+        for (int& m : e.ship.ammo) m = std::max(0, spec.coilguns.rounds - 20);
+        const SupplyRequest sh = e.shortOf(), ho = e.holding();
+        int rounds = 0; for (int m : e.ship.ammo) rounds += m;
+        std::printf("  short of %.0f kg water, %.2f kg oxygen, %d rounds; holding %.0f kg, %.2f kg, %d rounds\n", sh.water, sh.o2, sh.rounds, ho.water, ho.o2, ho.rounds);
+        CHECK(std::fabs(sh.water - 750) < 1e-6 && std::fabs(sh.o2 - 0.5) < 1e-9);
+        CHECK(sh.rounds == int(e.ship.ammo.size()) * std::min(20, spec.coilguns.rounds));
+        CHECK(std::fabs(ho.water - e.ship.prop) < 1e-9 && std::fabs(ho.o2 - e.ship.o2) < 1e-9 && ho.rounds == rounds);
+    }
     {   // Pulled apart, and their side breaks first (it heard of the strain sooner): ours reads broke too, not released
         QuietWorld c, d;
         stagePilots(c, d, spec, 0.5);

@@ -384,6 +384,8 @@ public:
     void receiveDeal(const DealMsg& m);        // an offer, ask or answer from another pilot (or ours, echoed by a tanker)
     void receiveDebit(const Debit& d);         // the giver's side: what the taker took from us
     SupplyRequest giveLeft() const;            // what we will still give (never more than we have)
+    SupplyRequest shortOf() const;             // what our tanks, pod and magazines can take (the resupply dialog's request)
+    SupplyRequest holding() const;             // what we have to give: propellant, oxygen, rounds (the most an offer can be)
     int fuelEvents = 0;                        // counter: links made, for sound and the HUD (with fuel.ended for why one ended)
     Vec3 fuelForce;                            // the line's pull on us last step, N (a guest reports it to the host)
     struct RemotePull { int receiver, supplier, port; Vec3 force; double until; };   // force: on the supplier's port

@@ -246,6 +246,24 @@ SupplyRequest World::giveLeft() const {
     return g;
 }
 
+SupplyRequest World::shortOf() const {
+    SupplyRequest s{0, 0, 0};
+    if (!self.alive || !ship.spec) return s;
+    s.water = std::max(0.0, ship.spec->propMax - ship.prop);
+    s.o2 = std::max(0.0, kO2Reserve - ship.o2);
+    for (int a : ship.ammo) s.rounds += std::max(0, ship.spec->coilguns.rounds - a);
+    return s;
+}
+
+SupplyRequest World::holding() const {
+    SupplyRequest h{0, 0, 0};
+    if (!self.alive) return h;
+    h.water = std::max(0.0, ship.prop);
+    h.o2 = std::max(0.0, ship.o2);
+    for (int a : ship.ammo) h.rounds += std::max(0, a);
+    return h;
+}
+
 std::string World::resupplyGive(const SupplyRequest& items) {
     if (!self.alive) return "";
     const int to = exchangePartner();

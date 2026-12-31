@@ -107,6 +107,24 @@ void GameWindow::afterBindCapture() {
     }
 }
 
+void GameWindow::openResupplyDialog() {
+    const int id = world_.exchangePartner();
+    const RemoteShip* r = world_.remote(id);
+    const bool pilot = world_.isPilot(id);
+    QString who = r ? QString::fromStdString(r->name) : QString();
+    if (who.isEmpty() && world_.hasBoom() && world_.boom.partner >= 0) who = "supplier";
+    resupplyDialog_.compose(who, pilot, world_.shortOf(), world_.holding(), [this](const QString& c) { cmd_.print(cmd_.execute(c)); });
+    afterResupplyDialog();
+}
+
+void GameWindow::afterResupplyDialog() {
+    if (resupplyDialog_.active() && captured_) { setCaptured(false); dialogRecapture_ = true; }   // a pointer for its buttons
+    if (!resupplyDialog_.active() && dialogRecapture_) {
+        dialogRecapture_ = false;
+        if (!menu_.isOpen() && !console_.isOpen() && !hangar_ && !bindCapture_.active()) setCaptured(true);
+    }
+}
+
 GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2), help_(opt.help) {
     setTitle("Jovian Skies");
     settingsWritable_ = opt.screenshot.isEmpty();
@@ -912,12 +930,21 @@ void GameWindow::updateAlerts(double dt) {
         if (mine) {
             if (m.kind == K::Offer) toast("OFFERED " + who.toUpper() + ": " + items);
             else if (m.kind == K::Ask) toast("ASKED " + who.toUpper() + ": " + items);
-        } else if (m.kind == K::Offer) { toast("OFFER " + who.toUpper() + ": " + items + " — ACK [ENTER] / NAK [BKSP]", 6.0); audio_.warning(); }
-        else if (m.kind == K::Ask) { toast("ASK " + who.toUpper() + ": " + items + " — ACK [ENTER] / NAK [BKSP]", 6.0); audio_.warning(); }
+        } else if (m.kind == K::Offer || m.kind == K::Ask) {
+            toast((m.kind == K::Offer ? "OFFER " : "ASK ") + who.toUpper() + ": " + items + " — ACK [ENTER] / NAK [BKSP]", 6.0);
+            audio_.warning();
+            if (world_.dealIn.valid && !opt_.headless)
+                resupplyDialog_.incoming(who, m.kind == K::Offer, world_.dealIn.msg.items, world_.dealIn.expires,
+                                         [this](const QString& c) { cmd_.print(cmd_.execute(c)); });
+            afterResupplyDialog();
+        }
         else if (m.kind == K::Ack) toast(who.toUpper() + ": ACCEPTED");
         else if (m.kind == K::Nak) toast(who.toUpper() + ": REFUSED");
     }
     world_.dealNotices.clear();
+    // What it was answering is gone (answered from the console, lapsed, or they took it back): so is the dialog
+    if (resupplyDialog_.mode() == ResupplyDialog::Mode::Incoming && !world_.dealIn.valid) { resupplyDialog_.close(); afterResupplyDialog(); }
+    if (resupplyDialog_.active() && !world_.self.alive) { resupplyDialog_.close(); afterResupplyDialog(); }
     // Coilgun empty
     if (s.coilDry > seenCoilDry_) say(VoiceLine::CoilgunEmpty, false, "Coilgun empty");
     seenCoilDry_ = s.coilDry;
@@ -1436,7 +1463,7 @@ void GameWindow::paintGL() {
     const qreal dpr = devicePixelRatio();
     renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation, settings_.terrainDetail});
         renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);
-    if (hud_ || menu_.isOpen() || console_.isOpen() || bindCapture_.active()) {
+    if (hud_ || menu_.isOpen() || console_.isOpen() || bindCapture_.active() || resupplyDialog_.active()) {
         QPainter p(this);
         p.scale(uiScale(), uiScale());
         hc.screenRects.clear();   // the cockpit screens just drawn, in HUD pixels: the HUD keeps its labels off them
@@ -1444,6 +1471,7 @@ void GameWindow::paintGL() {
             hc.screenRects.push_back(QRectF(QPointF((r.left() + 1) / 2 * hc.size.width(), (1 - r.bottom()) / 2 * hc.size.height()),
                                             QPointF((r.right() + 1) / 2 * hc.size.width(), (1 - r.top()) / 2 * hc.size.height())));
         if (hud_) surfaces_.drawHud(p, hc);
+        resupplyDialog_.draw(p, uiSize(), world_.time, world_.fuel.active() || world_.boom.phase == sj::BoomState::Phase::Locked);
         menu_.draw(p, uiSize());
         console_.draw(p, uiSize(), clock_.elapsed() / 1000.0);
         bindCapture_.draw(p, uiSize());
@@ -1523,6 +1551,14 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
     // Fixed keys: backquote (console) and Escape (menu) can never be rebound, so nobody gets locked out.
     if (k == Qt::Key_QuoteLeft || k == Qt::Key_AsciiTilde) { if (!e->isAutoRepeat()) toggleConsole(); return; }
     if (console_.isOpen()) { console_.key(e); return; }   // typing repeats
+    if (resupplyDialog_.active() && !menu_.isOpen()) {   // Enter, Esc, Tab and an amount being typed; the rest still fly the ship
+        const QString name = keyNameOf(e);
+        if ((!e->isAutoRepeat() || resupplyDialog_.editing()) && resupplyDialog_.keyPress(name)) {
+            swallowRelease_.insert(name);
+            afterResupplyDialog();
+            return;
+        }
+    }
     if (e->isAutoRepeat()) return;
     if (menu_.isOpen()) {
         const bool used = menu_.key(k, e->modifiers() & Qt::ShiftModifier);
@@ -1531,6 +1567,7 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
         // An overlay menu passes the other keys on: keep flying
     }
     if (k == Qt::Key_Escape) {
+        if (resupplyDialog_.active()) { resupplyDialog_.close(); afterResupplyDialog(); return; }
         if (showNet_) showNet_ = false;
         else if (help_) help_ = false;
         else openMenu();
@@ -1552,6 +1589,7 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
 void GameWindow::keyReleaseEvent(QKeyEvent* e) {
     if (e->isAutoRepeat()) return;
     if (bindCapture_.active()) { bindCapture_.keyRelease(keyNameOf(e)); afterBindCapture(); return; }
+    if (swallowRelease_.remove(keyNameOf(e))) return;
     const int k = e->key();
     if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9
         && cmd_.keyEvent(sj::cmd::keyName(sj::cmd::kKeypad + (k - Qt::Key_0)), false, bindContext())) return;
@@ -1570,6 +1608,11 @@ void GameWindow::mousePressEvent(QMouseEvent* e) {
         if (!menu_.isOpen()) closeMenu();
         return;
     }
+    if (resupplyDialog_.active()) {   // the pointer is the dialog's while it's open
+        resupplyDialog_.mousePress(e->position() / uiScale(), sj::cmd::mouseButtonName(int(e->button())));
+        afterResupplyDialog();
+        return;
+    }
     if (hangar_) { orbiting_ = true; lastMouse_ = e->position(); return; }
     if (e->button() == Qt::LeftButton && !captured_) { setCaptured(true); help_ = false; return; }
     if (e->button() == Qt::RightButton && !captured_) { orbiting_ = true; lastMouse_ = e->position(); return; }
@@ -1580,6 +1623,7 @@ void GameWindow::mousePressEvent(QMouseEvent* e) {
 void GameWindow::mouseReleaseEvent(QMouseEvent* e) {
     if (bindCapture_.active()) return;
     if (menu_.isOpen()) { menu_.mouseRelease(); return; }
+    if (resupplyDialog_.active()) return;
     if (hangar_) { orbiting_ = false; return; }
     if (e->button() == Qt::RightButton) orbiting_ = false;
     const QString b = sj::cmd::mouseButtonName(int(e->button()));
@@ -1588,6 +1632,7 @@ void GameWindow::mouseReleaseEvent(QMouseEvent* e) {
 
 void GameWindow::mouseMoveEvent(QMouseEvent* e) {
     if (menu_.isOpen()) { menu_.mouseMove(e->position() / uiScale()); return; }
+    if (resupplyDialog_.active() && !captured_) { resupplyDialog_.mouseMove(e->position() / uiScale()); return; }
     QPointF d;
     const QPoint centre = mapToGlobal(QPoint(width() / 2, height() / 2));
     if (captured_) {
@@ -1640,6 +1685,7 @@ void GameWindow::wheelEvent(QWheelEvent* e) {
     }
     const double steps = e->angleDelta().y() / 120.0;
     if (menu_.isOpen()) { menu_.wheel(steps); return; }
+    if (resupplyDialog_.active() && resupplyDialog_.wheel(e->position() / uiScale(), steps)) return;
     // The wheels' notches are keys (MWHEELUP ... MWHEELRIGHT): a bound notch runs its bind. Fine-grained wheels and touchpads
     // send fractions of a notch, so they add up to whole ones. An unbound vertical wheel zooms, as it always has
     wheelAcc_ += QPointF(e->angleDelta().x(), e->angleDelta().y()) / 120.0;

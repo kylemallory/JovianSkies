@@ -514,7 +514,11 @@ void GameWindow::registerCommands() {
                  "and give offers them items, the same way; they answer with ack or nak (Enter / a tap of Backspace).",
                  [this, resupplyReport](const QStringList& a) {
                      const QString verb = a.value(0).toLower();
-                     if (verb.isEmpty()) return QString("usage: resupply extend|retract|toggle|request [item [amount]]...|give ...|ack|nak");
+                     if (verb.isEmpty()) {   // the dialog: ask (or offer) with the mouse
+                         if (opt_.headless) return QString("usage: resupply extend|retract|toggle|request [item [amount]]...|give ...|ack|nak");
+                         openResupplyDialog();
+                         return QString();
+                     }
                      if (verb == "extend") return resupplyReport(world_.resupplyExtend(), QString());
                      if (verb == "retract") return resupplyReport(world_.resupplyRetract(), QString());
                      if (verb == "toggle") return resupplyReport(world_.refuelToggle(), QString());
@@ -991,7 +995,9 @@ void GameWindow::registerCommands() {
     // A tap of the eject key refuses an exchange offer that's waiting (design note "Ship-to-ship exchange"); held, it ejects
     c.addAction("eject", "Hold 1.5 s to eject (scuttle the ship and respawn). A tap refuses an offer that's waiting.", [this](bool down) {
         if (down) { ejectFired_ = false; return; }
-        if (!ejectFired_ && ejectHold_ < 0.3 && world_.dealIn.valid) cmd_.execute("resupply nak");
+        if (ejectFired_ || ejectHold_ >= 0.3) return;
+        if (resupplyDialog_.active()) { resupplyDialog_.backspaceTap(); afterResupplyDialog(); }   // cancel, or refuse what's waiting
+        else if (world_.dealIn.valid) cmd_.execute("resupply nak");
     });
 }
 

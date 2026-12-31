@@ -9,6 +9,7 @@
 #include "app/Hud.h"
 #include "app/Surfaces.h"
 #include "app/BindCapture.h"
+#include "app/ResupplyDialog.h"
 #include "app/Menu.h"
 #include "app/CommunityShips.h"
 #include "app/Net.h"
@@ -163,6 +164,11 @@ private:
     // keysTab: a Keys-tab row, where a keyboard key replaces the action's other keyboard keys (the console's bind adds one)
     void startBindCapture(const QString& what, const QString& command, std::function<void(const QString&)> confirm, bool keysTab = false);
     void afterBindCapture();
+    ResupplyDialog resupplyDialog_;   // ask, offer and answer with the mouse ("resupply" alone; an offer or ask arriving)
+    bool dialogRecapture_ = false;    // the pointer was let go for it: take it back when it closes
+    QSet<QString> swallowRelease_;    // keys whose press the dialog used: their release isn't a bind either
+    void openResupplyDialog();        // compose: ask the partner for what we're short of
+    void afterResupplyDialog();       // after any input to it: the pointer, given back when it closes
     sj::asset::Library lib_;
     Surfaces surfaces_;   // where each display task is drawn: HUD layouts and the ship's cockpit screens
     const sj::ShipSpec* screensFor_ = nullptr;   // the hull whose cockpit screens surfaces_ holds
