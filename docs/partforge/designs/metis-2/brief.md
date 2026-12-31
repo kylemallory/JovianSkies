@@ -107,3 +107,7 @@ The pod goes forward 0.5 to 0.65 m against the hull, and A2's engines go back a 
 - Moving the pod further forward opens the view more but costs balance: every 0.5 m puts the balance point about 0.33 m further behind the pilot.
 - The hull is 2.0 m tall at its crest, against about 3.0 m before. The boom's port is now at (-2.3, 0, 1.2), its cage at 10 degrees.
 - "Open" is at eye level, from the pod's middle. Aft, it's to the nozzles; the sight ring is behind the pilot as today. At wider zooms the hull's inner tips do come into view.
+- **Checked by the flight session, both ships:** the boom reaches today's out point from the new port at a bend of 42 degrees of 60, 0.52 m clear of the ring sweep. A2's balance adds 0.75 g at the pilot's eye in the fastest turn, against 0.55 g today: acceptable.
+- **Radiators on the middle line** are exactly at eye level, so from the pod the glowing sheet shows only as a thin line each side. Today it's seen a little from below. Kyle to know.
+- **Guns and radiators:** the lances' middles are at (5.06, -0.42, -0.15) in A2 and (5.94, -0.42, -0.15) in C2. Their muzzles, at z 2.87, are 1.1 m (A2) and 1.4 m (C2) ahead of the sheet's front edge; the barrels' tops are 0.15 m below it.
+- **The pod's mount** may have any foot, as long as the pivot and the outer ring's bearing stay where they are.
