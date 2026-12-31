@@ -27,7 +27,7 @@ tools/jsbus.py --sub ship.state --hz 5                    # stream a topic
 echo "ship.status" | nc -U -q1 /run/user/$UID/jovian-skies/bus.sock   # plain text works too
 ```
 
-## Protocol (version 1)
+## Protocol (version 2)
 
 One message per line (UTF-8, `\n`).
 
@@ -94,9 +94,10 @@ Units: metres, seconds, m/s.
 ### `resupply` (sampled, 5 Hz, max 30)
 
 - **Boom:** `face_m` and `face_dir` (where the coupling's face is and which way it points, world; null without a boom), `partner_face_m` (the partner's coupling face as this game sees it; null with no partner), `has_boom`, `boom_extended`, `boom_phase` (`free`, `capture`, `locked` or `recover`), `boom_partner` (the ship id it is coupled with, -1 none), `boom_strain_m`, `too_close`, `misaligned` and `partner_misaligned`.
-- **Link:** `link` (`idle`, `linking`, `linked` or `broken`), `supplier` (id), `stretch_m` and `tension_n` (how far the couplings are pulled apart, and the pull: past 0.4 m for half a second, or 0.8 m at once, the magnets let go), `last_end` (why the last link ended: `none`, `full`, `empty`, `released`, `broke` or `lost`), `done` (coupled, and nothing more to move), and what has moved over it: `water_kg`, `rounds`, `oxygen_kg`. `want`: what you asked for (`water_kg`, `oxygen_kg`, `rounds`; -1 means everything).
+- **Link:** `link` (`idle`, `linking`, `linked` or `broken`), `supplier` (id), `stretch_m` and `tension_n` (how far the couplings are pulled apart, and the pull: past 0.4 m for half a second, or 0.8 m at once, the magnets let go), `last_end` (why the last link ended: `none`, `full`, `empty`, `released`, `broke` or `lost`), `done` (coupled, and nothing more to move), and what has moved over it, one field per resupply item. `want`: what you asked for (-1 means everything).
+- **Resupply items:** wherever `resupply` lists amounts (what moved, `want`, `items`, `give`, `given`, `dialog`), there is one field per item: `water_kg`, `oxygen_kg` and `coilgun_rounds`. New items (another weapon's ammunition) will add fields; -1 means all of it.
 - **Exchange with another pilot:** `deal_in` (an offer or ask waiting for your answer) and `deal_out` (yours, waiting for theirs), each null or `kind` (`offer` or `ask`), `from`, `to`, `items` and `expires_in_s`. `give_to` (the pilot you've agreed to give to, -1 none), `give` (what), and `given` (what they've taken so far).
-- **The resupply dialog:** `dialog`, null when it's closed, else `mode` (`compose` or `incoming`), `offer`, the amounts (`water_kg`, `oxygen_kg`, `rounds`), `enter` (the command Enter would run, empty when there's nothing to ask for), and `buttons_hud_px` (each button's `[x, y, w, h]` in HUD pixels, for `input.send MOUSE1 x y`).
+- **The resupply dialog:** `dialog`, null when it's closed, else `mode` (`compose` or `incoming`), `offer`, the amounts (one field per item), `enter` (the command Enter would run, empty when there's nothing to ask for), and `buttons_hud_px` (each button's `[x, y, w, h]` in HUD pixels, for `input.send MOUSE1 x y`).
 
 ### `nav` (sampled, 1 Hz, max 10)
 
@@ -128,5 +129,6 @@ Units: metres, seconds, m/s.
 
 ## Compatibility
 
-- **Adding** fields or topics keeps protocol 1, so clients should ignore what they don't know.
+- **Adding** fields or topics keeps the protocol number, so clients should ignore what they don't know.
 - **Removing or renaming** a field or topic bumps `protocol`.
+- **Version 2:** resupply items are named by item. Coilgun ammunition is `coilgun_rounds` (it was `rounds`) everywhere in `resupply`.

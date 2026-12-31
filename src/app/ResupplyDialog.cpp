@@ -10,8 +10,17 @@ const QColor kPanel(6, 9, 12, 235), kBorder(60, 72, 86), kText(220, 228, 235), k
     kCyan(120, 214, 255), kWarn(255, 120, 90), kFaint(130, 142, 152, 90);
 QFont font(int px, bool bold = false) { QFont f; f.setPixelSize(px); f.setBold(bold); return f; }
 QFont mono(int px, bool bold = false) { QFont f = font(px, bold); f.setFamily("monospace"); f.setStyleHint(QFont::Monospace); return f; }
-double pick(const sj::SupplyRequest& r, int i) { return i == 0 ? r.water : i == 1 ? r.o2 : double(r.rounds); }
+double pick(const sj::SupplyRequest& r, int i) { return r[i]; }
 // To what a row shows (kg, 0.01 kg, rounds), down: a shortfall too small to show is nothing to ask for
+// A row for each resupply item, from the item table (Supply.h)
+std::array<ResupplyDialog::Row, sj::kItemCount> makeRows() {
+    std::array<ResupplyDialog::Row, sj::kItemCount> rows{};
+    for (int i = 0; i < sj::kItemCount; ++i) {
+        const sj::ItemInfo& f = sj::itemInfo(i);
+        rows[size_t(i)] = {f.label, f.unit, 0, 0, f.step, f.decimals};
+    }
+    return rows;
+}
 double shown(double v, int decimals) { const double s = std::pow(10.0, decimals); return std::floor(v * s + 1e-9) / s; }
 }
 
@@ -23,8 +32,8 @@ void ResupplyDialog::compose(const QString& partner, bool pilot, const sj::Suppl
     shortOf_ = shortOf;
     holding_ = holding;
     run_ = std::move(run);
-    rows_ = {Row{"WATER", "kg", 0, 0, 100, 0}, Row{"OXYGEN", "kg", 0, 0, 0.1, 2}, Row{"ROUNDS", "", 0, 0, 10, 0}};
-    for (int i = 0; i < 3; ++i) rows_[size_t(i)].value = shown(std::max(0.0, pick(shortOf, i)), rows_[size_t(i)].decimals);   // what we're short of
+    rows_ = makeRows();
+    for (int i = 0; i < sj::kItemCount; ++i) rows_[size_t(i)].value = shown(std::max(0.0, pick(shortOf, i)), rows_[size_t(i)].decimals);   // what we're short of
     editing_ = -1;
 }
 
@@ -34,8 +43,8 @@ void ResupplyDialog::incoming(const QString& partner, bool offer, const sj::Supp
     partner_ = partner;
     expires_ = expiresAt;
     run_ = std::move(run);
-    rows_ = {Row{"WATER", "kg", 0, 0, 100, 0}, Row{"OXYGEN", "kg", 0, 0, 0.1, 2}, Row{"ROUNDS", "", 0, 0, 10, 0}};
-    for (int i = 0; i < 3; ++i) rows_[size_t(i)].value = pick(items, i);   // -1: all they have (or all we have)
+    rows_ = makeRows();
+    for (int i = 0; i < sj::kItemCount; ++i) rows_[size_t(i)].value = pick(items, i);   // -1: all they have (or all we have)
     editing_ = -1;
 }
 
@@ -46,13 +55,12 @@ double ResupplyDialog::ceiling(int row) const {
 
 QString ResupplyDialog::command() const {
     QStringList items;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < sj::kItemCount; ++i) {
         const Row& r = rows_[size_t(i)];
         if (shown(r.value, r.decimals) <= 0) continue;
-        static const char* words[] = {"water", "oxygen", "rounds"};
         QString n = QString::number(r.value, 'f', r.decimals);
         if (r.decimals > 0) { while (n.endsWith('0')) n.chop(1); if (n.endsWith('.')) n.chop(1); }
-        items << QString("%1 %2").arg(words[i], n);
+        items << QString("%1 %2").arg(sj::itemInfo(i).id, n);
     }
     if (items.isEmpty()) return QString();
     return QString("resupply %1 %2").arg(offer_ ? "give" : "request", items.join(' '));
@@ -117,7 +125,7 @@ bool ResupplyDialog::keyPress(const QString& key) {
     if (key == "TAB" && mode_ == Mode::Compose) {
         if (pilot_) {
             offer_ = !offer_;
-            for (int i = 0; i < 3; ++i) rows_[size_t(i)].value = offer_ ? 0.0 : ceiling(i);
+            for (int i = 0; i < sj::kItemCount; ++i) rows_[size_t(i)].value = offer_ ? 0.0 : ceiling(i);
         }
         return true;
     }
@@ -132,7 +140,7 @@ bool ResupplyDialog::mousePress(const QPointF& pos, const QString& button) {
     if (!releaseRect_.isNull() && releaseRect_.contains(pos)) { finish("resupply retract"); return true; }
     if (mode_ != Mode::Compose) return true;
     if (kindRect_.contains(pos)) { keyPress("TAB"); return true; }
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < sj::kItemCount; ++i) {
         const size_t k = size_t(i);
         if (minusRect_[k].contains(pos)) { commitTyping(); step(i, -1); return true; }
         if (plusRect_[k].contains(pos)) { commitTyping(); step(i, 1); return true; }
@@ -145,7 +153,7 @@ bool ResupplyDialog::mousePress(const QPointF& pos, const QString& button) {
 
 bool ResupplyDialog::wheel(const QPointF& pos, double notches) {
     if (mode_ != Mode::Compose || !box_.contains(pos)) return mode_ != Mode::Off && box_.contains(pos);
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < sj::kItemCount; ++i)
         if (rowRect_[size_t(i)].contains(pos)) { commitTyping(); step(i, notches); return true; }
     return true;
 }
@@ -159,13 +167,12 @@ std::vector<std::pair<QString, QRectF>> ResupplyDialog::hitAreas() const {
     if (!releaseRect_.isNull()) h.push_back({"release", releaseRect_});
     if (mode_ == Mode::Compose) {
         h.push_back({"kind", kindRect_});
-        static const char* names[] = {"water", "oxygen", "rounds"};
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < sj::kItemCount; ++i) {
             const size_t k = size_t(i);
-            h.push_back({QString("%1.minus").arg(names[i]), minusRect_[k]});
-            h.push_back({QString("%1.plus").arg(names[i]), plusRect_[k]});
-            h.push_back({QString("%1.value").arg(names[i]), valueRect_[k]});
-            h.push_back({QString("%1.max").arg(names[i]), maxRect_[k]});
+            h.push_back({QString("%1.minus").arg(sj::itemInfo(i).id), minusRect_[k]});
+            h.push_back({QString("%1.plus").arg(sj::itemInfo(i).id), plusRect_[k]});
+            h.push_back({QString("%1.value").arg(sj::itemInfo(i).id), valueRect_[k]});
+            h.push_back({QString("%1.max").arg(sj::itemInfo(i).id), maxRect_[k]});
         }
     }
     return h;
@@ -176,7 +183,7 @@ void ResupplyDialog::draw(QPainter& p, const QSizeF& size, double now, bool coup
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     // Below the middle, so the reticule and what's ahead stay in view (the ship is still flying)
-    const double W = std::min(480.0, size.width() - 40), H = 318;
+    const double rowH = 42, W = std::min(480.0, size.width() - 40), H = 192 + rowH * sj::kItemCount;
     box_ = QRectF(size.width() / 2 - W / 2, std::min(size.height() * 0.56, size.height() - H - 20), W, H);
     p.setPen(QPen(mode_ == Mode::Incoming ? kAccent : kBorder, 1.5));
     p.setBrush(kPanel);
@@ -213,8 +220,8 @@ void ResupplyDialog::draw(QPainter& p, const QSizeF& size, double now, bool coup
         p.drawText(QRectF(L, box_.top() + 34, R - L, 28), Qt::AlignRight | Qt::AlignVCenter, QString("%1 s").arg(std::max(0, int(std::ceil(expires_ - now)))));
     }
     // The items
-    const double rowH = 42, ry0 = box_.top() + 76;
-    for (int i = 0; i < 3; ++i) {
+    const double ry0 = box_.top() + 76;
+    for (int i = 0; i < sj::kItemCount; ++i) {
         const size_t k = size_t(i);
         const Row& r = rows_[k];
         const QRectF row(L, ry0 + i * rowH, R - L, rowH - 6);

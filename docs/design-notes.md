@@ -4,6 +4,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-31: Resupply items are named, and the mechanism doesn't know what they are (Kyle)
+
+- **Why:** "rounds" implied coilgun rounds, but more weapons with other ammunition are coming. Kyle: be specific now, and keep the resupply mechanism agnostic.
+- **The item table** (`src/core/Supply.h`): water, oxygen and coilgun rounds. Each has an id, a label, a unit, whether it moves whole or by mass, its rate over a line, and how the dialog steps it.
+- **Only `Supply.cpp` knows where an item lives in a ship** (`supplyRoom`, `supplyHeld`, `supplyAdd`, `supplyTake`). The link, deals, the network (`SJ15`), the bus (protocol 2), the HUD and the dialog carry amounts by item and loop over the table.
+- **Adding a weapon's ammunition** is a row in the table, a case in each of the four functions, and its stock on tankers and the depot.
+- **Names:** commands take `coilgun_rounds` (or `coilgun`); a bare `rounds` or `ammo` is refused, so it can't be mistaken for another weapon's. The bus field is `coilgun_rounds`, matching `ship.state`'s per-gun field.
+- **A link ends "empty"** when the supplier ran out of something it had while the receiver had room for more; something the supplier never carried doesn't count.
+- **Out of scope:** other weapons, more ammunition types, and per-item supplier limits beyond what tankers carry today.
+
 ### 2026-12-31: Headless pilots, a dedicated server, and the client SDK (Kyle)
 
 Kyle asked for a server that runs on Sol (a Linux home server) in a terminal with no display, and a headless client that

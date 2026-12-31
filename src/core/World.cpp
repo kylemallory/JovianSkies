@@ -11,6 +11,11 @@ namespace sj {
 namespace {
 // What a supplier may still give: water above what it keeps to fly.
 double cargoLeft(const Ship& s) { return std::max(0.0, s.prop - (s.spec->propMax - s.spec->cargoWater)); }
+// A tanker gives: water from its own tanks (its cargo), anything else from what it carries
+void takeFromTanker(Tanker& t, const Items& moved) {
+    t.ship.prop -= std::clamp(moved[Item::Water], 0.0, cargoLeft(t.ship));
+    for (int i = 0; i < kItemCount; ++i) if (i != int(Item::Water)) t.stock[i] = std::max(0.0, t.stock[i] - std::max(0.0, moved[i]));
+}
 }
 
 World::World() { reset(); }
@@ -215,8 +220,7 @@ ShipVisual World::localVisual(double convergeRange) const {
         v.boomPhase = static_cast<unsigned char>(boom.phase);
         v.boomPartner = boom.partner;
         if (giveTo != kNoTarget) {
-            const SupplyRequest g = giveLeft();
-            v.giveTo = giveTo; v.giveWater = float(g.water); v.giveO2 = float(g.o2); v.giveRounds = g.rounds;
+            v.giveTo = giveTo; v.give = giveLeft();
         }
     }
     return v;
@@ -235,34 +239,19 @@ int World::exchangePartner() const {
 }
 
 SupplyRequest World::giveLeft() const {
-    SupplyRequest g{0, 0, 0};
+    Items g;
     if (giveTo == kNoTarget || !self.alive) return g;
-    int rounds = 0;
-    for (int a : ship.ammo) rounds += a;
     // -1: everything we have (the giver sets the amount: no reserve is kept)
-    g.water = std::max(0.0, giveDeal.water < 0 ? ship.prop : std::min(ship.prop, giveDeal.water - givenWater));
-    g.o2 = std::max(0.0, giveDeal.o2 < 0 ? ship.o2 : std::min(ship.o2, giveDeal.o2 - givenO2));
-    g.rounds = std::max(0, giveDeal.rounds < 0 ? rounds : std::min(rounds, giveDeal.rounds - givenRounds));
+    for (int i = 0; i < kItemCount; ++i) {
+        const double have = supplyHeld(ship, Item(i));
+        g[i] = std::max(0.0, giveDeal[i] < 0 ? have : std::min(have, giveDeal[i] - given[i]));
+    }
     return g;
 }
 
-SupplyRequest World::shortOf() const {
-    SupplyRequest s{0, 0, 0};
-    if (!self.alive || !ship.spec) return s;
-    s.water = std::max(0.0, ship.spec->propMax - ship.prop);
-    s.o2 = std::max(0.0, kO2Reserve - ship.o2);
-    for (int a : ship.ammo) s.rounds += std::max(0, ship.spec->coilguns.rounds - a);
-    return s;
-}
+SupplyRequest World::shortOf() const { return self.alive && ship.spec ? supplyRoom(ship) : Items{}; }
 
-SupplyRequest World::holding() const {
-    SupplyRequest h{0, 0, 0};
-    if (!self.alive) return h;
-    h.water = std::max(0.0, ship.prop);
-    h.o2 = std::max(0.0, ship.o2);
-    for (int a : ship.ammo) h.rounds += std::max(0, a);
-    return h;
-}
+SupplyRequest World::holding() const { return self.alive ? supplyHeld(ship) : Items{}; }
 
 std::string World::resupplyGive(const SupplyRequest& items) {
     if (!self.alive) return "";
@@ -283,7 +272,7 @@ std::string World::resupplyAnswer(bool yes) {
     dealOutbox.push_back(m); dealNotices.push_back(m);
     if (!yes) return "refused";
     if (in.kind == DealMsg::Kind::Offer) fuelWant = in.items;   // they give: we take what they offered
-    else { giveDeal = in.items; giveTo = in.from; givenWater = givenO2 = 0; givenRounds = 0; }   // they asked: we give it
+    else { giveDeal = in.items; giveTo = in.from; given = Items{}; }   // they asked: we give it
     fuel.done = false;
     return "accepted";
 }
@@ -298,7 +287,7 @@ void World::receiveDeal(const DealMsg& m) {
     case DealMsg::Kind::Nak: if (dealOut.valid && dealOut.msg.to == m.from) dealOut.valid = false; break;
     case DealMsg::Kind::Ack:
         if (!dealOut.valid || dealOut.msg.to != m.from) break;
-        if (dealOut.msg.kind == DealMsg::Kind::Offer) { giveDeal = dealOut.msg.items; giveTo = m.from; givenWater = givenO2 = 0; givenRounds = 0; }
+        if (dealOut.msg.kind == DealMsg::Kind::Offer) { giveDeal = dealOut.msg.items; giveTo = m.from; given = Items{}; }
         else fuelWant = dealOut.msg.items;   // our ask, granted: we take it
         fuel.done = false;
         dealOut.valid = false;
@@ -308,14 +297,7 @@ void World::receiveDeal(const DealMsg& m) {
 
 void World::receiveDebit(const Debit& d) {
     if (d.giver != localId || !self.alive) return;
-    ship.prop = std::max(0.0, ship.prop - d.water);
-    ship.o2 = std::max(0.0, ship.o2 - d.o2);
-    for (int k = 0; k < d.rounds; ++k) {   // from the fullest magazine
-        auto hi = std::max_element(ship.ammo.begin(), ship.ammo.end());
-        if (hi == ship.ammo.end() || *hi <= 0) break;
-        --*hi;
-    }
-    givenWater += d.water; givenO2 += d.o2; givenRounds += d.rounds;
+    for (int i = 0; i < kItemCount; ++i) { supplyTake(ship, Item(i), d.moved[i]); given[i] += std::max(0.0, d.moved[i]); }
     givePull = d.force; givePullUntil = time + 0.25;
 }
 
@@ -393,7 +375,9 @@ void World::startWave() {
     // The tanker: an empty one leaves, and a fresh one takes station beyond the zone on the pilots' side.
     for (size_t i = 0; i < tankers.size();) {
         Tanker& t = tankers[i];
-        if (t.depot || cargoLeft(t.ship) > 1 || t.rounds > 0 || (fuel.active() && fuel.supplier == t.id)) { ++i; continue; }
+        bool left = cargoLeft(t.ship) > 1;   // water, or anything counted it still carries (oxygen isn't counted)
+        for (int k = 0; k < kItemCount; ++k) left = left || (k != int(Item::Water) && k != int(Item::Oxygen) && t.stock[k] >= 1);
+        if (t.depot || left || (fuel.active() && fuel.supplier == t.id)) { ++i; continue; }
         if (RemoteShip* r = remote(t.id)) remotes.erase(remotes.begin() + (r - remotes.data()));
         tankers.erase(tankers.begin() + long(i));
     }
@@ -435,9 +419,11 @@ int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir, bool
     Vec3 u = normalized(pos, {0, 1, 0});
     if (std::fabs(dot(u, look)) > 0.99) u = {1, 0, 0};
     const Vec3 X = normalized(cross(u, look));
-    Tanker t{nextTankerId_++, Ship(*hull), kTankerRounds, {}};
+    Tanker t{nextTankerId_++, Ship(*hull), {}, {}};
     t.ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
-    if (depot) { t.depot = true; t.rounds = kDepotRounds; }
+    t.stock[Item::Oxygen] = 1e18;
+    t.stock[Item::CoilgunRounds] = depot ? kDepotCoilgunRounds : kTankerCoilgunRounds;
+    if (depot) t.depot = true;
     if (hull->boom.present()) t.boom.ch = hull->boom.stowed;
     RemoteShip rs;
     rs.id = t.id;
@@ -601,7 +587,7 @@ bool World::supplierView(int id, SupplierView& v) const {
         if (t.id == id) {
             v = SupplierView{};
             v.spec = t.ship.spec; v.origin = t.ship.bodyOrigin(); v.vel = t.ship.vel; v.q = t.ship.q; v.ship = &t.ship;
-            v.boom = t.deployed(); v.cargo = cargoLeft(t.ship); v.rounds = t.rounds;
+            v.boom = t.deployed(); v.stock = t.stock; v.stock[Item::Water] = cargoLeft(t.ship);
             if (v.spec->boom.present()) v.ch = t.boom.ch;
             return true;
         }
@@ -617,7 +603,7 @@ bool World::supplierView(int id, SupplierView& v) const {
         v.boom = v.out ? std::max(0.0, std::min(1.0, boomDeployed(v.spec->boom, v.ch))) : 0.0;
         const bool toUs = r->vis.giveTo == localId;
         v.giving = toUs;
-        v.cargo = toUs ? r->vis.giveWater : 0; v.rounds = toUs ? r->vis.giveRounds : 0; v.o2 = toUs ? r->vis.giveO2 : 0;
+        v.stock = toUs ? r->vis.give : Items{};
         return true;
     }
     if (authority) return false;   // the host knows its tankers; a guest goes by the mirrors
@@ -626,7 +612,7 @@ bool World::supplierView(int id, SupplierView& v) const {
     // Carried on to now: a mirror is placed once a frame, but the line steps at 240 Hz (in orbit, 16 ms is ~28 m)
     const double ahead = r->at >= 0 ? std::max(0.0, time - r->at) : 0.0;
     v.spec = r->spec; v.origin = r->pos + r->vel * ahead; v.vel = r->vel; v.q = r->q; v.age = ahead;
-    v.boom = r->vis.boom; v.cargo = r->cargo; v.rounds = r->rounds;
+    v.boom = r->vis.boom; v.stock = r->stock;
     if (v.spec->boom.present()) {
         if (r->vis.boomOn) for (int k = 0; k < kBoomChannels; ++k) v.ch[size_t(k)] = r->vis.boomCh[size_t(k)];
         else v.ch = boomBlend(v.spec->boom, v.boom);
@@ -648,7 +634,7 @@ World::Supplier World::nearestSupplier() const {
         for (size_t k = 0; k < v.spec->ports.size(); ++k) {
             if (v.spec->ports[k].type != Port::Type::FuelSupply) continue;
             const double d = norm(v.portPos(int(k)) - at);
-            if (d < best.dist) best = {id, int(k), d, v.cargo, v.rounds};
+            if (d < best.dist) best = {id, int(k), d, v.stock};
         }
     }
     return best;
@@ -666,20 +652,21 @@ bool World::fuelEnds(Vec3& drogue, Vec3& probe, Vec3* relVel) const {
     return true;
 }
 
-void World::remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, double water, int rounds, double o2) {
+void World::remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, const Items& moved) {
+    Items m;
+    for (int i = 0; i < kItemCount; ++i) m[i] = std::max(0.0, moved[i]);
     // Another pilot gave it: the host itself (debit at once), or a guest (relayed: its own client keeps its books)
     if (isPilot(supplier) || supplier == localId) {
-        Debit d{supplier, receiver, std::max(0.0, water), std::max(0.0, o2), std::max(0, rounds), forceOnReceiver * -1.0};
+        Debit d{supplier, receiver, m, forceOnReceiver * -1.0};
         if (supplier == localId) { receiveDebit(d); return; }
         for (Debit& e : debitOutbox)
-            if (e.giver == supplier && e.taker == receiver) { e.water += d.water; e.o2 += d.o2; e.rounds += d.rounds; e.force = d.force; return; }
+            if (e.giver == supplier && e.taker == receiver) { for (int i = 0; i < kItemCount; ++i) e.moved[i] += m[i]; e.force = d.force; return; }
         debitOutbox.push_back(d);
         return;
     }
     for (Tanker& t : tankers) {
         if (t.id != supplier || supplierPort < 0 || supplierPort >= int(t.ship.spec->ports.size())) continue;
-        t.ship.prop -= std::clamp(water, 0.0, cargoLeft(t.ship));
-        t.rounds = std::max(0, t.rounds - std::max(0, rounds));
+        takeFromTanker(t, m);
         // The pull, at most what the line can carry before it snaps (a report can't shove the tanker about)
         const TetherSpec line;
         const double cap = 2 * line.breakStretch * line.stiffness;
@@ -695,7 +682,7 @@ void World::remoteFuel(int receiver, int supplier, int supplierPort, const Vec3&
 std::string World::refuelToggle() {
     if (hasBoom()) return boom.extended || boom.phase == BoomState::Phase::Locked ? resupplyRetract() : resupplyExtend();
     if (fuel.active()) return resupplyRelease();
-    return resupplyRequest(SupplyRequest{});
+    return resupplyRequest(Items::everything());
 }
 
 std::string World::resupplyRelease() {
@@ -785,7 +772,7 @@ void World::stepBoom(double dt) {
         fuelLine.breakStretch = 0.4;  // m the faces may be pulled apart before the magnets let go (held 0.5 s; 0.8 at once)
         fuelLine.strain = 0.15;
         const double theirs = v.spec ? v.spec->ports[size_t(pt.port)].rate : 0, ours = ship.spec->ports[size_t(bs.port)].rate;
-        fuelLine.rate = std::max(theirs, ours) > 0 ? std::max(theirs, ours) : kBoomRate;
+        fuelLine.rate[Item::Water] = std::max(theirs, ours) > 0 ? std::max(theirs, ours) : kBoomRate;
         ++fuelEvents;
     }
 }
@@ -807,8 +794,8 @@ std::string World::resupplyRetract() {
     boom.phase = BoomState::Phase::Free;
     boom.partner = boom.partnerPort = -1;
     // Stowed: whatever was agreed is over (the next coupling, a tanker's or a pilot's, starts from everything)
-    fuelWant = SupplyRequest{};
-    giveDeal = SupplyRequest{0, 0, 0}; giveTo = kNoTarget;
+    fuelWant = Items::everything();
+    giveDeal = Items{}; giveTo = kNoTarget;
     return locked ? "released" : wasOut ? "retracting" : "already stowed";
 }
 
@@ -823,9 +810,7 @@ std::string World::resupplyRequest(const SupplyRequest& want) {
     }
     if (fuel.active()) {   // a new request on the same line: amounts count from what has moved so far
         fuelWant = want;
-        if (want.water >= 0) fuelWant.water += fuel.water;
-        if (want.o2 >= 0) fuelWant.o2 += fuel.o2;
-        if (want.rounds >= 0) fuelWant.rounds += fuel.rounds;
+        for (int i = 0; i < kItemCount; ++i) if (want[i] >= 0) fuelWant[i] += fuel.moved[i];
         fuel.done = false;   // a held link opens again for it
         return "updated";
     }
@@ -848,7 +833,7 @@ std::string World::resupplyRequest(const SupplyRequest& want) {
     fuel.state = FuelLink::State::Linking;
     fuelLine = TetherSpec{};
     fuelLine.length = sp.reach;
-    fuelLine.rate = sp.rate;
+    fuelLine.rate[Item::Water] = sp.rate;
     fuelWant = want;
     return "linking";
 }
@@ -893,16 +878,11 @@ void World::stepFuel(double dt) {
     const Vec3 rpos = portBody(fuel.receiverPort);
     const PortState a{v.portPos(fuel.supplierPort), v.portVel(fuel.supplierPort)}, b{ship.pointWorld(rpos), ship.pointVel(rpos)};
     FuelNeeds n;
-    n.room = std::max(0.0, me.propMax - ship.prop);
-    n.stock = v.cargo;
-    for (int a2 : ship.ammo) n.roundsRoom += std::max(0, me.coilguns.rounds - a2);
-    n.roundsStock = v.rounds;
-    n.o2Room = std::max(0.0, kO2Reserve - ship.o2);
-    n.o2Stock = v.o2;
+    n.room = supplyRoom(ship);
+    n.stock = v.stock;
     // Only what was asked for (the link's totals reset when it forms, so the caps count from there)
-    if (fuelWant.water >= 0) n.room = std::min(n.room, std::max(0.0, fuelWant.water - (fuel.state == FuelLink::State::Linked ? fuel.water : 0)));
-    if (fuelWant.o2 >= 0) n.o2Room = std::min(n.o2Room, std::max(0.0, fuelWant.o2 - (fuel.state == FuelLink::State::Linked ? fuel.o2 : 0)));
-    if (fuelWant.rounds >= 0) n.roundsRoom = std::min(n.roundsRoom, std::max(0, fuelWant.rounds - (fuel.state == FuelLink::State::Linked ? fuel.rounds : 0)));
+    for (int i = 0; i < kItemCount; ++i)
+        if (fuelWant[i] >= 0) n.room[i] = std::min(n.room[i], std::max(0.0, fuelWant[i] - (fuel.state == FuelLink::State::Linked ? fuel.moved[i] : 0)));
     const FuelFlow f = stepFuelLink(fuel, fuelLine, a, b, n, dt);
     if (f.linkedNow) ++fuelEvents;
     // Coupled to a pilot who hasn't agreed to give: waiting for a deal, not finished (nothing to take isn't "full")
@@ -910,28 +890,19 @@ void World::stepFuel(double dt) {
     else if (f.doneNow) ++fuelDoneEvents;
     ship.applyForce(f.force, rpos);
     fuelForce = f.force;
-    ship.prop += f.water;
-    ship.o2 = std::min(kO2Reserve, ship.o2 + f.o2);
-    int moved = 0;
-    for (int k = 0; k < f.rounds && !ship.ammo.empty(); ++k) {
-        auto low = std::min_element(ship.ammo.begin(), ship.ammo.end());
-        if (*low >= me.coilguns.rounds) break;
-        ++*low;
-        ++moved;
-    }
+    Items moved;   // what went in (a magazine already full takes no more)
+    for (int i = 0; i < kItemCount; ++i) moved[i] = supplyAdd(ship, Item(i), f.moved[i]);
     // The supplier's side: the host's own tanker directly; a guest's mirror until the host's next word on its stock
     Tanker* tk = nullptr;
     for (Tanker& t : tankers) if (t.id == fuel.supplier) tk = &t;
     if (tk) {
         tk->ship.applyForce(f.force * -1.0, v.portBody(fuel.supplierPort));
-        tk->ship.prop -= f.water;
-        tk->rounds -= moved;
+        takeFromTanker(*tk, moved);
     } else if (v.player) {   // another pilot: its own client is debited, through the host
-        if (authority) remoteFuel(localId, fuel.supplier, fuel.supplierPort, f.force, f.water, moved, f.o2);
+        if (authority) remoteFuel(localId, fuel.supplier, fuel.supplierPort, f.force, moved);
         // (a guest reports its totals to the host, which relays the debit)
     } else if (RemoteShip* r = remote(fuel.supplier)) {
-        r->cargo = std::max(0.0, r->cargo - f.water);
-        r->rounds = std::max(0, r->rounds - moved);
+        for (int i = 0; i < kItemCount; ++i) r->stock[i] = std::max(0.0, r->stock[i] - moved[i]);
     }
 }
 
@@ -1027,8 +998,8 @@ void World::stepTankers(double dt) {
             r->vis.boomOn = true;
             for (int k = 0; k < kBoomChannels; ++k) r->vis.boomCh[k] = float(t.boom.ch[size_t(k)]);
         }
-        r->cargo = cargoLeft(t.ship);
-        r->rounds = t.rounds;
+        r->stock = t.stock;
+        r->stock[Item::Water] = cargoLeft(t.ship);
         const bool burnedUp = applyAtmosphere(t.ship, t.burn, dt).burn >= 1;
         if (insideBody(t.ship.pos) >= 0 || burnedUp) {   // gone: no wreck, no credit
             explode(r->pos, r->vel);

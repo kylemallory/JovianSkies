@@ -27,15 +27,14 @@
 using namespace sj;
 
 namespace {
-// What an exchange carries, for toasts and the log: "300 kg WATER, ALL ROUNDS" (-1: all of it; 0: none), or "EVERYTHING"
+// What an exchange carries, for toasts and the log: "300 kg WATER, ALL COILGUN ROUNDS" (-1: all of it; 0: none), or "EVERYTHING"
 QString exchangeItems(const sj::SupplyRequest& q) {
-    if (q.water < 0 && q.o2 < 0 && q.rounds < 0) return "EVERYTHING";
-    QStringList l;
-    if (q.water != 0) l << (q.water < 0 ? QString("ALL WATER") : QString("%1 kg WATER").arg(q.water, 0, 'f', 0));
-    if (q.rounds != 0) l << (q.rounds < 0 ? QString("ALL ROUNDS") : QString("%1 ROUNDS").arg(q.rounds));
-    if (q.o2 != 0) l << (q.o2 < 0 ? QString("ALL OXYGEN") : QString("%1 kg OXYGEN").arg(q.o2, 0, 'f', 1));
-    return l.isEmpty() ? QString("NOTHING") : l.join(", ");
+    bool all = true;
+    for (double a : q.v) all = all && a < 0;
+    return all ? QString("EVERYTHING") : QString::fromStdString(sj::describeItems(q));
 }
+// Whether a request names amounts (not everything of everything)
+bool limitedRequest(const sj::SupplyRequest& q) { for (double a : q.v) if (a >= 0) return true; return false; }
 }
 
 namespace {
@@ -889,18 +888,18 @@ void GameWindow::updateAlerts(double dt) {
             seenFuelDone_ = world_.fuelDoneEvents;
           if (!fuelDoneThisLink_) {   // once a link: topping off as the tank is drawn again would repeat it every few frames
             fuelDoneThisLink_ = true;
-            const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
+            const bool limited = limitedRequest(world_.fuelWant);
             if (limited || world_.isPilot(fl.supplier)) toast("Resupply complete");   // a pilot: what it offered is all there was
             else if (fl.ended == sj::FuelLink::End::Empty) toast("The tanker is empty");
             else say(VoiceLine::TanksFull, false, "Resupply complete");
-            qInfo("resupply: done while coupled after %.0f kg, %d rounds, %.2f kg oxygen; propellant %.0f kg", fl.water, fl.rounds, fl.o2, s.prop);
+            qInfo("resupply: done while coupled after %s; propellant %.0f kg", sj::describeItems(fl.moved).c_str(), s.prop);
           }
         }
         if (!fl.active()) fuelDoneThisLink_ = false;
         const bool linked = fl.state == sj::FuelLink::State::Linked;
         if (fuelWasLinked_ && !linked) {
             using E = sj::FuelLink::End;
-            const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
+            const bool limited = limitedRequest(world_.fuelWant);
             if (fl.hold && fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "RESUPPLY LINE BROKEN");
             else if (fl.hold) {}   // let go (or lost): the toast said so, or the panel does
             else if (fl.ended == E::Full && limited) toast("Resupply complete");
@@ -909,11 +908,10 @@ void GameWindow::updateAlerts(double dt) {
             else if (fl.ended == E::Empty) toast("The tanker is empty");
             const char* why = fl.ended == E::Full ? "full" : fl.ended == E::Empty ? "supplier empty" : fl.ended == E::Broke ? "line broke"
                             : fl.ended == E::Released ? "released" : "lost";
-            qInfo("refuel: ended (%s) after %.0f kg, %d rounds and %.2f kg oxygen; propellant %.0f kg; couplings %.2f m apart, %.0f N", why,
-                  fl.water, fl.rounds, fl.o2, s.prop, fl.stretch, fl.tension);
-            if (world_.givenWater > 0 || world_.givenRounds > 0 || world_.givenO2 > 0)
-                qInfo("exchange: gave %d %.0f kg water, %d rounds, %.2f kg oxygen; propellant %.0f kg", world_.giveTo, world_.givenWater,
-                      world_.givenRounds, world_.givenO2, s.prop);
+            qInfo("refuel: ended (%s) after %s; propellant %.0f kg; couplings %.2f m apart, %.0f N", why,
+                  sj::describeItems(fl.moved).c_str(), s.prop, fl.stretch, fl.tension);
+            if (world_.given.any())
+                qInfo("exchange: gave %d %s; propellant %.0f kg", world_.giveTo, sj::describeItems(world_.given).c_str(), s.prop);
         }
         fuelWasLinked_ = linked;
     }

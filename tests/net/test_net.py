@@ -154,7 +154,32 @@ def test_exchange_offer_stowed():
         check(ra["last_end"] == "released" and rb["last_end"] == "released", "both see it let go, not lost")
 
 
-TESTS = [test_join, test_positions_agree, test_exchange_ask, test_exchange_refused, test_exchange_offer_stowed]
+def test_exchange_coilgun_rounds():
+    """Items other than water cross by name: Alpha fires two coilgun rounds and asks Bravo for them back."""
+    with fleet() as f:
+        f.server()
+        a, b = f.pilot("Alpha"), f.pilot("Bravo")
+        rounds = lambda p: sum(p.state("ship.systems")["coilgun_rounds"])
+        full = rounds(a)
+        for _ in range(2):
+            n = rounds(a)
+            a.cmd("coilgun.fire")
+            a.wait(lambda: rounds(a) < n, 20, "the coilgun to fire")
+        couple(f, a, b)
+        ra0, rb0 = rounds(a), rounds(b)
+        check(ra0 == full - 2, f"Alpha fired two ({ra0} of {full} left)")
+        check(a.cmd("resupply request coilgun_rounds 2") == "asked", "Alpha asks for two coilgun rounds")
+        b.wait(lambda: (b.state("resupply")["deal_in"] or {}).get("items", {}).get("coilgun_rounds") == 2, 5, "Bravo sees the ask, by name")
+        check(b.cmd("resupply ack") == "accepted", "Bravo accepts")
+        a.wait(lambda: rounds(a) == full, 20, "the rounds to move (one every 4 s)")
+        time.sleep(1)
+        given = b.state("resupply")["given"]
+        print(f"    Alpha {ra0} -> {rounds(a)}; Bravo {rb0} -> {rounds(b)}; Bravo's books: {given}")
+        check(rounds(b) == rb0 - 2 and given["coilgun_rounds"] == 2, "Bravo gave exactly two, and its books say so")
+        check(a.state("resupply")["coilgun_rounds"] == 2 and a.state("resupply")["water_kg"] == 0, "the link moved two rounds and no water")
+
+
+TESTS = [test_join, test_positions_agree, test_exchange_ask, test_exchange_refused, test_exchange_offer_stowed, test_exchange_coilgun_rounds]
 
 
 def main():

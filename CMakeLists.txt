@@ -20,6 +20,7 @@ add_library(sj_core STATIC
   src/core/Boom.cpp
   src/core/FlightAssist.cpp
   src/core/FuelLink.cpp
+  src/core/Supply.cpp
   src/core/ShipDesign.cpp
   src/core/ShipSpec.cpp
   src/core/Terrain.cpp

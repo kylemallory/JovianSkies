@@ -127,9 +127,7 @@ private:
         double fuelUntil = 0;                  // on a fuel line until (host clock): snapshots go at 60 a second
         bool fuelLinked = false;
         int fuelSup = -1;                      // their link's supplier, and what they'd reported taken over it
-        double fuelWater = 0;
-        int fuelRounds = 0;
-        double fuelO2 = 0;
+        sj::Items fuelMoved;
     };
     // Ship-to-ship exchange: offers, asks and answers go three times (UDP may drop one; repeats are ignored by origin and
     // number); the host relays them. What a pilot took from another goes to the giver as running totals, so a lost packet
@@ -138,7 +136,7 @@ private:
     std::vector<OutDeal> outDeals_;
     quint32 dealSeq_ = 0;
     std::set<std::pair<int, quint32>> dealsSeen_;
-    struct DebitBook { double water = 0, o2 = 0; int rounds = 0; sj::Vec3 force; double changed = -1e9; };
+    struct DebitBook { sj::Items taken; sj::Vec3 force; double changed = -1e9; };
     std::map<std::pair<int, int>, DebitBook> debitBooks_;   // host: (giver, taker) totals taken
     std::map<int, DebitBook> debitsSeen_;                   // a giver: totals already taken off, by taker
     void flushExchange(double now);

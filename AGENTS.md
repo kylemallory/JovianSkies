@@ -115,7 +115,7 @@ tests/net/test_net.py [test ...]                   # network tests: a server and
   - **Flight tests are scenarios** (`src/core/Scenarios.cpp`): a start, an end and a verdict. With a display they fly in the game, on screen, so people can watch; never run them hidden when someone could be watching. Headless (`SJ_HEADLESS=1`, or no display) is for servers.
 - **Multiplayer:**
   - Games refuse to join a different build (git describe).
-  - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ14`).
+  - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ15`).
 - **Logging:** log lines are timestamped. Gameplay events worth analysing after a playtest go to the log (waves, kills, ejects and their reasons, propellant, hit-confirmation integrity).
 - **Copy:** user-facing text (HUD, toasts, voice, docs) is plain and short.
 - **Git:**

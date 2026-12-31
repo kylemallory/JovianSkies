@@ -24,7 +24,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3134;   // "SJ14": teleports carry their time; SJ13 ship-to-ship exchange; SJ12 resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
+constexpr quint32 kMagic = 0x534A3135;   // "SJ15": resupply items as a list (Supply.h); SJ14 teleports carry their time; SJ13 ship-to-ship exchange; SJ12 resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are interpolated a measured delay (Interp::target) behind the shared (host-synchronised) game clock, using the
@@ -72,6 +72,22 @@ const ShipSpec* agreedHull(const HullId& h, QString& why, bool atHost) {
     return sp;
 }
 
+// Amounts of each resupply item: a count, then each (a game with more items than ours ignores the rest; fewer: zero).
+// negOk: -1 ("all of it") is allowed (requests and offers); otherwise amounts are at least zero.
+void writeItems(QDataStream& s, const sj::Items& it) { s << quint8(sj::kItemCount); for (int i = 0; i < sj::kItemCount; ++i) s << it[i]; }
+sj::Items readItems(QDataStream& s, bool negOk = false) {
+    sj::Items it;
+    quint8 n = 0;
+    s >> n;
+    for (int i = 0; i < n; ++i) {
+        double v = 0;
+        s >> v;
+        if (!std::isfinite(v)) v = 0;
+        if (i < sj::kItemCount) it[i] = negOk ? std::max(-1.0, v) : std::max(0.0, v);
+    }
+    return it;
+}
+
 void writeTime(QDataStream& s, double t) { s << qint64(std::llround(t * 1e6)); }
 double readTime(QDataStream& s) { qint64 us; s >> us; return us / 1e6; }
 void writeVis(QDataStream& s, const ShipVisual& v) {
@@ -80,7 +96,8 @@ void writeVis(QDataStream& s, const ShipVisual& v) {
     for (unsigned char c : v.rcs) s << quint8(c);
     if (v.boomOn) {   // the resupply boom's pose, its phase and partner, and what its pilot has agreed to give (exchange)
         for (float c : v.boomCh) s << c;
-        s << quint8(v.boomPhase) << qint32(v.boomPartner) << qint32(v.giveTo) << v.giveWater << v.giveO2 << quint16(std::clamp(v.giveRounds, 0, 65535));
+        s << quint8(v.boomPhase) << qint32(v.boomPartner) << qint32(v.giveTo);
+        writeItems(s, v.give);
     }
 }
 ShipVisual readVis(QDataStream& s) {
@@ -91,11 +108,10 @@ ShipVisual readVis(QDataStream& s) {
     for (unsigned char& c : v.rcs) { quint8 b; s >> b; c = b; }
     if (v.boomOn) {
         for (float& c : v.boomCh) { s >> c; if (!std::isfinite(c)) c = 0; }
-        quint8 ph; qint32 partner, to; quint16 rounds;
-        s >> ph >> partner >> to >> v.giveWater >> v.giveO2 >> rounds;
-        v.boomPhase = std::min<quint8>(ph, 3); v.boomPartner = partner; v.giveTo = to; v.giveRounds = rounds;
-        if (!std::isfinite(v.giveWater) || v.giveWater < 0) v.giveWater = 0;
-        if (!std::isfinite(v.giveO2) || v.giveO2 < 0) v.giveO2 = 0;
+        quint8 ph; qint32 partner, to;
+        s >> ph >> partner >> to;
+        v.give = readItems(s);
+        v.boomPhase = std::min<quint8>(ph, 3); v.boomPartner = partner; v.giveTo = to;
     }
     return v;
 }
@@ -707,9 +723,9 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         qint32 focus = sj::kNoTarget;
         s >> focus;
         quint8 fuelSt;
-        qint32 fuelSup = -1; quint8 fuelPort = 0; float fuelWater = 0, fuelO2 = 0; quint16 fuelRounds = 0; Vec3 fuelF;
+        qint32 fuelSup = -1; quint8 fuelPort = 0; sj::Items fuelMoved; Vec3 fuelF;
         s >> fuelSt;
-        if (fuelSt) { s >> fuelSup >> fuelPort >> fuelWater >> fuelRounds >> fuelO2; fuelF = readVec(s); }
+        if (fuelSt) { s >> fuelSup >> fuelPort; fuelMoved = readItems(s); fuelF = readVec(s); }
         quint8 nShots;
         s >> nShots;
         std::vector<ShotEvent> shots;
@@ -734,18 +750,20 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             g.fuelLinked = fuelSt == 2;
             if (g.fuelLinked && !wasLinked) qInfo("refuel: %s linked to %d", qPrintable(g.name), int(fuelSup));
             // A new link (another supplier, or totals starting again) starts the count afresh
-            if (!fuelSt || fuelSup != g.fuelSup || fuelWater < g.fuelWater || int(fuelRounds) < g.fuelRounds || fuelO2 < g.fuelO2) { g.fuelWater = 0; g.fuelRounds = 0; g.fuelO2 = 0; }
+            bool restart = !fuelSt || fuelSup != g.fuelSup;
+            for (int i = 0; i < sj::kItemCount; ++i) restart = restart || fuelMoved[i] < g.fuelMoved[i] - 1e-9;
+            if (restart) g.fuelMoved = sj::Items{};
             g.fuelSup = fuelSt ? fuelSup : -1;
-            if ((fuelSt == 2 || fuelSt == 3) && std::isfinite(fuelWater) && std::isfinite(fuelF.x + fuelF.y + fuelF.z)) {
-                const double dW = std::max(0.0, double(fuelWater) - g.fuelWater);
-                const int dR = std::max(0, int(fuelRounds) - g.fuelRounds);
-                const double dO = std::isfinite(fuelO2) ? std::max(0.0, double(fuelO2) - g.fuelO2) : 0.0;
-                g.fuelWater = fuelWater; g.fuelRounds = fuelRounds; g.fuelO2 = std::isfinite(fuelO2) ? fuelO2 : g.fuelO2;
-                if (fuelSt == 2 || dW > 0 || dR > 0 || dO > 0) w_.remoteFuel(id, fuelSup, fuelPort, fuelSt == 2 ? fuelF : Vec3{}, dW, dR, dO);
-                g.cf->refuelled(*hullSpec, dW);
+            if ((fuelSt == 2 || fuelSt == 3) && std::isfinite(fuelF.x + fuelF.y + fuelF.z)) {
+                sj::Items d;
+                for (int i = 0; i < sj::kItemCount; ++i) d[i] = std::max(0.0, fuelMoved[i] - g.fuelMoved[i]);
+                g.fuelMoved = fuelMoved;
+                if (fuelSt == 2 || d.any()) w_.remoteFuel(id, fuelSup, fuelPort, fuelSt == 2 ? fuelF : Vec3{}, d);
+                g.cf->refuelled(*hullSpec, d[sj::Item::Water]);
                 if (fuelSt == 2) g.cf->tethered(smp.t, norm(fuelF));
             }
-            if (wasLinked && !g.fuelLinked) qInfo("refuel: %s's link to %d ended after %.0f kg and %d rounds", qPrintable(g.name), g.fuelSup, g.fuelWater, g.fuelRounds);
+            if (wasLinked && !g.fuelLinked)
+                qInfo("refuel: %s's link to %d ended after %s", qPrintable(g.name), g.fuelSup, sj::describeItems(g.fuelMoved).c_str());
         }
         std::vector<sj::Violation> bad = it->second.cf->state(*hullSpec, smp.t, smp.pos, smp.vel, smp.q, smp.qPod, alive, life);
         for (const ShotEvent& e : shots)
@@ -826,8 +844,8 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             const ShipVisual vis = readVis(s);
             s >> health >> kills >> deaths;
             const HullId hull = readHull(s);
-            float cargo = 0; quint16 rounds = 0;
-            if ((flags & 4) && faction == kNeutralFaction) s >> cargo >> rounds;
+            sj::Items stock;
+            if ((flags & 4) && faction == kNeutralFaction) stock = readItems(s);
             if (s.status() != QDataStream::Ok) return;
             const bool alive = flags & 1;
             if (id == w_.localId) {
@@ -868,7 +886,7 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             r->vis = vis;
             r->faction = faction;
             r->drone = flags & 4;
-            r->cargo = cargo; r->rounds = rounds;
+            r->stock = stock;
             if (r->st.alive && !alive) w_.explode(r->pos, r->vel);
             r->st.health = health; r->st.alive = alive; r->st.kills = kills; r->st.deaths = deaths;
             smp.t = hostTime;
@@ -953,9 +971,10 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         break;
     }
     case Deal: {   // an exchange offer, ask or answer: to us, or (host) to relay to the guest it's for
-        qint32 mfrom, mto; quint32 seq; quint8 kind; double water, o2; qint32 rounds;
-        s >> mfrom >> mto >> seq >> kind >> water >> o2 >> rounds;
-        if (s.status() != QDataStream::Ok || kind > 4 || !std::isfinite(water) || !std::isfinite(o2)) return;
+        qint32 mfrom, mto; quint32 seq; quint8 kind;
+        s >> mfrom >> mto >> seq >> kind;
+        const sj::Items items = readItems(s, true);
+        if (s.status() != QDataStream::Ok || kind > 4) return;
         if (role_ == Role::Guest && from != hostAddr_) return;
         if (role_ == Role::Host) {   // a guest may only speak for itself
             auto it = guests_.find(mfrom);
@@ -964,22 +983,25 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         if (!dealsSeen_.insert({int(mfrom), seq}).second) return;   // a repeat
         sj::World::DealMsg m;
         m.kind = sj::World::DealMsg::Kind(kind); m.from = mfrom; m.to = mto;
-        m.items.water = water; m.items.o2 = o2; m.items.rounds = rounds;
+        m.items = items;
         if (mto == w_.localId) w_.receiveDeal(m);
         else if (role_ == Role::Host && guests_.count(mto)) outDeals_.push_back({m, seq, 3});
         break;
     }
     case Debit: {   // host -> a giving guest: totals another pilot has taken from us
         if (role_ != Role::Guest || from != hostAddr_) return;
-        qint32 giver, taker; double water, o2; qint32 rounds;
-        s >> giver >> taker >> water >> o2 >> rounds;
+        qint32 giver, taker;
+        s >> giver >> taker;
+        const sj::Items total = readItems(s);
         const Vec3 f = readVec(s);
-        if (s.status() != QDataStream::Ok || giver != w_.localId || !std::isfinite(water + o2 + f.x + f.y + f.z)) return;
+        if (s.status() != QDataStream::Ok || giver != w_.localId || !std::isfinite(f.x + f.y + f.z)) return;
         DebitBook& seen = debitsSeen_[taker];
         // Totals only grow (the host keeps them for the session); smaller means a new host: take the new totals as they are
-        const bool fresh = water < seen.water - 1e-6 || o2 < seen.o2 - 1e-9 || rounds < seen.rounds;
-        sj::World::Debit d{giver, taker, fresh ? water : water - seen.water, fresh ? o2 : o2 - seen.o2, fresh ? int(rounds) : int(rounds) - seen.rounds, f};
-        seen.water = water; seen.o2 = o2; seen.rounds = rounds;
+        bool fresh = false;
+        for (int i = 0; i < sj::kItemCount; ++i) fresh = fresh || total[i] < seen.taken[i] - 1e-9;
+        sj::World::Debit d{giver, taker, {}, f};
+        for (int i = 0; i < sj::kItemCount; ++i) d.moved[i] = fresh ? total[i] : total[i] - seen.taken[i];
+        seen.taken = total;
         w_.receiveDebit(d);
         break;
     }
@@ -1030,7 +1052,7 @@ void NetSession::sendSnapshot() {
     ++snapSeq_;
     const bool names = snapSeq_ % 30 == 1;   // names once a second
     struct Entry { qint32 id; QString name; Vec3 pos, vel; Quat q, qPod; ShipVisual vis; double health; bool alive; int kills, deaths; int faction; bool drone; const ShipSpec* spec;
-                   double cargo = 0; int rounds = 0; };
+                   sj::Items stock = {}; };
     std::vector<Entry> all;
     const Ship& me = w_.ship;
     if (!w_.spectator)   // a dedicated server has no ship to show
@@ -1041,7 +1063,7 @@ void NetSession::sendSnapshot() {
     for (const RemoteShip& r : w_.remotes)
         if (r.st.respawnIn < 1e8 || r.st.alive)
             all.push_back({qint32(r.id), QString::fromStdString(r.name), r.at >= 0 ? r.pos + r.vel * (w_.time - r.at) : r.pos, r.vel, r.q, r.qPod, r.vis,
-                           r.st.health, r.st.alive, r.st.kills, r.st.deaths, r.faction, r.drone, r.spec, r.cargo, r.rounds});
+                           r.st.health, r.st.alive, r.st.kills, r.st.deaths, r.faction, r.drone, r.spec, r.stock});
     // Positions go as float offsets from this origin: a dedicated server's unused ship may be anywhere, so it uses the
     // pilots' centre instead (floats are good to ~6 cm a thousand km out)
     Vec3 origin = me.bodyOrigin();
@@ -1067,7 +1089,7 @@ void NetSession::sendSnapshot() {
             writeVis(s, en.vis);
             s << float(en.health) << quint16(en.kills) << quint16(en.deaths);
             writeHull(s, *en.spec);
-            if (en.drone && en.faction == kNeutralFaction) s << float(en.cargo) << quint16(std::clamp(en.rounds, 0, 65535));   // a supplier's stock
+            if (en.drone && en.faction == kNeutralFaction) writeItems(s, en.stock);   // a supplier's stock
         }
         if (c == 0) {
             s << qint16(w_.wave) << quint16(w_.dronesDestroyed) << w_.zoneActive;
@@ -1106,7 +1128,8 @@ void NetSession::flushExchange(double now) {
     for (OutDeal& o : outDeals_) {
         QByteArray d = header(Deal);
         QDataStream s(&d, QIODevice::Append); prepare(s);
-        s << qint32(o.m.from) << qint32(o.m.to) << o.seq << quint8(o.m.kind) << o.m.items.water << o.m.items.o2 << qint32(o.m.items.rounds);
+        s << qint32(o.m.from) << qint32(o.m.to) << o.seq << quint8(o.m.kind);
+        writeItems(s, o.m.items);
         if (role_ == Role::Guest) send(d, hostAddr_, hostPort_);
         else if (auto it = guests_.find(o.m.to); it != guests_.end()) send(d, it->second.addr, it->second.port);
         --o.sendsLeft;
@@ -1115,7 +1138,8 @@ void NetSession::flushExchange(double now) {
     if (role_ != Role::Host) { w_.debitOutbox.clear(); return; }
     for (const sj::World::Debit& e : w_.debitOutbox) {
         DebitBook& b = debitBooks_[{e.giver, e.taker}];
-        b.water += e.water; b.o2 += e.o2; b.rounds += e.rounds; b.force = e.force; b.changed = now;
+        for (int i = 0; i < sj::kItemCount; ++i) b.taken[i] += e.moved[i];
+        b.force = e.force; b.changed = now;
     }
     w_.debitOutbox.clear();
     for (const auto& [key, b] : debitBooks_) {   // for two seconds after the last change (a lost packet is made good by the next)
@@ -1124,7 +1148,8 @@ void NetSession::flushExchange(double now) {
         if (it == guests_.end()) continue;
         QByteArray d = header(Debit);
         QDataStream s(&d, QIODevice::Append); prepare(s);
-        s << qint32(key.first) << qint32(key.second) << b.water << b.o2 << qint32(b.rounds);
+        s << qint32(key.first) << qint32(key.second);
+        writeItems(s, b.taken);
         writeVec(s, now - b.changed < 0.3 ? b.force : Vec3{});
         send(d, it->second.addr, it->second.port);
     }
@@ -1152,7 +1177,8 @@ void NetSession::sendShipState() {
                         : fl.supplier >= 0 && fl.ended != sj::FuelLink::End::None ? 3 : 0;
         s << st;
         if (st) {
-            s << qint32(fl.supplier) << quint8(fl.supplierPort) << float(fl.water) << quint16(fl.rounds) << float(fl.o2);
+            s << qint32(fl.supplier) << quint8(fl.supplierPort);
+            writeItems(s, fl.moved);
             writeVec(s, w_.fuelForce);
         }
     }

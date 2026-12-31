@@ -1739,6 +1739,9 @@ static bool drawBoomApproach(QPainter& p, const HudContext& c, double top) {
     return true;
 }
 
+// What a link has moved, in words: "1200 kg water, 2 coilgun rounds" ("nothing" yet)
+static QString tookText(const Items& moved) { return QString::fromStdString(describeItems(moved)).toLower(); }
+
 static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
     const World& w = *c.world;
     const FuelLink& fl = w.fuel;
@@ -1761,7 +1764,7 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
         using E = FuelLink::End;
         const QString why = fl.ended == E::Broke ? QString("RESUPPLY LINE BROKE AWAY") : fl.ended == E::Released ? QString("RESUPPLY LINE RELEASED")
                           : fl.ended == E::Full ? QString("RESUPPLY COMPLETE") : fl.ended == E::Empty ? who + " EMPTY" : QString("RESUPPLY LINE LOST");
-        lines << why << QString("took %1 kg, %2 rounds").arg(fmt(fl.water, 0)).arg(fl.rounds);
+        lines << why << "took " + tookText(fl.moved);
         cols = {fl.ended == E::Broke ? kWarn : kHud, kHudSub};
     } else {
         Vec3 dro, pro, rv;
@@ -1784,16 +1787,16 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
             const Ship& s = w.ship;
             const bool strained = fl.stretch > w.fuelLine.strain;
             if (fl.hold) {   // a boom's lock
-                lines << QString("RESUPPLY LINE — %1    %2").arg(who, fl.done ? QString("COMPLETE") : QString("+%1 kg/s").arg(fmt(w.fuelLine.rate, 0)));
+                lines << QString("RESUPPLY LINE — %1    %2").arg(who, fl.done ? QString("COMPLETE") : QString("+%1 kg/s").arg(fmt(w.fuelLine.rate[Item::Water], 0)));
                 cols.push_back(kHud);
-                lines << QString("took %1 kg, %2 rounds, %3 kg O2    PROP %4%").arg(fmt(fl.water, 0)).arg(fl.rounds).arg(fmt(fl.o2, 2)).arg(fmt(100 * s.prop / s.spec->propMax, 0));
+                lines << QString("took %1    PROP %2%").arg(tookText(fl.moved), fmt(100 * s.prop / s.spec->propMax, 0));
                 cols.push_back(kHudSub);
                 lines << QString("STRAIN %1 m / %2    TENSION %3 kN%4    [L] lets go").arg(fmt(std::max(0.0, fl.stretch), 2), fmt(w.fuelLine.breakStretch, 1), fmt(fl.tension / 1000, 1), strained ? QString("  STRAINED") : QString());
                 cols.push_back(strained ? kAmber : kHudSub);
             } else {
-            lines << QString("RESUPPLY LINE — %1    +%2 kg/s").arg(who, fmt(w.fuelLine.rate, 0));
+            lines << QString("RESUPPLY LINE — %1    +%2 kg/s").arg(who, fmt(w.fuelLine.rate[Item::Water], 0));
             cols.push_back(kHud);
-            lines << QString("took %1 kg, %2 rounds    PROP %3%").arg(fmt(fl.water, 0)).arg(fl.rounds).arg(fmt(100 * s.prop / s.spec->propMax, 0));
+            lines << QString("took %1    PROP %2%").arg(tookText(fl.moved), fmt(100 * s.prop / s.spec->propMax, 0));
             cols.push_back(kHudSub);
             lines << QString("LINE %1 m / %2    TENSION %3 kN%4").arg(fmt(range, 1), fmt(w.fuelLine.length, 0), fmt(fl.tension / 1000, 1), strained ? QString("  STRAINED") : QString());
             cols.push_back(strained ? kAmber : kHudSub);
@@ -2844,10 +2847,17 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         if (mated) {   // the resupply itself
             const Ship& s = w.ship;
             const bool strained = fl.stretch > w.fuelLine.strain;
-            chip(p, QRectF(x0, 106, cw, 40), "FLOW", fl.done ? QString("FULL") : "+" + fmt(w.fuelLine.rate, 0) + " kg/s", 0);
-            chip(p, QRectF(x0 + cw + 8, 106, cw, 40), "TAKEN", fmt(fl.water, 0) + " kg", 0);
+            chip(p, QRectF(x0, 106, cw, 40), "FLOW", fl.done ? QString("FULL") : "+" + fmt(w.fuelLine.rate[Item::Water], 0) + " kg/s", 0);
+            chip(p, QRectF(x0 + cw + 8, 106, cw, 40), "TAKEN", fmt(fl.moved[Item::Water], 0) + " kg", 0);
             chip(p, QRectF(x0, 152, cw, 40), "PROP", fmt(100 * s.prop / s.spec->propMax, 0) + "%", 0);
-            chip(p, QRectF(x0 + cw + 8, 152, cw, 40), "ROUNDS / O2", QString::number(fl.rounds) + " / " + fmt(fl.o2, 1), 0);
+            QStringList names, vals;   // everything else taken, by its short name ("COIL / O2")
+            for (int i = 0; i < kItemCount; ++i) {
+                if (Item(i) == Item::Water) continue;
+                const ItemInfo& f = itemInfo(i);
+                names << f.abbrev;
+                vals << fmt(fl.moved[i], f.whole ? 0 : 1);
+            }
+            chip(p, QRectF(x0 + cw + 8, 152, cw, 40), names.join(" / "), vals.join(" / "), 0);
             chip(p, QRectF(x0, 198, cw, 40), "TENSION", fmt(fl.tension / 1000, 1) + " kN", strained ? 1 : 0);
             chip(p, QRectF(x0 + cw + 8, 198, cw, 40), "STRAIN / 0.4", fmt(std::max(0.0, w.boom.strain), 2) + " m", w.boom.strain > 0.25 ? 2 : strained ? 1 : 0);
         } else {
@@ -3074,7 +3084,11 @@ void navRendezvous(QPainter& p, const QSizeF& a, const HudContext& c) {
             }
         }
         if (w.supplierView(w.focusId, v))
-            row("STOCK", QString("%1 kg water   %2 rounds").arg(fmt(v.cargo, 0)).arg(v.rounds), v.cargo > 1 || v.rounds > 0 ? kWh : kAm);
+        {
+            bool some = false;
+            for (int i = 0; i < kItemCount; ++i) some = some || (v.stock[i] >= itemInfo(i).least && v.stock[i] < kUncounted);
+            row("STOCK", some ? QString::fromStdString(describeItems(v.stock)).toLower() : QString("empty"), some ? kWh : kAm);
+        }
         if (w.hasBoom() && !w.boom.extended && w.boom.phase == BoomState::Phase::Free) row("BOOM [L]", "STOWED", kSub);
         else if (!w.hasBoom() && w.fuel.state == FuelLink::State::Idle) row("LINE [L]", "REQUEST", kSub);
     }

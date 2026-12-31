@@ -51,8 +51,9 @@ public:
     QString enterCommand() const { return mode_ == Mode::Incoming ? QString("resupply ack") : command(); }
     std::vector<std::pair<QString, QRectF>> hitAreas() const;
 
-private:
     struct Row { const char* name; const char* unit; double value = 0, max = 0, step = 1; int decimals = 0; };
+
+private:
     void submit();
     void finish(const QString& command);
     void startTyping(int row);
@@ -66,13 +67,13 @@ private:
     bool pilot_ = false;
     QString partner_;
     double expires_ = 0;
-    std::array<Row, 3> rows_{};
-    sj::SupplyRequest shortOf_{0, 0, 0}, holding_{0, 0, 0};
+    std::array<Row, sj::kItemCount> rows_{};
+    sj::SupplyRequest shortOf_, holding_;
     int editing_ = -1;
     QString typed_;
     Run run_;
     QPointF hover_;
     // Hit areas, set as it draws (UI pixels)
     QRectF box_, kindRect_, submitRect_, cancelRect_, releaseRect_;
-    std::array<QRectF, 3> minusRect_{}, plusRect_{}, valueRect_{}, maxRect_{}, rowRect_{};
+    std::array<QRectF, sj::kItemCount> minusRect_{}, plusRect_{}, valueRect_{}, maxRect_{}, rowRect_{};
 };

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
+#include <sstream>
 
 namespace sj {
 
@@ -29,8 +31,9 @@ FuelFlow stepFuelLink(FuelLink& l, const TetherSpec& t, const PortState& s, cons
         l.count = inTol ? l.count + dt : 0;
         if (l.count >= t.linkHold) {
             l.state = FuelLink::State::Linked;
-            l.over = l.water = l.roundT = l.o2 = 0;
-            l.rounds = 0;
+            l.over = 0;
+            l.moved = l.part = Items{};
+            l.had = 0;
             l.ended = FuelLink::End::None;
             out.linkedNow = true;
         }
@@ -49,24 +52,32 @@ FuelFlow stepFuelLink(FuelLink& l, const TetherSpec& t, const PortState& s, cons
         return out;
     }
     if (l.hold && l.done) {   // locked and finished: the line still pulls; it flows again only when there's room again
-        if (n.room > 1 && n.stock > 1) l.done = false;
-        else if (n.roundsRoom > 0 && n.roundsStock > 0) l.done = false;
-        else if (n.o2Room > 0.05 && n.o2Stock > 0.05) l.done = false;
-        else return out;
+        bool more = false;
+        for (int i = 0; i < kItemCount; ++i) more = more || (n.room[i] >= itemInfo(i).least && n.stock[i] >= itemInfo(i).least);
+        if (!more) return out;
+        l.done = false;
     }
-    out.water = std::clamp(std::min({t.rate * dt, n.room, n.stock}), 0.0, 1e30);
-    l.water += out.water;
-    if (n.roundsRoom > 0 && n.roundsStock > 0) {
-        l.roundT += dt;
-        if (l.roundT >= t.roundEvery) { l.roundT -= t.roundEvery; out.rounds = 1; ++l.rounds; }
-    } else l.roundT = 0;
-    out.o2 = std::clamp(std::min({t.o2Rate * dt, n.o2Room, n.o2Stock}), 0.0, 1e30);
-    l.o2 += out.o2;
-    const bool o2Done = n.o2Room - out.o2 <= 1e-9 || n.o2Stock - out.o2 <= 1e-9;
-    const bool waterDone = n.room - out.water <= 1e-6, roundsDone = n.roundsRoom - out.rounds <= 0 || n.roundsStock - out.rounds <= 0;
-    const bool dry = n.stock - out.water <= 1e-6;
-    if ((waterDone || dry) && roundsDone && o2Done) {
-        l.ended = waterDone ? FuelLink::End::Full : FuelLink::End::Empty;
+    bool done = true, empty = false;
+    for (int i = 0; i < kItemCount; ++i) {
+        const ItemInfo& f = itemInfo(i);
+        const double room = std::max(0.0, n.room[i]), stock = std::max(0.0, n.stock[i]);
+        if (stock > 0) l.had |= 1u << i;
+        double m = 0;
+        if (f.whole) {
+            if (room >= 1 && stock >= 1) {
+                l.part[i] += t.rate[i] * dt;
+                if (l.part[i] >= 1) { l.part[i] -= 1; m = 1; }
+            } else l.part[i] = 0;
+        } else m = std::clamp(std::min({t.rate[i] * dt, room, stock}), 0.0, 1e30);
+        out.moved[i] = m;
+        l.moved[i] += m;
+        const double eps = f.whole ? 0.5 : 1e-9;
+        const bool full = room - m <= eps, dry = stock - m <= eps;
+        if (!full && !dry) done = false;
+        if (!full && dry && (l.had >> i & 1u)) empty = true;   // ran out of it with room left
+    }
+    if (done) {
+        l.ended = empty ? FuelLink::End::Empty : FuelLink::End::Full;
         if (l.hold) { l.done = true; out.doneNow = true; }
         else l.state = FuelLink::State::Idle;
     }
@@ -74,9 +85,9 @@ FuelFlow stepFuelLink(FuelLink& l, const TetherSpec& t, const PortState& s, cons
 }
 
 std::string parseSupplyRequest(const std::vector<std::string>& words, SupplyRequest& out) {
-    SupplyRequest r;
+    SupplyRequest r = Items::everything();
     if (words.empty()) { out = r; return ""; }
-    r.water = r.o2 = 0; r.rounds = 0;   // naming items asks for only those
+    r = Items{};   // naming items asks for only those
     for (size_t i = 0; i < words.size(); ++i) {
         std::string w = words[i];
         for (char& ch : w) ch = char(std::tolower(static_cast<unsigned char>(ch)));
@@ -90,10 +101,18 @@ std::string parseSupplyRequest(const std::vector<std::string>& words, SupplyRequ
                 ++i;
             }
         }
-        if (w == "water" || w == "propellant" || w == "prop") r.water = amount;
-        else if (w == "oxygen" || w == "o2") r.o2 = amount;
-        else if (w == "rounds" || w == "ammo" || w == "coil") r.rounds = amount < 0 ? -1 : int(amount + 0.5);
-        else return "no such item: " + words[i - (amount >= 0 ? 1 : 0)] + " (water, oxygen, rounds)";
+        int item = -1;
+        std::string names;
+        for (int k = 0; k < kItemCount && item < 0; ++k) {
+            const ItemInfo& f = itemInfo(k);
+            std::istringstream others(f.words);
+            std::string o;
+            if (w == f.id) item = k;
+            while (item < 0 && others >> o) if (w == o) item = k;
+        }
+        for (int k = 0; k < kItemCount; ++k) names += std::string(k ? ", " : "") + itemInfo(k).id;
+        if (item < 0) return "no such item: " + words[i - (amount >= 0 ? 1 : 0)] + " (" + names + ")";
+        r[item] = amount < 0 ? -1 : itemInfo(item).whole ? std::round(amount) : amount;
     }
     out = r;
     return "";

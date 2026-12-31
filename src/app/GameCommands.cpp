@@ -484,8 +484,8 @@ void GameWindow::registerCommands() {
         const auto sup = world_.nearestSupplier();
         if (r == "linking") {
             toast(QString("Resupply asked for%1: close to %2 m, under 0.5 m/s").arg(what).arg(world_.fuelLine.length, 0, 'f', 0));
-            qInfo("resupply: asked supplier %d at %.0f m for %s (%.0f kg and %d rounds to give)", sup.id, sup.dist,
-                  what.isEmpty() ? "everything" : qPrintable(what.mid(1)), sup.stock, sup.rounds);
+            qInfo("resupply: asked supplier %d at %.0f m for %s (%s to give)", sup.id, sup.dist,
+                  what.isEmpty() ? "everything" : qPrintable(what.mid(1)), sj::describeItems(sup.stock).c_str());
         } else if (r == "updated") {
             toast("Resupply request changed" + what);
             qInfo("resupply: request changed to %s", what.isEmpty() ? "everything" : qPrintable(what.mid(1)));
@@ -502,14 +502,14 @@ void GameWindow::registerCommands() {
             // nothing to say: a key pressed twice
         } else if (r == "released") {
             toast("Resupply line released");
-            qInfo("resupply: released after %.0f kg, %d rounds, %.2f kg oxygen", world_.fuel.water, world_.fuel.rounds, world_.fuel.o2);
+            qInfo("resupply: released after %s", sj::describeItems(world_.fuel.moved).c_str());
         } else toast("Can't resupply: " + QString::fromStdString(r));
         return QString::fromStdString(r);
     };
     c.addCommand("resupply", "extend|retract|toggle|request [item [amount]]...|give [item [amount]]...|ack|nak",
                  "Resupply from a tanker, the depot or another pilot. extend puts the boom out (straight ahead: fly its coupling "
                  "within 1 m of theirs, under 0.5 m/s, and the magnets lock them), retract lets go and stows it, toggle does whichever "
-                 "fits. request asks for items (water, oxygen, rounds), each with an optional amount; none named asks for everything. "
+                 "fits. request asks for items (water, oxygen, coilgun_rounds), each with an optional amount; none named asks for everything. "
                  "Hulls with a fixed probe ask for a line instead. With another pilot (coupled, or your target), request asks them "
                  "and give offers them items, the same way; they answer with ack or nak (Enter / a tap of Backspace).",
                  [this, resupplyReport](const QStringList& a) {

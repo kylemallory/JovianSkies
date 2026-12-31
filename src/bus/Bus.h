@@ -27,7 +27,7 @@ class QTcpServer;
 
 namespace sj::bus {
 
-inline constexpr int kProtocol = 1;
+inline constexpr int kProtocol = 2;   // 2: resupply items named by item ("coilgun_rounds", not "rounds")
 
 struct Topic {
     QString name, description;

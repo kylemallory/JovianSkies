@@ -102,8 +102,7 @@ struct ShipVisual {
     unsigned char boomPhase = 0;           // BoomState::Phase: 0 free, 1 capture, 2 locked, 3 recover
     int boomPartner = -1;                  // who it is captured or locked with
     int giveTo = -1;                       // who it has agreed to give to (-1: nobody)
-    float giveWater = 0, giveO2 = 0;       // kg it will still give them
-    int giveRounds = 0;
+    Items give;                            // what it will still give them
 };
 
 struct RemoteShip {
@@ -118,8 +117,7 @@ struct RemoteShip {
     const ShipSpec* spec = &defaultShipSpec();   // its hull, as agreed over the network (Net.cpp: id + fingerprint)
     std::string hullWarned;                      // a hull we lack that we've already told the player about
     double at = -1;                              // the game time pos refers to (a guest's mirrors; -1: now)
-    double cargo = 0;                            // a supplier's water to give, kg, and rounds (tankers; from the host)
-    int rounds = 0;
+    Items stock;                                 // a supplier's stock to give (tankers and the depot; from the host)
     int focus = kNoTarget;                       // a guest pilot's target, as it reports it (host: suppliers present their booms)
 };
 
@@ -138,15 +136,16 @@ struct DroneAI {
 };
 struct Drone { int id; int level; Ship ship; DroneAI ai; double burn = 0; };
 
-// A drone tanker (host): a Carme that trails the fight and gives water and coilgun rounds (design note "Refuelling 2a").
-inline constexpr int kTankerRounds = 40;            // coilgun rounds carried to give
+// A drone tanker (host): a Carme that trails the fight and gives water, oxygen and coilgun rounds (design note "Refuelling 2a").
+inline constexpr int kTankerCoilgunRounds = 40;     // carried to give
 inline constexpr double kTankerHoldRange = 1000;    // m: a pilot this close and it holds still with its boom down
 inline constexpr double kTankerStandoff = 12500;    // m beyond the drone zone's edge, on the pilots' side (user: 10-15 km)
 // The depot is kept in the same list: a station that never moves under its own power, its 50 m hose always ready.
-inline constexpr int kDepotRounds = 200;
+inline constexpr int kDepotCoilgunRounds = 200;
 inline constexpr double kDepotOut = 11000;          // m from the first zone on the pilots' side (near where they respawn)
 struct Tanker {
-    int id; Ship ship; int rounds = kTankerRounds;
+    int id; Ship ship;
+    Items stock;                // what it carries to give, but water: that is its own tanks' cargo (cargoLeft). Oxygen: untracked (1e18)
     SupplierBoom boom;          // stowed until a pilot inside kPresentRange targets it (or is coupled to it)
     double burn = 0; bool depot = false;
     Quat hold; bool holding = false;   // the attitude it holds still at for a pilot (taken when it starts holding)
@@ -256,17 +255,16 @@ public:
     BoomPartner boomPartner() const;           // the supplier coupling our boom would mate with (or is mated with)
     // Their coupling is behind ours (between our coupling and our ship), not mated: it fouls the boom or the cockpit. Critical.
     bool couplingTooClose() const;
-    struct Supplier { int id = kNoTarget; int port = -1; double dist = 1e18; double stock = 0; int rounds = 0; };
+    struct Supplier { int id = kNoTarget; int port = -1; double dist = 1e18; Items stock; };
     Supplier nearestSupplier() const;   // the nearest fuel supply port (tankers and the depot; later players' Carmes)
     // A supplier as we see it: the host flies it (tankers), a guest mirrors it (a neutral remote with a supply port)
     struct SupplierView {
         const ShipSpec* spec = nullptr;
         Vec3 origin, vel; Quat q;        // body origin, velocity, attitude (world)
         const Ship* ship = nullptr;      // the host's own simulation of it (gives port velocities with its spin)
-        double boom = 0, cargo = 0;      // boom deployed 0..1; water to give, kg
+        double boom = 0;                 // boom deployed 0..1
         double age = 0;                  // s since a guest's mirror was last placed (carried on its velocity since)
-        int rounds = 0;
-        double o2 = 1e18;                // oxygen it can give, kg (tankers: untracked)
+        Items stock;                     // what it can give us
         bool player = false;             // another pilot (its boom is out when it says so, not when fully deployed)
         bool out = false;                // a pilot's boom is out
         int phase = 0, partnerOf = -1;   // a pilot's boom phase and partner, as it reports them
@@ -288,7 +286,7 @@ public:
     bool supplierTarget(Tanker& t, bool linked, Frame& target, double dt);
     // Host: a guest's fuel link, as its pilot reports it: the line's pull on that pilot (the supplier takes the
     // opposite until the next report) and what moved since the last one, taken from the supplier's stock
-    void remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, double water, int rounds, double o2 = 0);
+    void remoteFuel(int receiver, int supplier, int supplierPort, const Vec3& forceOnReceiver, const Items& moved);
     // Our fuel link's two ends, world (the supplier's drogue and our probe), while it is linking or linked.
     bool fuelEnds(Vec3& drogue, Vec3& probe, Vec3* relVel = nullptr) const;   // relVel: the probe's velocity relative to the drogue
     bool tankerStation(Vec3& pos, Vec3& vel) const;   // where the drone tanker keeps station now (false: no zone to trail)
@@ -354,7 +352,7 @@ public:
     bool tankersEnabled = true;                // a tanker comes with each wave (if tankerHull is set)
     FuelLink fuel;                             // our ship's link, as receiver
     TetherSpec fuelLine;                       // its line (reach and rate from the supplier's port)
-    SupplyRequest fuelWant;                    // what that link is asked to carry (caps on the link's totals)
+    SupplyRequest fuelWant = Items::everything();   // what that link is asked to carry (caps on the link's totals)
     // Ship-to-ship exchange (design note "Ship-to-ship exchange"): resupply with another pilot, agreed first. An offer
     // (give) or an ask (request) goes to the partner, who acks or naks it; then the taker's side of the link flows as with a
     // tanker, and the giver's stock is debited by what the taker reports taking.
@@ -370,11 +368,10 @@ public:
     std::vector<DealMsg> dealNotices;          // every offer, ask and answer sent or received: for the log, toasts and the bus
     double fuelMismatchStretch = 0;            // m the couplings were apart when another pilot's boom stopped agreeing
     double fuelMismatch = 0;                   // s another pilot's boom hasn't said it is locked with ours (5 s while it is still capturing, else 0.5 s)
-    SupplyRequest giveDeal{0, 0, 0};           // what we've agreed to give (0: nothing; -1: everything we have)
+    SupplyRequest giveDeal;                    // what we've agreed to give (0: nothing; -1: everything we have)
     int giveTo = kNoTarget;                    // to whom
-    double givenWater = 0, givenO2 = 0;        // gone since the deal, as the taker reports it
-    int givenRounds = 0;
-    struct Debit { int giver = -1, taker = -1; double water = 0, o2 = 0; int rounds = 0; Vec3 force; };   // force: on the giver
+    Items given;                               // gone since the deal, as the taker reports it
+    struct Debit { int giver = -1, taker = -1; Items moved; Vec3 force; };   // force: on the giver
     std::vector<Debit> debitOutbox;            // host: what a guest giver must take off its stock (merged by giver until sent)
     Vec3 givePull; double givePullUntil = 0;   // the line's pull on us as a giver (from the taker's reports)
     int exchangePartner() const;               // whom give and request go to: the coupled ship, else the target
@@ -385,7 +382,7 @@ public:
     void receiveDebit(const Debit& d);         // the giver's side: what the taker took from us
     SupplyRequest giveLeft() const;            // what we will still give (never more than we have)
     SupplyRequest shortOf() const;             // what our tanks, pod and magazines can take (the resupply dialog's request)
-    SupplyRequest holding() const;             // what we have to give: propellant, oxygen, rounds (the most an offer can be)
+    SupplyRequest holding() const;             // what we have to give (the most an offer can be)
     int fuelEvents = 0;                        // counter: links made, for sound and the HUD (with fuel.ended for why one ended)
     Vec3 fuelForce;                            // the line's pull on us last step, N (a guest reports it to the host)
     struct RemotePull { int receiver, supplier, port; Vec3 force; double until; };   // force: on the supplier's port

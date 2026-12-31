@@ -145,7 +145,9 @@ static void testFuelLink() {
     // Linking: 3 s within reach and under 0.5 m/s; a fast pass restarts the count.
     FuelLink l;
     l.state = FuelLink::State::Linking;
-    const FuelNeeds needs{1000, 18000, 2, 40};
+    FuelNeeds needs;
+    needs.room[Item::Water] = 1000; needs.stock[Item::Water] = 18000;
+    needs.room[Item::CoilgunRounds] = 2; needs.stock[Item::CoilgunRounds] = 40;   // no oxygen wanted
     const double dt = 1.0 / 240;
     int linkedEvents = 0;
     for (int i = 0; i < 240 * 2; ++i) linkedEvents += stepFuelLink(l, t, sup, {{0, 0, 30}, {0, 0, 0.2}}, needs, dt).linkedNow;
@@ -162,14 +164,14 @@ static void testFuelLink() {
     FuelNeeds n = needs;
     for (int i = 0; i < 240 * 60 && l.state == FuelLink::State::Linked; ++i) {
         const FuelFlow f = stepFuelLink(l, t, sup, {{0, 0, 30}, {}}, n, dt);
-        water += f.water; rounds += f.rounds;
-        n.room -= f.water; n.stock -= f.water; n.roundsRoom -= f.rounds; n.roundsStock -= f.rounds;
+        water += f.moved[Item::Water]; rounds += int(f.moved[Item::CoilgunRounds]);
+        for (int k = 0; k < kItemCount; ++k) { n.room[k] -= f.moved[k]; n.stock[k] -= f.moved[k]; }
     }
     std::printf("  hose: %.0f kg and %d rounds, ended %d\n", water, rounds, int(l.ended));
     CHECK_NEAR(water, 1000, 1e-6);
     CHECK(rounds == 2);
     CHECK(l.state == FuelLink::State::Idle && l.ended == FuelLink::End::Full);
-    CHECK_NEAR(n.stock, 17000, 1e-6);
+    CHECK_NEAR(n.stock[Item::Water], 17000, 1e-6);
 
     // Breakaway: past 3 m for half a second (a single late packet's worth doesn't), or past 6 m at once.
     FuelLink b; b.state = FuelLink::State::Linked;
@@ -192,9 +194,10 @@ static void testFuelLink() {
     FuelLink m; m.state = FuelLink::State::Linked;
     const double p0 = a.mp.mass * a.vel.z + r.mp.mass * r.vel.z;
     double maxStretch = 0;
+    FuelNeeds lots; lots.room[Item::Water] = lots.stock[Item::Water] = 1e6;   // water only: the line stays up
     for (int i = 0; i < 240 * 20; ++i) {
         const PortState ps{a.pointWorld(a.mp.com), a.pointVel(a.mp.com)}, pr{r.pointWorld(r.mp.com), r.pointVel(r.mp.com)};
-        const FuelFlow f = stepFuelLink(m, t, ps, pr, {1e6, 1e6, 0, 0}, dt);   // water only: the line stays up
+        const FuelFlow f = stepFuelLink(m, t, ps, pr, lots, dt);
         r.applyForce(f.force, r.mp.com);
         a.applyForce(-f.force, a.mp.com);
         a.step(dt, ca, none); r.step(dt, cr, none);
@@ -321,13 +324,13 @@ static void testTankerRefuel() {
         w.step(1.0 / 240, c);
         if (linkedAt < 0 && w.fuel.state == FuelLink::State::Linked) linkedAt = w.time;
     }
-    std::printf("  linked after %.1f s (no boom to come out: 3 s held); took %.0f kg and %d round; ended %d\n", linkedAt, w.fuel.water, w.fuel.rounds,
+    std::printf("  linked after %.1f s (no boom to come out: 3 s held); took %.0f kg and %d round; ended %d\n", linkedAt, w.fuel.moved[Item::Water], int(w.fuel.moved[Item::CoilgunRounds]),
                 int(w.fuel.ended));
     CHECK(linkedAt > 2.9 && linkedAt < 3.5);
     CHECK(w.fuel.ended == FuelLink::End::Full && w.fuelEvents == 1);
     CHECK_NEAR(w.ship.prop, full, 1e-6);
     CHECK(tank0 - w.tankers[0].ship.prop > 499.9);   // what we took (plus its own attitude hold)
-    CHECK(w.ship.ammo[0] == recv.coilguns.rounds && w.tankers[0].rounds == kTankerRounds - 1);
+    CHECK(w.ship.ammo[0] == recv.coilguns.rounds && w.tankers[0].stock[Item::CoilgunRounds] == kTankerCoilgunRounds - 1);
     // Asking again starts a new link; asking once more releases it.
     CHECK(w.refuelToggle() == "linking");
     CHECK(w.refuelToggle() == "released" && w.fuel.ended == FuelLink::End::Released);
@@ -337,10 +340,12 @@ static void testTankerRefuel() {
 // rounds; the pod's oxygen tops up; changing the request on the line counts from what has already moved.
 static void testResupplyRequest() {
     SupplyRequest r;
-    CHECK(parseSupplyRequest({}, r).empty() && r.water < 0 && r.o2 < 0 && r.rounds < 0);
-    CHECK(parseSupplyRequest({"water", "2000", "ammo"}, r).empty() && r.water == 2000 && r.rounds == -1 && r.o2 == 0);
-    CHECK(parseSupplyRequest({"O2"}, r).empty() && r.o2 == -1 && r.water == 0 && r.rounds == 0);
-    CHECK(parseSupplyRequest({"rounds", "3"}, r).empty() && r.rounds == 3 && r.water == 0);
+    const auto W = Item::Water, O = Item::Oxygen, R = Item::CoilgunRounds;
+    CHECK(parseSupplyRequest({}, r).empty() && r[W] < 0 && r[O] < 0 && r[R] < 0);
+    CHECK(parseSupplyRequest({"water", "2000", "coilgun_rounds"}, r).empty() && r[W] == 2000 && r[R] == -1 && r[O] == 0);
+    CHECK(parseSupplyRequest({"O2"}, r).empty() && r[O] == -1 && r[W] == 0 && r[R] == 0);
+    CHECK(parseSupplyRequest({"coilgun", "3.4"}, r).empty() && r[R] == 3 && r[W] == 0);   // counted: whole rounds
+    CHECK(parseSupplyRequest({"rounds"}, r).find("no such item") == 0);   // which weapon's? (named, so a new one can't be mistaken)
     CHECK(parseSupplyRequest({"beer"}, r).find("no such item") == 0);
     CHECK(parseSupplyRequest({"water", "-5"}, r).find("amounts") == 0);
 
@@ -361,25 +366,25 @@ static void testResupplyRequest() {
     CHECK(w.resupplyRequest(want) == "linking");
     Controls c = holdAttitude(w.ship);
     for (int i = 0; i < 240 * 40 && w.fuel.active(); ++i) w.step(1.0 / 240, c);
-    std::printf("  asked 200 kg and oxygen: took %.1f kg, %d rounds, %.3f kg oxygen; ended %d\n", w.fuel.water, w.fuel.rounds, w.fuel.o2, int(w.fuel.ended));
+    std::printf("  asked 200 kg and oxygen: took %.1f kg, %d rounds, %.3f kg oxygen; ended %d\n", w.fuel.moved[Item::Water], int(w.fuel.moved[Item::CoilgunRounds]), w.fuel.moved[Item::Oxygen], int(w.fuel.ended));
     CHECK_NEAR(w.ship.prop - prop0, 200, 0.5);
-    CHECK(w.fuel.rounds == 0 && w.ship.ammo[0] == recv.coilguns.rounds - 2);
+    CHECK(int(w.fuel.moved[Item::CoilgunRounds]) == 0 && w.ship.ammo[0] == recv.coilguns.rounds - 2);
     CHECK_NEAR(w.ship.o2, kO2Reserve, 1e-6);
     CHECK(w.fuel.ended == FuelLink::End::Full);
     // On a new line, everything; after some water, ask for 100 kg more: 100 kg on top of what has moved
-    CHECK(w.resupplyRequest(SupplyRequest{}) == "linking");
+    CHECK(w.resupplyRequest(Items::everything()) == "linking");
     double moved = 0;
     for (int i = 0; i < 240 * 30 && w.fuel.active(); ++i) {
         w.step(1.0 / 240, c);
-        if (w.fuel.state == FuelLink::State::Linked && w.fuel.water > 50) { moved = w.fuel.water; break; }
+        if (w.fuel.state == FuelLink::State::Linked && w.fuel.moved[Item::Water] > 50) { moved = w.fuel.moved[Item::Water]; break; }
     }
     CHECK(moved > 50);
     SupplyRequest more;
     CHECK(parseSupplyRequest({"water", "100"}, more).empty());
     CHECK(w.resupplyRequest(more) == "updated");
     for (int i = 0; i < 240 * 30 && w.fuel.active(); ++i) w.step(1.0 / 240, c);
-    std::printf("  then 100 kg more after %.1f kg: %.1f kg in all\n", moved, w.fuel.water);
-    CHECK_NEAR(w.fuel.water, moved + 100, 0.5);
+    std::printf("  then 100 kg more after %.1f kg: %.1f kg in all\n", moved, w.fuel.moved[Item::Water]);
+    CHECK_NEAR(w.fuel.moved[Item::Water], moved + 100, 0.5);
     CHECK(w.resupplyRelease() == "no line to let go");
 }
 
@@ -754,10 +759,10 @@ static void testShipExchange() {
         for (int& m : e.ship.ammo) m = std::max(0, spec.coilguns.rounds - 20);
         const SupplyRequest sh = e.shortOf(), ho = e.holding();
         int rounds = 0; for (int m : e.ship.ammo) rounds += m;
-        std::printf("  short of %.0f kg water, %.2f kg oxygen, %d rounds; holding %.0f kg, %.2f kg, %d rounds\n", sh.water, sh.o2, sh.rounds, ho.water, ho.o2, ho.rounds);
-        CHECK(std::fabs(sh.water - 750) < 1e-6 && std::fabs(sh.o2 - 0.5) < 1e-9);
-        CHECK(sh.rounds == int(e.ship.ammo.size()) * std::min(20, spec.coilguns.rounds));
-        CHECK(std::fabs(ho.water - e.ship.prop) < 1e-9 && std::fabs(ho.o2 - e.ship.o2) < 1e-9 && ho.rounds == rounds);
+        std::printf("  short of %.0f kg water, %.2f kg oxygen, %d rounds; holding %.0f kg, %.2f kg, %d rounds\n", sh[Item::Water], sh[Item::Oxygen], int(sh[Item::CoilgunRounds]), ho[Item::Water], ho[Item::Oxygen], int(ho[Item::CoilgunRounds]));
+        CHECK(std::fabs(sh[Item::Water] - 750) < 1e-6 && std::fabs(sh[Item::Oxygen] - 0.5) < 1e-9);
+        CHECK(sh[Item::CoilgunRounds] == int(e.ship.ammo.size()) * std::min(20, spec.coilguns.rounds));
+        CHECK(std::fabs(ho[Item::Water] - e.ship.prop) < 1e-9 && std::fabs(ho[Item::Oxygen] - e.ship.o2) < 1e-9 && ho[Item::CoilgunRounds] == rounds);
     }
     {   // Pulled apart, and their side breaks first (it heard of the strain sooner): ours reads broke too, not released
         QuietWorld c, d;
@@ -1079,7 +1084,7 @@ static void testGuestRefuel() {
     g.ship.prop = recv.propMax - 300;
     RemoteShip r;
     r.id = 900; r.name = "TANKER"; r.drone = true; r.faction = kNeutralFaction; r.spec = &tank;
-    r.q = g.ship.q; r.vel = g.ship.vel; r.vis.boom = 1; r.cargo = 200; r.rounds = 0; r.st.alive = true;
+    r.q = g.ship.q; r.vel = g.ship.vel; r.vis.boom = 1; r.stock = Items{}; r.stock[Item::Water] = 200; r.stock[Item::Oxygen] = 1e18; r.st.alive = true;
     const Vec3 offset = Vec3{0, 0, 10} - tank.ports[0].pos;   // its drogue 10 m ahead of our probe
     r.pos = g.ship.pointWorld(recv.ports[0].pos) + offset;
     r.at = g.time;
@@ -1099,13 +1104,13 @@ static void testGuestRefuel() {
         Vec3 d, p;
         if (g.fuelEnds(d, p)) gap = std::max(gap, std::fabs(norm(d - p) - 10));
     }
-    std::printf("  guest: took %.0f kg of the host's 200; the mirror's drogue stayed within %.3f m of 10 m; ended %d\n", g.fuel.water, gap, int(g.fuel.ended));
-    CHECK_NEAR(g.fuel.water, 200, 1e-6);
-    CHECK(g.fuel.ended == FuelLink::End::Empty && g.remotes[0].cargo < 1e-6);
+    std::printf("  guest: took %.0f kg of the host's 200; the mirror's drogue stayed within %.3f m of 10 m; ended %d\n", g.fuel.moved[Item::Water], gap, int(g.fuel.ended));
+    CHECK_NEAR(g.fuel.moved[Item::Water], 200, 1e-6);
+    CHECK(g.fuel.ended == FuelLink::End::Empty && g.remotes[0].stock[Item::Water] < 1e-6);
     CHECK(gap < 0.05);   // carried forward between frames, it doesn't jump with the orbit (~1.7 km/s)
     // A mirror with no word for over a second: the link is lost, not broken
     CHECK(g.refuelToggle() == "linking");
-    g.remotes[0].cargo = 50;
+    g.remotes[0].stock[Item::Water] = 50;
     for (int i = 0; i < 240 * 2 && g.fuel.active(); ++i) g.step(1.0 / 240, c);
     CHECK(g.fuel.ended == FuelLink::End::Lost);
 
@@ -1115,11 +1120,12 @@ static void testGuestRefuel() {
     const int id = h.addTanker(h.ship.pos + Vec3{0, 0, 100}, h.ship.vel, {0, 0, 1});
     const double p0 = h.tankers[0].ship.prop;
     const Vec3 v0 = h.tankers[0].ship.vel;
-    h.remoteFuel(7, id, 0, Vec3{0, 0, 10e3}, 120, 2);   // the line pulls the guest +z, so the tanker -z
+    Items took; took[Item::Water] = 120; took[Item::CoilgunRounds] = 2;
+    h.remoteFuel(7, id, 0, Vec3{0, 0, 10e3}, took);   // the line pulls the guest +z, so the tanker -z
     CHECK_NEAR(p0 - h.tankers[0].ship.prop, 120, 1e-6);
-    CHECK(h.tankers[0].rounds == kTankerRounds - 2 && h.remote(id)->cargo == 0);   // mirrored at the next step
+    CHECK(h.tankers[0].stock[Item::CoilgunRounds] == kTankerCoilgunRounds - 2 && h.remote(id)->stock[Item::Water] == 0);   // mirrored at the next step
     for (int i = 0; i < 24; ++i) h.step(1.0 / 240, holdAttitude(h.ship));
-    CHECK_NEAR(h.remote(id)->cargo, h.tankers[0].ship.prop - (tank.propMax - tank.cargoWater), 1e-6);
+    CHECK_NEAR(h.remote(id)->stock[Item::Water], h.tankers[0].ship.prop - (tank.propMax - tank.cargoWater), 1e-6);
     CHECK(dot(h.tankers[0].ship.vel - v0 - (h.ship.vel - v0), Vec3{0, 0, -1}) > 0);   // pulled toward the guest
     for (int i = 0; i < 240; ++i) h.step(1.0 / 240, holdAttitude(h.ship));
     CHECK(h.remotePulls.empty());   // a report's pull lapses without the next one
@@ -1138,7 +1144,7 @@ static void testTankerStation() {
     CHECK(w.tankers.size() == 2);   // the tanker, and the depot once
     if (w.tankers.size() != 2 || w.tankers[0].depot || !w.tankers[1].depot) return;
     const Vec3 depot0 = w.tankers[1].ship.pos;
-    CHECK(!w.tankers[1].boom.out && w.tankers[1].rounds == kDepotRounds && !w.hostile(w.tankers[1].id));
+    CHECK(!w.tankers[1].boom.out && w.tankers[1].stock[Item::CoilgunRounds] == kDepotCoilgunRounds && !w.hostile(w.tankers[1].id));
     CHECK(std::fabs(norm(depot0 - w.zonePos) - std::hypot(kDepotOut, 3000.0)) < 200);
     const double d0 = norm(w.tankers[0].ship.pos - w.zonePos);
     CHECK_NEAR(d0, kZoneRadius + kTankerStandoff, 200);

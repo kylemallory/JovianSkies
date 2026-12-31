@@ -103,8 +103,9 @@ void GameWindow::startBus() {
         return QJsonObject{{"range_m", 30000}, {"contacts", list}};
     }});
     bus_->addTopic({"resupply", "The resupply boom, the link, what has moved, and offers and asks with other pilots.", 5, 30, [this] {
-        const auto items = [](const SupplyRequest& q) {   // -1: all of it
-            return QJsonObject{{"water_kg", q.water}, {"oxygen_kg", q.o2}, {"rounds", q.rounds}};
+        const auto items = [](const Items& q, QJsonObject o = {}) {   // each item by its bus key ("water_kg"); -1: all of it
+            for (int i = 0; i < kItemCount; ++i) o[itemInfo(i).busKey] = round3(q[i]);
+            return o;
         };
         const auto deal = [&](const World::PendingDeal& d) -> QJsonValue {
             if (!d.valid) return QJsonValue();
@@ -131,7 +132,6 @@ void GameWindow::startBus() {
             {"boom_strain_m", round3(b.strain)}, {"too_close", world_.couplingTooClose()},
             {"misaligned", b.ourMisaligned}, {"partner_misaligned", b.theirMisaligned},
             {"link", states[int(f.state)]}, {"supplier", f.supplier}, {"stretch_m", round3(f.stretch)}, {"tension_n", round3(f.tension)}, {"last_end", ends[int(f.ended)]}, {"done", f.done},
-            {"water_kg", round3(f.water)}, {"rounds", f.rounds}, {"oxygen_kg", round3(f.o2)},
             {"want", items(world_.fuelWant)},
             {"deal_in", deal(world_.dealIn)}, {"deal_out", deal(world_.dealOut)},
             {"give_to", world_.giveTo}, {"give", items(world_.giveDeal)},
@@ -140,13 +140,14 @@ void GameWindow::startBus() {
                 if (!d.active()) return QJsonValue();
                 QJsonObject buttons;
                 for (const auto& [name, r] : d.hitAreas()) buttons[name] = QJsonArray{round3(r.x()), round3(r.y()), round3(r.width()), round3(r.height())};
-                return QJsonObject{{"mode", d.mode() == ResupplyDialog::Mode::Incoming ? "incoming" : "compose"}, {"offer", d.offering()},
-                                   {"water_kg", d.amount(0)}, {"oxygen_kg", d.amount(1)}, {"rounds", d.amount(2)},
-                                   {"enter", d.enterCommand()}, {"buttons_hud_px", buttons}};
+                Items amounts;
+                for (int i = 0; i < kItemCount; ++i) amounts[i] = d.amount(i);
+                return items(amounts, QJsonObject{{"mode", d.mode() == ResupplyDialog::Mode::Incoming ? "incoming" : "compose"}, {"offer", d.offering()},
+                                                  {"enter", d.enterCommand()}, {"buttons_hud_px", buttons}});
             }()},
-            {"given", QJsonObject{{"water_kg", round3(world_.givenWater)}, {"oxygen_kg", round3(world_.givenO2)}, {"rounds", world_.givenRounds}}},
+            {"given", items(world_.given)},
         };
-        return o;
+        return items(f.moved, o);   // what has moved over the link, at the top level
     }});
     bus_->addTopic({"nav", "Orbit around Io, the Sun and Jupiter, the drone zone and wave.", 1, 10, [this] {
         const Ship& s = world_.ship;
