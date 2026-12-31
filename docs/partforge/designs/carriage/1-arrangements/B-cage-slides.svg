@@ -1,0 +1,7 @@
+<!-- title: The cage itself slides out -->
+<!-- text: The boom lies in a cage with one side open, and both go out. -->
+<!-- plus: the boom is protected until it unfolds -->
+<!-- minus: the cage sticks out 1.8 m and blocks half the reach -->
+<path class="hull" d="M262 40h9v26h-9zM262 118h9v44h-9zM262 214h9v42h-9z"/>
+<rect class="solid" x="96.4" y="109.0" width="165.6" height="5.0"/><rect class="solid" x="96.4" y="72.0" width="5.0" height="40.0"/><path d="M113.0 86.0L251.0 86.0L251.0 98.0L113.0 98.0zM249.1 76.8L260.2 76.8L260.2 107.2L249.1 107.2z" style="fill:#fff;stroke:#22262b;stroke-width:2"/><circle cx="112.95999999999998" cy="92" r="7.4" style="fill:#22262b"/><rect class="solid" x="258.0" y="205.0" width="165.6" height="5.0"/><rect class="solid" x="258.0" y="168.0" width="5.0" height="40.0"/><path d="M276.8 184.0L369.1 100.9L376.3 108.9L284.0 192.0zM362.3 95.8L369.7 89.2L388.0 109.5L380.6 116.2z" style="fill:#fff;stroke:#22262b;stroke-width:2"/><circle cx="280.4" cy="188" r="6.6" style="fill:#22262b"/><path class="hidden" d="M282.6 126.0A62 62 0 0 1 342.4 185.8"/>
+<text class="note" x="300" y="60">stowed</text><text class="note" x="345" y="225">out</text>

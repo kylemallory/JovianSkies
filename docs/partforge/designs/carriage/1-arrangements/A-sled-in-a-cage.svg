@@ -1,0 +1,7 @@
+<!-- title: Fixed cage, sled inside -->
+<!-- text: The boom stands on a sled and stows dead straight in the cage. -->
+<!-- plus: reaches everywhere in front of the hull -->
+<!-- minus: about 2 m of depth behind the port -->
+<path class="hull" d="M262 40h9v26h-9zM262 118h9v44h-9zM262 214h9v42h-9z"/>
+<rect class="solid" x="78.0" y="68.5" width="184.0" height="5.0"/><rect class="solid" x="78.0" y="110.5" width="184.0" height="5.0"/><rect class="solid" x="78.0" y="71.0" width="4.0" height="42.0"/><rect style="fill:#8fd3a8;stroke:#2f9a55;stroke-width:2" x="79.8" y="74.0" width="11.0" height="36.0"/><path d="M109.3 86.0L247.3 86.0L247.3 98.0L109.3 98.0zM245.4 76.8L256.5 76.8L256.5 107.2L245.4 107.2z" style="fill:#fff;stroke:#22262b;stroke-width:2"/><circle cx="109.28" cy="92" r="7.4" style="fill:#22262b"/><rect class="solid" x="78.0" y="164.5" width="184.0" height="5.0"/><rect class="solid" x="78.0" y="206.5" width="184.0" height="5.0"/><rect class="solid" x="78.0" y="167.0" width="4.0" height="42.0"/><rect style="fill:#8fd3a8;stroke:#2f9a55;stroke-width:2" x="251.0" y="170.0" width="11.0" height="36.0"/><path d="M277.5 183.4L382.9 117.6L388.6 126.7L283.3 192.6zM377.1 111.5L385.5 106.2L400.0 129.4L391.6 134.6z" style="fill:#fff;stroke:#22262b;stroke-width:2"/><circle cx="280.4" cy="188" r="6.6" style="fill:#22262b"/><path class="hidden" d="M282.6 126.0A62 62 0 0 1 282.6 250.0"/>
+<text class="note" x="300" y="60">stowed</text><text class="note" x="345" y="225">out</text>
