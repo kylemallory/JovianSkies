@@ -4,7 +4,8 @@
 As a module (all sizes in metres; `place` turns a point into sketch units):
   trace("fusion/spindle-core", "top")      loops of (x, z) points, holes too; "front" gives (x, y), "side" gives (z, y)
   path(loops, place)                       an SVG path for them; fill it with fill-rule:evenodd
-  curve(points, place)                     a closed spline through the points; write a point as (x, z, "corner") to keep it sharp
+  curve(points, place)                     a closed spline through the points; write a point as (x, z, "corner") to keep it sharp; closed=False for a line
+  sample(points)                           points along that curve, for checking what a hull clears and covers
 As a command: outline.py <part> [top|front|side] [units per metre]   prints a path centred on the part's origin."""
 import collections, functools, math, os, subprocess, sys
 
@@ -53,13 +54,16 @@ def trace(part, view="top", cell=0.012, assets=None):
 def path(loops, place):
     return "".join("M" + "L".join("%.1f %.1f" % place(*p) for p in l) + "z" for l in loops)
 
-def curve(points, place, tight=1 / 6):      # Catmull-Rom, as cubic Beziers
-    p = [place(*q[:2]) for q in points]; sharp = [len(q) > 2 for q in points]; n = len(p); d = "M%.1f %.1f" % p[0]
+def _beziers(points, closed, tight=1 / 6):      # Catmull-Rom, as cubic Beziers; the ends of an open curve count as corners
+    p = [q[:2] for q in points]; n = len(p); sharp = [len(q) > 2 or (not closed and i in (0, n - 1)) for i, q in enumerate(points)]
     tan = [(0, 0) if sharp[i] else ((p[(i + 1) % n][0] - p[i - 1][0]) * tight, (p[(i + 1) % n][1] - p[i - 1][1]) * tight) for i in range(n)]
-    for i in range(n):
-        j = (i + 1) % n
-        d += "C%.1f %.1f %.1f %.1f %.1f %.1f" % (p[i][0] + tan[i][0], p[i][1] + tan[i][1], p[j][0] - tan[j][0], p[j][1] - tan[j][1], *p[j])
-    return d + "z"
+    return [(p[i], (p[i][0] + tan[i][0], p[i][1] + tan[i][1]), (p[j][0] - tan[j][0], p[j][1] - tan[j][1]), p[j]) for i in range(n if closed else n - 1) for j in [(i + 1) % n]]
+
+def curve(points, place, closed=True):
+    b = _beziers(points, closed); return "M%.1f %.1f" % place(*b[0][0]) + "".join("C%.1f %.1f %.1f %.1f %.1f %.1f" % (*place(*c), *place(*d), *place(*e)) for _, c, d, e in b) + ("z" if closed else "")
+
+def sample(points, closed=True, n=12):      # points along the curve, for checking what it clears and what it covers
+    return [tuple(sum(w * q[k] for w, q in zip(((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3), s)) for k in (0, 1)) for s in _beziers(points, closed) for t in (i / n for i in range(n))]
 
 if __name__ == "__main__":
     if len(sys.argv) < 2: sys.exit(__doc__)

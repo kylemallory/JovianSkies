@@ -40,6 +40,20 @@ Worked out by `balance.py`, which gives today's Metis the game's own mass and ba
 - **On today's hull the carriage doesn't fit at 35 degrees.** It runs about 0.8 m into the engine, besides the tanks. Beside a slimmer engine it fits at 10 degrees with no extra width; at 15 the ship is about 0.4 m wider, at 35 1.5 m.
 - **Today's tanks don't fit round the carriage or the new nozzle.** They need a 0.6 m gap between them (now 0.2) and to be shorter: 1.0 m thick and 2.7 m long holds the same water.
 
+## The five ships
+
+Each has a hull designed for it (`draw.py`), from above and from the front. The hull is the ship's structure: it holds the sight ring behind, the pod's mounts inside, the engine, tanks and boom within, and the radiators and guns on its outer edge.
+
+- **A, mandibles:** each side one shell, wrapped round the rings, drawn to a point past the engine's nose. The front thrusters ride the points; the boom's door is in the inner tip.
+- **B, manta:** a broad wing root; the boom's bay runs through it at 35 degrees.
+- **C, pauldrons:** round shoulders over the drums.
+- **D, clam:** a crown and a keel. The radiators stand on them past the engines, on the engines' axis as today.
+- **E, comet:** one body, a fork ahead and a tail round the engine.
+
+`draw.py` checks in two views that each hull covers its engine cores, tanks and boom cage, and stays clear of the rings. It doesn't check a hull in three dimensions, its strength or its weight: the numbers above give every hull today's 950 kg a side. The radiators sit up to 0.8 m further forward than in those numbers, to land on the hull.
+
+**To solve in the arm:** the foot of the pod's right mount (x 2.35 to 2.70, 1.0 m tall, 1.2 m long) is where the boom's cage and the tanks go. It needs a smaller foot, or a frame round the cage. `balance.py` leaves it out.
+
 ## Which parts to update first
 
 1. **Water tank:** shorter and fatter, as above, with a water port that meets the nozzle's. Two above and two below, a little ahead of the pod to balance the nozzles.
@@ -77,3 +91,4 @@ The view from the seat, RCS cover, the radiators' sweep, and flight.
 | 2026-12-31 | 1, overview | shown: five arrangements beside today's | waiting. Recommended: A, tanks first |
 | 2026-12-31 | 1, checked by the flight session | A turns its cage 10 degrees, port facing slightly inboard | With the real boom solver, a straight cage misses today's out point (0, 0.8, 3.5) by 0.11 m; at 10 degrees it reaches. The 60 degree limit is the base bend's; the base swivel must go all the way round. Little retuning expected. The spindle keeps the drum's figures |
 | 2026-12-31 | 1, redrawn | every finished part in its true outline, today's crescent included, and each new hull as a first curve | Kyle: "I see \"approximations\" of the crescent hull, but nothing that actually looks like the crescent hull. You're sketches should be able to draw irregular polygons (preferably with splines/curves, etc)." For one version the hull was left out, by a misreading |
+| 2026-12-31 | 1, redrawn as whole ships | a hull designed for each arrangement, everything attached to it; D's radiators moved onto the engines' axis | Kyle: "Refine it - make it better ... don't take short-cuts that "drop things out"", "The SHIP is the proposal. The hull is a major component of the ship (the literal part that binds everythign together)", and D's radiators "have nothing to attach to" |

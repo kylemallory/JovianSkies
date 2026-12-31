@@ -106,7 +106,7 @@ python3 .claude/skills/part-design/scripts/concept_sheet.py docs/partforge/desig
 Keep them flat and plain, but in true shapes: trace finished parts and draw hulls as curves (`scripts/outline.py`). Under each, one thing it is good at and one thing it costs, and note what kind of new ship it invites. Say which you'd
 choose and why, then ask. Mixing is welcome ("C, but with B's nozzle"): redraw the mix before going on.
 
-Draw the blocks bare, without a hull. A thin dashed line may show where a hull could go.
+For a part, draw the blocks bare; a thin dashed line may show where a hull could go. **For a whole ship, the ship is the proposal and the hull binds it together:** design a hull for every option, and show every major part joined to it (radiators, guns, thrusters and boom too). Never leave one out to keep a sketch simple.
 
 Check here, not later, that the game can support it: how `ShipSpecBuild.cpp` reads the specs, and whether a joint or channel is
 needed. An arrangement that needs game code is still allowed, but say so.
