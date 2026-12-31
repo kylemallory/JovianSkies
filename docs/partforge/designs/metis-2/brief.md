@@ -101,13 +101,14 @@ The pod goes forward 0.5 to 0.65 m against the hull, and A2's engines go back a 
 | | First thing in view | Engine in view at | Open aft, each side | Balance full / dry | Pitch, yaw t m2 | Width without radiators |
 |---|---|---|---|---|---|---|
 | Today | 48 deg | 48 | 35 | -0.35 / -0.44 m | 56, 274 | 10.1 m |
-| A2 | hull, 57 | 60 | 34 | -0.43 / -0.59 | 44, 242 | 10.5 m |
-| C2 | hull, 57 | 75 | 53 | -0.29 / -0.37 | 36, 270 | 12.3 m |
+| A2 | hull, 57 | 60 | 34 | -0.43 / -0.59 | 46, 242 | 10.5 m |
+| C2 | hull, 57 | 76 | 54 | -0.29 / -0.37 | 37, 277 | 12.5 m |
 
 - Moving the pod further forward opens the view more but costs balance: every 0.5 m puts the balance point about 0.33 m further behind the pilot.
 - The hull is 2.0 m tall at its crest, against about 3.0 m before. The boom's port is now at (-2.3, 0, 1.2), its cage at 10 degrees.
 - "Open" is at eye level, from the pod's middle. Aft, it's to the nozzles; the sight ring is behind the pilot as today. At wider zooms the hull's inner tips do come into view.
 - **Checked by the flight session, both ships:** the boom reaches today's out point from the new port at a bend of 42 degrees of 60, 0.52 m clear of the ring sweep. A2's balance adds 0.75 g at the pilot's eye in the fastest turn, against 0.55 g today: acceptable.
 - **Radiators on the middle line** are exactly at eye level, so from the pod the glowing sheet shows only as a thin line each side. Today it's seen a little from below. Kyle to know.
-- **Guns and radiators:** the lances' middles are at (5.06, -0.42, -0.15) in A2 and (5.94, -0.42, -0.15) in C2. Their muzzles, at z 2.87, are 1.1 m (A2) and 1.4 m (C2) ahead of the sheet's front edge; the barrels' tops are 0.15 m below it.
+- **Guns and radiators:** the lances' middles are at (5.06, -0.42, -0.15) in A2 and (6.04, -0.42, -0.15) in C2. Their muzzles, at z 2.87, are 1.1 m (A2) and 1.4 m (C2) ahead of the sheet's front edge; the barrels' tops are 0.15 m below it.
 - **The pod's mount** may have any foot, as long as the pivot and the outer ring's bearing stay where they are.
+- **Room round the tanks:** the boom's cage runs between the upper and lower right tanks and takes no water. With the tanks' middles at y 0.8 it had 4 cm each side, and C2's core stood 2 cm from the tanks. So the tanks move to y 0.9, and C2's engine out to x 4.3. Measured on the meshes, the least gaps are now: cage to tank 0.14 m; core to tank 0.22 (A2), 0.16 (C2); nozzle to tank 0.87, 0.27; tank to rings 0.15. The arm's frame and the tanks' straps have to fit in those.
