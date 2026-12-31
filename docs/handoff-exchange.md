@@ -15,6 +15,12 @@ Decisions: design notes, "Ship-to-ship exchange: scope and first decisions" (202
 - Boom phase and partner aren't on the wire; only each pilot's boom pose (`vis.boomCh`) is.
 - `supplierTarget` (the other boom meets ours, halfway once locked) runs only for tankers.
 
+## State (2026-12-30, end of session)
+
+- Done: steps 1–6 and 10 (core, wire SJ13, tests), and most of 7 (give/ack/nak, Enter, the Backspace tap) and 9 (log lines, toasts).
+- Open: step 8 (display chips, REMOTE BOOM for pilots), the bus fields of step 9, and two bugs from Kyle's first test (journal 2026-12-30, "v0.2.0 scope, and ship-to-ship exchange"): "done" at coupling before any deal, and the link ending "lost".
+- Testing alone: run a second copy as a guest with `--pilot Wing --no-input --bus <short path>` and temp XDG dirs, `set bus.flight_input always` on it, and drive it with `tools/jsbus.py --socket <path>`. Kyle's game should be the host (launch it first, Wing 10 s later).
+
 ## Plan
 
 1. **One partner view.** `supplierView` becomes `partnerView`: any ship with a boom (tanker, depot, another pilot), on

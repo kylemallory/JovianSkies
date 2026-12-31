@@ -30,7 +30,7 @@ const char* kDefaultBinds = R"(
 bind W +thrust.forward; bind S +thrust.back; bind A +thrust.left; bind D +thrust.right; bind R +thrust.up; bind F +thrust.down
 bind LEFT +aim.left; bind RIGHT +aim.right; bind UP +aim.up; bind DOWN +aim.down; bind Q +roll.left; bind E +roll.right
 bind B +match; bind SPACE +fire; bind MOUSE1 +fire; bind C coilgun.fire; bind MOUSE2 coilgun.fire
-bind ALT +freelook; bind BACKSPACE +eject
+bind ALT +freelook; bind BACKSPACE +eject; bind ENTER "resupply ack"
 bind L "resupply toggle"; bind T target.next; bind MOUSE4 target.reticule; bind Z "toggle ship.gimbal_lock"; bind G "toggle ship.radiators"; bind V "cycle view.ref"
 bind TAB "toggle view.cockpit"; bind F1 "toggle ui.help"; bind H "toggle ui.hud"; bind N "toggle ui.net"; bind K "toggle ui.scores"
 bind P "toggle game.paused"; bind M "toggle audio.mute"; bind F2 "cycle player.faction"; bind F5 game.restart
@@ -503,11 +503,11 @@ void GameWindow::registerCommands() {
         return QString::fromStdString(r);
     };
     c.addCommand("resupply", "extend|retract|toggle|request [item [amount]]...|give [item [amount]]...|ack|nak",
-                 "Resupply from a tanker, the depot or (later) any ship. extend puts the boom out (straight ahead: fly its coupling "
+                 "Resupply from a tanker, the depot or another pilot. extend puts the boom out (straight ahead: fly its coupling "
                  "within 1 m of theirs, under 0.5 m/s, and the magnets lock them), retract lets go and stows it, toggle does whichever "
                  "fits. request asks for items (water, oxygen, rounds), each with an optional amount; none named asks for everything. "
-                 "Hulls with a fixed probe ask for a line instead. give, ack and nak deal with another pilot (ship-to-ship exchange, "
-                 "not built yet).",
+                 "Hulls with a fixed probe ask for a line instead. With another pilot (coupled, or your target), request asks them "
+                 "and give offers them items, the same way; they answer with ack or nak (Enter / a tap of Backspace).",
                  [this, resupplyReport](const QStringList& a) {
                      const QString verb = a.value(0).toLower();
                      if (verb.isEmpty()) return QString("usage: resupply extend|retract|toggle|request [item [amount]]...|give ...|ack|nak");
@@ -522,8 +522,20 @@ void GameWindow::registerCommands() {
                          if (!err.empty()) return QString("error: ") + QString::fromStdString(err);
                          return resupplyReport(world_.resupplyRequest(want), words.empty() ? QString() : " " + a.mid(1).join(' '));
                      }
-                     if (verb == "give" || verb == "ack" || verb == "nak")
-                         return QString("error: %1 answers another pilot: ship-to-ship exchange isn't built yet (tankers and the depot give without asking)").arg(verb);
+                     if (verb == "give") {
+                         std::vector<std::string> words;
+                         for (int i = 1; i < a.size(); ++i) words.push_back(a[i].toStdString());
+                         sj::SupplyRequest items;
+                         const std::string err = sj::parseSupplyRequest(words, items);
+                         if (!err.empty()) return QString("error: ") + QString::fromStdString(err);
+                         const std::string r = world_.resupplyGive(items);
+                         if (r != "offered") toast("Can't give: " + QString::fromStdString(r));
+                         return QString::fromStdString(r);
+                     }
+                     if (verb == "ack" || verb == "nak") {
+                         const std::string r = world_.resupplyAnswer(verb == "ack");
+                         return QString::fromStdString(r);
+                     }
                      return QString("error: no such resupply action: %1").arg(verb);
                  }).flags = sj::cmd::Flight;
     c.addCommand("refuel", "", "Old name for \"resupply toggle\".", [this](const QStringList&) {
@@ -972,7 +984,11 @@ void GameWindow::registerCommands() {
     c.addAction("match", "Match velocity with the reference frame while held.");
     c.addAction("fire", "Fire the plasma repeaters while held.");
     c.addAction("freelook", "Look around while held; release to re-aim.", [this](bool down) { if (!down) endFreeLook(); });
-    c.addAction("eject", "Hold 1.5 s to eject (scuttle the ship and respawn).");
+    // A tap of the eject key refuses an exchange offer that's waiting (design note "Ship-to-ship exchange"); held, it ejects
+    c.addAction("eject", "Hold 1.5 s to eject (scuttle the ship and respawn). A tap refuses an offer that's waiting.", [this](bool down) {
+        if (down) { ejectFired_ = false; return; }
+        if (!ejectFired_ && ejectHold_ < 0.3 && world_.dealIn.valid) cmd_.execute("resupply nak");
+    });
 }
 
 void GameWindow::loadConfig() {
@@ -1105,6 +1121,7 @@ Menu::Page GameWindow::buildMenu(const QString& id) {
             {"Next hostile", "target.next hostile"}, {"Next friendly", "target.next friendly"}, {"Next neutral (tankers)", "target.next neutral"},
             {"Release target", "target.clear"}, {"Relative dampeners", "toggle ship.dampeners"},
             {"Resupply: reach out / let go", "resupply toggle"}, {"Resupply: everything", "resupply request"},
+            {"Resupply: accept an offer", "resupply ack"}, {"Resupply: refuse an offer", "resupply nak"},
             {"Thrust limit up", "inc ship.thrust_limit 5"}, {"Thrust limit down", "inc ship.thrust_limit -5"}, {"Lock gimbal forward", "toggle ship.gimbal_lock"},
             {"Radiators", "toggle ship.radiators"}, {"Velocity reference", "cycle view.ref"}, {"Cockpit / chase view", "toggle view.cockpit"},
             {"Zoom in", "view.zoom -5"}, {"Zoom out", "view.zoom 5"}, {"Exhaust velocity up", "inc ship.exhaust_kms 10"},

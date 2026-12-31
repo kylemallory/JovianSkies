@@ -24,6 +24,18 @@
 using namespace sj;
 
 namespace {
+// What an exchange carries, for toasts and the log: "300 kg WATER, ALL ROUNDS" (-1: all of it; 0: none), or "EVERYTHING"
+QString exchangeItems(const sj::SupplyRequest& q) {
+    if (q.water < 0 && q.o2 < 0 && q.rounds < 0) return "EVERYTHING";
+    QStringList l;
+    if (q.water != 0) l << (q.water < 0 ? QString("ALL WATER") : QString("%1 kg WATER").arg(q.water, 0, 'f', 0));
+    if (q.rounds != 0) l << (q.rounds < 0 ? QString("ALL ROUNDS") : QString("%1 ROUNDS").arg(q.rounds));
+    if (q.o2 != 0) l << (q.o2 < 0 ? QString("ALL OXYGEN") : QString("%1 kg OXYGEN").arg(q.o2, 0, 'f', 1));
+    return l.isEmpty() ? QString("NOTHING") : l.join(", ");
+}
+}
+
+namespace {
 constexpr double kStep = 1.0 / 240.0;      // physics step
 constexpr double kDustBox = 400.0;         // dust cube edge, m
 constexpr int kDustCount = 650;            // sparse: enough to show relative motion, not a snowstorm
@@ -191,6 +203,7 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2),
         wireCommunityShips();
         net_->onTeleported = [this] {   // a plan made from the old place is no use
             if (autopilot_.active()) { autopilot_.disengage(); logAutopilot("teleported"); }
+            podTarget_ = world_.ship.qPod;   // staged turned (a coupling test): aim where we now point
         };
         net_->start();
         if (!opt.connect.isEmpty()) {
@@ -222,7 +235,7 @@ void GameWindow::start() {
         else resize(settingsWritable_ ? settings_.windowW : 1600, settingsWritable_ ? settings_.windowH : 900);
         // A screenshot run must not take the keyboard or the mouse: someone working in another window would steer the
         // capture, and lose their keys to it. The window shows, but takes no focus and lets input pass through
-        if (!opt_.screenshot.isEmpty()) setFlags(flags() | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
+        if (opt_.noInput) setFlags(flags() | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
         show();
     }
 }
@@ -289,7 +302,7 @@ void GameWindow::endFreeLook() {
 }
 
 void GameWindow::setCaptured(bool on) {
-    if (!opt_.screenshot.isEmpty()) on = false;   // never grab the mouse in a screenshot run (see start())
+    if (opt_.noInput) on = false;   // never grab the mouse in a screenshot run or a bus-driven copy (see start())
     captured_ = on;
     setCursor(on ? Qt::BlankCursor : Qt::ArrowCursor);
     setMouseGrabEnabled(on);
@@ -798,7 +811,7 @@ void GameWindow::updateAlerts(double dt) {
           if (!fuelDoneThisLink_) {   // once a link: topping off as the tank is drawn again would repeat it every few frames
             fuelDoneThisLink_ = true;
             const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
-            if (limited) toast("Resupply complete");
+            if (limited || world_.isPilot(fl.supplier)) toast("Resupply complete");   // a pilot: what it offered is all there was
             else if (fl.ended == sj::FuelLink::End::Empty) toast("The tanker is empty");
             else say(VoiceLine::TanksFull, false, "Resupply complete");
             qInfo("resupply: done while coupled after %.0f kg, %d rounds, %.2f kg oxygen; propellant %.0f kg", fl.water, fl.rounds, fl.o2, s.prop);
@@ -818,9 +831,31 @@ void GameWindow::updateAlerts(double dt) {
             const char* why = fl.ended == E::Full ? "full" : fl.ended == E::Empty ? "supplier empty" : fl.ended == E::Broke ? "line broke"
                             : fl.ended == E::Released ? "released" : "lost";
             qInfo("refuel: ended (%s) after %.0f kg, %d rounds and %.2f kg oxygen; propellant %.0f kg", why, fl.water, fl.rounds, fl.o2, s.prop);
+            if (world_.givenWater > 0 || world_.givenRounds > 0 || world_.givenO2 > 0)
+                qInfo("exchange: gave %d %.0f kg water, %d rounds, %.2f kg oxygen; propellant %.0f kg", world_.giveTo, world_.givenWater,
+                      world_.givenRounds, world_.givenO2, s.prop);
         }
         fuelWasLinked_ = linked;
     }
+    // Ship-to-ship exchange: offers, asks and answers, both ways (design note "Ship-to-ship exchange")
+    for (const sj::World::DealMsg& m : world_.dealNotices) {
+        using K = sj::World::DealMsg::Kind;
+        const bool mine = m.from == world_.localId;
+        const int other = mine ? m.to : m.from;
+        const RemoteShip* r = world_.remote(other);
+        const QString who = r ? QString::fromStdString(r->name) : QString("pilot %1").arg(other);
+        const QString items = exchangeItems(m.items);
+        const char* kind = m.kind == K::Offer ? "offer" : m.kind == K::Ask ? "ask" : m.kind == K::Ack ? "ack" : m.kind == K::Nak ? "nak" : "cancel";
+        qInfo("exchange: %s %s %s: %s", mine ? "sent" : "got", kind, qPrintable(who), qPrintable(items));
+        if (mine) {
+            if (m.kind == K::Offer) toast("OFFERED " + who.toUpper() + ": " + items);
+            else if (m.kind == K::Ask) toast("ASKED " + who.toUpper() + ": " + items);
+        } else if (m.kind == K::Offer) { toast("OFFER " + who.toUpper() + ": " + items + " — ACK [ENTER] / NAK [BKSP]", 6.0); audio_.warning(); }
+        else if (m.kind == K::Ask) { toast("ASK " + who.toUpper() + ": " + items + " — ACK [ENTER] / NAK [BKSP]", 6.0); audio_.warning(); }
+        else if (m.kind == K::Ack) toast(who.toUpper() + ": ACCEPTED");
+        else if (m.kind == K::Nak) toast(who.toUpper() + ": REFUSED");
+    }
+    world_.dealNotices.clear();
     // Coilgun empty
     if (s.coilDry > seenCoilDry_) say(VoiceLine::CoilgunEmpty, false, "Coilgun empty");
     seenCoilDry_ = s.coilDry;
@@ -1180,6 +1215,7 @@ void GameWindow::paintGL() {
                   world_.ship.tel.dry ? "NO PROPELLANT" : "pilot choice", world_.ship.prop, world_.self.health);
             world_.eject();
             ejectHold_ = 0;
+            ejectFired_ = true;   // its release isn't a tap
             cmd_.execute("-eject");
         }
     } else {
@@ -1385,7 +1421,7 @@ void GameWindow::paintGL() {
 
 // Screenshot runs ignore the keyboard and mouse altogether, in case the window manager delivers some anyway
 bool GameWindow::event(QEvent* e) {
-    if (!opt_.screenshot.isEmpty()) {
+    if (opt_.noInput) {
         switch (e->type()) {
         case QEvent::KeyPress: case QEvent::KeyRelease: case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease:
         case QEvent::MouseButtonDblClick: case QEvent::MouseMove: case QEvent::Wheel: case QEvent::FocusOut:

@@ -29,6 +29,7 @@
 
 struct Options {
     QString screenshot;      // render N frames at a fixed 60 Hz, save, quit (for testing)
+    bool noInput = false;    // take no keyboard or mouse (a copy driven by the ship bus, e.g. a wingman for testing)
     int frames = 120;
     int view = 0;   // 0: the saved setting (cockpit by default), 1: --cockpit, 2: --chase
     QString hold;            // keys held from the start, e.g. "W" (testing)
@@ -183,6 +184,7 @@ private:
     bool focusLocked_ = false;   // the pilot picked a target (target.*): keep it until it dies or is released
     bool gimbalLocked_ = false;  // Z: pod held forward, the whole ship points at the aim
     double ejectHold_ = 0;       // seconds Backspace has been held
+    bool ejectFired_ = false;    // the hold ejected (its release is not a tap)
     double trauma_ = 0;          // damage shake, 0..1 (decays)
     // Head free-look (Alt) and head motion under acceleration
     double headYaw_ = 0, headPitch_ = 0;

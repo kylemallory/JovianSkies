@@ -24,7 +24,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3132;   // "SJ12": resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
+constexpr quint32 kMagic = 0x534A3133;   // "SJ13": ship-to-ship exchange; SJ12 resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are interpolated a measured delay (Interp::target) behind the shared (host-synchronised) game clock, using the
@@ -41,7 +41,8 @@ constexpr double kAutoJoinWindow = 4.0, kRemoteExpiry = 1.5;
 constexpr int kPlayersPerChunk = 8;
 
 enum Msg : quint8 { Announce = 1, JoinReq = 2, JoinAck = 3, JoinDeny = 4, ShipState = 5, Snapshot = 6, Report = 7, Leave = 8, Shots = 9, HullRefused = 10,
-                   HostNotice = 11, Removed = 12, HullApproved = 13, Teleport = 14 };
+                   HostNotice = 11, Removed = 12, HullApproved = 13, Teleport = 14,
+                   Deal = 15, Debit = 16 };   // exchange: an offer, ask or answer (relayed by the host); what a giver must take off
 constexpr quint32 kTcpMagic = 0x534A5058;   // "SJPX": one package request per TCP connection
 constexpr qint64 kTcpMax = 40 << 20;        // bytes a request or reply may hold
 enum TcpOp : quint8 { Upload = 1, Fetch = 2 };
@@ -77,7 +78,10 @@ void writeVis(QDataStream& s, const ShipVisual& v) {
     s << quint8((v.burning ? 1 : 0) | (v.firing ? 2 : 0) | (v.coilAligning ? 4 : 0) | (v.boomOn ? 8 : 0) | (v.wantsResupply ? 16 : 0))
       << v.throttle << v.radExt << v.exhaustVel << v.convergeRange << v.boom;
     for (unsigned char c : v.rcs) s << quint8(c);
-    if (v.boomOn) for (float c : v.boomCh) s << c;   // the resupply boom's pose
+    if (v.boomOn) {   // the resupply boom's pose, its phase and partner, and what its pilot has agreed to give (exchange)
+        for (float c : v.boomCh) s << c;
+        s << quint8(v.boomPhase) << qint32(v.boomPartner) << qint32(v.giveTo) << v.giveWater << v.giveO2 << quint16(std::clamp(v.giveRounds, 0, 65535));
+    }
 }
 ShipVisual readVis(QDataStream& s) {
     ShipVisual v;
@@ -85,7 +89,14 @@ ShipVisual readVis(QDataStream& s) {
     s >> f >> v.throttle >> v.radExt >> v.exhaustVel >> v.convergeRange >> v.boom;
     v.burning = f & 1; v.firing = f & 2; v.coilAligning = f & 4; v.boomOn = f & 8; v.wantsResupply = f & 16;
     for (unsigned char& c : v.rcs) { quint8 b; s >> b; c = b; }
-    if (v.boomOn) for (float& c : v.boomCh) { s >> c; if (!std::isfinite(c)) c = 0; }
+    if (v.boomOn) {
+        for (float& c : v.boomCh) { s >> c; if (!std::isfinite(c)) c = 0; }
+        quint8 ph; qint32 partner, to; quint16 rounds;
+        s >> ph >> partner >> to >> v.giveWater >> v.giveO2 >> rounds;
+        v.boomPhase = std::min<quint8>(ph, 3); v.boomPartner = partner; v.giveTo = to; v.giveRounds = rounds;
+        if (!std::isfinite(v.giveWater) || v.giveWater < 0) v.giveWater = 0;
+        if (!std::isfinite(v.giveO2) || v.giveO2 < 0) v.giveO2 = 0;
+    }
     return v;
 }
 void writeShot(QDataStream& s, const ShotEvent& e) {
@@ -368,8 +379,12 @@ bool NetSession::findPilot(const QString& who, PilotState& out) const {
     return false;
 }
 
-void NetSession::moveSelf(const Vec3& origin, const Vec3& vel) {
+void NetSession::moveSelf(const Vec3& origin, const Vec3& vel, const Quat* att) {
     Ship& s = w_.ship;
+    if (att) {   // staged for a coupling: turned, still, with the boom out
+        s.q = s.qPod = *att; s.w = s.wPod = {};
+        if (s.spec->boom.present()) { w_.boom = sj::BoomState{}; w_.boom.ch = s.spec->boom.out; w_.boom.extended = true; }
+    }
     s.teleport(origin + s.q.rotate(s.mp.com), vel);
     ++w_.lives;   // a new history for the host's ship checks: the jump isn't flight
     if (onTeleported) onTeleported();
@@ -381,6 +396,7 @@ QString NetSession::teleport(const QString& who, const QStringList& where) {
     if (!findPilot(who, p)) return QString("no pilot \"%1\" (net.pilots lists them)").arg(who);
     const QString kind = where.value(0).toLower();
     Vec3 pos, vel;
+    Quat att; bool turned = false;
     // A circular orbit through `r`, in the plane of the pilot's present orbit (prograde)
     auto circular = [&](const Vec3& r) {
         const Vec3 up = normalized(r);
@@ -402,6 +418,20 @@ QString NetSession::teleport(const QString& who, const QStringList& where) {
         if (norm(side) < 1e-3) side = t.qPod.rotate({1, 0, 0});
         pos = t.pos + normalized(side) * d;
         vel = t.vel;
+    } else if (kind == "coupling") {   // testing: their boom's coupling faces ours (both out), m ahead of it, moving with us
+        const RemoteShip* r = w_.remote(p.id);
+        const sj::ShipSpec& me = *w_.ship.spec;
+        if (p.id == w_.localId || !r || !r->spec) return "pick a guest pilot";
+        if (!me.boom.present() || !r->spec->boom.present()) return "both ships need a resupply boom";
+        bool ok = true;
+        const double d = where.size() > 1 ? where[1].toDouble(&ok) : 2.0;
+        if (!ok || d < 0.2 || d > 50) return "distance: 0.2 to 50 m";
+        const sj::Frame mine = sj::boomFace(me.boom, me.boom.out), theirs = sj::boomFace(r->spec->boom, r->spec->boom.out);
+        const Vec3 face = w_.ship.pointWorld(mine.p), fwd = w_.ship.q.rotate(mine.q.rotate({0, 0, 1}));
+        att = w_.ship.q * mine.q * Quat::fromAxisAngle({0, 1, 0}, sj::kPi) * theirs.q.conj();
+        turned = true;
+        pos = face + fwd * d - att.rotate(theirs.p);   // their body origin
+        vel = w_.ship.vel;
     } else if (kind == "orbit" && where.size() == 2) {
         bool ok = false;
         const double km = where[1].toDouble(&ok);
@@ -415,7 +445,7 @@ QString NetSession::teleport(const QString& who, const QStringList& where) {
         if (norm(pos) < env::kRIo + 5000) return "that's under Io's surface (or within 5 km of it)";
         vel = circular(pos);
     } else {
-        return "usage: net.teleport <pilot> near <pilot> [m] | orbit <km> | at <x> <y> <z>";
+        return "usage: net.teleport <pilot> near <pilot> [m] | coupling [m] | orbit <km> | at <x> <y> <z>";
     }
     if (p.id == w_.localId) moveSelf(pos, vel);
     else {
@@ -424,6 +454,8 @@ QString NetSession::teleport(const QString& who, const QStringList& where) {
         QDataStream o(&d, QIODevice::Append); prepare(o);
         writeAbs(o, pos);
         writeVec(o, vel);
+        o << turned;
+        if (turned) writeQuat(o, att);
         for (int k = 0; k < 3; ++k) send(d, g.addr, g.port);   // the guest ignores repeats (same place)
     }
     qInfo("net: teleported %s to %s (altitude %.1f km, %.0f m/s)", qPrintable(p.name), qPrintable(where.join(' ')),
@@ -655,9 +687,9 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         qint32 focus = sj::kNoTarget;
         s >> focus;
         quint8 fuelSt;
-        qint32 fuelSup = -1; quint8 fuelPort = 0; float fuelWater = 0; quint16 fuelRounds = 0; Vec3 fuelF;
+        qint32 fuelSup = -1; quint8 fuelPort = 0; float fuelWater = 0, fuelO2 = 0; quint16 fuelRounds = 0; Vec3 fuelF;
         s >> fuelSt;
-        if (fuelSt) { s >> fuelSup >> fuelPort >> fuelWater >> fuelRounds; fuelF = readVec(s); }
+        if (fuelSt) { s >> fuelSup >> fuelPort >> fuelWater >> fuelRounds >> fuelO2; fuelF = readVec(s); }
         quint8 nShots;
         s >> nShots;
         std::vector<ShotEvent> shots;
@@ -682,13 +714,14 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             g.fuelLinked = fuelSt == 2;
             if (g.fuelLinked && !wasLinked) qInfo("refuel: %s linked to %d", qPrintable(g.name), int(fuelSup));
             // A new link (another supplier, or totals starting again) starts the count afresh
-            if (!fuelSt || fuelSup != g.fuelSup || fuelWater < g.fuelWater || int(fuelRounds) < g.fuelRounds) { g.fuelWater = 0; g.fuelRounds = 0; }
+            if (!fuelSt || fuelSup != g.fuelSup || fuelWater < g.fuelWater || int(fuelRounds) < g.fuelRounds || fuelO2 < g.fuelO2) { g.fuelWater = 0; g.fuelRounds = 0; g.fuelO2 = 0; }
             g.fuelSup = fuelSt ? fuelSup : -1;
             if ((fuelSt == 2 || fuelSt == 3) && std::isfinite(fuelWater) && std::isfinite(fuelF.x + fuelF.y + fuelF.z)) {
                 const double dW = std::max(0.0, double(fuelWater) - g.fuelWater);
                 const int dR = std::max(0, int(fuelRounds) - g.fuelRounds);
-                g.fuelWater = fuelWater; g.fuelRounds = fuelRounds;
-                if (fuelSt == 2 || dW > 0 || dR > 0) w_.remoteFuel(id, fuelSup, fuelPort, fuelSt == 2 ? fuelF : Vec3{}, dW, dR);
+                const double dO = std::isfinite(fuelO2) ? std::max(0.0, double(fuelO2) - g.fuelO2) : 0.0;
+                g.fuelWater = fuelWater; g.fuelRounds = fuelRounds; g.fuelO2 = std::isfinite(fuelO2) ? fuelO2 : g.fuelO2;
+                if (fuelSt == 2 || dW > 0 || dR > 0 || dO > 0) w_.remoteFuel(id, fuelSup, fuelPort, fuelSt == 2 ? fuelF : Vec3{}, dW, dR, dO);
                 g.cf->refuelled(*hullSpec, dW);
                 if (fuelSt == 2) g.cf->tethered(smp.t, norm(fuelF));
             }
@@ -895,13 +928,47 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
         }
         break;
     }
+    case Deal: {   // an exchange offer, ask or answer: to us, or (host) to relay to the guest it's for
+        qint32 mfrom, mto; quint32 seq; quint8 kind; double water, o2; qint32 rounds;
+        s >> mfrom >> mto >> seq >> kind >> water >> o2 >> rounds;
+        if (s.status() != QDataStream::Ok || kind > 4 || !std::isfinite(water) || !std::isfinite(o2)) return;
+        if (role_ == Role::Guest && from != hostAddr_) return;
+        if (role_ == Role::Host) {   // a guest may only speak for itself
+            auto it = guests_.find(mfrom);
+            if (it == guests_.end() || it->second.instance != inst) return;
+        }
+        if (!dealsSeen_.insert({int(mfrom), seq}).second) return;   // a repeat
+        sj::World::DealMsg m;
+        m.kind = sj::World::DealMsg::Kind(kind); m.from = mfrom; m.to = mto;
+        m.items.water = water; m.items.o2 = o2; m.items.rounds = rounds;
+        if (mto == w_.localId) w_.receiveDeal(m);
+        else if (role_ == Role::Host && guests_.count(mto)) outDeals_.push_back({m, seq, 3});
+        break;
+    }
+    case Debit: {   // host -> a giving guest: totals another pilot has taken from us
+        if (role_ != Role::Guest || from != hostAddr_) return;
+        qint32 giver, taker; double water, o2; qint32 rounds;
+        s >> giver >> taker >> water >> o2 >> rounds;
+        const Vec3 f = readVec(s);
+        if (s.status() != QDataStream::Ok || giver != w_.localId || !std::isfinite(water + o2 + f.x + f.y + f.z)) return;
+        DebitBook& seen = debitsSeen_[taker];
+        // Totals only grow (the host keeps them for the session); smaller means a new host: take the new totals as they are
+        const bool fresh = water < seen.water - 1e-6 || o2 < seen.o2 - 1e-9 || rounds < seen.rounds;
+        sj::World::Debit d{giver, taker, fresh ? water : water - seen.water, fresh ? o2 : o2 - seen.o2, fresh ? int(rounds) : int(rounds) - seen.rounds, f};
+        seen.water = water; seen.o2 = o2; seen.rounds = rounds;
+        w_.receiveDebit(d);
+        break;
+    }
     case Teleport: {   // host -> guest: you have been moved
         if (role_ != Role::Guest || from != hostAddr_) return;
         const Vec3 pos = readAbs(s);
         const Vec3 vel = readVec(s);
+        bool turned = false; Quat att;
+        s >> turned;
+        if (turned) att = readQuat(s);
         if (s.status() != QDataStream::Ok) return;
-        if (norm(w_.ship.bodyOrigin() - pos) < 1 && norm(w_.ship.vel - vel) < 0.01) return;   // a repeat
-        moveSelf(pos, vel);
+        if (norm(w_.ship.bodyOrigin() - pos) < 0.05 && norm(w_.ship.vel - vel) < 0.01) return;   // a repeat
+        moveSelf(pos, vel, turned ? &att : nullptr);
         notices_.push_back({QString("The host moved you (altitude %1 km)").arg((norm(pos) - env::kRIo) / 1000, 0, 'f', 0), -1});
         qInfo("net: teleported by the host (altitude %.1f km, %.0f m/s)", (norm(pos) - env::kRIo) / 1000, norm(vel));
         break;
@@ -1001,6 +1068,36 @@ void NetSession::sendShots() {
     relay_.erase(std::remove_if(relay_.begin(), relay_.end(), [](const OutShot& o) { return o.sendsLeft <= 0; }), relay_.end());
 }
 
+void NetSession::flushExchange(double now) {
+    for (const sj::World::DealMsg& m : w_.dealOutbox) outDeals_.push_back({m, ++dealSeq_, 3});
+    w_.dealOutbox.clear();
+    for (OutDeal& o : outDeals_) {
+        QByteArray d = header(Deal);
+        QDataStream s(&d, QIODevice::Append); prepare(s);
+        s << qint32(o.m.from) << qint32(o.m.to) << o.seq << quint8(o.m.kind) << o.m.items.water << o.m.items.o2 << qint32(o.m.items.rounds);
+        if (role_ == Role::Guest) send(d, hostAddr_, hostPort_);
+        else if (auto it = guests_.find(o.m.to); it != guests_.end()) send(d, it->second.addr, it->second.port);
+        --o.sendsLeft;
+    }
+    outDeals_.erase(std::remove_if(outDeals_.begin(), outDeals_.end(), [](const OutDeal& o) { return o.sendsLeft <= 0; }), outDeals_.end());
+    if (role_ != Role::Host) { w_.debitOutbox.clear(); return; }
+    for (const sj::World::Debit& e : w_.debitOutbox) {
+        DebitBook& b = debitBooks_[{e.giver, e.taker}];
+        b.water += e.water; b.o2 += e.o2; b.rounds += e.rounds; b.force = e.force; b.changed = now;
+    }
+    w_.debitOutbox.clear();
+    for (const auto& [key, b] : debitBooks_) {   // for two seconds after the last change (a lost packet is made good by the next)
+        if (now - b.changed > 2.0) continue;
+        auto it = guests_.find(key.first);
+        if (it == guests_.end()) continue;
+        QByteArray d = header(Debit);
+        QDataStream s(&d, QIODevice::Append); prepare(s);
+        s << qint32(key.first) << qint32(key.second) << b.water << b.o2 << qint32(b.rounds);
+        writeVec(s, now - b.changed < 0.3 ? b.force : Vec3{});
+        send(d, it->second.addr, it->second.port);
+    }
+}
+
 void NetSession::sendShipState() {
     QByteArray d = header(ShipState);
     QDataStream s(&d, QIODevice::Append);
@@ -1023,7 +1120,7 @@ void NetSession::sendShipState() {
                         : fl.supplier >= 0 && fl.ended != sj::FuelLink::End::None ? 3 : 0;
         s << st;
         if (st) {
-            s << qint32(fl.supplier) << quint8(fl.supplierPort) << float(fl.water) << quint16(fl.rounds);
+            s << qint32(fl.supplier) << quint8(fl.supplierPort) << float(fl.water) << quint16(fl.rounds) << float(fl.o2);
             writeVec(s, w_.fuelForce);
         }
     }
@@ -1168,7 +1265,11 @@ void NetSession::update(double now, double convergeRange) {
         {   // 60 a second while any guest is on a fuel line (its mirror of the tanker stays fresh), else 30
             bool fuelling = false;
             for (const auto& [id, g] : guests_) fuelling |= g.fuelUntil > now;
-            if (now - lastSend_ >= (fuelling ? kSendInterval / 2 : kSendInterval)) { lastSend_ = now; if (!guests_.empty()) { sendSnapshot(); sendShots(); } else relay_.clear(); }
+            if (now - lastSend_ >= (fuelling ? kSendInterval / 2 : kSendInterval)) {
+                lastSend_ = now;
+                if (!guests_.empty()) { sendSnapshot(); sendShots(); flushExchange(now); }
+                else { relay_.clear(); w_.dealOutbox.clear(); w_.debitOutbox.clear(); outDeals_.clear(); }
+            }
         }
         break;
     case Role::Joining:
@@ -1184,7 +1285,7 @@ void NetSession::update(double now, double convergeRange) {
         break;
     case Role::Guest:
         if (now - lastHostHeard_ > kTimeout) { becomeHost("Connection to the host lost; hosting your own game", int(VoiceLine::ConnectionLost)); break; }
-        if (now - lastSend_ >= (w_.fuel.active() ? kSendInterval / 2 : kSendInterval)) { lastSend_ = now; sendShipState(); }   // 60 a second on a fuel line
+        if (now - lastSend_ >= (w_.fuel.active() ? kSendInterval / 2 : kSendInterval)) { lastSend_ = now; sendShipState(); flushExchange(now); }   // 60 a second on a fuel line
         break;
     }
     applyInterpolation(now);

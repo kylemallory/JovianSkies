@@ -127,7 +127,19 @@ private:
         int fuelSup = -1;                      // their link's supplier, and what they'd reported taken over it
         double fuelWater = 0;
         int fuelRounds = 0;
+        double fuelO2 = 0;
     };
+    // Ship-to-ship exchange: offers, asks and answers go three times (UDP may drop one; repeats are ignored by origin and
+    // number); the host relays them. What a pilot took from another goes to the giver as running totals, so a lost packet
+    // loses nothing.
+    struct OutDeal { sj::World::DealMsg m; quint32 seq; int sendsLeft; };
+    std::vector<OutDeal> outDeals_;
+    quint32 dealSeq_ = 0;
+    std::set<std::pair<int, quint32>> dealsSeen_;
+    struct DebitBook { double water = 0, o2 = 0; int rounds = 0; sj::Vec3 force; double changed = -1e9; };
+    std::map<std::pair<int, int>, DebitBook> debitBooks_;   // host: (giver, taker) totals taken
+    std::map<int, DebitBook> debitsSeen_;                   // a giver: totals already taken off, by taker
+    void flushExchange(double now);
     struct Ban { QString name; QHostAddress addr; };
     struct OutReport { sj::HitReport h; quint32 seq; int sendsLeft; };
     struct OutShot { sj::ShotEvent e; int sendsLeft; };
@@ -147,7 +159,7 @@ private:
     bool fetchHull(const QString& id, quint64 fp);
     struct PilotState { int id = -1; QString name; sj::Vec3 pos, vel; sj::Quat qPod; };   // pos: pod centre, world
     bool findPilot(const QString& who, PilotState& out) const;   // host: a guest, or ourselves (our name, "me" or 0)
-    void moveSelf(const sj::Vec3& origin, const sj::Vec3& vel);   // true while it's on its way (or arrived)
+    void moveSelf(const sj::Vec3& origin, const sj::Vec3& vel, const sj::Quat* att = nullptr);   // true while it's on its way (or arrived)
     void dropGuest(int guestId);
     void applyInterpolation(double now);
     static bool sample(const Interp& in, double t, Sample& out);

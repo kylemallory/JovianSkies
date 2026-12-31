@@ -168,13 +168,14 @@ int main(int argc, char** argv) {
     QCommandLineOption cmdOpt("cmd", "Run console commands at startup, e.g. \"hangar.open carme; video.preset ultra\".", "commands");
     QCommandLineOption busOpt("bus", "Ship bus socket path (default $XDG_RUNTIME_DIR/jovian-skies/bus.sock), or \"off\".", "path");
     QCommandLineOption noHud("no-hud", "Hide the HUD (screenshots).");
+    QCommandLineOption noInputOpt("no-input", "Take no keyboard or mouse: the window shows, but is driven only by the ship bus (a test wingman).");
     QCommandLineOption winOpt("window", "Window size, e.g. 1920x1080 (screenshots).", "WxH");
     QCommandLineOption orbitPitch("orbit-pitch", "Initial chase-camera pitch in degrees (screenshots).", "deg", "0");
     QCommandLineOption scenarioOpt("scenario", "Fly autopilot test scenarios on screen, then exit with 0 if all passed: "
                                    "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
     parser.addOptions({shot, frames, cockpit, chase, hold, noHelp, headYaw, headPitch, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
-                       assets, localAssets, check, profileSheet, viewSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
+                       assets, localAssets, check, profileSheet, viewSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, noInputOpt, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
     // Local ship folders (roadmap item 1, phase 5d): the user's own folder, then any given on the command line
@@ -329,6 +330,7 @@ int main(int argc, char** argv) {
     }
     opt.bus = parser.value(busOpt);
     opt.hud = !parser.isSet(noHud);
+    opt.noInput = parser.isSet(noInputOpt) || !opt.screenshot.isEmpty();
     if (parser.isSet(winOpt)) { const QStringList wh = parser.value(winOpt).split('x'); if (wh.size() == 2) opt.window = QSize(wh[0].toInt(), wh[1].toInt()); }
     opt.orbitPitchDeg = parser.value(orbitPitch).toDouble();
     opt.epochHours = parser.value(epochOpt).toDouble();
