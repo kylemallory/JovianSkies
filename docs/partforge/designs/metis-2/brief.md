@@ -23,7 +23,7 @@ Worked out by `balance.py`, which gives today's Metis the game's own mass and ba
 | | Balance ahead of the pod, full / dry | Pitch inertia, t m2 | Yaw | Width, without radiators | Open ahead, each side |
 |---|---|---|---|---|---|
 | Today | -0.35 / -0.44 m | 56 | 274 | 10.1 m | 48 deg |
-| **A** spindles, cage straight | +0.06 / -0.11 | 48 | 246 | 10.1 m | 47 |
+| **A** spindles, cage at 10 | +0.06 / -0.11 | 48 | 246 | 10.1 m | 47 |
 | B spindles, cage at 35 | +0.11 / -0.04 | 49 | 298 | 11.6 m | 52 |
 | C drums, cage straight | +0.11 / -0.04 | 40 | 278 | 11.9 m | 55 |
 | C with the cage at 35 | +0.11 / -0.04 | 40 | 336 | 13.4 m | 56 |
@@ -37,7 +37,7 @@ Worked out by `balance.py`, which gives today's Metis the game's own mass and ba
 ## What the numbers say
 
 - **Today's nacelle is 2.1 m across,** so a drum (2.6 m) is only a little fatter, and a spindle (1.7 m) is slimmer.
-- **On today's hull the carriage doesn't fit at 35 degrees.** It runs about 0.8 m into the engine, besides the tanks. Turned straight fore and aft beside a slimmer engine, it fits with no extra width.
+- **On today's hull the carriage doesn't fit at 35 degrees.** It runs about 0.8 m into the engine, besides the tanks. Beside a slimmer engine it fits at 10 degrees with no extra width; at 15 the ship is about 0.4 m wider, at 35 1.5 m.
 - **Today's tanks don't fit round the carriage or the new nozzle.** They need a 0.6 m gap between them (now 0.2) and to be shorter: 1.0 m thick and 2.7 m long holds the same water.
 
 ## Which parts to update first
@@ -60,7 +60,7 @@ Worked out by `balance.py`, which gives today's Metis the game's own mass and ba
 ## Fixed and free
 
 - **Fixed:** the flight session's list: mass and thrust line near today's, nothing inside the ring sweep, pod, guns, radiators and RCS cover kept, the boom on its carriage with its base joints limited to 60 degrees.
-- **Free:** where engines, tanks and boom sit; the arm.
+- **Free:** where engines, tanks and boom sit; what holds them together. The crescent hull isn't a given.
 
 ## Budget
 
@@ -68,10 +68,12 @@ Today 88,482 triangles, of which the pod is 29,260. Aim lower. New arm about 1,2
 
 ## Not checked
 
-The view from the seat, the boom's reach from each place, RCS cover, the radiators' sweep, and flight.
+The view from the seat, RCS cover, the radiators' sweep, and flight.
 
 ## Decision log
 
 | Date | Stage | Decided | Why, and what was rejected |
 |---|---|---|---|
 | 2026-12-31 | 1, overview | shown: five arrangements beside today's | waiting. Recommended: A, tanks first |
+| 2026-12-31 | 1, checked by the flight session | A turns its cage 10 degrees, port facing slightly inboard | With the real boom solver, a straight cage misses today's out point (0, 0.8, 3.5) by 0.11 m; at 10 degrees it reaches. The 60 degree limit is the base bend's; the base swivel must go all the way round. Little retuning expected. The spindle keeps the drum's figures |
+| 2026-12-31 | 1, redrawn | the arrangements show only the parts, without the arms | Kyle: "Can you Step 1 designs not draw the curved crescent hull?" |

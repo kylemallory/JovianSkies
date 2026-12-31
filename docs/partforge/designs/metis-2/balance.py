@@ -71,8 +71,8 @@ def best(core, degs):
 if __name__ == "__main__":
     report("today", today(), [(2.13, 1.75), (4.36, 3.92), (3.75, 3.21)])
     import multiprocessing
-    cases = [("spindle", [0]), ("spindle", [35]), ("drum", [0]), ("drum", [35])]
-    with multiprocessing.Pool(4) as pool: found = pool.starmap(best, cases)
+    cases = [("spindle", [0]), ("spindle", [10]), ("spindle", [15]), ("spindle", [35]), ("drum", [0]), ("drum", [35])]
+    with multiprocessing.Pool(6) as pool: found = pool.starmap(best, cases)
     for (core, degs), b in zip(cases, found):
         if not b: print(f"{core}, cage at {degs[0]}: no layout both balances and clears"); continue
         _, deg, c, p, px, pz, tx, tz, tr = b; r, l = CORES[core][1:3]
