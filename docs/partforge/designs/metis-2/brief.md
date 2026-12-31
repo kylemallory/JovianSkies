@@ -134,3 +134,19 @@ A full turn at eye level from the pod's middle, with the parts cut from their me
 | C3 | 116 | hull's inner tips | 38 | roots of the arms | 154 |
 
 At eye level A3 and C3 are equal. C3's engines are further out of the way, but behind the hull. Left out: the pod's own frame and rings, and anything above or below eye level.
+
+## The chosen ship: A4 (`draw4.py`, `4-chosen/`)
+
+Kyle, 2026-12-31: "take A3 forward with slimmer arm roots", the radiators pulled back "JUST a smidge" from the front thrusters, and the front closed up "utilizing the space that the player can't see into anyway".
+
+- **Arm roots** start further out on the sight ring. The view aft is back to today's 42 degrees, now stopped by the ring itself. Ahead stays 116.
+- **Nose:** one line from the boom's port out to the front thruster, covering the core's front. Nothing new comes into view.
+- **Radiators** 0.15 m further aft, thrusters 0.4 m further forward: 0.35 m between them, where they overlapped.
+- C3 is set aside, E kept as a variant.
+
+## Stage 2: how it works (`draw_works.py`, `2a-world/`, `2b-breakdown/`)
+
+- **Loads, worked out:** thrust 770 kN a side; each pod mount 120 kN full, 180 dry; the arm's root 590 kN m of bending, because the arms are joined only behind the pod. One coilgun shot is 16 kN s, so the gun needs a recoil slide.
+- **Pod mount:** a square frame round the bay replaces the foot. Both arms are then the same part, mirrored.
+- **New: a shield plate** on the spar between core and pod. The tanks shield the pilot only while they are full, and there is a gap between them. Not in the balance yet: a guess of 300 to 800 kg in all.
+- Guesses: root width of 0.45 m as the least, the shield's weight, and how the services cross the pivots.
