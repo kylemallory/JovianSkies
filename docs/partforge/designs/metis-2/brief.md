@@ -112,3 +112,13 @@ The pod goes forward 0.5 to 0.65 m against the hull, and A2's engines go back a 
 - **Guns and radiators:** the lances' middles are at (5.06, -0.42, -0.15) in A2 and (6.04, -0.42, -0.15) in C2. Their muzzles, at z 2.87, are 1.1 m (A2) and 1.4 m (C2) ahead of the sheet's front edge; the barrels' tops are 0.15 m below it.
 - **The pod's mount** may have any foot, as long as the pivot and the outer ring's bearing stay where they are.
 - **Room round the tanks:** the boom's cage runs between the upper and lower right tanks and takes no water. With the tanks' middles at y 0.8 it had 4 cm each side, and C2's core stood 2 cm from the tanks. So the tanks move to y 0.9, and C2's engine out to x 4.3. Measured on the meshes, the least gaps are now: cage to tank 0.14 m; core to tank 0.22 (A2), 0.16 (C2); nozzle to tank 0.87, 0.27; tank to rings 0.15. The arm's frame and the tanks' straps have to fit in those.
+| 2026-12-31 | 1, third round | A3 and C3 (`draw3.py`, `3-third-round/`): life support added, hull curved, inside front edges swept in, C3's drums mostly enclosed | Kyle, by way of the flight session: "we need an allowance for life support systems", "add some slight curves to the hull", "slope-in the inside front edge of the hull ... slight inward sweep", "the drums are TOO exposed in C2" |
+
+## Third round: A3 and C3
+
+- **Life support plant** in the left arm's bay between the tanks, where the right arm has the boom: 0.5 x 0.5 x 1.8 m (0.45 m3), 300 kg. Guesses, not worked out: carbon dioxide, moisture and heat removal, and a cell to split water. It's beside the water it would use and the pod's mount, where air and data cross the gimbal's bearings. It partly balances the boom: the balance point is 0.02 m to the left full, 0.03 m dry (limit 0.05).
+- **On the pod:** the 3-day oxygen reserve the game already has, 2.5 kg, in a bottle about 0.26 m across, so the pilot can breathe if the link is cut.
+- **For Kyle to decide:** whether oxygen comes from the water. A pilot's 0.84 kg a day takes about 0.95 kg of water, next to 7,400 kg aboard. Oxygen would then last as long as the water, and resupplying it would only refill the reserve.
+- **Inside front edges** curl in round the rings and face 10 degrees inboard, square to the boom's cage, so its port is flush. The port hasn't moved: (-2.3, 0, 1.2).
+- **C3's hull** is 2.4 m tall over the drums (C2 2.0). Their fronts and sides are covered; a window above and below shows the top of each, and its feet stand through.
+- Balance full / dry: A3 -0.42 / -0.57 m, C3 -0.28 / -0.36. First thing in view: the hull, at 58 degrees.
