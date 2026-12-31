@@ -29,8 +29,8 @@
 ## Numbers to go by
 
 - The boom stowed: 1.60 m from shoulder to the coupling's face, its petals 48 mm beyond; the shoulder 0.20 m above the mount's floor. The coupling, 0.30 x 0.33 m, is the widest piece. So 0.40 m clear inside, and 1.86 m of travel puts the petals just inside the skin and the sled flush with it when out.
-- Load: the joined couplings pull at 40 kN/m and let go at 0.4 m: 16 kN, or 80 kN m at the shoulder of a 5 m boom. Peaks can be twice that.
-- **Limit when out:** on a flat hull the boom bends 90 degrees each way. Past that the coupling meets the skin.
+- Load: the joined couplings pull at 40 kN/m and let go at 0.4 m: 16 kN, or 80 kN m at the shoulder of a 5 m boom. At twice that it lets go at once (`World.cpp`, where two booms lock; the 3 m in `TetherSpec` is for hoses).
+- **Limit when out:** on a flat hull the boom bends 90 degrees each way. With the base swivel also at 90 each way it covers the whole half-space (the ships' files now have 60). Past that the coupling meets the skin.
 - Assumed: a flexible 56 mm hose bends no tighter than about 0.25 m radius.
 
 ## Inheritance check
@@ -55,3 +55,4 @@ About 100 triangles for the whole assembly. A first count of A is near 100: rail
 | Date | Stage | Decided | Why, and what was rejected |
 |---|---|---|---|
 | 2026-12-31 | 1 and 2, overview and breakdown | shown: four arrangements, and a breakdown of A | waiting for Kyle. Recommended: A, with services that plug in at the port |
+| 2026-12-31 | 1 and 2, checked by the flight session | the frames, a stowed `base_bend` of 0, 1.86 m of travel and plug-in services all suit the boom code | It doesn't fit the Metis as it is (yoke post 0.825 x 1.0 x 1.2 m). That session reports Kyle's view: the carriage is a building block, and hulls change to fit it |
