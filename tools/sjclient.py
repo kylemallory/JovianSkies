@@ -13,6 +13,8 @@ bot or a test flies with exactly the commands and flight computer a player has. 
         f.server_cmd("net.teleport Bravo coupling Alpha 0.6")
         a.wait(lambda: a.state("resupply")["link"] == "linked", 15)
 
+Run it to get a fleet to fly against: tools/sjclient.py [pilot ...] [--port N] starts a server and pilots until Ctrl-C.
+
 Pilot.cmd() runs console commands; Pilot.state(topic) is the newest message of a topic (subscribed on first use);
 Pilot.wait(pred, timeout) polls until pred() is true. Bus.connect() talks to any running game (the one you play, say).
 """
@@ -261,3 +263,37 @@ class Fleet:
             p.stop()
         if not self.keep:
             shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def main():
+    """A fleet to fly against: a dedicated server and headless pilots on this machine, until Ctrl-C."""
+    import argparse
+    import signal
+    p = argparse.ArgumentParser(description="Start a local dedicated server and headless pilots; Ctrl-C stops them.")
+    p.add_argument("pilots", nargs="*", default=["Wing"], help="headless pilots to start (default: Wing)")
+    p.add_argument("--port", type=int, default=47850, help="the server's UDP port (default 47850)")
+    p.add_argument("--binary", default=None, help="the game binary (default build/jovian-skies)")
+    p.add_argument("--drones", action="store_true", help="with drones and waves")
+    a = p.parse_args()
+    f = Fleet(binary=a.binary, port=a.port, keep=True)
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt))
+    try:
+        f.server(drones=a.drones)
+        for name in a.pilots:
+            f.pilot(name, drones=a.drones)
+        print(f"server on 127.0.0.1:{a.port} (not announced on the LAN); pilots: {', '.join(a.pilots) or 'none'}")
+        print(f"join it:   ./build/jovian-skies --connect 127.0.0.1:{a.port}")
+        print(f"buses:     server {f.host.bus_path}" + "".join(f"\n           {x.name} {x.bus_path}" for x in f.pilots))
+        print(f"logs:      {f.dir}")
+        print("Ctrl-C stops them.", flush=True)
+        while all(x.proc.poll() is None for x in f.pilots + [f.host]):
+            time.sleep(1)
+        print("a game exited; stopping the rest")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        f.stop()
+
+
+if __name__ == "__main__":
+    main()
