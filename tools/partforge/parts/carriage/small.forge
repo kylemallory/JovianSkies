@@ -1,0 +1,19 @@
+# The small carriage, made for the fighter's resupply boom: 0.40 m clear inside, 1.86 m of travel. See ../lib/carriage.forge.
+import "../lib/carriage.forge"
+
+part "carriage/small-cage" {
+  name "Carriage cage, small"; category structure; attach "carriage.port"
+  description "A square cage inside the hull, open at a port in the skin. A sled slides along it."
+  spec mass_kg=25 bore_m=0.40 travel_m=1.86
+  triangles 120; solid 1
+  use carriage-cage
+  socket sled type="carriage.sled" at=(0, 0, -1.86m)
+}
+part "carriage/small-sled" {
+  name "Carriage sled, small"; category structure; attach "carriage.sled"
+  description "Slides along the cage and carries what is mounted on it out through the port, which it then fills."
+  spec mass_kg=12
+  triangles 20; solid 1
+  use carriage-sled
+  socket mount type="fuel.probe" at=(0, 0, 0) rot=(90, 0, 0)
+}

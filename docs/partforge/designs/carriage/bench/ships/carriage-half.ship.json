@@ -1,0 +1,246 @@
+{
+ "format": "sj-ship/1",
+ "id": "carriage-half",
+ "name": "Bench: carriage, half way",
+ "class": "",
+ "description": "",
+ "flight": {
+  "control": "station"
+ },
+ "specs": {},
+ "nodes": [
+  {
+   "id": "root"
+  },
+  {
+   "id": "cage",
+   "parent": "root",
+   "part": "carriage/small-cage"
+  },
+  {
+   "id": "sled",
+   "parent": "cage",
+   "part": "carriage/small-sled",
+   "socket": "sled",
+   "joint": {
+    "type": "prismatic",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "channel": "boom.carriage",
+    "scale": 1.86,
+    "min": 0,
+    "max": 1.86
+   }
+  },
+  {
+   "id": "boom_mount",
+   "parent": "sled",
+   "part": "boom/fighter-mount",
+   "socket": "mount"
+  },
+  {
+   "id": "boom_base_fork",
+   "parent": "boom_mount",
+   "part": "boom/fighter-fork",
+   "socket": "pivot",
+   "joint": {
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "channel": "boom.base_swivel",
+    "scale": 1,
+    "min": -90,
+    "max": 90
+   }
+  },
+  {
+   "id": "boom_tube_1",
+   "parent": "boom_base_fork",
+   "part": "boom/fighter-tube-1",
+   "joint": {
+    "type": "revolute",
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "channel": "boom.base_bend",
+    "scale": 1,
+    "min": -90,
+    "max": 90
+   }
+  },
+  {
+   "id": "boom_tube_2",
+   "parent": "boom_tube_1",
+   "part": "boom/fighter-tube-2",
+   "joint": {
+    "type": "prismatic",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "channel": "boom.extension",
+    "scale": 0.85,
+    "min": 0,
+    "max": 0.85
+   }
+  },
+  {
+   "id": "boom_tube_3",
+   "parent": "boom_tube_2",
+   "part": "boom/fighter-tube-3",
+   "joint": {
+    "type": "prismatic",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "channel": "boom.extension",
+    "scale": 0.85,
+    "min": 0,
+    "max": 0.85
+   }
+  },
+  {
+   "id": "boom_tube_4",
+   "parent": "boom_tube_3",
+   "part": "boom/fighter-tube-4",
+   "joint": {
+    "type": "prismatic",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "channel": "boom.extension",
+    "scale": 0.85,
+    "min": 0,
+    "max": 0.85
+   }
+  },
+  {
+   "id": "boom_tube_5",
+   "parent": "boom_tube_4",
+   "part": "boom/fighter-tube-5",
+   "joint": {
+    "type": "prismatic",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "channel": "boom.extension",
+    "scale": 0.85,
+    "min": 0,
+    "max": 0.85
+   }
+  },
+  {
+   "id": "boom_tip_fork",
+   "parent": "boom_tube_5",
+   "part": "boom/tip-fork",
+   "socket": "tip",
+   "joint": {
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "channel": "boom.tip_swivel",
+    "scale": 1,
+    "min": -180,
+    "max": 180
+   }
+  },
+  {
+   "id": "boom_tip_tongue",
+   "parent": "boom_tip_fork",
+   "part": "boom/tip-tongue",
+   "joint": {
+    "type": "revolute",
+    "axis": [
+     1,
+     0,
+     0
+    ],
+    "channel": "boom.tip_bend",
+    "scale": 1,
+    "min": -90,
+    "max": 90
+   }
+  },
+  {
+   "id": "boom_coupling",
+   "parent": "boom_tip_tongue",
+   "part": "boom/fighter-coupling",
+   "socket": "coupling",
+   "joint": {
+    "type": "revolute",
+    "axis": [
+     0,
+     0,
+     1
+    ],
+    "channel": "boom.tip_roll",
+    "scale": 1,
+    "min": -60,
+    "max": 60
+   }
+  }
+ ],
+ "channels": [
+  {
+   "name": "boom.carriage",
+   "min": 0,
+   "max": 1,
+   "default": 0.5
+  },
+  {
+   "name": "boom.base_swivel",
+   "min": -90,
+   "max": 90,
+   "default": 0
+  },
+  {
+   "name": "boom.base_bend",
+   "min": -90,
+   "max": 90,
+   "default": 0
+  },
+  {
+   "name": "boom.extension",
+   "min": 0,
+   "max": 1,
+   "default": 0
+  },
+  {
+   "name": "boom.tip_swivel",
+   "min": -180,
+   "max": 180,
+   "default": 0
+  },
+  {
+   "name": "boom.tip_bend",
+   "min": -90,
+   "max": 90,
+   "default": 0
+  },
+  {
+   "name": "boom.tip_roll",
+   "min": -60,
+   "max": 60,
+   "default": 0
+  }
+ ],
+ "skins": []
+}

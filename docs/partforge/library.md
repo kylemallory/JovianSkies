@@ -115,6 +115,17 @@ Materials: `DriveCoil DrivePlasma`, and `boom.forge`'s.
 
 Materials, one for each service: `FusionCoolant` (orange), `FusionCold` (teal, helium), `FusionWater` (blue), `FusionFuel` (pink), `FusionPower` (yellow), `FusionData` (violet). Also `FusionPlasma FusionStatus FusionLeaf FusionCoil`.
 
+## `carriage.forge`: cages and sleds
+
++Z is the way out, and the port is at z = 0.
+
+| Component | What | Params |
+|---|---|---|
+| `carriage-cage` | the fixed cage: a port frame, four rails, a rear frame | `bore` (0.40m, clear inside), `travel` (1.86m), `sled` (0.12m, its depth), `rail` (36mm) |
+| `carriage-sled` | the block that slides in it | `bore`, `sled` |
+| `carriage-frame` | a square frame round a hole | `w` (half the hole), `rim`, `deep`, `metal` |
+| `square-band` | one band of a square tube | `w0`, `z0` to `w1`, `z1` (half-widths), `metal` |
+
 ## `weapons.forge`: finishes for guns
 
 `bar`: a straight bar along Z. Params: `z0` (0), `z1` (1m), `x`, `y` (0), `w`, `h` (20mm), `chamfer` (0), `metal` (GunDark).

@@ -49,6 +49,7 @@ Copy a small ship file into `<dir>/ships/<id>.ship.json` with only your blocks, 
 - **Hide corners under the pieces that cross them:** a wall with as many sides as it has ribs shows only flat panels, and costs half.
 - **Two ports that join face each other, so one is a mirror image.** Anything off centre (sockets, keys) must be swapped left to right on one
   of them. Check the finished meshes joint by joint with numbers: a colour on the wrong side is easy to miss in a picture.
+- **A ring's or turn's radius is to its corners.** With four sides, multiply a half-width by 1.41421, or the square comes out too small.
 - **Names:** a param can't share a name with a word you use as text (`tip`, `light`, `mark`), and `if()` picks numbers, not materials.
 - **Test launches** use temporary settings folders, or they change the user's own settings. `hangar_shot.sh` does this.
 

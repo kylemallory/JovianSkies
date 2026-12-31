@@ -143,6 +143,30 @@ Blocks for new ships, in `parts/fusion/`. They all join at one plasma port, 0.8 
 - **Leave clear:** the exhaust, the drum's service pack (+Y) and the spindle's front, each facing a hatch. Cores have feet on -Y.
 - **To check the services after a change:** `python3 docs/partforge/designs/fusion-power/4-refined/bench/ports.py`.
 
+### The carriage
+
+`parts/carriage/` stores a mechanism inside the hull and slides it out through a port. The small one is made for the fighter's resupply boom, whose parts are unchanged. Design: `designs/carriage/brief.md`.
+
+| Part | Triangles | Mass | Origin | Joins on by | Socket |
+|---|---|---|---|---|---|
+| `carriage/small-cage` (fixed) | 96 | 25 kg | the middle of the port, flush with the skin, +Z out | `carriage.port` | `sled`, at z = -1.86, where the sled sits when stowed |
+| `carriage/small-sled` (slides) | 12 | 12 kg | the middle of its front face | `carriage.sled` | `mount` (`fuel.probe`), its +Y out of the port |
+
+- **Travel: 1.86 m, along +Z.** Out, the sled fills the port, flush with the skin, and the boom's pivot is 0.20 m outside.
+- **Room in the hull:** 0.52 x 0.52 m, 2.0 m deep. Inside the cage it is 0.40 m square.
+- **Stowed, the boom is straight:** `base_bend` 0, extension 0, tip straight. The coupling's petals end 12 mm inside the skin, and 34 mm clear of the cage.
+- **The carriage goes fully out before the boom moves, and the boom is stowed before it goes back.** The parts can't enforce this.
+- **Limits when out:** `base_bend` 90 each way. On a flat hull the coupling meets the skin past 91. With `base_swivel` also 90 each way, that is everything in front of the port.
+- **Supply lines** plug in at the port when the sled locks. They aren't drawn.
+- **Other sizes:** give `carriage-cage` and `carriage-sled` in `lib/carriage.forge` another `bore`, `travel` and `sled` (its depth), and put the cage's `sled` socket at -travel.
+- **Masses are proposals.** Example ships: `designs/carriage/bench/`; `bench/clear.py` measures the clearances.
+
+```json
+{"id": "boom_cage", "parent": "hull", "part": "carriage/small-cage", "pos": [0, 0, 0]},
+{"id": "boom_sled", "parent": "boom_cage", "part": "carriage/small-sled", "socket": "sled", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.carriage", "scale": 1.86, "min": 0, "max": 1.86}},
+{"id": "boom_mount", "parent": "boom_sled", "part": "boom/fighter-mount", "socket": "mount"}
+```
+
 ### The docking passage
 
 `parts/docking/passage.forge` makes a way through for people between two ships, with a 0.72 m bore. Try it: `sj_partforge preview tools/partforge/parts/examples/docking-passage.forge`.

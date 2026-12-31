@@ -1,0 +1,28 @@
+# The carriage: a square cage fixed inside the hull, and a sled that slides along it to a port in the skin, carrying something out and back.
+# Every size is the same drawing with other numbers: `bore` is the clear width inside, `travel` how far the sled goes, `sled` its depth.
+# +Z is the way out. The cage's origin is the middle of its port, flush with the skin; the sled's is the middle of its front face.
+import "boom.forge"
+
+component square-band {   # one band of a square tube, from half-width w0 at z0 to w1 at z1; listed backwards it faces inward
+  param w0=0.2m z0=0 w1=0.2m z1=0.1m metal=BoomShell
+  use ring sides=4 r0=(w0 * 1.41421) z0=(z0) r1=(w1 * 1.41421) z1=(z1) metal=(metal)      # a ring's radius is to its corners
+}
+component carriage-frame {   # a square frame round the bore, its front at z = 0
+  param w=0.2m rim=50mm deep=60mm metal=BoomShell
+  use square-band w0=(w) z0=0 w1=(w) z1=(-deep) metal=BoomDark
+  use square-band w0=(w) z0=(-deep) w1=(w + rim) z1=(-deep) metal=(metal)
+  use square-band w0=(w + rim) z0=(-deep) w1=(w + rim) z1=0 metal=(metal)
+  use square-band w0=(w + rim) z0=0 w1=(w) z1=0 metal=(metal)
+}
+component carriage-cage {
+  param bore=0.40m travel=1.86m sled=0.12m rail=36mm
+  let w=(bore / 2) long=(travel + sled + 20mm)
+  use carriage-frame w=(w) rim=60mm deep=(sled) metal=HullLight      # the port: the sled locks here, so the load goes into the skin
+  use carriage-frame w=(w) at=(0, 0, 60mm - long)
+  mirror x { mirror y { loft BoomShell name="rail" sides=4 power=20 steps=1 flat=1 up=(0, 1, 0) open=both {
+    key at=(w + rail / 2, w + rail / 2, 40mm - long) size=(rail / 2, rail / 2); key at=(w + rail / 2, w + rail / 2, 40mm - sled) size=(rail / 2, rail / 2) } } }
+}
+component carriage-sled {
+  param bore=0.40m sled=0.12m
+  block BoomTube name="sled" size=(bore - 6mm, bore - 6mm, sled) at=(0, 0, -sled / 2)
+}

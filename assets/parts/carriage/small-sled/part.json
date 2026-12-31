@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "carriage/small-sled",
+  "name": "Carriage sled, small",
+  "category": "structure",
+  "attach": "carriage.sled",
+  "description": "Slides along the cage and carries what is mounted on it out through the port, which it then fills.",
+  "specs": {"mass_kg": 12},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "mount", "type": "fuel.probe", "pos": [0, 0, 0], "rot": [90, 0, 0]}
+  ]
+}
