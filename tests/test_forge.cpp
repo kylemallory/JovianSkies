@@ -258,7 +258,9 @@ static void testParts() {
                 Program p{BuildInputs{}};
                 p.load(src + "/tools/partforge/parts/" + folder + "/" + f);
                 for (const QString& id : p.partIds()) {
-                    const Built b = meshPart(p.build(id));
+                    const PartModel drawn = p.build(id);
+                    const Built b = drawn.solid ? buildPart(p, id) : meshPart(drawn);   // a solid part's budget counts what is left of it
+                    if (drawn.solid) CHECK(b.stats.size() == meshPart(drawn).stats.size() && b.part.fixedTriangles() == drawn.fixedTriangles());   // fits as drawn, not made coarser
                     checkMaterials(b, pal, p.materials());
                     for (const auto& s : b.stats) CHECK(s.open == 0);
                     for (const QString& w : b.part.warnings) { std::printf("FAIL %s: %s\n", qPrintable(id), qPrintable(w)); ++failures; }

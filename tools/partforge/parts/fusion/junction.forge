@@ -1,0 +1,30 @@
+# The junction: joins the plasma of up to three cores into one stream. 2.8 m long, 1.6 m across. The origin is the face of its aft port.
+import "../lib/fusion.forge"
+
+part "fusion/junction" {
+  name "Plasma junction"; category drive; attach "fusion.plasma"
+  description "Steers the plasma of up to three cores into one stream. A port with no core shuts itself."
+  spec mass_kg=900
+  triangles 1000; solid 1
+  group at=(0, 0, 1.40m) {
+    use fusion-port at=(0, 0, 1.40m)
+    use fusion-port at=(0, 0, -1.40m) rot=(0, 180, 0) jaws=0
+    mirror z {
+      use fband s=8 r0=0.866m z0=1.12m r1=0.60m z1=1.30m metal=BoomDark
+      use fband s=8 r0=0.866m z0=0.66m r1=0.866m z1=1.12m
+      use fband s=8 r0=0.866m z0=0.60m r1=0.866m z1=0.66m metal=BoomField
+    }
+    use fband s=8 r0=0.866m z0=-0.60m r1=0.866m z1=0.60m metal=Hull
+    group at=(0, 0.93m, 0) rot=(-90, 0, 0) { use fusion-port depth=0.16m }
+    group at=(0, -0.93m, 0) rot=(90, 0, 0) { use fusion-port depth=0.16m }
+    mirror x { mirror z {      # the steering magnets, at the corners the plasma turns
+      block FusionCoil name=steering size=(0.14m, 0.60m, 0.28m) at=(0.80m, 0, 0.36m)
+      block HullLight name=cover size=(0.18m, 0.40m, 0.34m) at=(0.81m, 0, 0.36m)
+    } }
+    group at=(-0.78m, 0, 0) rot=(0, -90, 0) scale=0.7 { use control-unit }
+    mirror x { mirror y { use fpipe a=(0.66m, 0.62m, -1.16m) b=(0.66m, 0.62m, 1.16m) r=36mm s=4 } }
+  }
+  socket front type="fusion.plasma" at=(0, 0, 2.80m)
+  socket top type="fusion.plasma" at=(0, 0.93m, 1.40m) rot=(-90, 0, 0)
+  socket bottom type="fusion.plasma" at=(0, -0.93m, 1.40m) rot=(90, 0, 0)
+}

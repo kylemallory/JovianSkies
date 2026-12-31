@@ -19,6 +19,7 @@
 | [Into the game](into-the-game.md) | the part is ready to mount on a ship |
 | [Troubleshooting](troubleshooting.md) | you have an error message, or the result looks wrong |
 | [How it works](internals.md) | you are changing the forge itself |
+| [Parts wanted](parts-wanted.md) | you are looking for the next part to make |
 
 ## Quick start
 

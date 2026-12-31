@@ -1,0 +1,35 @@
+{
+ "format": "sj-ship/1",
+ "id": "bench-stack",
+ "name": "Bench: two drums, one nozzle",
+ "class": "",
+ "description": "",
+ "flight": {
+  "control": "station"
+ },
+ "specs": {},
+ "nodes": [
+  {
+   "id": "root"
+  },
+  {
+   "id": "nozzle",
+   "parent": "root",
+   "part": "fusion/nozzle-small"
+  },
+  {
+   "id": "drum_1",
+   "parent": "nozzle",
+   "part": "fusion/drum-core",
+   "socket": "plasma"
+  },
+  {
+   "id": "drum_2",
+   "parent": "drum_1",
+   "part": "fusion/drum-core",
+   "socket": "front"
+  }
+ ],
+ "channels": [],
+ "skins": []
+}

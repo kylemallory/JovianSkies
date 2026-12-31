@@ -1,0 +1,59 @@
+# The small nozzle: 2.4 m across, 1.8 m long. Water sprays into the plasma ahead of the throat; magnets turn the blast into a push.
+# The origin is the face of its port; it opens along -Z. The water pump's inlet is on -X.
+import "../lib/fusion.forge"
+
+component nozzle-ring {   # a field coil, sharp-edged in front: armoured outside, its winding inside, its aft face dark, or lit
+  param r=0.9m z=-1m wide=0.1m long=0.12m s=24 face=BoomField
+  use fband s=(s) r0=(r + wide / 2) z0=(z) r1=(r + wide * 0.3) z1=(z + long)
+  use fband s=(s) r0=(r + wide * 0.3) z0=(z + long) r1=(r - wide / 2) z1=(z) metal=FusionCoil
+  use fband s=(s) r0=(r - wide / 2) z0=(z) r1=(r + wide / 2) z1=(z) metal=(face)
+}
+part "fusion/nozzle-small" {
+  name "Plasma nozzle, small"; category drive; attach "fusion.mount"
+  description "Sprays water into the plasma of any fusion core and shapes the exhaust with magnets. Nothing solid touches it. Feeds from one to three cores."
+  spec mass_kg=650 nozzle=1
+  triangles 1200; solid 1
+  use fusion-port iris=0
+  use fband s=12 r0=0.55m z0=-0.24m r1=0.52m z1=-0.12m metal=BoomDark
+  # The water ring and its sprays
+  turn HullLight name=water-ring sides=16 half=1 open=1 { point 0.76m -0.50m; point 0.76m -0.33m }
+  use fband s=16 r0=0.76m z0=-0.33m r1=0.70m z1=-0.24m metal=FusionWater
+  use fband s=16 r0=0.70m z0=-0.24m r1=0.52m z1=-0.22m
+  # The throat: the strongest magnet
+  use fband s=16 r0=0.45m z0=-0.76m r1=0.81m z1=-0.76m metal=BoomDark
+  use fband s=16 r0=0.81m z0=-0.76m r1=0.81m z1=-0.67m
+  use fband s=16 r0=0.80m z0=-0.67m r1=0.80m z1=-0.59m metal=FusionCoil
+  use fband s=16 r0=0.81m z0=-0.59m r1=0.76m z1=-0.50m
+  use fband s=16 r0=0.45m z0=-0.60m r1=0.45m z1=-0.76m metal=FusionCoil
+  use fband s=16 r0=0 z0=-0.60m r1=0.45m z1=-0.62m metal=FusionPlasma
+  use nozzle-ring r=0.76m z=-1.12m wide=0.12m long=0.13m s=16 face=BoomDark
+  use nozzle-ring r=0.98m z=-1.47m wide=0.11m long=0.11m s=16 face=BoomDark
+  use nozzle-ring r=1.20m z=-1.80m wide=70mm long=90mm
+  repeat 6 as=i { group rot=(0, 0, i * 60) {
+    loft BoomTube name=strut sides=4 power=20 steps=1 up=(1, 0, 0) open=both { key at=(0.72m, 0, -0.60m) size=(80mm, 60mm); key at=(1.235m, 0, -1.76m) size=(34mm, 26mm) }
+    if (i % 2) { use fpipe a=(0.80m, 0, -0.60m) b=(1.27m, 0, -1.72m) r=26mm s=4 }
+  } }
+  # Four thrust mounts, where the whole push goes into the frame
+  repeat 4 as=i { group rot=(0, 0, 45 + i * 90) at=(0, 0, -0.63m) {
+    block HullLight name=shoe size=(0.22m, 0.40m, 0.36m) at=(0.80m, 0, 0)
+    block Hull name=beam size=(0.26m, 0.24m, 0.22m) at=(0.98m, 0, 0)
+    block HullLight name=pad size=(70mm, 0.42m, 0.44m) at=(1.12m, 0, 0)
+  } }
+  # The water pump on -X, the coolant pump on +Y, the cold box on -Y
+  group at=(-0.94m, 0, -0.34m) {
+    turn HullLight name=pump sides=8 flat=1 open=1 { point 0 -0.22m; point 0.20m -0.22m; point 0.20m -50mm }
+    turn FusionWater name=pump-band sides=8 flat=1 open=1 { point 0.20m -50mm; point 0.20m 30mm }
+    turn HullLight name=pump sides=8 flat=1 open=1 { point 0.20m 30mm; point 0.20m 0.14m; point 0.13m 0.19m }
+    turn BoomDark name=motor sides=8 flat=1 open=1 { point 0.13m 0.19m; point 0 0.33m }
+    use fpipe a=(0, 0, -20mm) b=(-0.34m, 0, -20mm) r=75mm s=8 metal=FusionWater
+    turn HullLight name=flange sides=8 half=1 open=1 at=(-0.34m, 0, -20mm) rot=(0, -90, 0) { point 0.12m -50mm; point 0.12m 0; point 0 0 }
+  }
+  group at=(0, 0.88m, -0.36m) {
+    turn Hull name=coolant-pump sides=8 flat=1 half=1 open=1 { point 0 -0.22m; point 0.14m -0.18m; point 0.14m -30mm }
+    turn FusionCoolant name=band sides=8 flat=1 half=1 open=1 { point 0.14m -30mm; point 0.14m 30mm }
+    turn Hull name=coolant-pump sides=8 flat=1 half=1 open=1 { point 0.14m 30mm; point 0.14m 0.18m; point 0 0.22m }
+  }
+  group at=(0, -0.74m, -0.36m) rot=(90, 0, 0) scale=0.85 { use cold-unit }
+  socket plasma type="fusion.plasma" at=(0, 0, 0)
+  socket water type="water.feed" at=(-1.28m, 0, -0.36m) rot=(0, -90, 0)
+}
