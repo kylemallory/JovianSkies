@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "fusion/duct",
+  "name": "Plasma duct",
+  "category": "drive",
+  "attach": "fusion.plasma",
+  "description": "Carries plasma, held off its walls by magnets, so that a core can sit well away from its nozzle. Ducts join end to end.",
+  "specs": {"mass_kg": 350},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "front", "type": "fusion.plasma", "pos": [0, 0, 2.5]}
+  ]
+}
