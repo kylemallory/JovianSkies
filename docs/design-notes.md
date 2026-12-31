@@ -4,6 +4,19 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-31: The resupply boom stows inside the hull, on a carriage (Kyle)
+
+- **Why the boom moves off the tank.** The boom's base is the junction for every ship system it supplies: propellant, water, oxygen, ammunition. All of those live in the hull, not in one tank, so the base belongs in the hull too.
+- **The shoulder sits forward and near the centre** (on the Metis, the right yoke post). That gives the most reach from the front of the ship and the widest range of movement in the hemisphere round the shoulder.
+- **Stowed, the boom is inside the hull and out of sight.** Stowing never swings it through the cockpit or other solid parts, and nothing sticks out to be clipped off or shot away.
+- **The mechanism: a carriage.** The existing boom part is unchanged and mounts on a carriage, a separate part with one straight sliding motion that carries its contents from inside the hull to outside and back. The preferred form is a square tubular cage that houses the retracted boom.
+  - Deploying, the carriage runs out first; only then does the boom move. The boom is never solved, and can't mate, unless the carriage is fully out.
+  - Stowing, the boom returns to its stowed pose first; only then does the carriage retract.
+  - The carriage's position goes over the network with the boom's joints (a protocol bump).
+- **Optional per hull.** Hulls without a carriage keep the boom as it is today.
+- **The carriage is a general part:** several sizes, one action. The boom is its first use; other contents are parked ideas.
+- Rejected on the way: a recessed slot with the hinge aft (the straight boom can't reach ahead of the pod without crossing the gimbal rings), and a hinge on top of the yoke post (still outside the hull, coupling not at the port).
+
 ### 2026-12-31: Resupply items are named, and the mechanism doesn't know what they are (Kyle)
 
 - **Why:** "rounds" implied coilgun rounds, but more weapons with other ammunition are coming. Kyle: be specific now, and keep the resupply mechanism agnostic.
@@ -925,6 +938,8 @@ Ships are built from **parts** (components) declared in data files. At startup e
 - **Remote projectiles are drawn on the same delay as remote ships.** Ships are interpolated 120 ms in the past, so their bolts are drawn 120 ms in the past too and leave the ship you see. Hit testing still uses true positions.
 
 ## Parked ideas
+
+- **Carriages for other contents, such as deployable turrets** (Kyle, 2026-12-31). The same carriage part, in other sizes, could keep a turret inside the hull and raise it to the hull face before it powers on. Each use is its own milestone; the boom comes first.
 
 - **Gamepad and joystick: dialogs without a mouse or keyboard** (Kyle, 2026-12-31). The resupply dialog takes the mouse while the flight keys keep flying the ship. With a gamepad or joystick the same controls fly the ship and would have to work the dialog, so they can't do both at once. Settle it when gamepad support comes: maybe a modifier or a held button that hands the stick to the dialog.
 
