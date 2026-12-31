@@ -231,7 +231,8 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
         const double gap = s.phase == BoomState::Phase::Locked ? 0.0 : s.gap;
         BoomPose want = s.ch;
         const Vec3 n = pt.face.q.rotate({0, 0, 1});
-        boomSolve(b, want, pt.face.p + n * gap, n * -1.0);
+        if (pt.meet && s.phase == BoomState::Phase::Locked) boomSolve(b, want, pt.meetFace.p, pt.meetFace.q.rotate({0, 0, 1}));
+        else boomSolve(b, want, pt.face.p + n * gap, n * -1.0);
         s.rollErr = boomRollError(boomFace(b, want).q, pt.face.q);
         want[kTipRoll] = std::clamp(want[kTipRoll] + s.rollErr, b.lo[kTipRoll], b.hi[kTipRoll]);
         moveToward(b, s.ch, s.vel, want, dt, kBoomFastFactor);

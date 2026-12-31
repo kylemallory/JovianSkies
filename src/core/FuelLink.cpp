@@ -51,7 +51,7 @@ FuelFlow stepFuelLink(FuelLink& l, const TetherSpec& t, const PortState& s, cons
     if (l.hold && l.done) {   // locked and finished: the line still pulls; it flows again only when there's room again
         if (n.room > 1 && n.stock > 1) l.done = false;
         else if (n.roundsRoom > 0 && n.roundsStock > 0) l.done = false;
-        else if (n.o2Room > 0.05) l.done = false;
+        else if (n.o2Room > 0.05 && n.o2Stock > 0.05) l.done = false;
         else return out;
     }
     out.water = std::clamp(std::min({t.rate * dt, n.room, n.stock}), 0.0, 1e30);
@@ -60,9 +60,9 @@ FuelFlow stepFuelLink(FuelLink& l, const TetherSpec& t, const PortState& s, cons
         l.roundT += dt;
         if (l.roundT >= t.roundEvery) { l.roundT -= t.roundEvery; out.rounds = 1; ++l.rounds; }
     } else l.roundT = 0;
-    out.o2 = std::clamp(std::min(t.o2Rate * dt, n.o2Room), 0.0, 1e30);
+    out.o2 = std::clamp(std::min({t.o2Rate * dt, n.o2Room, n.o2Stock}), 0.0, 1e30);
     l.o2 += out.o2;
-    const bool o2Done = n.o2Room - out.o2 <= 1e-9;
+    const bool o2Done = n.o2Room - out.o2 <= 1e-9 || n.o2Stock - out.o2 <= 1e-9;
     const bool waterDone = n.room - out.water <= 1e-6, roundsDone = n.roundsRoom - out.rounds <= 0 || n.roundsStock - out.rounds <= 0;
     const bool dry = n.stock - out.water <= 1e-6;
     if ((waterDone || dry) && roundsDone && o2Done) {

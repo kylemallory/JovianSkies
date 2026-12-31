@@ -76,6 +76,7 @@ struct FuelNeeds {
     int roundsRoom = 0;      // rounds the receiver's magazines can take
     int roundsStock = 0;     // rounds the supplier can give
     double o2Room = 0;       // kg of oxygen the receiver's pod can take
+    double o2Stock = 1e18;   // kg the supplier can give (tankers and the depot: untracked; another pilot: what it offered)
 };
 struct FuelFlow {
     double water = 0;        // kg moved this step

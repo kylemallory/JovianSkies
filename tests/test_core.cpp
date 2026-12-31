@@ -16,6 +16,7 @@
 #include <chrono>
 
 #include <cstdio>
+#include <functional>
 #include <vector>
 #include <string>
 #include <algorithm>
@@ -581,6 +582,86 @@ static void testTankerHoldsAttitude() {
 // is flagged misaligned after kAlignTime, and one it can face isn't.
 // Kyle's case: couplings side by side, about 1 m apart and 1 m across, turned 119 degrees from face to face. Both turn
 // toward a shared axis and come face to face (each only half the way), with no MISALIGNED alert
+// Ship-to-ship exchange: two pilots, each world mirroring the other (a host and a guest, as over the LAN)
+static void mirrorPilot(World& to, const World& from) {
+    RemoteShip* r = to.remote(from.localId);
+    if (!r) { to.remotes.emplace_back(); r = &to.remotes.back(); r->id = from.localId; r->name = "pilot"; }
+    r->spec = from.ship.spec; r->pos = from.ship.bodyOrigin(); r->vel = from.ship.vel; r->q = from.ship.q; r->qPod = from.ship.qPod;
+    r->vis = from.localVisual(1500); r->st.alive = true; r->drone = false; r->faction = from.localFaction; r->at = -1;
+}
+// Their couplings face each other gap metres apart, both booms out
+static void stagePilots(QuietWorld& a, QuietWorld& b, const ShipSpec& spec, double gap) {
+    for (QuietWorld* w : {&a, &b}) {
+        w->ship.setSpec(spec); w->ship.reset(w->ship.pos, w->ship.vel, w->ship.q);
+        w->boom = BoomState{}; w->boom.ch = spec.boom.out; w->boom.extended = true;
+    }
+    a.localId = 1; b.localId = 2; b.authority = false;
+    const Frame out = boomFace(spec.boom, spec.boom.out);
+    const Vec3 face = a.ship.pointWorld(out.p), fwd = a.ship.q.rotate(out.q.rotate({0, 0, 1}));
+    const Quat want = a.ship.q * out.q * Quat::fromAxisAngle({0, 1, 0}, kPi);
+    b.ship.pos = a.ship.pos; b.ship.vel = a.ship.vel;
+    b.ship.q = b.ship.qPod = want * out.q.conj();
+    b.ship.pos = b.ship.pos + (face + fwd * gap) - b.ship.pointWorld(out.p);
+    b.ship.w = {};
+    a.focusId = 2; b.focusId = 1;
+    mirrorPilot(a, b); mirrorPilot(b, a);
+}
+static void stepPilots(QuietWorld& a, QuietWorld& b, double secs, const std::function<bool()>& until = {}) {
+    for (int k = 0; k < int(secs * 240) && !(until && until()); ++k) {
+        a.step(1.0 / 240, holdAttitude(a.ship)); b.step(1.0 / 240, holdAttitude(b.ship));
+        for (const World::DealMsg& m : a.dealOutbox) b.receiveDeal(m);
+        for (const World::DealMsg& m : b.dealOutbox) a.receiveDeal(m);
+        a.dealOutbox.clear(); b.dealOutbox.clear();
+        for (const World::Debit& d : a.debitOutbox) b.receiveDebit(d);   // the host relays what its pilot took
+        a.debitOutbox.clear();
+        mirrorPilot(a, b); mirrorPilot(b, a);
+    }
+}
+static void testShipExchange() {
+    const ShipSpec& spec = testBoomReceiver();
+    QuietWorld a, b;
+    stagePilots(a, b, spec, 0.5);
+    // Both booms meet: they capture and lock with each other, the same coupling as with a tanker
+    stepPilots(a, b, 15, [&] { return a.fuel.state == FuelLink::State::Linked && b.fuel.state == FuelLink::State::Linked; });
+    std::printf("  pilots: phases %d/%d, links %d/%d, partners %d/%d\n", int(a.boom.phase), int(b.boom.phase), int(a.fuel.state),
+                int(b.fuel.state), a.boom.partner, b.boom.partner);
+    CHECK(a.boom.phase == BoomState::Phase::Locked && b.boom.phase == BoomState::Phase::Locked);
+    CHECK(a.boom.partner == 2 && b.boom.partner == 1);
+    // Locked, nothing moves until they agree
+    a.ship.prop = spec.propMax - 1000;
+    const double a0 = a.ship.prop, b0 = b.ship.prop;
+    stepPilots(a, b, 2);
+    CHECK(std::fabs(a.ship.prop - a0) < 1 && std::fabs(b.ship.prop - b0) < 1);   // (holding attitude burns a little)
+    // b offers 300 kg of water; a accepts; a takes it and b is debited by what a took
+    SupplyRequest w{300, 0, 0};
+    CHECK(b.resupplyGive(w) == "offered");
+    stepPilots(a, b, 0.1);
+    CHECK(a.dealIn.valid && a.dealIn.msg.kind == World::DealMsg::Kind::Offer && a.dealIn.msg.from == 2);
+    CHECK(a.resupplyAnswer(true) == "accepted");
+    stepPilots(a, b, 0.05);   // the answer reaches b, and b's offer shows in what a sees
+    stepPilots(a, b, 20, [&] { return a.fuel.done; });
+    std::printf("  b gave 300 kg: a +%.1f kg, b -%.1f kg (done %d, still locked %d)\n", a.ship.prop - a0, b0 - b.ship.prop, int(a.fuel.done),
+                int(a.boom.phase == BoomState::Phase::Locked && b.boom.phase == BoomState::Phase::Locked));
+    CHECK(std::fabs(a.ship.prop - a0 - 300) < 2 && std::fabs(b0 - b.ship.prop - 300) < 2 && a.fuel.done);
+    CHECK(a.boom.phase == BoomState::Phase::Locked && b.boom.phase == BoomState::Phase::Locked);
+    // a asks b for rounds; b refuses: nothing moves
+    const int bRounds0 = b.ship.ammo.empty() ? 0 : b.ship.ammo[0];
+    for (int& m : a.ship.ammo) m = 0;
+    SupplyRequest r{0, 0, 10};
+    CHECK(a.resupplyRequest(r) == "asked");
+    stepPilots(a, b, 0.1);
+    CHECK(b.dealIn.valid && b.dealIn.msg.kind == World::DealMsg::Kind::Ask);
+    CHECK(b.resupplyAnswer(false) == "refused");
+    stepPilots(a, b, 6);
+    CHECK(!a.dealOut.valid && (b.ship.ammo.empty() || b.ship.ammo[0] == bRounds0));
+    int got = 0; for (int m : a.ship.ammo) got += m;
+    CHECK(got == 0);
+    // A tanker takes nothing
+    QuietWorld c;
+    CHECK(stageBoomTanker(c, spec, testBoomTanker(), 0.5, 0, 0) >= 0);
+    CHECK(c.resupplyGive(w) == "tankers and the depot don't take");
+}
+
 static void testBoomSideBySide() {
     const ShipSpec& tank = testBoomTanker();
     const ShipSpec& recv = testBoomReceiver();
@@ -2353,6 +2434,7 @@ int main(int argc, char** argv) {
         {"testBoomAlign", testBoomAlign, Tier::Fast},
         {"testBoomMisaligned", testBoomMisaligned, Tier::Fast},
         {"testBoomSideBySide", testBoomSideBySide, Tier::Fast},
+        {"testShipExchange", testShipExchange, Tier::Fast},
         {"testCouplingTooClose", testCouplingTooClose, Tier::Fast},
         {"testBoomMount", testBoomMount, Tier::Fast},
         {"testSupplierPresents", testSupplierPresents, Tier::Fast},

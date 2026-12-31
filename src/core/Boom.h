@@ -54,6 +54,7 @@ double boomSolve(const BoomSpec& b, BoomPose& ch, const Vec3& p, const Vec3& n, 
 // repeat every 120 degrees): in (-60, 60].
 double boomRollError(const Quat& mine, const Quat& theirs);
 
+inline constexpr double kBoomRate = 40;         // kg/s of water between two pilots' booms (their ports name no rate; a tanker's 40)
 inline constexpr double kCaptureRange = 1.0;    // m between faces: the magnets take hold
 inline constexpr double kCaptureSpeed = 0.5;    // m/s: faster than this and they don't
 inline constexpr double kPullSpeed = 0.25;      // m/s the magnets close the gap
@@ -123,6 +124,10 @@ struct BoomPartner {
     Frame face;
     Vec3 relVel;                 // its face's velocity less ours, m/s
     bool tracking = false;       // its coupling is turned to point at ours (within kTrackRange)
+    // Locked with another pilot's boom: where our face goes (our body frame, +Z toward theirs), on the line between the two
+    // mounts. Both sides work it out from the same geometry, so the two faces meet there rather than chase each other.
+    bool meet = false;
+    Frame meetFace;
 };
 struct BoomEvents { bool captured = false, locked = false, lost = false; };
 
