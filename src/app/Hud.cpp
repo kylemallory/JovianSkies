@@ -2785,6 +2785,10 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         return;
     }
     const Frame me = boomFace(w.ship.spec->boom, w.boom.ch);
+    // The target, as an indicator: the supplier's hull, or none
+    World::SupplierView tv;
+    const bool haveSupplier = z.valid && z.supplier && w.supplierView(w.focusId, tv) && tv.spec;
+    const QString targetName = haveSupplier ? QString::fromStdString(tv.spec->name).toUpper() : QString("NONE");
     if (pt.valid) {
         const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // their face in our face's frame: +Z ahead
         const Vec3 v = me.q.conj().rotate(pt.relVel);
@@ -2859,8 +2863,8 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         } else {
             // Status, as on the systems display: what it is, and its key
             const QString st = mated ? (fl.done ? QString("FULL") : QString("MATED")) : ph == P::Locked ? QString("LOCKED") : ph == P::Capture ? QString("CAPTURING") : QString("OUT");
-            p.setFont(mono(16, true)); p.setPen(mated ? kCy : kWh);
-            p.drawText(hintBox, Qt::AlignLeft | Qt::AlignVCenter, "BOOM [L]: " + st);
+            chip(p, QRectF(x0, 198, cw, 40), "BOOM [L]", st, 0);   // indicators, as on the systems display
+            chip(p, QRectF(x0 + cw + 8, 198, cw, 40), "TARGET [T]", targetName, haveSupplier ? 0 : 1);
         }
         // The key
         const double ky = 262, kx = x0 + 12;
@@ -2872,15 +2876,14 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         p.drawText(QPointF(kx - 6, ky + 30), "MATED: ONE SQUARE");
     } else {
         p.setFont(mono(12)); p.setPen(kLbl);
-        QString msg;
-        p.setFont(mono(16, true)); p.setPen(kWh);
-        p.drawText(QRectF(272, 56, a.width() - 282, 24), Qt::AlignLeft | Qt::AlignVCenter, "BOOM [L]: " + QString(w.boom.extended ? "OUT" : w.boom.phase == P::Recover ? "FREE" : "STOWED"));
-        p.setFont(mono(13, true)); p.setPen(kLbl);
-        if (!z.valid || !z.supplier) msg = "TARGET [T]: NO SUPPLIER";
-        else if (z.range > kPresentRange) msg = "THEIR BOOM: OUT INSIDE 75 m";
-        else msg = QString("THEIR BOOM: %1%").arg(fmt(100 * z.boom, 0));
-        p.drawText(QRectF(272, 90, a.width() - 282, 60), Qt::AlignLeft | Qt::TextWordWrap, msg);
-        if (z.valid && z.supplier) chip(p, QRectF(272, 180, a.width() - 282, 40), "SUPPLIER", fmtDist(z.range) + "  " + fmt(z.relSpeed, 2) + " m/s", 0);
+        const double cw2 = (a.width() - 272 - 10 - 8) / 2;
+        chip(p, QRectF(272, 52, cw2, 40), "BOOM [L]", w.boom.extended ? "OUT" : w.boom.phase == P::Recover ? "FREE" : "STOWED", 0);
+        chip(p, QRectF(272 + cw2 + 8, 52, cw2, 40), "TARGET [T]", targetName, haveSupplier ? 0 : 1);
+        if (haveSupplier) {
+            chip(p, QRectF(272, 98, cw2, 40), "RANGE  / 75 m", fmtDist(z.range), z.range > kPresentRange ? 1 : 0);
+            chip(p, QRectF(272 + cw2 + 8, 98, cw2, 40), "REL", fmt(z.relSpeed, 2) + " m/s", 0);
+            chip(p, QRectF(272, 144, cw2, 40), "THEIR BOOM", z.range > kPresentRange ? QString("STOWED") : fmt(100 * z.boom, 0) + "%", 0);
+        }
     }
 }
 
