@@ -122,3 +122,15 @@ The pod goes forward 0.5 to 0.65 m against the hull, and A2's engines go back a 
 - **Inside front edges** curl in round the rings and face 10 degrees inboard, square to the boom's cage, so its port is flush. The port hasn't moved: (-2.3, 0, 1.2).
 - **C3's hull** is 2.4 m tall over the drums (C2 2.0). Their fronts and sides are covered; a window above and below shows the top of each, and its feet stand through.
 - Balance full / dry: A3 -0.42 / -0.57 m, C3 -0.28 / -0.36. First thing in view: the hull, at 58 degrees.
+
+## The view, measured (`view.py`)
+
+A full turn at eye level from the pod's middle, with the parts cut from their meshes. **This replaces the "first thing in view" and "open aft" figures above:** those measured aft only to the nozzles and missed the arms, which are nearer.
+
+| | Ahead, in all | Stopped by | Aft, in all | Stopped by | Clear altogether |
+|---|---|---|---|---|---|
+| Today | 104 deg | guns | 42 deg | sight ring | 146 of 360 |
+| A3 | 116 | hull's inner tips | 38 | roots of the arms | 154 |
+| C3 | 116 | hull's inner tips | 38 | roots of the arms | 154 |
+
+At eye level A3 and C3 are equal. C3's engines are further out of the way, but behind the hull. Left out: the pod's own frame and rings, and anything above or below eye level.
