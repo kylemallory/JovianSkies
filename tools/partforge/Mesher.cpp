@@ -288,7 +288,9 @@ public:
     }
 
 private:
-    struct Item { double cost, off; int a, b; unsigned sa, sb; Vec3 p; bool operator<(const Item& o) const { return cost > o.cost; } };
+    struct Item { double cost, off; int a, b; unsigned sa, sb; Vec3 p; // Ties (flat faces collapse at no cost) break by vertex, not by the standard library's heap, so every platform builds
+    // the same mesh
+    bool operator<(const Item& o) const { return cost != o.cost ? cost > o.cost : a != o.a ? a > o.a : b > o.b; } };
     const Vec3& at(int v) const { return m_.v[size_t(v)]; }
     static bool has(const std::array<int, 3>& t, int v) { return t[0] == v || t[1] == v || t[2] == v; }
     int across(int face, int a, int b) const { for (int o : faces_[size_t(a)]) if (o != face && !dead_[size_t(o)] && has(m_.f[size_t(o)], b)) return o; return -1; }
@@ -398,8 +400,9 @@ private:
             q_[size_t(it.a)].add(q_[size_t(it.b)]);
             seam_[size_t(it.a)] = aOn || bOn ? 2 : 0;
             ++stamp_[size_t(it.a)]; ++stamp_[size_t(it.b)];
-            std::unordered_set<int> ring;
-            for (int o : fa) for (int v : m_.f[size_t(o)]) if (v != it.a) ring.insert(v);
+            std::vector<int> ring;   // in order, for the same reason
+            for (int o : fa) for (int v : m_.f[size_t(o)]) if (v != it.a) ring.push_back(v);
+            std::sort(ring.begin(), ring.end()); ring.erase(std::unique(ring.begin(), ring.end()), ring.end());
             for (int v : ring) push(it.a, v);
         }
     }
@@ -429,8 +432,13 @@ void shade(const IMesh& m, const Field& f, double creaseDeg, Mesh& out) {
         const Vec3 p[3] = {m.v[size_t(t[0])], m.v[size_t(t[1])], m.v[size_t(t[2])]}, c = (p[0] + p[1] + p[2]) / 3;
         const Vec3 fn = cross(p[1] - p[0], p[2] - p[0]);
         area[i] = norm(fn);
+        // The triangle's middle: a corner sitting on a sharp edge can sample the face beyond it, so one that disagrees with
+        // the middle by more than the crease, where the middle agrees with the flat triangle, takes the middle's
+        const Vec3 gc = normalized(f.gradient(c), normalized(fn));
+        const bool middleFlat = dot(gc, normalized(fn)) >= lim;
         for (size_t k = 0; k < 3; ++k) {
             Vec3 g = normalized(f.gradient(p[k] + (c - p[k]) * 0.12), normalized(fn));
+            if (middleFlat && dot(g, gc) < lim) g = gc;
             if (dot(g, fn) < 0.25 * area[i]) g = normalized(fn);
             n[i][k] = g;
             at[size_t(t[k])].push_back({int(i), int(k)});
