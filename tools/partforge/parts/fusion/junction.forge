@@ -5,7 +5,7 @@ part "fusion/junction" {
   name "Plasma junction"; category drive; attach "fusion.plasma"
   description "Steers the plasma of up to three cores into one stream. A port with no core shuts itself."
   spec mass_kg=900
-  triangles 1000; solid 1
+  triangles 1200; solid 1
   group at=(0, 0, 1.40m) {
     use fusion-port at=(0, 0, 1.40m)
     use fusion-port at=(0, 0, -1.40m) rot=(0, 180, 0) jaws=0

@@ -52,7 +52,7 @@ std::vector<Mesh::Tri> turnSurface(std::vector<P2> v, bool closed, int sides, bo
     return out;
 }
 
-std::vector<Mesh::Tri> loftSurface(const std::vector<Section>& keys, const Vec3& up, int sides, int steps, double cap0, double cap1, bool open0, bool open1, double creaseDeg) {
+std::vector<Mesh::Tri> loftSurface(const std::vector<Section>& keys, const Vec3& up, int sides, int steps, double cap0, double cap1, bool open0, bool open1, double creaseDeg, bool flat) {
     const double last = double(keys.size() - 1);
     struct Ring { double u, along, inset; };   // along: past the point at u, on its tangent; inset: section made smaller
     std::vector<Ring> rings;
@@ -115,6 +115,14 @@ std::vector<Mesh::Tri> loftSurface(const std::vector<Section>& keys, const Vec3&
         const SpinePoint s = spineAt(keys, up, rings[size_t(ring)].u);
         const Vec3 n = end ? s.T : -s.T;
         if ((end ? cap1 : cap0) > 0) for (Vec3& q : end ? below[size_t(ring)] : above[size_t(ring)]) q = n;
+        if (flat) {   // no point in the middle: two triangles fewer
+            const auto& q = P[size_t(ring)];
+            for (int k = 1; k + 1 < sides; ++k) {
+                if (end) out.push_back({{Mesh::Corner{q[0], n}, {q[size_t(k)], n}, {q[size_t(k) + 1], n}}, 0});
+                else out.push_back({{Mesh::Corner{q[0], n}, {q[size_t(k) + 1], n}, {q[size_t(k)], n}}, 0});
+            }
+            return;
+        }
         Vec3 mid;
         for (const Vec3& p : P[size_t(ring)]) mid += p / sides;
         for (int k = 0; k < sides; ++k) {
@@ -124,9 +132,10 @@ std::vector<Mesh::Tri> loftSurface(const std::vector<Section>& keys, const Vec3&
     };
     if (!open0) cap(0, false);
     if (!open1) cap(R - 1, true);
-    for (int i = 0; i + 1 < R; ++i) for (int k = 0; k < sides; ++k) quad(i, k, [&](int r, int a, int b, const Vec3&) {
+    for (int i = 0; i + 1 < R; ++i) for (int k = 0; k < sides; ++k) quad(i, k, [&](int r, int a, int b, const Vec3& face) {
         auto at = [&](int ring, int side, const auto& nr) { return Mesh::Corner{P[size_t(ring)][size_t(side)], nr[size_t(ring)][size_t(side)]}; };
-        const Mesh::Corner A = at(r, a, above), B = at(r, b, above), C = at(r + 1, b, below), D = at(r + 1, a, below);
+        Mesh::Corner A = at(r, a, above), B = at(r, b, above), C = at(r + 1, b, below), D = at(r + 1, a, below);
+        if (flat) A.n = B.n = C.n = D.n = normalized(face);
         out.push_back({{A, B, C}, 0}); out.push_back({{A, C, D}, 0});
     });
     return out;

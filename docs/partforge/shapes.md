@@ -48,6 +48,7 @@ A section carried through its keys along a smooth curve.
 | `up=` | `(0, 0, 1)` | the way the section's front faces |
 | `cap=`, `cap0=`, `cap1=` | 0 | rounds both ends, the first, or the last |
 | `open=` | `none` | `start`, `end` or `both` leaves an end uncapped |
+| `flat=1` | 0 | every side shaded flat, with hard edges between them, as on a beam. Its ends take two triangles fewer |
 | `inside=1`, `crease=` | 0, 70 | as for a turn |
 
 A **key** has `at=` and `size=`. Sizes are *half* widths:
@@ -58,7 +59,7 @@ A **key** has `at=` and `size=`. Sizes are *half* widths:
 
 A key can also have its own `power=`, `corner=` (if the loft has one) and `twist=` in degrees.
 
-A square beam is `sides=4 power=20`.
+A square beam is `sides=4 power=20 flat=1`. Without `flat`, its shading is rounded like a tube's.
 
 `up=` must stand clear of the path. Round sections find another direction by themselves; for others, a path that runs along `up=` is an error.
 

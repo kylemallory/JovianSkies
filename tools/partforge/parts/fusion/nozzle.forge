@@ -30,7 +30,7 @@ part "fusion/nozzle-small" {
   use nozzle-ring r=0.98m z=-1.47m wide=0.11m long=0.11m s=16 face=BoomDark
   use nozzle-ring r=1.20m z=-1.80m wide=70mm long=90mm
   repeat 6 as=i { group rot=(0, 0, i * 60) {
-    loft BoomTube name=strut sides=4 power=20 steps=1 up=(1, 0, 0) open=both { key at=(0.72m, 0, -0.60m) size=(80mm, 60mm); key at=(1.235m, 0, -1.76m) size=(34mm, 26mm) }
+    loft BoomTube name=strut sides=4 power=20 steps=1 flat=1 up=(1, 0, 0) open=both { key at=(0.72m, 0, -0.60m) size=(80mm, 60mm); key at=(1.235m, 0, -1.76m) size=(34mm, 26mm) }
     if (i % 2) { use fpipe a=(0.80m, 0, -0.60m) b=(1.27m, 0, -1.72m) r=26mm s=4 }
   } }
   # Four thrust mounts, where the whole push goes into the frame

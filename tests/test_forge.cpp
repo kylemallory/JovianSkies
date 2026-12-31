@@ -149,6 +149,19 @@ static void testHalves() {
     }
 }
 
+// A flat loft: each corner's normal is its own face's, and its ends have no middle point
+static void testFlatLoft() {
+    const QByteArray body = " sides=4 power=20 steps=1 { key at=(0, 0, 0) size=0.1; key at=(0, 0, 1) size=0.1; key at=(1, 0, 2) size=0.1 } }";
+    const Built round = meshPart(model("part \"t/p\" { loft Hull" + body)), flat = meshPart(model("part \"t/p\" { loft Hull flat=1" + body));
+    CHECK(round.triangles == 24 && flat.triangles == 20);
+    for (const auto& s : flat.stats) CHECK(s.open == 0);
+    const std::vector<float>& d = flat.geo[0].at("Hull").data;
+    for (size_t i = 0; i + 23 < d.size(); i += 24) {
+        const QVector3D a(d[i], d[i + 1], d[i + 2]), b(d[i + 8], d[i + 9], d[i + 10]), c(d[i + 16], d[i + 17], d[i + 18]), n = QVector3D::crossProduct(b - a, c - a).normalized();
+        for (size_t k : {size_t(3), size_t(11), size_t(19)}) CHECK(QVector3D::dotProduct(n, {d[i + k], d[i + k + 1], d[i + k + 2]}) > 0.99f);
+    }
+}
+
 // `solid 1` leaves out what can't be seen from outside, and nothing else
 static void testHidden() {
     const auto count = [](const QByteArray& shapes) { Built b = meshPart(model("part \"t/p\" { " + shapes + " }")); const int all = b.triangles, gone = dropHidden(b); CHECK(b.triangles == all - gone); return gone; };
@@ -278,7 +291,7 @@ int main(int argc, char** argv) {
     QTemporaryDir d; dir = &d;
     const QString only = argc > 1 ? argv[1] : "";
     try {
-        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testHalves(); testHidden(); testDensity(); testFacets(); testScreen(); testJoints(); testExport(); }
+        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testHalves(); testHidden(); testFlatLoft(); testDensity(); testFacets(); testScreen(); testJoints(); testExport(); }
         if (only != "units") testParts();
     } catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++failures; }
     std::printf(failures ? "%d failure(s)\n" : "forge tests OK\n", failures);

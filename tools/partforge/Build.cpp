@@ -490,10 +490,11 @@ private:
             const Vec3 up = a.vec("up", {0, 0, 1});
             const int steps = std::clamp(int(a.num("steps", 2)), 1, 32);
             const double crease = creaseOf(a.num("crease", 70), a.num("facet", out.facet));
+            const bool flat = a.num("flat", 0) != 0;
             const std::vector<Section> keys = sweepKeys(s, a, c, k.frame);
             a.done(true);
             if (keys[0].corner >= 0 && (sides % 4 || sides < 8)) throw Error(s.loc, "with corner=, sides= must be 8, 12, 16...");
-            k.tris = loftSurface(keys, steadyUp(keys, up, s.loc), sides, steps, c0, c1, open == "start" || open == "both", open == "end" || open == "both", crease);
+            k.tris = loftSurface(keys, steadyUp(keys, up, s.loc), sides, steps, c0, c1, open == "start" || open == "both", open == "end" || open == "both", crease, flat);
         }
         if (inside) for (Mesh::Tri& t : k.tris) { std::swap(t.c[1], t.c[2]); for (auto& q : t.c) q.n = -q.n; }
         out.skins.push_back(std::move(k));
