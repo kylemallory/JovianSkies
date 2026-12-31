@@ -4,6 +4,12 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Couplings meet on a shared axis; MISALIGNED only when stuck (Kyle)
+
+- **Closing in through the alignment zone (5 m to 1 m), each coupling turns more and more toward a shared axis halfway between the two facings** (`boomFacingGoal`), rather than at the other's position or face. Each turns only half the difference. Kyle's case (1.1 m apart, 1 m across, 119° off) went MISALIGNED; now the faces come to 1° apart (`testBoomSideBySide`). The pilot closes the remaining offset across.
+- **MISALIGNED counts only the time a coupling is off and not coming round** (closing on its goal by less than 2°/s). One still turning is not stuck.
+- **The BOOM [L] / REMOTE BOOM row is the top row in every state.** Both read EXTENDING n% and STOWING n% while moving.
+
 ### 2026-12-30: Up close the couplings turn face to face; TOO CLOSE only when it is (Kyle)
 
 - **Inside the magnets' range (1 m) each coupling turns more and more to face the other's face**, not toward the other's position (`boomFacingGoal`). Side by side, "toward the other" pointed both at each other's edge, so they never turned to mate. Now a coupling 100° off mates, which it used to refuse. One facing nearly the same way as ours (150°) still can't: MISALIGNED, "BOTH AT LIMITS: COME ROUND".

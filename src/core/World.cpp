@@ -482,7 +482,7 @@ bool World::supplierTarget(Tanker& t, bool linked, Frame& target, double dt) {
     const Vec3 at = atF.p;
     const Vec3 z0 = theirOut.q.rotate({0, 0, 1});
     const double gap = norm(at - theirNow.p);
-    Vec3 z = boomFacingGoal(normalized(at - theirNow.p, z0), atF.q.rotate({0, 0, 1}), gap);
+    Vec3 z = boomFacingGoal(normalized(at - theirNow.p, z0), theirNow.q.rotate({0, 0, 1}), atF.q.rotate({0, 0, 1}), gap);
     const double ang = std::acos(std::clamp(dot(z, z0), -1.0, 1.0));
     if (ang > kTrackLimit * kDeg) {   // as far as it may turn toward it
         const Vec3 axis = normalized(cross(z0, z), {1, 0, 0});

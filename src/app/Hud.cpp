@@ -2790,18 +2790,24 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
     const double dep = boomDeployed(w.ship.spec->boom, w.boom.ch);
     const QString boomState = ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
                             : ph == P::Capture ? QString("CAPTURING") : ph == P::Recover ? QString("BROKEN AWAY")
-                            : w.boom.extended ? (dep < 0.99 && !(pt.valid && norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p) < kTrackRange) ? QString("EXTENDING") : QString("EXTENDED"))
-                                              : (dep > 0.01 ? QString("STOWING") : QString("STOWED"));
+                            : w.boom.extended ? (dep < 0.99 && !(pt.valid && norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p) < kTrackRange) ? "EXTENDING " + fmt(100 * dep, 0) + "%" : QString("EXTENDED"))
+                                              : (dep > 0.01 ? "STOWING " + fmt(100 * dep, 0) + "%" : QString("STOWED"));
     // The supplier's boom, beside ours
+    // Which way theirs is moving, from frame to frame (the view gives only how far out it is)
+    static double lastRemote = 0;
+    static bool remoteIn = false;
+    if (haveSupplier && std::fabs(z.boom - lastRemote) > 1e-4) remoteIn = z.boom < lastRemote;
+    lastRemote = haveSupplier ? z.boom : 0;
     const QString remoteState = !haveSupplier ? QString("—")
                               : ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
                               : ph == P::Capture ? QString("CAPTURING")
-                              : z.boom >= 0.99 ? QString("EXTENDED") : z.boom > 0.01 ? "EXTENDING " + fmt(100 * z.boom, 0) + "%" : QString("STOWED");
+                              : z.boom >= 0.99 ? QString("EXTENDED") : z.boom > 0.01 ? (remoteIn ? "STOWING " : "EXTENDING ") + fmt(100 * z.boom, 0) + "%" : QString("STOWED");
     const double ix0 = 272, icw = (a.width() - ix0 - 10 - 8) / 2;
     auto indicators = [&] {   // one row, the same place in every state of the display
-        chip(p, QRectF(ix0, 198, icw, 40), "BOOM [L]", boomState, ph == P::Recover ? 1 : 0);
-        chip(p, QRectF(ix0 + icw + 8, 198, icw, 40), "REMOTE BOOM", remoteState, 0);
+        chip(p, QRectF(ix0, 52, icw, 40), "BOOM [L]", boomState, ph == P::Recover ? 1 : 0);
+        chip(p, QRectF(ix0 + icw + 8, 52, icw, 40), "REMOTE BOOM", remoteState, 0);
     };
+    indicators();   // first, top row, in every state
     if (pt.valid) {
         const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // their face in our face's frame: +Z ahead
         const Vec3 v = me.q.conj().rotate(pt.relVel);
@@ -2838,27 +2844,26 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         if (mated) {   // the resupply itself
             const Ship& s = w.ship;
             const bool strained = fl.stretch > w.fuelLine.strain;
-            chip(p, QRectF(x0, 52, cw, 40), "FLOW", fl.done ? QString("FULL") : "+" + fmt(w.fuelLine.rate, 0) + " kg/s", 0);
-            chip(p, QRectF(x0 + cw + 8, 52, cw, 40), "TAKEN", fmt(fl.water, 0) + " kg", 0);
-            chip(p, QRectF(x0, 98, cw, 40), "PROP", fmt(100 * s.prop / s.spec->propMax, 0) + "%", 0);
-            chip(p, QRectF(x0 + cw + 8, 98, cw, 40), "ROUNDS / O2", QString::number(fl.rounds) + " / " + fmt(fl.o2, 1), 0);
-            chip(p, QRectF(x0, 144, cw, 40), "TENSION", fmt(fl.tension / 1000, 1) + " kN", strained ? 1 : 0);
-            chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "STRAIN / 0.4", fmt(std::max(0.0, w.boom.strain), 2) + " m", w.boom.strain > 0.25 ? 2 : strained ? 1 : 0);
+            chip(p, QRectF(x0, 106, cw, 40), "FLOW", fl.done ? QString("FULL") : "+" + fmt(w.fuelLine.rate, 0) + " kg/s", 0);
+            chip(p, QRectF(x0 + cw + 8, 106, cw, 40), "TAKEN", fmt(fl.water, 0) + " kg", 0);
+            chip(p, QRectF(x0, 152, cw, 40), "PROP", fmt(100 * s.prop / s.spec->propMax, 0) + "%", 0);
+            chip(p, QRectF(x0 + cw + 8, 152, cw, 40), "ROUNDS / O2", QString::number(fl.rounds) + " / " + fmt(fl.o2, 1), 0);
+            chip(p, QRectF(x0, 198, cw, 40), "TENSION", fmt(fl.tension / 1000, 1) + " kN", strained ? 1 : 0);
+            chip(p, QRectF(x0 + cw + 8, 198, cw, 40), "STRAIN / 0.4", fmt(std::max(0.0, w.boom.strain), 2) + " m", w.boom.strain > 0.25 ? 2 : strained ? 1 : 0);
         } else {
-            chip(p, QRectF(x0, 52, cw, 40), "RANGE  / 1.0 m", dist < 10 ? fmt(dist, 2) + " m" : fmtDist(dist), tooClose ? 2 : dist < kCaptureRange ? 0 : 1);
-            chip(p, QRectF(x0 + cw + 8, 52, cw, 40), "CLOSING / 0.5", fmt(closing, 2) + " m/s", norm(pt.relVel) < kCaptureSpeed ? 0 : 1);
-            chip(p, QRectF(x0, 98, cw, 40), "ACROSS", fmt(lat, 2) + " m", 0);
-            chip(p, QRectF(x0 + cw + 8, 98, cw, 40), "ANGLE  / 25°", fmt(aim, 1) + "°", aim < kCaptureCone ? 0 : 1);
-            chip(p, QRectF(x0, 144, cw, 40), "ROLL", fmt(roll, 1) + "°", 0);
+            chip(p, QRectF(x0, 106, cw, 40), "RANGE  / 1.0 m", dist < 10 ? fmt(dist, 2) + " m" : fmtDist(dist), tooClose ? 2 : dist < kCaptureRange ? 0 : 1);
+            chip(p, QRectF(x0 + cw + 8, 106, cw, 40), "CLOSING / 0.5", fmt(closing, 2) + " m/s", norm(pt.relVel) < kCaptureSpeed ? 0 : 1);
+            chip(p, QRectF(x0, 152, cw, 40), "ACROSS", fmt(lat, 2) + " m", 0);
+            chip(p, QRectF(x0 + cw + 8, 152, cw, 40), "ANGLE  / 25°", fmt(aim, 1) + "°", aim < kCaptureCone ? 0 : 1);
+            chip(p, QRectF(x0, 198, cw, 40), "ROLL", fmt(roll, 1) + "°", 0);
             QString st;
             int sl = 0;
             if (ph == P::Capture) st = "GAP " + fmt(w.boom.gap, 2) + " m";
             else if (ph == P::Locked) st = "LOCKED";
             else if (misaligned) { st = "MISALIGNED"; sl = 2; }
             else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW" : "TURN") : dist < kTrackRange ? "ALIGNING" : "CLOSE IN";
-            chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
+            chip(p, QRectF(x0 + cw + 8, 198, cw, 40), "MAGNETS", st, sl);
         }
-        indicators();
         const QRectF hintBox(x0, 248, a.width() - x0 - 10, 52);   // the alert, in the key's place
         if (tooClose || misaligned) {
             // The alert: TOO CLOSE flashes (critical, with the alarm); MISALIGNED is steady
@@ -2886,10 +2891,9 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
     } else {
         p.setFont(mono(12)); p.setPen(kLbl);
         if (haveSupplier) {
-            chip(p, QRectF(ix0, 52, icw, 40), "RANGE  / 75 m", fmtDist(z.range), z.range > kPresentRange ? 1 : 0);
-            chip(p, QRectF(ix0 + icw + 8, 52, icw, 40), "REL", fmt(z.relSpeed, 2) + " m/s", 0);
+            chip(p, QRectF(ix0, 106, icw, 40), "RANGE  / 75 m", fmtDist(z.range), z.range > kPresentRange ? 1 : 0);
+            chip(p, QRectF(ix0 + icw + 8, 106, icw, 40), "REL", fmt(z.relSpeed, 2) + " m/s", 0);
         }
-        indicators();
     }
 }
 

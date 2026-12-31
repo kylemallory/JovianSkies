@@ -579,6 +579,30 @@ static void testTankerHoldsAttitude() {
 
 // In the alignment zone our coupling turns to face theirs; one placed where ours can't turn (behind it, off to the side)
 // is flagged misaligned after kAlignTime, and one it can face isn't.
+// Kyle's case: couplings side by side, about 1 m apart and 1 m across, turned 119 degrees from face to face. Both turn
+// toward a shared axis and come face to face (each only half the way), with no MISALIGNED alert
+static void testBoomSideBySide() {
+    const ShipSpec& tank = testBoomTanker();
+    const ShipSpec& recv = testBoomReceiver();
+    QuietWorld w;
+    const int i = stageBoomTanker(w, recv, tank, 0.6, 119, 0);
+    CHECK(i >= 0);
+    if (i < 0) return;
+    Controls c = holdAttitude(w.ship);
+    Tanker& t = w.tankers[size_t(i)];
+    const Frame out = boomFace(recv.boom, recv.boom.out);
+    t.ship.pos = t.ship.pos + w.ship.q.rotate(out.q.rotate({1, 0, 0})) * 0.9;
+    double worst = 0; bool flagged = false;
+    for (int k = 0; k < 240 * 10 && w.boom.phase == BoomState::Phase::Free; ++k) {
+        t.ship.vel = w.ship.vel; w.step(1.0 / 240, c);
+        if (k == 0) worst = w.boom.aimErr;
+        flagged |= w.boom.ourMisaligned || w.boom.theirMisaligned;
+    }
+    std::printf("  side by side, 119 deg: faces %.1f deg apart at the start, %.1f now (phase %d, misaligned seen %d)\n", worst, w.boom.aimErr,
+                int(w.boom.phase), int(flagged));
+    CHECK(worst > 90 && (w.boom.aimErr < kCaptureCone || w.boom.phase != BoomState::Phase::Free) && !flagged);
+}
+
 static void testBoomMisaligned() {
     const ShipSpec& tank = testBoomTanker();
     const ShipSpec& recv = testBoomReceiver();
@@ -597,7 +621,13 @@ static void testBoomMisaligned() {
     CHECK(w.boom.ourPoint < 3 && !w.boom.ourMisaligned);
     // Now 4 m to the side and 2 m behind our coupling: ours can't turn that far
     t.ship.pos = t.ship.pos + side * 2.5 - w.ship.q.rotate(out.q.rotate({0, 0, 1})) * 5.0;
-    for (int k = 0; k < 240 * 4; ++k) { t.ship.vel = w.ship.vel; w.step(1.0 / 240, c); }
+    double flaggedAt = -1;
+    for (int k = 0; k < 240 * 10 && flaggedAt < 0; ++k) {
+        t.ship.vel = w.ship.vel; w.step(1.0 / 240, c);
+        if (w.boom.ourMisaligned) flaggedAt = k / 240.0;
+    }
+    // It turns as far as it can (about 80 to 23 degrees off), stops, and only then (kAlignTime later) is flagged
+    std::printf("  flagged %.1f s after the move\n", flaggedAt);
     std::printf("  4 m across, 2 m behind: ours %.1f deg off the line (misaligned %d)\n", w.boom.ourPoint, int(w.boom.ourMisaligned));
     CHECK(w.boom.ourMisaligned);
 }
@@ -2322,6 +2352,7 @@ int main(int argc, char** argv) {
         {"testBoomCapture", testBoomCapture, Tier::Fast},
         {"testBoomAlign", testBoomAlign, Tier::Fast},
         {"testBoomMisaligned", testBoomMisaligned, Tier::Fast},
+        {"testBoomSideBySide", testBoomSideBySide, Tier::Fast},
         {"testCouplingTooClose", testCouplingTooClose, Tier::Fast},
         {"testBoomMount", testBoomMount, Tier::Fast},
         {"testSupplierPresents", testSupplierPresents, Tier::Fast},

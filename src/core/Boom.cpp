@@ -39,9 +39,10 @@ double boomStraightReach(const BoomSpec& b, double ext) {
     return norm(boomFace(b, c).p - boomMount(b));
 }
 
-Vec3 boomFacingGoal(const Vec3& line, const Vec3& otherZ, double dist) {
-    const double f = std::clamp(dist / kCaptureRange, 0.0, 1.0);
-    return normalized(line * f + otherZ * -(1 - f), line);
+Vec3 boomFacingGoal(const Vec3& line, const Vec3& myZ, const Vec3& otherZ, double dist) {
+    const double f = std::clamp((dist - kCaptureRange) / (kTrackRange - kCaptureRange), 0.0, 1.0);
+    const Vec3 axis = normalized(myZ - otherZ, line);   // ours along it, theirs against it
+    return normalized(line * f + axis * (1 - f), line);
 }
 
 BoomPose boomBlend(const BoomSpec& b, double f) {
@@ -195,7 +196,7 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
         if (s.extended && pt.valid && dist < kTrackRange && dist > 0.05) {
             // The alignment zone: our coupling stays where it rests and turns to face theirs (theirs does the same)
             BoomPose want = s.ch;
-            boomSolve(b, want, boomFace(b, b.out).p, boomFacingGoal((pt.face.p - me.p) / dist, pt.face.q.rotate({0, 0, 1}), dist), 6, kTurnInPlace);
+            boomSolve(b, want, boomFace(b, b.out).p, boomFacingGoal((pt.face.p - me.p) / dist, me.q.rotate({0, 0, 1}), pt.face.q.rotate({0, 0, 1}), dist), 6, kTurnInPlace);
             want[kTipRoll] = s.ch[kTipRoll];
             moveToward(b, s.ch, s.vel, want, dt, 1);
         } else moveToward(b, s.ch, s.vel, s.extended ? b.out : b.stowed, dt, 1);
@@ -203,10 +204,13 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
         // Each coupling's facing against the line to the other: off too long and it can't turn that far
         if (s.extended && pt.valid && dist < kTrackRange && dist > 0.05) {
             const Vec3 line = (pt.face.p - me.p) / dist, myZ = me.q.rotate({0, 0, 1}), theirZ = pt.face.q.rotate({0, 0, 1});
-            s.ourPoint = std::acos(std::clamp(dot(myZ, boomFacingGoal(line, theirZ, dist)), -1.0, 1.0)) / kDeg;
-            s.theirPoint = std::acos(std::clamp(dot(theirZ, boomFacingGoal(line * -1.0, myZ, dist)), -1.0, 1.0)) / kDeg;
-            s.ourOff = s.ourPoint > kAlignTolerance ? s.ourOff + dt : 0;
-            s.theirOff = s.theirPoint > kAlignTolerance ? s.theirOff + dt : 0;
+            const double ourWas = s.ourPoint, theirWas = s.theirPoint;
+            s.ourPoint = std::acos(std::clamp(dot(myZ, boomFacingGoal(line, myZ, theirZ, dist)), -1.0, 1.0)) / kDeg;
+            s.theirPoint = std::acos(std::clamp(dot(theirZ, boomFacingGoal(line * -1.0, theirZ, myZ, dist)), -1.0, 1.0)) / kDeg;
+            // Off, and not still coming round: only that counts toward MISALIGNED
+            const bool ourTurning = ourWas - s.ourPoint > kAlignProgress * dt, theirTurning = theirWas - s.theirPoint > kAlignProgress * dt;
+            s.ourOff = s.ourPoint > kAlignTolerance && !ourTurning ? s.ourOff + dt : 0;
+            s.theirOff = s.theirPoint > kAlignTolerance && !theirTurning ? s.theirOff + dt : 0;
         } else s.ourOff = s.theirOff = s.ourPoint = s.theirPoint = 0;
         s.ourMisaligned = s.ourOff > kAlignTime;
         s.theirMisaligned = s.theirOff > kAlignTime;
