@@ -175,6 +175,8 @@ int main(int argc, char** argv) {
     QCommandLineOption noHud("no-hud", "Hide the HUD (screenshots).");
     QCommandLineOption headlessOpt("headless", "Run with no window, GPU or sound: a pilot flown through the ship bus (and commands typed "
                                    "into the terminal). Combine with --connect to join a game.");
+    QCommandLineOption portOpt("port", "First UDP port to host on (default 47801; the next free one is used).", "n");
+    QCommandLineOption noAnnounceOpt("no-announce", "Don't advertise this game on the LAN: players join by address (--connect).");
     QCommandLineOption serverOpt("server", "Run a dedicated server: host a game without flying a ship of your own. Headless; type "
                                  "commands into the terminal (net.pilots, net.teleport, quit).");
     QCommandLineOption noInputOpt("no-input", "Take no keyboard or mouse: the window shows, but is driven only by the ship bus (a test wingman).");
@@ -184,7 +186,7 @@ int main(int argc, char** argv) {
                                    "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
     parser.addOptions({shot, frames, cockpit, chase, hold, noHelp, headYaw, headPitch, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
-                       assets, localAssets, check, profileSheet, viewSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, headlessOpt, serverOpt, noInputOpt, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
+                       assets, localAssets, check, profileSheet, viewSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, headlessOpt, serverOpt, portOpt, noAnnounceOpt, noInputOpt, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
     // Local ship folders (roadmap item 1, phase 5d): the user's own folder, then any given on the command line
@@ -345,6 +347,8 @@ int main(int argc, char** argv) {
     opt.epochHours = parser.value(epochOpt).toDouble();
     if (opt.hangar) { opt.network = false; opt.drones = false; opt.help = false; }
     opt.server = parser.isSet(serverOpt);
+    opt.port = parser.value(portOpt).toInt();
+    opt.announce = !parser.isSet(noAnnounceOpt);
     opt.headless = parser.isSet(headlessOpt) || opt.server;
     if (opt.server) { opt.connect.clear(); opt.autoJoin = false; opt.network = true; }   // it hosts; it never joins another game
     if (opt.headless) opt.noInput = true;

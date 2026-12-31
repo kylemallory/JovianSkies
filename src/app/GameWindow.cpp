@@ -209,6 +209,8 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2),
             if (autopilot_.active()) { autopilot_.disengage(); logAutopilot("teleported"); }
             podTarget_ = world_.ship.qPod;   // staged turned (a coupling test): aim where we now point
         };
+        net_->firstPort = quint16(opt.port);
+        net_->announceOnLan = opt.announce;
         net_->start();
         if (!opt.connect.isEmpty()) {
             const QStringList parts = opt.connect.split(':');
@@ -873,7 +875,8 @@ void GameWindow::updateAlerts(double dt) {
             else if (fl.ended == E::Empty) toast("The tanker is empty");
             const char* why = fl.ended == E::Full ? "full" : fl.ended == E::Empty ? "supplier empty" : fl.ended == E::Broke ? "line broke"
                             : fl.ended == E::Released ? "released" : "lost";
-            qInfo("refuel: ended (%s) after %.0f kg, %d rounds and %.2f kg oxygen; propellant %.0f kg", why, fl.water, fl.rounds, fl.o2, s.prop);
+            qInfo("refuel: ended (%s) after %.0f kg, %d rounds and %.2f kg oxygen; propellant %.0f kg; couplings %.2f m apart, %.0f N", why,
+                  fl.water, fl.rounds, fl.o2, s.prop, fl.stretch, fl.tension);
             if (world_.givenWater > 0 || world_.givenRounds > 0 || world_.givenO2 > 0)
                 qInfo("exchange: gave %d %.0f kg water, %d rounds, %.2f kg oxygen; propellant %.0f kg", world_.giveTo, world_.givenWater,
                       world_.givenRounds, world_.givenO2, s.prop);

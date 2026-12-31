@@ -191,6 +191,15 @@ if(SJ_BUILD_APP)
       target_compile_options(${t} PRIVATE -Wall -Wextra)
     endforeach()
   endif()
+  # Network: a dedicated server and headless pilots on this machine, flown through their buses (tests/net, tools/sjclient.py).
+  # About a minute; part of plain ctest on Linux (UNIX sockets, Python 3), not of `-L fast`.
+  if(UNIX AND NOT APPLE)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_FOUND)
+      add_test(NAME net COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/net/test_net.py --binary $<TARGET_FILE:jovian-skies>)
+      set_tests_properties(net PROPERTIES LABELS "net;commit" TIMEOUT 600)
+    endif()
+  endif()
   # Packaging per platform: Linux AppImage (tools/make_appimage.sh), Windows installer and macOS .dmg
   # (.github/workflows/release.yml).
   if(WIN32)

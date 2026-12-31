@@ -66,6 +66,7 @@ inline constexpr double kRecoverTime = 3.0;     // ...for this long, and a free 
 inline constexpr double kBoomTurnRate = 30;     // deg/s, free
 inline constexpr double kBoomExtendRate = 0.25; // per s, free (0..1)
 inline constexpr double kBoomFastFactor = 2;    // reaching for a coupling, the joints may move this much faster
+inline constexpr double kMeetStep = 0.15;        // m: locked with another pilot, how far ahead of their face ours aims on the way to the meeting point
 inline constexpr double kBoomRampTime = 0.5;    // s from still to full rate (and back): no joint starts or stops at once
 inline constexpr double kBoomFaceSpeed = 1.5;   // m/s the coupling may move from any one joint (free; times kBoomFastFactor reaching):
                                                 // a long pole's base turns slowly, the short tip joints quickly

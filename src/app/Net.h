@@ -49,6 +49,8 @@ public:
 
     NetSession(sj::World& world, const QString& name, bool autoJoin, QObject* parent = nullptr);
     ~NetSession() override;   // tells the other side we are leaving
+    quint16 firstPort = 0;       // the UDP port to try first (0: 47801); set before start()
+    bool announceOnLan = true;   // advertise the game on the LAN (off: join only by address, e.g. a test server)
     void start();
     void update(double now, double convergeRange);
     void join(const QHostAddress& addr, quint16 port);

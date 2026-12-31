@@ -47,7 +47,16 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes, on 
 ./build/jovian-skies --check-assets    # validate assets/ (add --assets assets to read from disk)
 ./build/jovian-skies --local-assets local-assets   # lay a local ship folder over the built-in ships (docs/ship-parts.md)
 ./build/jovian-skies --profile-sheet ships.png     # every ship to scale on one contact sheet (--px-per-m, default 100 = 1 px/cm)
+./build/jovian-skies --server [--port N]           # a dedicated server in a terminal: no display, no ship of its own; console on stdin
+./build/jovian-skies --headless --connect host:port   # a pilot with no window, flown through its bus (--bus <socket>)
+tests/net/test_net.py [test ...]                   # network tests: a server and headless pilots on this machine (ctest "net")
 ```
+
+- **Headless and the client SDK:**
+  - `--headless` and `--server` use Qt's offscreen platform: no window, GPU or sound. The console reads stdin; toasts go to the log.
+  - `--no-announce` keeps a game off the LAN list; `--port N` picks its UDP port. Test fleets use both, so a game someone is playing never joins them.
+  - `tools/sjclient.py` (Python 3, standard library) is the SDK for bots, agents and tests. `Fleet` starts a server and pilots with temporary settings; `Pilot.cmd()` runs console commands; `Pilot.state(topic)` reads bus topics (`resupply`, `ship.state`, `radar.contacts`...).
+  - `SJ_DEBUG_INTERP=1` logs each remote pilot's interpolated position and each snapshot sample a guest receives.
 
 - **Screenshots for checking visuals:**
   - `--screenshot out.png --frames N` renders at a fixed 60 Hz and exits. It starts in the cockpit (the default view); add `--chase` for the chase view. Combine it with `--hold W`, `--orbit-yaw`, `--offline` and `--no-drones`.
@@ -105,7 +114,7 @@ ctest --test-dir build -C flight -L flight   # the autopilot trips (minutes, on 
   - **Flight tests are scenarios** (`src/core/Scenarios.cpp`): a start, an end and a verdict. With a display they fly in the game, on screen, so people can watch; never run them hidden when someone could be watching. Headless (`SJ_HEADLESS=1`, or no display) is for servers.
 - **Multiplayer:**
   - Games refuse to join a different build (git describe).
-  - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ12`).
+  - Changing the wire format means bumping the protocol magic in `src/app/Net.cpp` (currently `SJ14`).
 - **Logging:** log lines are timestamped. Gameplay events worth analysing after a playtest go to the log (waves, kills, ejects and their reasons, propellant, hit-confirmation integrity).
 - **Copy:** user-facing text (HUD, toasts, voice, docs) is plain and short.
 - **Git:**

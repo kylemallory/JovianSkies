@@ -63,6 +63,7 @@ void GameWindow::startBus() {
         const Vec3 rel = world_.relativeVelocity(ref_);
         return QJsonObject{
             {"alive", world_.self.alive}, {"time", world_.time},
+            {"id", world_.localId}, {"name", QString::fromStdString(world_.localName)}, {"origin_m", arr3(s.bodyOrigin())},
             {"pos_m", arr3(s.pos)}, {"vel_ms", arr3(s.vel)}, {"altitude_m", round3(norm(s.pos) - env::kRIo)}, {"speed_ms", round3(norm(s.vel))},
             {"ref", cmd_.var("view.ref")->get()}, {"rel_vel_ms", arr3(rel)}, {"rel_speed_ms", round3(norm(rel))},
             {"aim", arr3(s.podForward())}, {"aim_up", arr3(s.qPod.rotate({0, 1, 0}))}, {"body_forward", arr3(s.bodyForward())},
@@ -100,6 +101,43 @@ void GameWindow::startBus() {
             });
         }
         return QJsonObject{{"range_m", 30000}, {"contacts", list}};
+    }});
+    bus_->addTopic({"resupply", "The resupply boom, the link, what has moved, and offers and asks with other pilots.", 5, 30, [this] {
+        const auto items = [](const SupplyRequest& q) {   // -1: all of it
+            return QJsonObject{{"water_kg", q.water}, {"oxygen_kg", q.o2}, {"rounds", q.rounds}};
+        };
+        const auto deal = [&](const World::PendingDeal& d) -> QJsonValue {
+            if (!d.valid) return QJsonValue();
+            static const char* kinds[] = {"offer", "ask", "ack", "nak", "cancel"};
+            return QJsonObject{{"kind", kinds[int(d.msg.kind)]}, {"from", d.msg.from}, {"to", d.msg.to}, {"items", items(d.msg.items)},
+                               {"expires_in_s", round3(d.expires - world_.time)}};
+        };
+        static const char* phases[] = {"free", "capture", "locked", "recover"};
+        static const char* states[] = {"idle", "linking", "linked", "broken"};
+        static const char* ends[] = {"none", "full", "empty", "released", "broke", "lost"};
+        const BoomState& b = world_.boom;
+        const FuelLink& f = world_.fuel;
+        QJsonValue partnerFace;   // the partner's coupling face as we see it (world): what our link measures against
+        {
+            const int pid = f.active() ? f.supplier : b.partner;
+            World::SupplierView v;
+            if (pid >= 0 && world_.supplierView(pid, v) && v.spec && v.spec->boom.present()) partnerFace = arr3(v.portPos(v.spec->boom.port));
+        }
+        QJsonObject o{
+            {"partner_face_m", partnerFace},
+            {"face_m", world_.hasBoom() ? QJsonValue(arr3(world_.ship.pointWorld(boomFace(world_.ship.spec->boom, b.ch).p))) : QJsonValue()},
+            {"face_dir", world_.hasBoom() ? QJsonValue(arr3(world_.ship.q.rotate(boomFace(world_.ship.spec->boom, b.ch).q.rotate({0, 0, 1})))) : QJsonValue()},
+            {"has_boom", world_.hasBoom()}, {"boom_extended", b.extended}, {"boom_phase", phases[int(b.phase)]}, {"boom_partner", b.partner},
+            {"boom_strain_m", round3(b.strain)}, {"too_close", world_.couplingTooClose()},
+            {"misaligned", b.ourMisaligned}, {"partner_misaligned", b.theirMisaligned},
+            {"link", states[int(f.state)]}, {"supplier", f.supplier}, {"stretch_m", round3(f.stretch)}, {"tension_n", round3(f.tension)}, {"last_end", ends[int(f.ended)]}, {"done", f.done},
+            {"water_kg", round3(f.water)}, {"rounds", f.rounds}, {"oxygen_kg", round3(f.o2)},
+            {"want", items(world_.fuelWant)},
+            {"deal_in", deal(world_.dealIn)}, {"deal_out", deal(world_.dealOut)},
+            {"give_to", world_.giveTo}, {"give", items(world_.giveDeal)},
+            {"given", QJsonObject{{"water_kg", round3(world_.givenWater)}, {"oxygen_kg", round3(world_.givenO2)}, {"rounds", world_.givenRounds}}},
+        };
+        return o;
     }});
     bus_->addTopic({"nav", "Orbit around Io, the Sun and Jupiter, the drone zone and wave.", 1, 10, [this] {
         const Ship& s = world_.ship;

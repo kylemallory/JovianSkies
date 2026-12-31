@@ -20,6 +20,8 @@ mkdir -p dist
 VERSION="$(git describe --always --dirty 2>/dev/null || echo dev)"
 export VERSION LINUXDEPLOY_OUTPUT_VERSION="$VERSION"
 export APPIMAGE_EXTRACT_AND_RUN=1
+# The offscreen platform as well as X11: --server and --headless run with no display (a home server, a terminal)
+export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so${EXTRA_PLATFORM_PLUGINS:+;$EXTRA_PLATFORM_PLUGINS}"
 cd dist
 "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir ../build-release/AppDir \
     --desktop-file ../packaging/jovian-skies.desktop --icon-file ../packaging/jovian-skies.png \

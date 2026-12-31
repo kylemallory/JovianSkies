@@ -24,7 +24,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3133;   // "SJ13": ship-to-ship exchange; SJ12 resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
+constexpr quint32 kMagic = 0x534A3134;   // "SJ14": teleports carry their time; SJ13 ship-to-ship exchange; SJ12 resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are interpolated a measured delay (Interp::target) behind the shared (host-synchronised) game clock, using the
@@ -141,7 +141,8 @@ NetSession::~NetSession() {
 }
 
 void NetSession::start() {
-    for (quint16 p = kGamePortBase; p < kGamePortBase + 20; ++p)
+    const quint16 base = firstPort ? firstPort : kGamePortBase;
+    for (quint16 p = base; p < base + 20; ++p)
         if (game_.bind(QHostAddress::AnyIPv4, p)) { port_ = p; break; }
     disco_.bind(QHostAddress::AnyIPv4, kDiscoveryPort, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
     if (!port_) { notices_.push_back({"Network unavailable: no free UDP port", -1}); return; }
@@ -374,7 +375,7 @@ bool NetSession::findPilot(const QString& who, PilotState& out) const {
     for (const auto& [gid, g] : guests_) {
         if (!((num && gid == n) || g.name.compare(who, Qt::CaseInsensitive) == 0)) continue;
         for (const RemoteShip& r : w_.remotes)
-            if (r.id == gid) { out = {gid, g.name, r.pos, r.vel, r.qPod}; return true; }
+            if (r.id == gid) { out = {gid, g.name, r.at >= 0 ? r.pos + r.vel * (w_.time - r.at) : r.pos, r.vel, r.qPod}; return true; }   // now, not last frame
     }
     return false;
 }
@@ -435,7 +436,7 @@ QString NetSession::teleport(const QString& who, const QStringList& where) {
             if (o.id != w_.localId) {
                 const RemoteShip* ro = w_.remote(o.id);
                 if (!ro || !ro->spec) return "that pilot's ship isn't known yet";
-                ms = ro->spec; mPos = ro->pos; mVel = ro->vel; mQ = ro->q;
+                ms = ro->spec; mPos = ro->at >= 0 ? ro->pos + ro->vel * (w_.time - ro->at) : ro->pos; mVel = ro->vel; mQ = ro->q;
             }
             arg = 2;
         }
@@ -472,6 +473,7 @@ QString NetSession::teleport(const QString& who, const QStringList& where) {
         QDataStream o(&d, QIODevice::Append); prepare(o);
         writeAbs(o, pos);
         writeVec(o, vel);
+        writeTime(o, w_.time);   // the moment pos is for: the guest carries it to its own clock (a frame late is 13 m in orbit)
         o << turned;
         if (turned) writeQuat(o, att);
         for (int k = 0; k < 3; ++k) send(d, g.addr, g.port);   // the guest ignores repeats (same place)
@@ -983,12 +985,14 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
     }
     case Teleport: {   // host -> guest: you have been moved
         if (role_ != Role::Guest || from != hostAddr_) return;
-        const Vec3 pos = readAbs(s);
+        Vec3 pos = readAbs(s);
         const Vec3 vel = readVec(s);
+        const double at = readTime(s);
         bool turned = false; Quat att;
         s >> turned;
         if (turned) att = readQuat(s);
         if (s.status() != QDataStream::Ok) return;
+        if (std::fabs(w_.time - at) < 5) pos += vel * (w_.time - at);   // where that spot has got to by now
         if (norm(w_.ship.bodyOrigin() - pos) < 0.05 && norm(w_.ship.vel - vel) < 0.01) return;   // a repeat
         moveSelf(pos, vel, turned ? &att : nullptr);
         notices_.push_back({QString("The host moved you (altitude %1 km)").arg((norm(pos) - env::kRIo) / 1000, 0, 'f', 0), -1});
@@ -1279,7 +1283,7 @@ void NetSession::update(double now, double convergeRange) {
     }
     switch (role_) {
     case Role::Host:
-        if (now - lastAnnounce_ >= kAnnounceInterval) { lastAnnounce_ = now; announce(); }
+        if (announceOnLan && now - lastAnnounce_ >= kAnnounceInterval) { lastAnnounce_ = now; announce(); }
         for (auto it = guests_.begin(); it != guests_.end();) {
             if (now - it->second.lastHeard > kTimeout) {
                 notices_.push_back({QString("%1 lost connection").arg(it->second.name), int(VoiceLine::PilotLeft)});

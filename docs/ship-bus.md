@@ -70,7 +70,9 @@ Units: metres, seconds, m/s.
 | Field | |
 |---|---|
 | `alive`, `time` | |
-| `pos_m`, `vel_ms` | world position and velocity |
+| `id`, `name` | your pilot id in the game (the host is 0) and name |
+| `pos_m`, `vel_ms` | world position (centre of mass) and velocity |
+| `origin_m` | the hull's origin, world: what `radar.contacts` ranges are measured between |
 | `altitude_m`, `speed_ms` | above Io's mean radius |
 | `ref`, `rel_vel_ms`, `rel_speed_ms` | velocity relative to the reference frame (`target`, `orbit` or `io`) |
 | `aim`, `aim_up` | unit vectors (world): where the pod points, and its up |
@@ -88,6 +90,12 @@ Units: metres, seconds, m/s.
 `range_m` (30000), and `contacts`: every live ship within range.
 - **Identity:** `id`, `name`, `ship` (hull id), `faction` (`io`, `europa`, `ganymede`, `callisto` or `drones`), `drone`, `hostile`, `hull`, `focused` (your current target).
 - **Geometry:** `range_m`, `closing_ms` (positive means approaching), `bearing_deg` (positive is right of your aim) and `elevation_deg` (positive is above it), and `rel_pos_m` and `rel_vel_ms` in the world frame.
+
+### `resupply` (sampled, 5 Hz, max 30)
+
+- **Boom:** `face_m` and `face_dir` (where the coupling's face is and which way it points, world; null without a boom), `partner_face_m` (the partner's coupling face as this game sees it; null with no partner), `has_boom`, `boom_extended`, `boom_phase` (`free`, `capture`, `locked` or `recover`), `boom_partner` (the ship id it is coupled with, -1 none), `boom_strain_m`, `too_close`, `misaligned` and `partner_misaligned`.
+- **Link:** `link` (`idle`, `linking`, `linked` or `broken`), `supplier` (id), `stretch_m` and `tension_n` (how far the couplings are pulled apart, and the pull: past 0.4 m for half a second, or 0.8 m at once, the magnets let go), `last_end` (why the last link ended: `none`, `full`, `empty`, `released`, `broke` or `lost`), `done` (coupled, and nothing more to move), and what has moved over it: `water_kg`, `rounds`, `oxygen_kg`. `want`: what you asked for (`water_kg`, `oxygen_kg`, `rounds`; -1 means everything).
+- **Exchange with another pilot:** `deal_in` (an offer or ask waiting for your answer) and `deal_out` (yours, waiting for theirs), each null or `kind` (`offer` or `ask`), `from`, `to`, `items` and `expires_in_s`. `give_to` (the pilot you've agreed to give to, -1 none), `give` (what), and `given` (what they've taken so far).
 
 ### `nav` (sampled, 1 Hz, max 10)
 

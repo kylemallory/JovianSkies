@@ -16,6 +16,7 @@
 #include <chrono>
 
 #include <cstdio>
+#include <deque>
 #include <functional>
 #include <vector>
 #include <string>
@@ -617,6 +618,67 @@ static void stepPilots(QuietWorld& a, QuietWorld& b, double secs, const std::fun
         mirrorPilot(a, b); mirrorPilot(b, a);
     }
 }
+// Over a network each pilot sees the other's boom a moment late. Just after the lock both booms swing to their meeting
+// point, and the partner's face as reported lags its real one: that mustn't read as the couplings being pulled apart.
+// Ships that really drift beyond both booms' reach still break the link.
+static void testShipExchangeLag() {
+    const double kTiltDeg = std::getenv("SJ_TILT") ? std::atof(std::getenv("SJ_TILT")) : 20;
+    const ShipSpec& spec = testBoomReceiver();
+    QuietWorld a, b;
+    stagePilots(a, b, spec, 0.5);
+    {   // b rolled 55 degrees about the coupling axis (the live test captured that far off): the couplings turn to match
+        const Frame out = boomFace(spec.boom, spec.boom.out);
+        const Vec3 face = a.ship.pointWorld(out.p), axis = a.ship.q.rotate(out.q.rotate({0, 0, 1}));
+        // and tilted off the line between the mounts (as ships come together in practice): the faces join away from where
+        // the booms meet, and both must travel there together
+        const Vec3 side = normalized(cross(axis, std::fabs(axis.y) < 0.9 ? Vec3{0, 1, 0} : Vec3{1, 0, 0}));
+        const Quat turn = Quat::fromAxisAngle(side, kTiltDeg * kDeg) * Quat::fromAxisAngle(axis, 55 * kDeg);
+        b.ship.pos = face + turn.rotate(b.ship.pos - face);
+        b.ship.q = b.ship.qPod = (turn * b.ship.q).normalized();
+        mirrorPilot(a, b); mirrorPilot(b, a);
+    }
+    std::deque<ShipVisual> lagA, lagB;   // what each published, 0.6 s ago (longer than the half second a lock waits for the other)
+    const size_t lag = 144;
+    auto step = [&](double secs, const std::function<bool()>& until) {
+        for (int k = 0; k < int(secs * 240) && !(until && until()); ++k) {
+            a.step(1.0 / 240, holdAttitude(a.ship)); b.step(1.0 / 240, holdAttitude(b.ship));
+            mirrorPilot(a, b); mirrorPilot(b, a);
+            lagA.push_back(a.localVisual(1500)); lagB.push_back(b.localVisual(1500));
+            if (lagA.size() > lag) { lagA.pop_front(); lagB.pop_front(); }
+            a.remote(2)->vis = lagB.front(); b.remote(1)->vis = lagA.front();   // the boom pose and phase, late
+        }
+    };
+    step(15, [&] { return a.fuel.state == FuelLink::State::Linked && b.fuel.state == FuelLink::State::Linked; });
+    CHECK(a.fuel.state == FuelLink::State::Linked && b.fuel.state == FuelLink::State::Linked);
+    double worst = 0;
+    for (int k = 0; k < 20; ++k) {   // 10 s
+        step(0.5, [&] { worst = std::max(worst, std::max(a.fuel.stretch, b.fuel.stretch)); return false; });
+        if (std::getenv("SJ_TEST_VERBOSE")) {
+            const BoomPartner pa = a.boomPartner();
+            std::printf("    t+%.1f s: stretch %.3f m, face %.3f m from the meeting point\n", 0.5 * (k + 1), a.fuel.stretch,
+                        pa.meet ? norm(a.ship.pointWorld(boomFace(spec.boom, a.boom.ch).p) - a.ship.pointWorld(pa.meetFace.p)) : -1.0);
+        }
+    }
+    std::printf("  late by 0.6 s: links %d/%d after 10 s locked, worst stretch %.2f m\n", int(a.fuel.state), int(b.fuel.state), worst);
+    CHECK(a.fuel.state == FuelLink::State::Linked && b.fuel.state == FuelLink::State::Linked);
+    {   // and they got there: both faces at the meeting point between the mounts
+        const BoomPartner pa = a.boomPartner();
+        const double off = pa.meet ? norm(a.ship.pointWorld(boomFace(spec.boom, a.boom.ch).p) - a.ship.pointWorld(pa.meetFace.p)) : 1e9;
+        std::printf("  face %.3f m from the meeting point\n", off);
+        CHECK(off < 0.05);
+    }
+    // Pulled apart at 8 m/s (more than the line can stop within the booms' reach): the link breaks
+    b.ship.vel = b.ship.vel + normalized(b.ship.pos - a.ship.pos) * 8.0;
+    for (int sec = 0; sec < 30 && a.fuel.state == FuelLink::State::Linked; ++sec) {
+        step(1, [&] { return a.fuel.state != FuelLink::State::Linked; });
+        if (std::getenv("SJ_TEST_VERBOSE"))
+            std::printf("    t+%d s: mounts %.2f m apart, stretch a %.2f b %.2f, phases %d/%d, tension %.0f N\n", sec + 1,
+                        norm(b.ship.pos - a.ship.pos), a.fuel.stretch, b.fuel.stretch, int(a.boom.phase), int(b.boom.phase), a.fuel.tension);
+    }
+    std::printf("  drifting apart: link %d, ended %d, mounts %.1f m apart\n", int(a.fuel.state), int(a.fuel.ended), norm(b.ship.pos - a.ship.pos));
+    CHECK(a.fuel.state != FuelLink::State::Linked && a.fuel.ended == FuelLink::End::Broke);
+}
+
 // A dedicated server's world flies no ship of its own: it never spawns, the waves wait for a pilot, and then come to them
 static void testSpectatorHost() {
     World w;
@@ -679,6 +741,11 @@ static void testShipExchange() {
     CHECK(!a.dealOut.valid && (b.ship.ammo.empty() || b.ship.ammo[0] == bRounds0));
     int got = 0; for (int m : a.ship.ammo) got += m;
     CHECK(got == 0);
+    // One pilot stows its boom: the other sees it let go (released, not lost)
+    CHECK(b.resupplyRetract() == "released");
+    stepPilots(a, b, 1.5);
+    std::printf("  partner stowed: link %d, ended %d\n", int(a.fuel.state), int(a.fuel.ended));
+    CHECK(!a.fuel.active() && a.fuel.ended == FuelLink::End::Released);
     // A tanker takes nothing
     QuietWorld c;
     CHECK(stageBoomTanker(c, spec, testBoomTanker(), 0.5, 0, 0) >= 0);
@@ -2458,6 +2525,7 @@ int main(int argc, char** argv) {
         {"testBoomMisaligned", testBoomMisaligned, Tier::Fast},
         {"testBoomSideBySide", testBoomSideBySide, Tier::Fast},
         {"testShipExchange", testShipExchange, Tier::Fast},
+        {"testShipExchangeLag", testShipExchangeLag, Tier::Fast},
         {"testSpectatorHost", testSpectatorHost, Tier::Fast},
         {"testCouplingTooClose", testCouplingTooClose, Tier::Fast},
         {"testBoomMount", testBoomMount, Tier::Fast},

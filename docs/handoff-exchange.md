@@ -15,11 +15,16 @@ Decisions: design notes, "Ship-to-ship exchange: scope and first decisions" (202
 - Boom phase and partner aren't on the wire; only each pilot's boom pose (`vis.boomCh`) is.
 - `supplierTarget` (the other boom meets ours, halfway once locked) runs only for tankers.
 
-## State (2026-12-30, end of session)
+## State (2026-12-31)
 
-- Done: steps 1–6 and 10 (core, wire SJ13, tests), and most of 7 (give/ack/nak, Enter, the Backspace tap) and 9 (log lines, toasts).
-- Open: step 8 (display chips, REMOTE BOOM for pilots), the bus fields of step 9, and two bugs from Kyle's first test (journal 2026-12-30, "v0.2.0 scope, and ship-to-ship exchange"): "done" at coupling before any deal, and the link ending "lost".
-- Testing alone: run a second copy as a guest with `--pilot Wing --no-input --bus <short path>` and temp XDG dirs, `set bus.flight_input always` on it, and drive it with `tools/jsbus.py --socket <path>`. Kyle's game should be the host (launch it first, Wing 10 s later).
+- Done: steps 1–7, 9 and 10. The wire is now SJ14 (teleports carry their time).
+  - Both bugs from Kyle's first test are fixed: "done" at coupling, and the link lost just after the lock (journal 2026-12-31).
+  - The `resupply` bus topic (step 9) is in.
+  - The network tests (`tests/net/test_net.py`, ctest `net`) fly the whole exchange between two headless pilots through a dedicated server: ask and ack, offer and nak, offer then stow mid-flow, and position agreement.
+- Open: step 8 (display chips: OFFER / ASK, ACK [ENTER], NAK [BKSP]; REMOTE BOOM for a pilot partner).
+- Testing alone:
+  - Headless: `tools/sjclient.py` (`Fleet().server()`, `.pilot(name)`) needs no display.
+  - With Kyle flying: run a second copy as a guest with `--pilot Wing --no-input --bus <short path>` and temp XDG dirs, `set bus.flight_input always` on it, and drive it with `tools/sjclient.py`'s `Bus` or `tools/jsbus.py --socket <path>`. Kyle's game should be the host (launch it first, Wing 10 s later).
 
 ## Plan
 

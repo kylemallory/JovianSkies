@@ -32,6 +32,8 @@ struct Options {
     bool noInput = false;    // take no keyboard or mouse (a copy driven by the ship bus, e.g. a wingman for testing)
     bool headless = false;   // no window, no GPU, no sound: a timer runs the game; commands come from the terminal and the bus
     bool server = false;     // a dedicated host: flies no ship of its own (headless for now)
+    int port = 0;            // first UDP port to try (0: 47801)
+    bool announce = true;    // advertise the game on the LAN
     int frames = 120;
     int view = 0;   // 0: the saved setting (cockpit by default), 1: --cockpit, 2: --chase
     QString hold;            // keys held from the start, e.g. "W" (testing)

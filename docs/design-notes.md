@@ -4,6 +4,34 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-31: Headless pilots, a dedicated server, and the client SDK (Kyle)
+
+Kyle asked for a server that runs on Sol (a Linux home server) in a terminal with no display, and a headless client that
+bots and agents can fly, as a client SDK to build tests on. A server GUI would be nice later; headless comes first.
+
+- **One program.** The game itself, with `--headless` (a pilot) or `--server` (a host that flies no ship). Both use Qt's
+  offscreen platform: no window, GPU or sound. The simulation is the same code that runs under a window (`GameWindow::simulate`,
+  split out of `paintGL`), stepped by a timer. Not a separate server binary or a session library extracted from the app:
+  that was the first plan, but the one-program route reuses all of it at once and keeps one code path.
+- **The server is a spectator.** `World::spectator`: it never spawns, and waves wait until a pilot is in. Snapshots carry
+  only the pilots; their origin is the pilots' mean position. The console reads stdin.
+- **The SDK is the ship bus.** Everything a player can do is a console command, so a bot flies with the same commands and
+  flight computer a player has; state comes from bus topics. `tools/sjclient.py` (Python 3, standard library) wraps it:
+  `Fleet` starts a server and pilots with temporary settings on private ports, kept off the LAN list (`--port`,
+  `--no-announce`); `Pilot.cmd()` and `Pilot.state(topic)`. A C++ SDK isn't needed while the bus covers it.
+- **Out of scope for now:** the server GUI, internet play (NAT, relays), and bots that fight.
+
+### 2026-12-31: Locked booms travel to their meeting point together
+
+Two pilots' couplings rarely join on the line between the boom mounts. Once locked, both booms used to head straight for
+the meeting point on that line, each along its own path at its own pace, and the joined faces were pulled up to 0.8 m
+apart: past the 0.4 m break limit, so the link broke a second after it formed. Now each boom aims at the partner's face
+as it is, a step (`kMeetStep`, 0.15 m) on toward the meeting point, so the two faces move there together (about 0.1 m/s).
+
+Each side also locks on its own, when its own magnets have drawn the faces in, which can be a second or more apart. A
+partner whose boom is still capturing ours gets 5 s to agree to the lock (before, 0.5 s), and a partner who lets go ends
+the link as released, not lost.
+
 ### 2026-12-30: Ship-to-ship exchange: scope and first decisions (Kyle)
 
 The first of v0.2.0's three milestones (then docking, then damage).

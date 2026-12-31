@@ -231,7 +231,15 @@ BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, doub
         const double gap = s.phase == BoomState::Phase::Locked ? 0.0 : s.gap;
         BoomPose want = s.ch;
         const Vec3 n = pt.face.q.rotate({0, 0, 1});
-        if (pt.meet && s.phase == BoomState::Phase::Locked) boomSolve(b, want, pt.meetFace.p, pt.meetFace.q.rotate({0, 0, 1}));
+        if (pt.meet && s.phase == BoomState::Phase::Locked) {
+            // Both faces travel to the meeting point together: ours aims at theirs as it is, a step on toward the meeting
+            // point, and theirs does the same. Aiming straight there would race two booms along their own paths at their
+            // own paces, and the faces (locked together) would be pulled apart on the way.
+            const Vec3 toMeet = pt.meetFace.p - pt.face.p;
+            const double far = norm(toMeet);
+            const Vec3 goal = far > kMeetStep ? pt.face.p + toMeet * (kMeetStep / far) : pt.meetFace.p;
+            boomSolve(b, want, goal, pt.meetFace.q.rotate({0, 0, 1}));
+        }
         else boomSolve(b, want, pt.face.p + n * gap, n * -1.0);
         s.rollErr = boomRollError(boomFace(b, want).q, pt.face.q);
         want[kTipRoll] = std::clamp(want[kTipRoll] + s.rollErr, b.lo[kTipRoll], b.hi[kTipRoll]);
