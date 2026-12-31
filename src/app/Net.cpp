@@ -418,20 +418,38 @@ QString NetSession::teleport(const QString& who, const QStringList& where) {
         if (norm(side) < 1e-3) side = t.qPod.rotate({1, 0, 0});
         pos = t.pos + normalized(side) * d;
         vel = t.vel;
-    } else if (kind == "coupling") {   // testing: their boom's coupling faces ours (both out), m ahead of it, moving with us
+    } else if (kind == "coupling") {
+        // Testing: their boom's coupling faces another pilot's (both out), m ahead of it, moving with it. The other pilot
+        // is us, or the one named (a dedicated server has no ship: "coupling <pilot> [m]")
         const RemoteShip* r = w_.remote(p.id);
-        const sj::ShipSpec& me = *w_.ship.spec;
         if (p.id == w_.localId || !r || !r->spec) return "pick a guest pilot";
-        if (!me.boom.present() || !r->spec->boom.present()) return "both ships need a resupply boom";
+        int arg = 1;
+        const sj::ShipSpec* ms = w_.spectator ? nullptr : w_.ship.spec;
+        Vec3 mPos = w_.ship.bodyOrigin(), mVel = w_.ship.vel;
+        Quat mQ = w_.ship.q;
+        bool num = false;
+        where.value(1).toDouble(&num);
+        if (where.size() > 1 && !num) {
+            PilotState o;
+            if (!findPilot(where[1], o) || o.id == p.id) return QString("no other pilot \"%1\"").arg(where[1]);
+            if (o.id != w_.localId) {
+                const RemoteShip* ro = w_.remote(o.id);
+                if (!ro || !ro->spec) return "that pilot's ship isn't known yet";
+                ms = ro->spec; mPos = ro->pos; mVel = ro->vel; mQ = ro->q;
+            }
+            arg = 2;
+        }
+        if (!ms) return "name the pilot to stage against: coupling <pilot> [m]";
+        if (!ms->boom.present() || !r->spec->boom.present()) return "both ships need a resupply boom";
         bool ok = true;
-        const double d = where.size() > 1 ? where[1].toDouble(&ok) : 2.0;
+        const double d = where.size() > arg ? where[arg].toDouble(&ok) : 2.0;
         if (!ok || d < 0.2 || d > 50) return "distance: 0.2 to 50 m";
-        const sj::Frame mine = sj::boomFace(me.boom, me.boom.out), theirs = sj::boomFace(r->spec->boom, r->spec->boom.out);
-        const Vec3 face = w_.ship.pointWorld(mine.p), fwd = w_.ship.q.rotate(mine.q.rotate({0, 0, 1}));
-        att = w_.ship.q * mine.q * Quat::fromAxisAngle({0, 1, 0}, sj::kPi) * theirs.q.conj();
+        const sj::Frame mine = sj::boomFace(ms->boom, ms->boom.out), theirs = sj::boomFace(r->spec->boom, r->spec->boom.out);
+        const Vec3 face = mPos + mQ.rotate(mine.p), fwd = mQ.rotate(mine.q.rotate({0, 0, 1}));
+        att = mQ * mine.q * Quat::fromAxisAngle({0, 1, 0}, sj::kPi) * theirs.q.conj();
         turned = true;
         pos = face + fwd * d - att.rotate(theirs.p);   // their body origin
-        vel = w_.ship.vel;
+        vel = mVel;
     } else if (kind == "orbit" && where.size() == 2) {
         bool ok = false;
         const double km = where[1].toDouble(&ok);
@@ -445,7 +463,7 @@ QString NetSession::teleport(const QString& who, const QStringList& where) {
         if (norm(pos) < env::kRIo + 5000) return "that's under Io's surface (or within 5 km of it)";
         vel = circular(pos);
     } else {
-        return "usage: net.teleport <pilot> near <pilot> [m] | coupling [m] | orbit <km> | at <x> <y> <z>";
+        return "usage: net.teleport <pilot> near <pilot> [m] | coupling [<pilot>] [m] | orbit <km> | at <x> <y> <z>";
     }
     if (p.id == w_.localId) moveSelf(pos, vel);
     else {
@@ -852,6 +870,10 @@ void NetSession::handle(const QByteArray& d, const QHostAddress& fromIn, quint16
             if (r->st.alive && !alive) w_.explode(r->pos, r->vel);
             r->st.health = health; r->st.alive = alive; r->st.kills = kills; r->st.deaths = deaths;
             smp.t = hostTime;
+            static const bool debugInterp = qEnvironmentVariableIsSet("SJ_DEBUG_INTERP");
+            if (debugInterp && !(flags & 4))
+                qInfo("snap t=%.4f id=%d pos=%.3f %.3f %.3f vel=%.4f %.4f %.4f now=%.4f", hostTime, id, smp.pos.x, smp.pos.y, smp.pos.z,
+                      smp.vel.x, smp.vel.y, smp.vel.z, w_.time);
             auto& in = interp_[id];
             auto& buf = in.s;
             if (!buf.empty() && smp.t <= buf.back().t) continue;
@@ -1007,13 +1029,19 @@ void NetSession::sendSnapshot() {
                    double cargo = 0; int rounds = 0; };
     std::vector<Entry> all;
     const Ship& me = w_.ship;
-    all.push_back({qint32(w_.localId), name_, me.bodyOrigin(), me.vel, me.q, me.qPod, w_.localVisual(convergeRange_),
-                   w_.self.health, w_.self.alive, w_.self.kills, w_.self.deaths, w_.localFaction, false, me.spec});
+    if (!w_.spectator)   // a dedicated server has no ship to show
+        all.push_back({qint32(w_.localId), name_, me.bodyOrigin(), me.vel, me.q, me.qPod, w_.localVisual(convergeRange_),
+                       w_.self.health, w_.self.alive, w_.self.kills, w_.self.deaths, w_.localFaction, false, me.spec});
+    // A guest's mirror was last placed at r.at (the previous frame's interpolation), but the snapshot is stamped now: carry
+    // it forward to now, or every frame that ran a different number of steps relays it a step (7 m in orbit) off
     for (const RemoteShip& r : w_.remotes)
         if (r.st.respawnIn < 1e8 || r.st.alive)
-            all.push_back({qint32(r.id), QString::fromStdString(r.name), r.pos, r.vel, r.q, r.qPod, r.vis,
+            all.push_back({qint32(r.id), QString::fromStdString(r.name), r.at >= 0 ? r.pos + r.vel * (w_.time - r.at) : r.pos, r.vel, r.q, r.qPod, r.vis,
                            r.st.health, r.st.alive, r.st.kills, r.st.deaths, r.faction, r.drone, r.spec, r.cargo, r.rounds});
-    const Vec3 origin = me.bodyOrigin();
+    // Positions go as float offsets from this origin: a dedicated server's unused ship may be anywhere, so it uses the
+    // pilots' centre instead (floats are good to ~6 cm a thousand km out)
+    Vec3 origin = me.bodyOrigin();
+    if (w_.spectator && all.size() > 0) { origin = {}; for (const Entry& en : all) origin += en.pos; origin = origin * (1.0 / double(all.size())); }
     const int chunks = int((all.size() + kPlayersPerChunk - 1) / kPlayersPerChunk);
     for (int c = 0; c < chunks; ++c) {
         QByteArray d = header(Snapshot);

@@ -30,6 +30,8 @@
 struct Options {
     QString screenshot;      // render N frames at a fixed 60 Hz, save, quit (for testing)
     bool noInput = false;    // take no keyboard or mouse (a copy driven by the ship bus, e.g. a wingman for testing)
+    bool headless = false;   // no window, no GPU, no sound: a timer runs the game; commands come from the terminal and the bus
+    bool server = false;     // a dedicated host: flies no ship of its own (headless for now)
     int frames = 120;
     int view = 0;   // 0: the saved setting (cockpit by default), 1: --cockpit, 2: --chase
     QString hold;            // keys held from the start, e.g. "W" (testing)
@@ -70,10 +72,14 @@ public:
     explicit GameWindow(const Options& opt);
     ~GameWindow() override;
     void start();   // show the window as the settings say (windowed size or fullscreen)
+    void startHeadless();   // run without ever showing the window
 
 protected:
     void initializeGL() override;
     void paintGL() override;
+    void simulate(double now, double dt);   // one frame of the game, not drawn (paintGL, or the headless timer)
+    void tickHeadless();                    // headless: a frame with no window (timer)
+    void readConsoleLine();                 // headless: a command typed into the terminal
     void resizeGL(int w, int h) override;
     bool event(QEvent* e) override;
     void keyPressEvent(QKeyEvent* e) override;
@@ -159,7 +165,7 @@ private:
     const sj::asset::ShipDef* flownDef() const;   // the flown hull's ship file (null if it has none)
     sj::World world_;
     Renderer renderer_;
-    Audio audio_;
+    Audio audio_{!opt_.headless};
     std::unique_ptr<NetSession> net_;
     std::unique_ptr<CommunityShips> community_;   // community hulls passed through the host (phase 5c)
     std::map<QString, QByteArray> ownPackages_;   // host: our own local hulls, packed once for guests who ask

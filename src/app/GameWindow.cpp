@@ -17,6 +17,9 @@
 #include <QRandomGenerator>
 #include <QCoreApplication>
 #include <QTimer>
+#include <QSocketNotifier>
+#include <QTextStream>
+#include <cstdio>
 #include <QWheelEvent>
 
 #include <array>
@@ -192,6 +195,7 @@ GameWindow::GameWindow(const Options& opt) : opt_(opt), cockpit_(opt.view != 2),
     applySettings();
     for (QChar ch : opt.hold.toUpper()) cmd_.keyEvent(ch == ' ' ? QStringLiteral("SPACE") : QString(ch), true);   // testing
     if (opt.epochHours != 0) world_.epochJD = sj::ephem::kGameEpoch + opt.epochHours / 24.0;
+    world_.spectator = opt.server;
     world_.reset();
     if (opt.aim == "sun") aimAt(world_.sunDir);
     else if (opt.aim == "jupiter") aimAt(normalized(world_.jupiterPos() - world_.ship.pos));
@@ -238,6 +242,44 @@ void GameWindow::start() {
         if (opt_.noInput) setFlags(flags() | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
         show();
     }
+}
+
+void GameWindow::startHeadless() {
+    clock_.start();
+    auto* t = new QTimer(this);
+    t->setTimerType(Qt::PreciseTimer);
+    connect(t, &QTimer::timeout, this, [this] { tickHeadless(); });
+    t->start(8);   // ms: 125 frames a second, so the network's 30-60 Hz sends keep their pace
+#ifdef Q_OS_UNIX
+    auto* n = new QSocketNotifier(0, QSocketNotifier::Read, this);   // commands typed into the terminal
+    connect(n, &QSocketNotifier::activated, this, [this] { readConsoleLine(); });
+#endif
+    qInfo("headless: %s; type commands here (help lists them, quit stops)", opt_.server ? "dedicated server, no ship of our own" : "pilot");
+}
+
+void GameWindow::tickHeadless() {
+    const double now = clock_.elapsed() / 1000.0;
+    const double dt = std::clamp(now - lastT_, 0.0, 0.1);
+    lastT_ = now;
+    frameDt_ = dt;
+    simulate(now, dt);
+    updateFocus();
+    processEvents();
+    updateAlerts(dt);
+    wasAlive_ = world_.self.alive;
+    ++frame_;
+}
+
+void GameWindow::readConsoleLine() {
+    QTextStream in(stdin);
+    const QString line = in.readLine();
+    if (line.isNull()) {   // end of input (stdin closed, or not a terminal): stop listening, keep running
+        if (auto* n = findChild<QSocketNotifier*>()) n->setEnabled(false);
+        return;
+    }
+    if (line.trimmed().isEmpty()) return;
+    const QString out = cmd_.execute(line);
+    if (!out.isEmpty()) { std::fputs(qPrintable(out + "\n"), stdout); std::fflush(stdout); }
 }
 
 void GameWindow::savePendingShot() {   // the "screenshot" command
@@ -325,6 +367,7 @@ void GameWindow::notice(const QString& text) {
 
 void GameWindow::toast(const QString& text, double seconds) {
     notice(text);
+    if (opt_.headless) qInfo("toast: %s", qPrintable(text));   // no screen: the terminal is where it's seen
     busEvent(QJsonObject{{"type", "toast"}, {"text", text}});
     toasts_.push_back({text, lastT_ + seconds});
     if (toasts_.size() > 5) toasts_.erase(toasts_.begin());
@@ -1069,14 +1112,9 @@ HudContext GameWindow::hudContext(const CameraState& cam) const {
     return hc;
 }
 
-void GameWindow::paintGL() {
-    const bool fixed = !opt_.screenshot.isEmpty();
-    const double now = fixed ? frame_ / 60.0 : clock_.elapsed() / 1000.0;
-    const double dt = std::clamp(now - lastT_, 0.0, 0.1);
-    lastT_ = now;
-    frameDt_ = dt;
-    if (dt > 0) fps_ = fps_ * 0.95 + 0.05 / dt;
-
+// One frame of the game without drawing it: input to controls, the fixed-step simulation, the autopilot and director,
+// the network and the ship bus. The window calls it from paintGL; a headless copy from a timer.
+void GameWindow::simulate(double now, double dt) {
     const Controls c = buildControls(dt);
     // Pilot input takes the ship back from the autopilot
     if (autopilot_.active() && (norm(c.thrustCmd) > 0 || c.useWorldThrust)) {
@@ -1185,6 +1223,14 @@ void GameWindow::paintGL() {
         }
     }
     if (bus_) bus_->tick(world_.time);
+    // Testing: SJ_DEBUG_INTERP=1 logs where every other pilot is drawn, each frame (relative to our ship, metres)
+    static const bool debugInterp = qEnvironmentVariableIsSet("SJ_DEBUG_INTERP");
+    if (debugInterp)
+        for (const RemoteShip& r : world_.remotes)
+            if (!r.drone) {
+                const Vec3 d = r.pos - world_.ship.pos;
+                qInfo("interp t=%.4f id=%d rel=%.3f %.3f %.3f", world_.time, r.id, d.x, d.y, d.z);
+            }
     for (const std::string& l : world_.integrityLog) { qInfo("integrity: %s", l.c_str()); integrity_.push_back(l); }
     {   // Host: a per-minute summary, to judge the confirmation rate rather than just the misses.
         static double lastSummary = 0;
@@ -1221,6 +1267,18 @@ void GameWindow::paintGL() {
     } else {
         ejectHold_ = 0;
     }
+}
+
+void GameWindow::paintGL() {
+    const bool fixed = !opt_.screenshot.isEmpty();
+    const double now = fixed ? frame_ / 60.0 : clock_.elapsed() / 1000.0;
+    const double dt = std::clamp(now - lastT_, 0.0, 0.1);
+    lastT_ = now;
+    frameDt_ = dt;
+    if (dt > 0) fps_ = fps_ * 0.95 + 0.05 / dt;
+
+    simulate(now, dt);
+
     if (hangar_ && world_.self.alive && !wasAlive_ && sharedGame()) {   // respawned while in the hangar
         exitHangar();
         toast("Respawned: back to your ship", 3.0);
@@ -1355,11 +1413,6 @@ void GameWindow::paintGL() {
         }
     }
 
-    if (qEnvironmentVariableIsSet("SJ_DEBUG_INTERP") && !world_.remotes.empty()) {
-        const RemoteShip& r = world_.remotes.front();
-        const Vec3 d = r.pos - world_.ship.pos;   // relative position, metres
-        qInfo("interp t=%.4f rel=%.3f %.3f %.3f", world_.time, d.x, d.y, d.z);
-    }
     const qreal dpr = devicePixelRatio();
     renderer_.setQuality({settings_.shadows, settings_.glare, settings_.lensFlare, settings_.eyeAdaptation, settings_.terrainDetail});
         renderer_.render(in, int(width() * dpr), int(height() * dpr), defaultFramebufferObject(), settings_.renderHeight, settings_.msaa);

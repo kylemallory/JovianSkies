@@ -18,7 +18,7 @@ enum class VoiceLine {
 
 class Audio {
 public:
-    Audio();
+    explicit Audio(bool enabled = true);   // disabled: no sound device is opened (a headless copy)
     ~Audio();
     bool available() const;
     void setMuted(bool m);

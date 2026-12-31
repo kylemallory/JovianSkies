@@ -375,7 +375,11 @@ void GameWindow::registerCommands() {
     });
 
     // ---------------- Commands ----------------
-    c.addCommand("quit", "", "Leave the game.", [this](const QStringList&) { close(); return QString(); });
+    c.addCommand("quit", "", "Leave the game.", [this](const QStringList&) {
+        if (opt_.headless) QTimer::singleShot(0, qApp, [] { QCoreApplication::quit(); });   // no window to close
+        else close();
+        return QString();
+    });
     c.addCommand("menu", "[main|settings|close]", "Open a menu page, or close the menu. With no argument, toggle the main menu.",
                  [this](const QStringList& a) {
                      const QString p = a.value(0);
@@ -494,7 +498,7 @@ void GameWindow::registerCommands() {
         } else if (r == "requested") {
             toast("Resupply request set" + what);
             qInfo("resupply: request set to %s", what.isEmpty() ? "everything" : qPrintable(what.mid(1)));
-        } else if (r == "already out" || r == "already stowed") {
+        } else if (r == "already out" || r == "already stowed" || r == "asked") {   // (an ask is toasted as it's sent)
             // nothing to say: a key pressed twice
         } else if (r == "released") {
             toast("Resupply line released");

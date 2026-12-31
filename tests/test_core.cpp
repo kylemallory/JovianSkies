@@ -617,6 +617,28 @@ static void stepPilots(QuietWorld& a, QuietWorld& b, double secs, const std::fun
         mirrorPilot(a, b); mirrorPilot(b, a);
     }
 }
+// A dedicated server's world flies no ship of its own: it never spawns, the waves wait for a pilot, and then come to them
+static void testSpectatorHost() {
+    World w;
+    w.spectator = true;
+    w.reset();
+    CHECK(!w.self.alive);
+    const Controls none;
+    for (int i = 0; i < 240 * 10; ++i) w.step(1.0 / 240, none);
+    std::printf("  spectator alone: alive %d, wave %d, drones %zu\n", int(w.self.alive), w.wave, w.drones.size());
+    CHECK(!w.self.alive && w.wave < 1 && w.drones.empty());
+    RemoteShip pilot;   // a guest, 2,000 km round Io from where the host's unused ship sits
+    pilot.id = 3; pilot.name = "Guest"; pilot.faction = 1; pilot.st.alive = true;
+    const double r = env::kRIo + 300e3;
+    pilot.pos = Vec3{r, 0, 0}; pilot.vel = Vec3{0, 0, std::sqrt(env::kMuIo / r)};
+    w.remotes.push_back(pilot);
+    for (int i = 0; i < 240 * 10 && w.drones.empty(); ++i) w.step(1.0 / 240, none);   // until the wave starts (the pilot stands still)
+    const double zoneOff = norm(w.zonePos - w.remotes.front().pos);
+    std::printf("  with a pilot: alive %d, wave %d, drones %zu, zone %.0f km from the pilot\n", int(w.self.alive), w.wave,
+                w.drones.size(), zoneOff / 1000);
+    CHECK(!w.self.alive && w.wave >= 0 && !w.drones.empty() && zoneOff < kZoneOffset * 1.2);
+}
+
 static void testShipExchange() {
     const ShipSpec& spec = testBoomReceiver();
     QuietWorld a, b;
@@ -627,7 +649,8 @@ static void testShipExchange() {
                 int(b.fuel.state), a.boom.partner, b.boom.partner);
     CHECK(a.boom.phase == BoomState::Phase::Locked && b.boom.phase == BoomState::Phase::Locked);
     CHECK(a.boom.partner == 2 && b.boom.partner == 1);
-    // Locked, nothing moves until they agree
+    // Locked, nothing moves until they agree, and the link isn't "done" (nothing agreed isn't the same as finished)
+    CHECK(a.fuelDoneEvents == 0 && b.fuelDoneEvents == 0 && !a.fuel.done && !b.fuel.done);
     a.ship.prop = spec.propMax - 1000;
     const double a0 = a.ship.prop, b0 = b.ship.prop;
     stepPilots(a, b, 2);
@@ -2435,6 +2458,7 @@ int main(int argc, char** argv) {
         {"testBoomMisaligned", testBoomMisaligned, Tier::Fast},
         {"testBoomSideBySide", testBoomSideBySide, Tier::Fast},
         {"testShipExchange", testShipExchange, Tier::Fast},
+        {"testSpectatorHost", testSpectatorHost, Tier::Fast},
         {"testCouplingTooClose", testCouplingTooClose, Tier::Fast},
         {"testBoomMount", testBoomMount, Tier::Fast},
         {"testSupplierPresents", testSupplierPresents, Tier::Fast},

@@ -58,6 +58,11 @@ int main(int argc, char** argv) {
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") &&
         !qEnvironmentVariableIsEmpty("DISPLAY"))
         qputenv("QT_QPA_PLATFORM", "xcb");
+    // Headless (and the dedicated server): no display at all. Qt's offscreen platform lets the game window exist without
+    // a screen; it is never shown, so OpenGL is never touched (a server with no GPU, or a broken driver, is fine)
+    bool headlessRun = false;
+    for (int i = 1; i < argc; ++i) headlessRun |= QByteArray(argv[i]) == "--headless" || QByteArray(argv[i]) == "--server";
+    if (headlessRun) qputenv("QT_QPA_PLATFORM", "offscreen");
 
     // Settings that must be known before any window exists: the GPU and vsync (from config.cfg).
     bool shotRun = false;
@@ -129,7 +134,7 @@ int main(int argc, char** argv) {
 #ifndef Q_OS_LINUX
     openLogFile();
 #endif
-    qInfo("gpu: %s", qPrintable(gpuNote));
+    qInfo("gpu: %s", headlessRun ? "none (headless)" : qPrintable(gpuNote));
 
     QCommandLineParser parser;
     parser.setApplicationDescription("Jovian Skies: physics-first space combat around Io.");
@@ -168,6 +173,10 @@ int main(int argc, char** argv) {
     QCommandLineOption cmdOpt("cmd", "Run console commands at startup, e.g. \"hangar.open carme; video.preset ultra\".", "commands");
     QCommandLineOption busOpt("bus", "Ship bus socket path (default $XDG_RUNTIME_DIR/jovian-skies/bus.sock), or \"off\".", "path");
     QCommandLineOption noHud("no-hud", "Hide the HUD (screenshots).");
+    QCommandLineOption headlessOpt("headless", "Run with no window, GPU or sound: a pilot flown through the ship bus (and commands typed "
+                                   "into the terminal). Combine with --connect to join a game.");
+    QCommandLineOption serverOpt("server", "Run a dedicated server: host a game without flying a ship of your own. Headless; type "
+                                 "commands into the terminal (net.pilots, net.teleport, quit).");
     QCommandLineOption noInputOpt("no-input", "Take no keyboard or mouse: the window shows, but is driven only by the ship bus (a test wingman).");
     QCommandLineOption winOpt("window", "Window size, e.g. 1920x1080 (screenshots).", "WxH");
     QCommandLineOption orbitPitch("orbit-pitch", "Initial chase-camera pitch in degrees (screenshots).", "deg", "0");
@@ -175,7 +184,7 @@ int main(int argc, char** argv) {
                                    "ids separated by commas, or all (offline).", "ids");
     QCommandLineOption epochOpt("epoch-hours", "Start this many hours after the game epoch, 2026-12-25 15:00 UT (lighting; testing).", "h", "0");
     parser.addOptions({shot, frames, cockpit, chase, hold, noHelp, headYaw, headPitch, orbitYaw, tgt, name, connectTo, offline, noAuto, faction, noDrones, passive,
-                       assets, localAssets, check, profileSheet, viewSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, noInputOpt, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
+                       assets, localAssets, check, profileSheet, viewSheet, pxPerM, hangar, ship, skin, menuOpt, renderH, msaaOpt, aimOpt, epochOpt, noHud, headlessOpt, serverOpt, noInputOpt, winOpt, orbitPitch, cmdOpt, busOpt, scenarioOpt});
     parser.process(app);
 
     // Local ship folders (roadmap item 1, phase 5d): the user's own folder, then any given on the command line
@@ -335,9 +344,14 @@ int main(int argc, char** argv) {
     opt.orbitPitchDeg = parser.value(orbitPitch).toDouble();
     opt.epochHours = parser.value(epochOpt).toDouble();
     if (opt.hangar) { opt.network = false; opt.drones = false; opt.help = false; }
+    opt.server = parser.isSet(serverOpt);
+    opt.headless = parser.isSet(headlessOpt) || opt.server;
+    if (opt.server) { opt.connect.clear(); opt.autoJoin = false; opt.network = true; }   // it hosts; it never joins another game
+    if (opt.headless) opt.noInput = true;
 
     GameWindow w(opt);
-    w.start();
+    if (opt.headless) w.startHeadless();
+    else w.start();
     const int rc = app.exec();
     qInfo("exiting normally (code %d)", rc);   // so a log that stops without this line means a crash
     return rc;

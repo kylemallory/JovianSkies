@@ -377,9 +377,10 @@ static constexpr Cue kCues[int(VoiceLine::Count)] = {
     /* tanks_full          */ {Chime::Info, false},     /* fuel_line_broken    */ {Chime::Warn, false},
 };
 
-Audio::Audio() : d_(std::make_unique<Impl>()) {
+Audio::Audio(bool enabled) : d_(std::make_unique<Impl>()) {
     for (int& c : d_->clip) c = -1;
     for (int& c : d_->sample) c = -1;
+    if (!enabled) return;
     const QAudioDevice dev = QMediaDevices::defaultAudioOutput();
     if (dev.isNull()) return;
     QAudioFormat f;
@@ -466,7 +467,7 @@ void Audio::say(VoiceLine line, bool urgent) {
 #else   // no Qt Multimedia: silent stubs
 
 struct Audio::Impl {};
-Audio::Audio() : d_(std::make_unique<Impl>()) {}
+Audio::Audio(bool) : d_(std::make_unique<Impl>()) {}
 Audio::~Audio() = default;
 bool Audio::available() const { return false; }
 void Audio::setMuted(bool) {}

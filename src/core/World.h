@@ -270,6 +270,7 @@ public:
         bool player = false;             // another pilot (its boom is out when it says so, not when fully deployed)
         bool out = false;                // a pilot's boom is out
         int phase = 0, partnerOf = -1;   // a pilot's boom phase and partner, as it reports them
+        bool giving = true;              // it gives to us: a pilot only once a deal is agreed (tankers always)
         BoomPose ch{};                   // its boom's pose (from boom, 0..1)
         Vec3 portBody(int k) const;      // port k, its body frame
         Vec3 portPos(int k) const;
@@ -334,6 +335,9 @@ public:
     int localId = 0;
     int localFaction = 0;
     bool authority = true;
+    // A dedicated server: the host flies no ship of its own (never spawns, isn't sent, isn't a target); waves wait for a
+    // pilot to join
+    bool spectator = false;
     bool tides = true;
     double targetStartRange = 3000;            // first drone's distance ahead
     std::string localName = "Pilot";

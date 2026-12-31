@@ -53,6 +53,7 @@ void World::reset() {
     shotsFired = slugsFired = hits = nearMisses = 0;
     ++spawns;
     self.spawnedAt = time;
+    if (spectator) { self.alive = false; self.respawnIn = 1e9; }
 }
 
 double World::rand01() {
@@ -312,7 +313,7 @@ Vec3 World::actionCentre(bool includeSelf, Vec3* vel, bool humansOnly) const {
 
 std::vector<Vec3> World::humanPositions() const {
     std::vector<Vec3> h;
-    h.push_back(ship.bodyOrigin());   // us, alive or about to respawn
+    if (!spectator) h.push_back(ship.bodyOrigin());   // us, alive or about to respawn
     for (const RemoteShip& r : remotes) if (!r.drone && r.st.alive) h.push_back(r.pos);
     return h;
 }
@@ -333,7 +334,7 @@ void World::startWave() {
     const Vec3 frameVel = zoneActive ? zoneVel : cv;
     struct Pilot { Vec3 p, u; };
     std::vector<Pilot> pilots;
-    pilots.push_back({ship.bodyOrigin(), ship.vel - frameVel});
+    if (!spectator) pilots.push_back({ship.bodyOrigin(), ship.vel - frameVel});
     for (const RemoteShip& r : remotes) if (!r.drone && r.st.alive) pilots.push_back({r.pos, r.vel - frameVel});
     const Vec3 e1 = normalized(cross(up, Vec3{0, 0, 1}), normalized(cross(up, Vec3{1, 0, 0}))), e2 = cross(up, e1);
     const double phase = rand01() * 2 * kPi;
@@ -597,6 +598,7 @@ bool World::supplierView(int id, SupplierView& v) const {
         for (int k = 0; k < kBoomChannels; ++k) v.ch[size_t(k)] = r->vis.boomCh[size_t(k)];
         v.boom = v.out ? std::max(0.0, std::min(1.0, boomDeployed(v.spec->boom, v.ch))) : 0.0;
         const bool toUs = r->vis.giveTo == localId;
+        v.giving = toUs;
         v.cargo = toUs ? r->vis.giveWater : 0; v.rounds = toUs ? r->vis.giveRounds : 0; v.o2 = toUs ? r->vis.giveO2 : 0;
         return true;
     }
@@ -874,7 +876,9 @@ void World::stepFuel(double dt) {
     if (fuelWant.rounds >= 0) n.roundsRoom = std::min(n.roundsRoom, std::max(0, fuelWant.rounds - (fuel.state == FuelLink::State::Linked ? fuel.rounds : 0)));
     const FuelFlow f = stepFuelLink(fuel, fuelLine, a, b, n, dt);
     if (f.linkedNow) ++fuelEvents;
-    if (f.doneNow) ++fuelDoneEvents;
+    // Coupled to a pilot who hasn't agreed to give: waiting for a deal, not finished (nothing to take isn't "full")
+    if (!v.giving) fuel.done = false;
+    else if (f.doneNow) ++fuelDoneEvents;
     ship.applyForce(f.force, rpos);
     fuelForce = f.force;
     ship.prop += f.water;
@@ -1620,6 +1624,7 @@ void World::stepDrones(double dt) {
     }
     // Next wave once this one is wiped out.
     if (!dronesEnabled || !drones.empty()) return;
+    if (spectator && humanPositions().empty()) return;   // nobody to fight
     waveSpawnIn -= dt;
     if (waveSpawnIn <= 0) { startWave(); waveSpawnIn = kWaveDelay; }
 }
@@ -1645,7 +1650,7 @@ void World::step(double dt, const Controls& c, const Vec3&) {
             report({crash, localId, Weapon::Impact, ship.pos, normalized(ship.vel), true});
             if (!authority) { self.alive = false; explode(ship.bodyOrigin(), {}); }   // the host confirms
         }
-    } else if (authority) {
+    } else if (authority && !spectator) {
         self.respawnIn -= dt;
         if (self.respawnIn <= 0) spawnLocal();
     }
