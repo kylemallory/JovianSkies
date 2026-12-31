@@ -39,6 +39,10 @@ struct BoomSpec {
     BoomPose stowed{}, out{};    // poses: stowed, and out (a fighter's straight ahead, a supplier's presented)
     BoomPose lo{}, hi{};         // channel limits
     double extLength = 1;        // m the telescope adds from 0 to 1
+    // A carriage (design note "The resupply boom stows inside the hull, on a carriage"): m it slides the boom out through
+    // the hull before the boom may move, and back once it is stowed. 0: none, the boom is mounted on the hull. root is the
+    // carriage fully out.
+    double carriage = 0;
     bool present() const { return !links.empty(); }
 };
 
@@ -63,6 +67,8 @@ inline constexpr double kPetalGap = 0.096;      // m: the petals first meet (the
 inline constexpr double kRollTolerance = 1.0;   // deg: locked, the petals fit only this close
 inline constexpr double kRecoverApart = 1.0;    // m apart...
 inline constexpr double kRecoverTime = 3.0;     // ...for this long, and a free boom straightens back
+inline constexpr double kCarriageSpeed = 0.4;   // m/s a carriage slides
+inline constexpr const char* kCarriageChannel = "boom.carriage";
 inline constexpr double kBoomTurnRate = 30;     // deg/s, free
 inline constexpr double kBoomExtendRate = 0.25; // per s, free (0..1)
 inline constexpr double kBoomFastFactor = 2;    // reaching for a coupling, the joints may move this much faster
@@ -101,10 +107,13 @@ struct SupplierBoom {
 // While it isn't held it turns in place (kTurnInPlace): facing a coupling, it doesn't swing the whole pole to do it.
 void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Frame* target, double dt);
 double boomDeployed(const BoomSpec& b, const BoomPose& ch);   // 0 stowed .. 1 out
+// Its carriage is fully out (or it has none): only then may the boom move from its stowed pose
+inline bool boomCarriageOut(const BoomSpec& b, double carriage) { return b.carriage <= 0 || carriage >= 1; }
 
 struct BoomState {
     enum class Phase { Free, Capture, Locked, Recover };
     BoomPose ch{}, vel{};        // pose, and each joint's rate (per s)
+    double carriage = 0, carriageVel = 0;   // a carriage: 0 in, 1 out (and per s)
     bool extended = false;       // the pilot wants it out
     Phase phase = Phase::Free;
     double gap = 0;              // m the magnets hold the faces apart (Capture)

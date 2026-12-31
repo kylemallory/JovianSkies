@@ -324,10 +324,24 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
         int g = cn.group;
         while (g > 0 && boomCh(model.groups[size_t(g)].joint.channel) >= 0) { chainGroups.push_back(g); g = model.groups[size_t(g)].parent; }
         std::reverse(chainGroups.begin(), chainGroups.end());
+        // A carriage under the boom (a group on boom.carriage, at or below the chain's root): the root is where it puts the
+        // boom fully out, and the boom knows how far it slides
+        std::vector<double> chv = model.defaults();
+        double carriage = 0;
+        const int cc = model.channelIndex(kCarriageChannel);
+        for (int a = g; cc >= 0 && a > 0; a = model.groups[size_t(a)].parent) {
+            const ShipModel::Group& A = model.groups[size_t(a)];
+            if (A.joint.channel != kCarriageChannel || A.joint.type != JointType::Prismatic) continue;
+            const ChannelDef& cd = model.def->channels[size_t(cc)];
+            auto at = [&](double v) { return std::clamp(v * A.joint.scale + A.joint.offset, A.joint.min, A.joint.max); };
+            carriage = std::fabs(at(cd.max) - at(cd.min));
+            chv[size_t(cc)] = cd.max;
+        }
         std::vector<QMatrix4x4> gp;
-        model.pose(QMatrix4x4(), model.defaults(), gp);
+        model.pose(QMatrix4x4(), chv, gp);
         BoomSpec& b = s.boom;
         b.root = toFrame(gp[size_t(std::max(0, g))]);
+        b.carriage = carriage;
         b.extLength = 0;
         for (int gi : chainGroups) {
             const ShipModel::Group& G = model.groups[size_t(gi)];

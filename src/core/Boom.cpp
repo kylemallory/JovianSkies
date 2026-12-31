@@ -187,8 +187,38 @@ void stepSupplierBoom(const BoomSpec& b, SupplierBoom& s, bool wantOut, const Fr
     }
 }
 
+namespace {
+bool atPose(const BoomSpec& b, const BoomPose& ch, const BoomPose& vel, const BoomPose& want) {
+    for (int k = 0; k < kBoomChannels; ++k) {
+        const size_t i = size_t(k);
+        if (std::fabs(ch[i] - std::clamp(want[i], b.lo[i], b.hi[i])) > (k == kExtension ? 0.005 : 0.5) || std::fabs(vel[i]) > (k == kExtension ? 0.01 : 1)) return false;
+    }
+    return true;
+}
+// The carriage toward want (0 in, 1 out) at kCarriageSpeed, ramping as the joints do and stopping at its ends
+void slideCarriage(const BoomSpec& b, BoomState& s, double want, double dt) {
+    const double rate = kCarriageSpeed / b.carriage, acc = rate / kBoomRampTime, err = want - s.carriage;
+    const double vWant = std::copysign(std::min({rate, std::sqrt(2 * acc * std::fabs(err)), std::fabs(err) / dt}), err);
+    s.carriageVel += std::clamp(vWant - s.carriageVel, -acc * dt, acc * dt);
+    s.carriage += s.carriageVel * dt;
+    if (std::fabs(want - s.carriage) < 1e-4 && std::fabs(s.carriageVel) < 0.01) { s.carriage = want; s.carriageVel = 0; }
+    if (s.carriage <= 0 || s.carriage >= 1) { s.carriage = std::clamp(s.carriage, 0.0, 1.0); s.carriageVel = 0; }
+}
+}
+
 BoomEvents stepBoom(const BoomSpec& b, BoomState& s, const BoomPartner& pt, double dt) {
     BoomEvents ev;
+    if (b.carriage > 0 && s.phase == BoomState::Phase::Free) {
+        // Out: the carriage first, the boom held stowed. In: the boom stows first, and only then does the carriage go back.
+        const double want = s.extended || !atPose(b, s.ch, s.vel, b.stowed) ? 1.0 : 0.0;
+        slideCarriage(b, s, want, dt);
+        if (!boomCarriageOut(b, s.carriage)) {
+            moveToward(b, s.ch, s.vel, b.stowed, dt, 1);
+            s.ourOff = s.theirOff = s.ourPoint = s.theirPoint = 0;
+            s.ourMisaligned = s.theirMisaligned = false;
+            return ev;
+        }
+    }
     const Frame me = boomFace(b, s.ch);
     const double dist = pt.valid ? norm(pt.face.p - me.p) : 1e30;
     switch (s.phase) {

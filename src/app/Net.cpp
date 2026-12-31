@@ -24,7 +24,7 @@ using namespace sj;
 
 namespace {
 
-constexpr quint32 kMagic = 0x534A3135;   // "SJ15": resupply items as a list (Supply.h); SJ14 teleports carry their time; SJ13 ship-to-ship exchange; SJ12 resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
+constexpr quint32 kMagic = 0x534A3136;   // "SJ16": a resupply boom's carriage; SJ15 resupply items as a list (Supply.h); SJ14 teleports carry their time; SJ13 ship-to-ship exchange; SJ12 resupply booms (each pilot's boom pose); SJ11 refuelling; SJ10 community ships
 constexpr quint16 kDiscoveryPort = 47800;
 constexpr quint16 kGamePortBase = 47801;
 // Remote ships are interpolated a measured delay (Interp::target) behind the shared (host-synchronised) game clock, using the
@@ -96,6 +96,7 @@ void writeVis(QDataStream& s, const ShipVisual& v) {
     for (unsigned char c : v.rcs) s << quint8(c);
     if (v.boomOn) {   // the resupply boom's pose, its phase and partner, and what its pilot has agreed to give (exchange)
         for (float c : v.boomCh) s << c;
+        s << v.boomCarriage;
         s << quint8(v.boomPhase) << qint32(v.boomPartner) << qint32(v.giveTo);
         writeItems(s, v.give);
     }
@@ -108,6 +109,8 @@ ShipVisual readVis(QDataStream& s) {
     for (unsigned char& c : v.rcs) { quint8 b; s >> b; c = b; }
     if (v.boomOn) {
         for (float& c : v.boomCh) { s >> c; if (!std::isfinite(c)) c = 0; }
+        s >> v.boomCarriage;
+        v.boomCarriage = std::isfinite(v.boomCarriage) ? std::clamp(v.boomCarriage, 0.0f, 1.0f) : 1.0f;
         quint8 ph; qint32 partner, to;
         s >> ph >> partner >> to;
         v.give = readItems(s);

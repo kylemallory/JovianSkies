@@ -217,6 +217,7 @@ ShipVisual World::localVisual(double convergeRange) const {
     if (ship.spec && ship.spec->boom.present()) {
         v.boomOn = true;
         for (int k = 0; k < kBoomChannels; ++k) v.boomCh[size_t(k)] = float(boom.ch[size_t(k)]);
+        v.boomCarriage = boomCarriageOut(ship.spec->boom, boom.carriage) ? 1.0f : float(boom.carriage);
         v.boomPhase = static_cast<unsigned char>(boom.phase);
         v.boomPartner = boom.partner;
         if (giveTo != kNoTarget) {
@@ -598,7 +599,8 @@ bool World::supplierView(int id, SupplierView& v) const {
         v = SupplierView{};
         const double ahead = r->at >= 0 ? std::max(0.0, time - r->at) : 0.0;
         v.spec = r->spec; v.origin = r->pos + r->vel * ahead; v.vel = r->vel; v.q = r->q; v.age = ahead;
-        v.player = true; v.out = r->vis.wantsResupply; v.phase = r->vis.boomPhase; v.partnerOf = r->vis.boomPartner;
+        // its boom is out once its carriage is: until then the coupling is inside its hull
+        v.player = true; v.out = r->vis.wantsResupply && boomCarriageOut(r->spec->boom, r->vis.boomCarriage); v.phase = r->vis.boomPhase; v.partnerOf = r->vis.boomPartner;
         for (int k = 0; k < kBoomChannels; ++k) v.ch[size_t(k)] = r->vis.boomCh[size_t(k)];
         v.boom = v.out ? std::max(0.0, std::min(1.0, boomDeployed(v.spec->boom, v.ch))) : 0.0;
         const bool toUs = r->vis.giveTo == localId;

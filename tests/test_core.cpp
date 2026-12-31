@@ -835,6 +835,47 @@ static void testBoomMisaligned() {
 
 // The boom's mount is where it pivots on the hull (not the body origin): with the tip straight, swinging the base keeps the
 // face the same distance from it, and the telescope adds its length to the straight reach
+// A boom on a carriage: out, the carriage slides fully out before the boom leaves its stowed pose, and no partner is taken
+// meanwhile; in, the boom is stowed before the carriage moves back
+static void testBoomCarriage() {
+    BoomSpec b = testBoomChain({{0, 0, 0}, Quat{}}, 3.4);
+    b.stowed = {0, 0, 0, 0, 0, 0};   // straight down the bay
+    b.out = {30, 60, 0.6, 0, -20, 0};
+    b.carriage = 1.86;
+    BoomState s; s.ch = b.stowed; s.extended = true;
+    BoomPartner pt; pt.valid = true; pt.id = 7; pt.port = 0;   // a coupling right at our face, still: it would capture at once
+    pt.face = {boomFace(b, b.stowed).p + Vec3{0, 0, 0.3}, Quat::fromAxisAngle({0, 1, 0}, kPi)};
+    auto offStowed = [&] { double d = 0; for (int k = 0; k < kBoomChannels; ++k) d = std::max(d, std::fabs(s.ch[size_t(k)] - b.stowed[size_t(k)])); return d; };
+    const double dt = 1.0 / 240;
+    double outAt = -1, t = 0;
+    for (; t < 20 && outAt < 0; t += dt) {
+        const BoomEvents ev = stepBoom(b, s, pt, dt);
+        if (s.carriage < 1) { CHECK(offStowed() < 1e-9); CHECK(!ev.captured && s.phase == BoomState::Phase::Free); }
+        if (s.carriage >= 1) outAt = t;
+    }
+    // 1.86 m at 0.4 m/s, with its ramps
+    std::printf("  carriage out at %.2f s\n", outAt);
+    CHECK(outAt > 1.86 / kCarriageSpeed && outAt < 1.86 / kCarriageSpeed + 2);
+    pt.valid = false;
+    for (int i = 0; i < 240 * 30; ++i) stepBoom(b, s, pt, dt);
+    for (int k = 0; k < kBoomChannels; ++k) CHECK(std::fabs(s.ch[size_t(k)] - b.out[size_t(k)]) < 0.01);
+    CHECK(s.carriage == 1);
+    // In: the carriage holds until the boom is home
+    s.extended = false;
+    bool moved = false;
+    for (int i = 0; i < 240 * 40; ++i) {
+        stepBoom(b, s, pt, dt);
+        if (s.carriage < 1) { moved = true; CHECK(offStowed() < 0.5); }
+    }
+    CHECK(moved && s.carriage == 0 && offStowed() < 0.01);
+    // Without a carriage the boom moves at once
+    b.carriage = 0;
+    BoomState f; f.ch = b.stowed; f.extended = true;
+    for (int i = 0; i < 24; ++i) stepBoom(b, f, pt, dt);
+    for (int k = 0; k < kBoomChannels; ++k) f.ch[size_t(k)] -= b.stowed[size_t(k)];
+    CHECK(std::fabs(f.ch[kBaseBend]) > 1e-3 || std::fabs(f.ch[kBaseSwivel]) > 1e-3);
+}
+
 static void testBoomMount() {
     const BoomSpec& b = testBoomReceiver().boom;
     const Vec3 m = boomMount(b);
@@ -2560,6 +2601,7 @@ int main(int argc, char** argv) {
         {"testSpectatorHost", testSpectatorHost, Tier::Fast},
         {"testCouplingTooClose", testCouplingTooClose, Tier::Fast},
         {"testBoomMount", testBoomMount, Tier::Fast},
+        {"testBoomCarriage", testBoomCarriage, Tier::Fast},
         {"testSupplierPresents", testSupplierPresents, Tier::Fast},
         {"testTankerHoldsAttitude", testTankerHoldsAttitude, Tier::Fast},
         {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},

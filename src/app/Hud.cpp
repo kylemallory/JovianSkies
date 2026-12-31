@@ -2790,7 +2790,9 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
     const Frame me = boomFace(w.ship.spec->boom, w.boom.ch);
     const bool haveSupplier = z.valid && z.supplier;
     // The boom itself, as an indicator (the systems display's style)
-    const double dep = boomDeployed(w.ship.spec->boom, w.boom.ch);
+    // With a carriage, it slides out first: half the way out is the carriage, half the boom
+    const double dep = w.ship.spec->boom.carriage > 0 ? 0.5 * w.boom.carriage + 0.5 * boomDeployed(w.ship.spec->boom, w.boom.ch)
+                                                      : boomDeployed(w.ship.spec->boom, w.boom.ch);
     const QString boomState = ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
                             : ph == P::Capture ? QString("CAPTURING") : ph == P::Recover ? QString("BROKEN AWAY")
                             : w.boom.extended ? (dep < 0.99 && !(pt.valid && norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p) < kTrackRange) ? "EXTENDING " + fmt(100 * dep, 0) + "%" : QString("EXTENDED"))
