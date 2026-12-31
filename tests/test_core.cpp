@@ -526,7 +526,7 @@ static void testBoomAlign() {
             {
                 auto offLine = [&] {
                     const Tanker& tt = w.tankers[size_t(i)];
-                    const Vec3 tm = Frame{tt.ship.bodyOrigin(), tt.ship.q}.map(tank.boom.root.p), rm = w.ship.pointWorld(recv.boom.root.p);
+                    const Vec3 tm = Frame{tt.ship.bodyOrigin(), tt.ship.q}.map(boomMount(tank.boom)), rm = w.ship.pointWorld(boomMount(recv.boom));
                     const Vec3 j = w.ship.pointWorld(boomFace(recv.boom, w.boom.ch).p), d = normalized(rm - tm, {1, 0, 0});
                     return norm((j - tm) - d * dot(j - tm, d));
                 };
@@ -600,6 +600,20 @@ static void testBoomMisaligned() {
     for (int k = 0; k < 240 * 4; ++k) { t.ship.vel = w.ship.vel; w.step(1.0 / 240, c); }
     std::printf("  4 m across, 2 m behind: ours %.1f deg off the line (misaligned %d)\n", w.boom.ourPoint, int(w.boom.ourMisaligned));
     CHECK(w.boom.ourMisaligned);
+}
+
+// The boom's mount is where it pivots on the hull (not the body origin): with the tip straight, swinging the base keeps the
+// face the same distance from it, and the telescope adds its length to the straight reach
+static void testBoomMount() {
+    const BoomSpec& b = testBoomReceiver().boom;
+    const Vec3 m = boomMount(b);
+    BoomPose a{}, c{};
+    a[kBaseBend] = 90; c[kBaseBend] = 40; c[kBaseSwivel] = 30;
+    const double da = norm(boomFace(b, a).p - m), dc = norm(boomFace(b, c).p - m);
+    std::printf("  mount (%.2f %.2f %.2f); face %.3f and %.3f m from it; straight reach %.2f to %.2f m\n", m.x, m.y, m.z, da, dc,
+                boomStraightReach(b, 0), boomStraightReach(b, 1));
+    CHECK(std::fabs(da - dc) < 1e-6 && norm(m) > 0.1);
+    CHECK(std::fabs(boomStraightReach(b, 1) - boomStraightReach(b, 0) - b.extLength) < 1e-6);
 }
 
 // Their coupling behind ours (between our coupling and our ship) is too close; ahead of ours, or held by the magnets, it isn't
@@ -2304,6 +2318,7 @@ int main(int argc, char** argv) {
         {"testBoomAlign", testBoomAlign, Tier::Fast},
         {"testBoomMisaligned", testBoomMisaligned, Tier::Fast},
         {"testCouplingTooClose", testCouplingTooClose, Tier::Fast},
+        {"testBoomMount", testBoomMount, Tier::Fast},
         {"testSupplierPresents", testSupplierPresents, Tier::Fast},
         {"testTankerHoldsAttitude", testTankerHoldsAttitude, Tier::Fast},
         {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},

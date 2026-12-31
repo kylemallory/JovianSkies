@@ -4,6 +4,13 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Resupply prompts are status lines; the HUD carries less (Kyle)
+
+- **Prompts state status, not instructions.** We aren't training rookies. Like the systems display: "BOOM [L]: OUT / MATED / FULL / STOWED", "TARGET [T]: NO SUPPLIER", "LINE [L]: REQUEST". Alerts are a word or two: "TOO CLOSE / BACK OFF", "MISALIGNED / OURS 30° OFF: TURN". This applies to all display copy from here on.
+- **No resupply banner on the HUD for a boom hull.** It floated over the couplings and repeated the resupply display. Once mated, the display's boxes show flow, taken, propellant, rounds and oxygen, tension and strain. Probe hulls keep the HUD box: they have no coupling scope.
+- **GIMBAL LOCKED moved off the HUD banners** into the SHIP console (and the chase view's ship display).
+- **Larger coupling squares** on the resupply display.
+
 ### 2026-12-30: The resupply display draws the couplings; TOO CLOSE is critical (Kyle)
 
 - **The couplings in wire frame** replace the ring and the cross. Each is a square with its three petals and an arrow out of its face, seen from a little above and behind ours (35°).
@@ -20,7 +27,7 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 Kyle's sketch: once connected, the two booms should make the shortest, most direct path between the ships, limited by their joints; if one boom hits a limit, the other bends and telescopes to make up. (The joint used to settle halfway between where the tanker's coupling had been and where ours rests, a dog-leg.)
 
-- **Locked, the joint moves onto the straight line between the two booms' mounts.** It sits as far from the receiver's mount as its coupling rests, and faces along the line, so both booms straighten along it.
+- **Locked, the joint moves onto the straight line between the two booms' mounts** (each boom's first moving joint, `boomMount`; the first version used the body origin by mistake, which left a dog-leg). It sits at our boom's straight length for its telescope, so ours lies straight. It sits as far from the receiver's mount as its coupling rests, and faces along the line, so both booms straighten along it.
 - **Only as far as the receiver's boom can reach:** the target is where our boom's solver can actually get to. Our boom follows the tanker's face wherever it goes, so a limit on either side is made up by the other's joints.
 - **Slowly,** at 0.5 m/s and 10°/s, so neither boom drags the other: peak strain 0.10 m (it breaks at 0.4).
 - **While captured but not yet locked, the tanker holds still** and lets the magnets pull in. Moving it onto the line during capture stopped the lock.

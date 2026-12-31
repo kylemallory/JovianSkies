@@ -212,6 +212,7 @@ private:
     std::array<bool, kAlarms> alarmSilenced_{};
     std::array<double, kAlarms> alarmSilencedAt_{};
     double alarmTimer_ = 1.0;
+    bool fuelDoneThisLink_ = false;   // "resupply complete" said and logged for this link
     bool resupplyHudOn_ = false;      // the resupply display is on the chase HUD (hud.mr), over resupplyHudSaved_
     QString resupplyHudSaved_;
     double couplingAlarmTimer_ = 0;   // s to the next burst while their coupling is too close (behind ours)

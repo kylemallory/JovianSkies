@@ -24,6 +24,21 @@ Frame boomFace(const BoomSpec& b, const BoomPose& ch) {
     return f * b.face;
 }
 
+Vec3 boomMount(const BoomSpec& b) {
+    Frame f = b.root;
+    for (const BoomLink& l : b.links) {
+        f = f * l.base;
+        if (l.type != 0 && l.channel >= 0) return f.map(l.type == 1 ? l.pivot : Vec3{});
+    }
+    return f.p;
+}
+
+double boomStraightReach(const BoomSpec& b, double ext) {
+    BoomPose c{};
+    c[kExtension] = ext;
+    return norm(boomFace(b, c).p - boomMount(b));
+}
+
 BoomPose boomBlend(const BoomSpec& b, double f) {
     BoomPose p;
     for (int k = 0; k < kBoomChannels; ++k) p[size_t(k)] = b.stowed[size_t(k)] + (b.out[size_t(k)] - b.stowed[size_t(k)]) * std::clamp(f, 0.0, 1.0);

@@ -455,10 +455,10 @@ bool World::supplierTarget(Tanker& t, bool linked, Frame& target, double dt) {
         t.boom.held = true;
         if (!held->locked) { target = toBody(theirNow); return true; }   // captured: it holds still while the magnets pull in
         const BoomSpec& rb = held->spec->boom;
-        const Vec3 tm = bodyW.map(b.root.p), rm = held->body.map(rb.root.p);
+        const Vec3 tm = bodyW.map(boomMount(b)), rm = held->body.map(boomMount(rb));
         const double span = norm(rm - tm);
         const Vec3 dir = normalized(rm - tm, theirNow.q.rotate({0, 0, 1}));
-        const double ours = std::min(norm(boomFace(rb, rb.out).p - rb.root.p), span * 0.5);
+        const double ours = std::min(boomStraightReach(rb, held->now[kExtension]), span * 0.5);   // ours straight along it
         // Where the receiver's boom can get to toward that (its joints have limits): the joint goes there, not past it
         BoomPose rp = held->now;
         const Quat rq = held->body.q.conj();

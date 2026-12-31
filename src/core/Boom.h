@@ -43,6 +43,9 @@ struct BoomSpec {
 };
 
 Frame boomFace(const BoomSpec& b, const BoomPose& ch);   // the face, body frame
+Vec3 boomMount(const BoomSpec& b);                       // where it pivots on the hull (its first moving joint), body frame
+// How far its face reaches from the mount with the boom straight (tip joints at zero), the telescope at ext (0..1), m
+double boomStraightReach(const BoomSpec& b, double ext);
 BoomPose boomBlend(const BoomSpec& b, double f);          // stowed (0) to out (1)
 // Moves ch (from where it is, so a swivel near straight never spins) to put the face at p facing along n (body frame).
 // Returns how far short the face stays, m (out of reach, or a hinge at its limit).

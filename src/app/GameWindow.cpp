@@ -790,17 +790,21 @@ void GameWindow::updateAlerts(double dt) {
         }
         if (world_.boomCaptures > seenBoomCaptures_) {
             seenBoomCaptures_ = world_.boomCaptures;
-            toast("Magnets have it: hold steady");
+            toast("Captured");
             qInfo("resupply: magnets captured supplier %d's coupling (roll %.1f deg off)", world_.boom.partner, world_.boom.rollErr);
         }
         if (world_.fuelDoneEvents > seenFuelDone_) {
             seenFuelDone_ = world_.fuelDoneEvents;
+          if (!fuelDoneThisLink_) {   // once a link: topping off as the tank is drawn again would repeat it every few frames
+            fuelDoneThisLink_ = true;
             const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
-            if (limited) toast("Resupply complete: still connected ([L] lets go)");
+            if (limited) toast("Resupply complete");
             else if (fl.ended == sj::FuelLink::End::Empty) toast("The tanker is empty");
             else say(VoiceLine::TanksFull, false, "Resupply complete");
             qInfo("resupply: done while coupled after %.0f kg, %d rounds, %.2f kg oxygen; propellant %.0f kg", fl.water, fl.rounds, fl.o2, s.prop);
+          }
         }
+        if (!fl.active()) fuelDoneThisLink_ = false;
         const bool linked = fl.state == sj::FuelLink::State::Linked;
         if (fuelWasLinked_ && !linked) {
             using E = sj::FuelLink::End;

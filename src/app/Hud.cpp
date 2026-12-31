@@ -1262,10 +1262,21 @@ void taskSystemsList(QPainter& p, const QSizeF& area, const HudContext& c) {
     label(p, QPointF(14, area.height() - 30), "HEAT SINK", kDim, 13);
 }
 
+// GIMBAL LOCKED, under a ship display's header (it lived on the HUD's banners, over the view)
+static void gimbalTag(QPainter& p, const QSizeF& a, const Ship& s, double top) {
+    if (!s.tel.gimbalLocked) return;
+    const QRectF r(a.width() / 2 - 110, top, 220, 22);
+    p.setPen(QPen(QColor(255, 200, 90), 1.2)); p.setBrush(QColor(60, 44, 14, 220));
+    p.drawRect(r);
+    p.setFont(mono(12, true));
+    p.drawText(r, Qt::AlignCenter, s.spec->control == ControlStyle::Turret ? "TURRET LOCKED [Z]" : "GIMBAL LOCKED [Z]");
+}
+
 void taskShipAim(QPainter& p, const QSizeF& area, const HudContext& c) {
     if (!c.world->self.alive) return;
     screenTitle(p, area, "YOUR SHIP vs. YOUR AIM");
     drawBodyDiagram(p, c.world->ship, QRectF(6, 44, area.width() - 12, area.height() - 54));
+    gimbalTag(p, area, c.world->ship, 46);
 }
 
 void taskNavigationList(QPainter& p, const QSizeF& area, const HudContext& c) {
@@ -1687,7 +1698,6 @@ QStringList warnings(const HudContext& c) {
         if (a.burn > 0) warn << QString("BURNING UP — HULL %1% THROUGH — CLIMB OUT").arg(fmt(100 * a.burn, 0));
         else warn << QString("JUPITER ATMOSPHERE: heating %1 MW, drag %2 g").arg(fmt(a.heatW / 1e6, 0), fmt(a.dragG, 2));
     }
-    if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
     if (w.fuel.state == FuelLink::State::Linked && w.fuel.stretch > w.fuelLine.breakStretch)
         warn << "RESUPPLY LINE BREAKING — CLOSE IN";
     return warn;
@@ -1732,6 +1742,7 @@ static bool drawBoomApproach(QPainter& p, const HudContext& c, double top) {
 static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
     const World& w = *c.world;
     const FuelLink& fl = w.fuel;
+    if (w.hasBoom()) return;   // a boom: the resupply display carries all of it
     if (drawBoomApproach(p, c, top)) return;
     static double endedAt = -1, lastActive = -1;
     static FuelLink last;
@@ -2677,6 +2688,7 @@ void taskShip(QPainter& p, const QSizeF& a, const HudContext& c) {
     if (!w.self.alive) return;
     const double lw = 74;   // the thrust lever's column on the right
     drawBodyDiagram(p, s, QRectF(10, 48, a.width() - 20 - lw, a.height() - 58), lv == 2 ? kRd : lv == 1 ? kAm : kCy);
+    gimbalTag(p, QSizeF(a.width() - lw, a.height()), s, 52);
     // The thrust limit lever (second wheel, [ and ]): a tall bar filled to the limit, amber below full; under it the
     // dampeners' switch, and FINE while proximity shaping holds the thrust back
     const double x0 = a.width() - 10 - lw + 8, bw = 22, top = 70, bot = a.height() - 74;
@@ -2732,7 +2744,7 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         const double r = radial(m);
         p.drawEllipse(o, r, r);
         p.setFont(mono(9)); p.setPen(kSub);
-        p.drawText(QPointF(o.x() + r * 0.72 + 2, o.y() - r * 0.72 - 2), m < 1 ? QString("0.1") : m == 1.0 ? QString("1 MAGNETS") : m == 5.0 ? QString("5 ALIGN") : QString::number(int(m)));
+        if (m >= 1) p.drawText(QPointF(o.x() + r * 0.72 + 2, o.y() - r * 0.72 - 2), m == 1.0 ? QString("1 MAGNETS") : m == 5.0 ? QString("5 ALIGN") : QString::number(int(m)));
     }
     p.setPen(QPen(kEdge, 1));
     p.drawLine(QPointF(o.x() - R, o.y()), QPointF(o.x() + R, o.y()));
@@ -2761,12 +2773,12 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
             p.drawLine(tip, tip - u * 7 + side * 4); p.drawLine(tip, tip - u * 7 - side * 4);
         } else p.drawEllipse(c, 3, 3);   // seen end on
     };
-    const double sqH = 24;
+    const double sqH = 40;
     coupling(o, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, sqH, kWh, 2);   // ours
     if (!boomHull) {
         std::vector<Row> rs;
         p.setFont(mono(12)); p.setPen(kLbl);
-        p.drawText(QRectF(272, 56, a.width() - 282, 60), Qt::AlignLeft | Qt::TextWordWrap, "No boom on this hull: [L] asks the supplier for a line.");
+        p.drawText(QRectF(272, 56, a.width() - 282, 60), Qt::AlignLeft | Qt::TextWordWrap, "LINE [L]: REQUEST");
         if (z.supplier) {
             chip(p, QRectF(272, 120, a.width() - 282, 40), "DROGUE", fmtDist(z.probeDist) + "  " + fmt(z.probeRel, 2) + " m/s", z.probeRel > 0.5 ? 1 : 0);
         }
@@ -2790,7 +2802,7 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
             Vec3 x = Vec3{std::cos(r0), std::sin(r0), 0};
             x = normalized(x - n * dot(n, x), {1, 0, 0});
             const Vec3 y = cross(n, x);
-            const double scale = rel.z >= 0 ? std::clamp(1 / (1 + rel.z / 3), 0.45, 1.0) : 1 + std::min(-rel.z, 3.0) * 0.25;
+            const double scale = rel.z >= 0 ? std::clamp(1 / (1 + rel.z / 3), 0.5, 1.0) : 1 + std::min(-rel.z, 3.0) * 0.15;
             const double tilt = std::acos(std::clamp(-tz.z, -1.0, 1.0)) / kDeg;
             const QColor tc = tooClose ? kRd : ph == P::Locked || (tilt < kLockAim && dist < 0.2) ? kCy : tilt < kCaptureCone ? rc : kAm;
             coupling(at, x, y, n, sqH * scale, tc, 2.4);
@@ -2804,56 +2816,70 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         const double aim = w.boom.aimErr;
         const double roll = ph == P::Free ? boomRollError(me.q, pt.face.q) : w.boom.rollErr;
         const double x0 = 272, cw = (a.width() - x0 - 10 - 8) / 2;
-        chip(p, QRectF(x0, 52, cw, 40), "RANGE  / 1.0 m", dist < 10 ? fmt(dist, 2) + " m" : fmtDist(dist), tooClose ? 2 : dist < kCaptureRange ? 0 : 1);
-        chip(p, QRectF(x0 + cw + 8, 52, cw, 40), "CLOSING / 0.5", fmt(closing, 2) + " m/s", norm(pt.relVel) < kCaptureSpeed ? 0 : 1);
-        chip(p, QRectF(x0, 98, cw, 40), "ACROSS", fmt(lat, 2) + " m", 0);
-        chip(p, QRectF(x0 + cw + 8, 98, cw, 40), "ANGLE  / 25°", fmt(aim, 1) + "°", aim < kCaptureCone ? 0 : 1);
-        chip(p, QRectF(x0, 144, cw, 40), "ROLL", fmt(roll, 1) + "°", 0);
-        QString st;
-        int sl = 0;
-        if (ph == P::Capture) st = "GAP " + fmt(w.boom.gap, 2) + " m";
-        else if (ph == P::Locked) { st = "STRAIN " + fmt(w.boom.strain, 2) + " / 0.4"; sl = w.boom.strain > 0.25 ? 1 : 0; }
-        else if (misaligned) { st = "MISALIGNED"; sl = 2; }
-        else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW DOWN" : "TURN TO FACE IT") : dist < kTrackRange ? "ALIGNING" : "CLOSE IN";
-        chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
+        const FuelLink& fl = w.fuel;
+        const bool mated = ph == P::Locked && fl.state == FuelLink::State::Linked;
+        if (mated) {   // the resupply itself
+            const Ship& s = w.ship;
+            const bool strained = fl.stretch > w.fuelLine.strain;
+            chip(p, QRectF(x0, 52, cw, 40), "FLOW", fl.done ? QString("FULL") : "+" + fmt(w.fuelLine.rate, 0) + " kg/s", 0);
+            chip(p, QRectF(x0 + cw + 8, 52, cw, 40), "TAKEN", fmt(fl.water, 0) + " kg", 0);
+            chip(p, QRectF(x0, 98, cw, 40), "PROP", fmt(100 * s.prop / s.spec->propMax, 0) + "%", 0);
+            chip(p, QRectF(x0 + cw + 8, 98, cw, 40), "ROUNDS / O2", QString::number(fl.rounds) + " / " + fmt(fl.o2, 1), 0);
+            chip(p, QRectF(x0, 144, cw, 40), "TENSION", fmt(fl.tension / 1000, 1) + " kN", strained ? 1 : 0);
+            chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "STRAIN / 0.4", fmt(std::max(0.0, w.boom.strain), 2) + " m", w.boom.strain > 0.25 ? 2 : strained ? 1 : 0);
+        } else {
+            chip(p, QRectF(x0, 52, cw, 40), "RANGE  / 1.0 m", dist < 10 ? fmt(dist, 2) + " m" : fmtDist(dist), tooClose ? 2 : dist < kCaptureRange ? 0 : 1);
+            chip(p, QRectF(x0 + cw + 8, 52, cw, 40), "CLOSING / 0.5", fmt(closing, 2) + " m/s", norm(pt.relVel) < kCaptureSpeed ? 0 : 1);
+            chip(p, QRectF(x0, 98, cw, 40), "ACROSS", fmt(lat, 2) + " m", 0);
+            chip(p, QRectF(x0 + cw + 8, 98, cw, 40), "ANGLE  / 25°", fmt(aim, 1) + "°", aim < kCaptureCone ? 0 : 1);
+            chip(p, QRectF(x0, 144, cw, 40), "ROLL", fmt(roll, 1) + "°", 0);
+            QString st;
+            int sl = 0;
+            if (ph == P::Capture) st = "GAP " + fmt(w.boom.gap, 2) + " m";
+            else if (ph == P::Locked) st = "LOCKED";
+            else if (misaligned) { st = "MISALIGNED"; sl = 2; }
+            else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW" : "TURN") : dist < kTrackRange ? "ALIGNING" : "CLOSE IN";
+            chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
+        }
         const QRectF hintBox(x0, 194, a.width() - x0 - 10, 50);
         if (tooClose || misaligned) {
-            // The alert, where the hint goes: TOO CLOSE flashes (critical, with the alarm); MISALIGNED is steady
+            // The alert, where the status goes: TOO CLOSE flashes (critical, with the alarm); MISALIGNED is steady
             const bool on = !tooClose || !blinkOff();
             p.setPen(QPen(kRd, 1.5)); p.setBrush(on ? QColor(150, 40, 34) : QColor(60, 18, 16));
             p.drawPolygon(chamfer2(hintBox, 8));
             p.setPen(kWh);
             p.setFont(mono(16, true));
             p.drawText(hintBox.adjusted(8, 2, -8, -24), Qt::AlignLeft | Qt::AlignVCenter, tooClose ? "TOO CLOSE" : "MISALIGNED");
-            p.setFont(mono(10, true));
-            const QString why = tooClose ? QString("theirs is behind ours: back away")
-                              : w.boom.ourMisaligned && w.boom.theirMisaligned ? QString("neither can turn that far")
-                              : w.boom.ourMisaligned ? QString("ours is %1° off: turn toward it").arg(fmt(w.boom.ourPoint, 0))
-                                                     : QString("theirs is %1° off: go to its aim").arg(fmt(w.boom.theirPoint, 0));
+            p.setFont(mono(11, true));
+            const QString why = tooClose ? QString("BACK OFF")
+                              : w.boom.ourMisaligned && w.boom.theirMisaligned ? QString("BOTH AT LIMITS")
+                              : w.boom.ourMisaligned ? QString("OURS %1° OFF: TURN").arg(fmt(w.boom.ourPoint, 0))
+                                                     : QString("THEIRS %1° OFF: REPOSITION").arg(fmt(w.boom.theirPoint, 0));
             p.drawText(hintBox.adjusted(8, 26, -8, -2), Qt::AlignLeft | Qt::AlignVCenter, why);
         } else {
-            p.setFont(mono(11)); p.setPen(kLbl);
-            const QString hint = ph == P::Locked ? "Locked. [L] lets go."
-                               : ph == P::Capture ? "Hold steady: the magnets pull it in and turn it to fit."
-                               : "Bring their square onto ours, arrows opposed, then close under 0.5 m/s.";
-            p.drawText(hintBox, Qt::AlignLeft | Qt::TextWordWrap, hint);
+            // Status, as on the systems display: what it is, and its key
+            const QString st = mated ? (fl.done ? QString("FULL") : QString("MATED")) : ph == P::Locked ? QString("LOCKED") : ph == P::Capture ? QString("CAPTURING") : QString("OUT");
+            p.setFont(mono(16, true)); p.setPen(mated ? kCy : kWh);
+            p.drawText(hintBox, Qt::AlignLeft | Qt::AlignVCenter, "BOOM [L]: " + st);
         }
         // The key
-        const double ky = 258, kx = x0 + 12;
+        const double ky = 262, kx = x0 + 12;
         p.setFont(mono(11));
         coupling(QPointF(kx, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 7, kWh, 1.5);
-        p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 4), "ours: arrow out of its face");
-        coupling(QPointF(kx, ky + 24), {1, 0, 0}, {0, 1, 0}, {0, 0, -1}, 7, kAm, 1.5);
-        p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 28), "theirs, turned as it is");
-        p.drawText(QPointF(kx + 18, ky + 50), "mated: one square");
+        p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 4), "OURS");
+        coupling(QPointF(kx + 100, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, -1}, 7, kAm, 1.5);
+        p.setPen(kLbl); p.drawText(QPointF(kx + 118, ky + 4), "THEIRS");
+        p.drawText(QPointF(kx - 6, ky + 30), "MATED: ONE SQUARE");
     } else {
         p.setFont(mono(12)); p.setPen(kLbl);
         QString msg;
-        if (!z.valid || !z.supplier) msg = "Target a tanker or the depot (T).";
-        else if (!w.boom.extended) msg = "Extend the boom [L]: inside 75 m the supplier puts its own out.";
-        else if (z.range > kPresentRange) msg = QString("Close to %1 m: its boom comes out inside 75 m.").arg(fmtDist(z.range));
-        else msg = QString("Its boom is coming out (%1%).").arg(fmt(100 * z.boom, 0));
-        p.drawText(QRectF(272, 56, a.width() - 282, 120), Qt::AlignLeft | Qt::TextWordWrap, msg);
+        p.setFont(mono(16, true)); p.setPen(kWh);
+        p.drawText(QRectF(272, 56, a.width() - 282, 24), Qt::AlignLeft | Qt::AlignVCenter, "BOOM [L]: " + QString(w.boom.extended ? "OUT" : w.boom.phase == P::Recover ? "FREE" : "STOWED"));
+        p.setFont(mono(13, true)); p.setPen(kLbl);
+        if (!z.valid || !z.supplier) msg = "TARGET [T]: NO SUPPLIER";
+        else if (z.range > kPresentRange) msg = "THEIR BOOM: OUT INSIDE 75 m";
+        else msg = QString("THEIR BOOM: %1%").arg(fmt(100 * z.boom, 0));
+        p.drawText(QRectF(272, 90, a.width() - 282, 60), Qt::AlignLeft | Qt::TextWordWrap, msg);
         if (z.valid && z.supplier) chip(p, QRectF(272, 180, a.width() - 282, 40), "SUPPLIER", fmtDist(z.range) + "  " + fmt(z.relSpeed, 2) + " m/s", 0);
     }
 }
@@ -3036,8 +3062,8 @@ void navRendezvous(QPainter& p, const QSizeF& a, const HudContext& c) {
         }
         if (w.supplierView(w.focusId, v))
             row("STOCK", QString("%1 kg water   %2 rounds").arg(fmt(v.cargo, 0)).arg(v.rounds), v.cargo > 1 || v.rounds > 0 ? kWh : kAm);
-        if (w.hasBoom() && !w.boom.extended && w.boom.phase == BoomState::Phase::Free) row("", "[L] extends the boom", kSub);
-        else if (!w.hasBoom() && w.fuel.state == FuelLink::State::Idle) row("", "[L] asks for a resupply line", kSub);
+        if (w.hasBoom() && !w.boom.extended && w.boom.phase == BoomState::Phase::Free) row("BOOM [L]", "STOWED", kSub);
+        else if (!w.hasBoom() && w.fuel.state == FuelLink::State::Idle) row("LINE [L]", "REQUEST", kSub);
     }
     contactRows(p, a, c, y + 6, 2, false);
 }
