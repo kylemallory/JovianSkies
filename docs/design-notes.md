@@ -10,6 +10,7 @@ The first of v0.2.0's three milestones (then docking, then damage).
 
 - **In:** two piloted ships (LAN) couple boom to boom with the same alignment zone, magnets and lock as a tanker. `resupply give [item [amount]]` offers, `resupply request [item [amount]]` asks; the other pilot sees it on the RESUPPLY display and answers `ack` or `nak`; then water, rounds and oxygen flow from the giver's own tanks and magazines. Display, log, ship-bus fields and the wire (a protocol bump).
 - **Out:** coupling to wrecks (salvage, the workshop), AI drones trading, any economy, docking (next).
+- **Exchange is resupply.** The boom does one thing, whoever it is coupled to: there is no exchange mode. A tanker, the depot and another pilot all go through the same coupling, lock, link and flow; the only new layer is the agreement (request, give, ack, nak) that says what moves and which way. A tanker or the depot is a partner that always says yes. Code that assumes the partner is a tanker is made general, not copied.
 - **Both booms meet.** Each extended boom turns to face the other in the 5 m alignment zone; whoever flies closes the gap.
 - **The giver sets the amount.** No reserve is enforced: a pilot can give everything, down to empty.
 - **Enter accepts, Backspace refuses** (rebindable). Backspace already ejects when held, so it tells the two apart: a tap while an offer is waiting refuses it; held, it still ejects.
