@@ -97,6 +97,7 @@ struct ShipVisual {
     float boom = 0;                        // a tanker's refuelling boom: 0 stowed, 1 lowered and extended
     bool boomOn = false;                   // a pilot's resupply boom, posed by boomCh (else a tanker's by boom)
     std::array<float, kBoomChannels> boomCh{};
+    float boomCarriage = 1;                // its carriage: 0 in, 1 out (a boom without one: 1)
     bool wantsResupply = false;            // its pilot has the boom out (or, with a probe, asked for a line): suppliers present theirs
     // A pilot's boom as its own client sees it (exchange: both sides agree on the lock) and what it has agreed to give
     unsigned char boomPhase = 0;           // BoomState::Phase: 0 free, 1 capture, 2 locked, 3 recover

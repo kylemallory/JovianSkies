@@ -919,6 +919,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         float radExt = 1, throttle = 0, exhaustVel = 50e3f, radLoad = 0.45f, boom = 0;
         bool boomOn = false;
         BoomPose boomCh{};
+        float boomCarriage = 1;
         bool burning = false, cockpit = false, pilot = false;
         std::vector<float> rcs;
         Vec3 stick;   // the flight computer's commanded turn, pilot's frame, -1..1 (x pitch, y yaw, z roll)
@@ -944,6 +945,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         if (m.spec && m.spec->boom.present()) {   // the resupply boom: a pilot's as it is, a tanker's by how far it's out
             const BoomPose b = m.boomOn ? m.boomCh : boomBlend(m.spec->boom, m.boom);
             for (int k = 0; k < kBoomChannels; ++k) set(boomChannelName(k), b[size_t(k)]);
+            set(kCarriageChannel, m.boomOn ? m.boomCarriage : 1.0);
         }
         // The stick and throttle in the cockpit show what the flight computer commands, on autopilot too
         set("control.pitch", m.stick.x); set("control.yaw", m.stick.y); set("control.roll", m.stick.z);
@@ -972,6 +974,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         m.radLoad = float(std::min(1.0, (s.heat > 0 ? s.tel.reject : s.tel.waste) / std::max(1.0, s.tel.reject)));
         m.boomOn = s.spec && s.spec->boom.present();
         m.boomCh = w.boom.ch;
+        m.boomCarriage = m.boomOn && boomCarriageOut(s.spec->boom, w.boom.carriage) ? 1.0f : float(w.boom.carriage);
         if (m.model) ships.push_back(m);
     }
     for (const RemoteShip& r : w.remotes) {
@@ -988,6 +991,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         m.boom = r.vis.boom;
         m.boomOn = r.vis.boomOn;
         for (int k = 0; k < kBoomChannels; ++k) m.boomCh[size_t(k)] = r.vis.boomCh[size_t(k)];
+        m.boomCarriage = r.vis.boomCarriage;
         for (auto lv : r.vis.rcs) m.rcs.push_back(lv / 255.0f);
         if (m.model) ships.push_back(m);
     }
