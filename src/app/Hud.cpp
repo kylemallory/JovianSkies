@@ -2792,6 +2792,16 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
                             : ph == P::Capture ? QString("CAPTURING") : ph == P::Recover ? QString("BROKEN AWAY")
                             : w.boom.extended ? (dep < 0.99 && !(pt.valid && norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p) < kTrackRange) ? QString("EXTENDING") : QString("EXTENDED"))
                                               : (dep > 0.01 ? QString("STOWING") : QString("STOWED"));
+    // The supplier's boom, beside ours
+    const QString remoteState = !haveSupplier ? QString("—")
+                              : ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
+                              : ph == P::Capture ? QString("CAPTURING")
+                              : z.boom >= 0.99 ? QString("EXTENDED") : z.boom > 0.01 ? "EXTENDING " + fmt(100 * z.boom, 0) + "%" : QString("STOWED");
+    const double ix0 = 272, icw = (a.width() - ix0 - 10 - 8) / 2;
+    auto indicators = [&] {   // one row, the same place in every state of the display
+        chip(p, QRectF(ix0, 198, icw, 40), "BOOM [L]", boomState, ph == P::Recover ? 1 : 0);
+        chip(p, QRectF(ix0 + icw + 8, 198, icw, 40), "REMOTE BOOM", remoteState, 0);
+    };
     if (pt.valid) {
         const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // their face in our face's frame: +Z ahead
         const Vec3 v = me.q.conj().rotate(pt.relVel);
@@ -2848,7 +2858,7 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
             else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW" : "TURN") : dist < kTrackRange ? "ALIGNING" : "CLOSE IN";
             chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
         }
-        chip(p, QRectF(x0, 198, cw, 40), "BOOM [L]", boomState, ph == P::Recover ? 1 : 0);
+        indicators();
         const QRectF hintBox(x0, 248, a.width() - x0 - 10, 52);   // the alert, in the key's place
         if (tooClose || misaligned) {
             // The alert: TOO CLOSE flashes (critical, with the alarm); MISALIGNED is steady
@@ -2870,18 +2880,16 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
             coupling(QPointF(kx, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 7, kWh, 1.5);
             p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 4), "OURS");
             coupling(QPointF(kx + 100, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, -1}, 7, kAm, 1.5);
-            p.setPen(kLbl); p.drawText(QPointF(kx + 118, ky + 4), "THEIRS");
+            p.setPen(kLbl); p.drawText(QPointF(kx + 118, ky + 4), "REMOTE");
             p.drawText(QPointF(kx - 6, ky + 28), "MATED: ONE SQUARE");
         }
     } else {
         p.setFont(mono(12)); p.setPen(kLbl);
-        const double cw2 = (a.width() - 272 - 10 - 8) / 2;
-        chip(p, QRectF(272, 52, cw2, 40), "BOOM [L]", boomState, ph == P::Recover ? 1 : 0);
         if (haveSupplier) {
-            chip(p, QRectF(272, 98, cw2, 40), "RANGE  / 75 m", fmtDist(z.range), z.range > kPresentRange ? 1 : 0);
-            chip(p, QRectF(272 + cw2 + 8, 98, cw2, 40), "REL", fmt(z.relSpeed, 2) + " m/s", 0);
-            chip(p, QRectF(272, 144, cw2, 40), "THEIR BOOM", z.range > kPresentRange ? QString("STOWED") : fmt(100 * z.boom, 0) + "%", 0);
+            chip(p, QRectF(ix0, 52, icw, 40), "RANGE  / 75 m", fmtDist(z.range), z.range > kPresentRange ? 1 : 0);
+            chip(p, QRectF(ix0 + icw + 8, 52, icw, 40), "REL", fmt(z.relSpeed, 2) + " m/s", 0);
         }
+        indicators();
     }
 }
 
