@@ -250,7 +250,7 @@ void GameWindow::startHeadless() {
     clock_.start();
     auto* t = new QTimer(this);
     t->setTimerType(Qt::PreciseTimer);
-    connect(t, &QTimer::timeout, this, [this] { tickHeadless(); });
+    connect(t, &QTimer::timeout, this, [this] { tickUnseen(); });
     t->start(8);   // ms: 125 frames a second, so the network's 30-60 Hz sends keep their pace
 #ifdef Q_OS_UNIX
     auto* n = new QSocketNotifier(0, QSocketNotifier::Read, this);   // commands typed into the terminal
@@ -259,15 +259,17 @@ void GameWindow::startHeadless() {
     qInfo("headless: %s; type commands here (help lists them, quit stops)", opt_.server ? "dedicated server, no ship of our own" : "pilot");
 }
 
-void GameWindow::tickHeadless() {
+void GameWindow::tickUnseen() {
     const double now = clock_.elapsed() / 1000.0;
     const double dt = std::clamp(now - lastT_, 0.0, 0.1);
     lastT_ = now;
     frameDt_ = dt;
     simulate(now, dt);
-    updateFocus();
-    processEvents();
-    updateAlerts(dt);
+    if (!simFrozen()) {
+        updateFocus();
+        processEvents();
+        updateAlerts(dt);
+    }
     wasAlive_ = world_.self.alive;
     ++frame_;
 }
@@ -357,6 +359,20 @@ void GameWindow::setCaptured(bool on) {
 void GameWindow::initializeGL() {
     renderer_.init(&lib_);
     clock_.start();
+    // The simulation mustn't stop when the drawing does. A hidden or covered window can be held to a frame a second by the
+    // desktop; each frame steps at most 0.1 s, so our clock fell behind and we sent a position a second, and other pilots
+    // saw us drift and snap back about 1.4 m once a second. When no frame has come for 50 ms, step without one.
+    if (opt_.screenshot.isEmpty()) {
+        auto* t = new QTimer(this);
+        t->setTimerType(Qt::PreciseTimer);
+        connect(t, &QTimer::timeout, this, [this] {
+            if (clock_.elapsed() / 1000.0 - lastT_ > 0.05) {
+                if (unseenSteps_++ == 0) qInfo("window not being drawn: the simulation goes on without frames");
+                tickUnseen();
+            }
+        });
+        t->start(8);
+    }
 }
 
 void GameWindow::notice(const QString& text) {
@@ -1279,6 +1295,7 @@ void GameWindow::paintGL() {
     lastT_ = now;
     frameDt_ = dt;
     if (dt > 0) fps_ = fps_ * 0.95 + 0.05 / dt;
+    if (unseenSteps_ > 0) { qInfo("window drawn again after %ld steps without frames", unseenSteps_); unseenSteps_ = 0; }
 
     simulate(now, dt);
 
@@ -1366,7 +1383,7 @@ void GameWindow::paintGL() {
             QTimer::singleShot(0, this, [this] { close(); });
             return;
         }
-        update();
+        nextFrame();
         return;
     }
     updateFocus();
@@ -1472,7 +1489,15 @@ void GameWindow::paintGL() {
         QTimer::singleShot(0, this, [this] { close(); });
         return;
     }
-    update();
+    nextFrame();
+}
+
+// The next frame, at once. SJ_DEBUG_DRAW_HZ=<n> draws only n frames a second, as a desktop does with a hidden window, to
+// check that the simulation and the network go on without frames (tickUnseen).
+void GameWindow::nextFrame() {
+    static const double hz = qEnvironmentVariableIsSet("SJ_DEBUG_DRAW_HZ") ? qEnvironmentVariable("SJ_DEBUG_DRAW_HZ").toDouble() : 0;
+    if (hz > 0) QTimer::singleShot(int(1000 / hz), this, [this] { update(); });
+    else update();
 }
 
 // Screenshot runs ignore the keyboard and mouse altogether, in case the window manager delivers some anyway

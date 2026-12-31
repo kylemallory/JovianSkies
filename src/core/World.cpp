@@ -854,11 +854,18 @@ void World::stepFuel(double dt) {
     // while their boom is still capturing ours we wait up to 5 s. Anything else (let go, locked elsewhere) is lost in 0.5 s.
     if (v.player && fuel.hold) {
         const bool coming = v.phase == 1 && v.partnerOf == localId;
-        fuelMismatch = v.phase == 2 && v.partnerOf == localId ? 0.0 : fuelMismatch + dt;
+        if (v.phase == 2 && v.partnerOf == localId) fuelMismatch = 0;
+        else {
+            if (fuelMismatch == 0) fuelMismatchStretch = fuel.stretch;   // how hard we were pulled apart when they came away
+            fuelMismatch += dt;
+        }
         if (fuelMismatch > (coming ? 5.0 : 0.5)) {
-            // Their boom free or coming away: they let go (released). Anything else (locked elsewhere, or never agreed): lost.
+            // Their boom free or coming away: they let go (released), unless the couplings were being pulled apart (past half
+            // the break stretch) when they came away: then their side broke first, and so did ours. Anything else (locked elsewhere, or never
+            // agreed): lost.
             fuel.state = FuelLink::State::Idle; fuelMismatch = 0;
-            fuel.ended = v.phase == 0 || v.phase == 3 ? FuelLink::End::Released : FuelLink::End::Lost;
+            const bool away = v.phase == 0 || v.phase == 3;
+            fuel.ended = away && fuelMismatchStretch > 0.5 * fuelLine.breakStretch ? FuelLink::End::Broke : away ? FuelLink::End::Released : FuelLink::End::Lost;
             if (boom.phase == BoomState::Phase::Locked) { boom.phase = BoomState::Phase::Recover; boom.apart = 0; }
             return;
         }

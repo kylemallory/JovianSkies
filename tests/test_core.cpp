@@ -746,6 +746,18 @@ static void testShipExchange() {
     stepPilots(a, b, 1.5);
     std::printf("  partner stowed: link %d, ended %d\n", int(a.fuel.state), int(a.fuel.ended));
     CHECK(!a.fuel.active() && a.fuel.ended == FuelLink::End::Released);
+    {   // Pulled apart, and their side breaks first (it heard of the strain sooner): ours reads broke too, not released
+        QuietWorld c, d;
+        stagePilots(c, d, spec, 0.5);
+        stepPilots(c, d, 15, [&] { return c.fuel.state == FuelLink::State::Linked && d.fuel.state == FuelLink::State::Linked; });
+        d.ship.vel = d.ship.vel + normalized(d.ship.pos - c.ship.pos) * 8.0;
+        stepPilots(c, d, 20, [&] { return c.fuel.stretch > 0.3; });
+        const double strained = c.fuel.stretch;
+        d.fuel.state = FuelLink::State::Broken; d.fuel.ended = FuelLink::End::Broke;
+        stepPilots(c, d, 1.0, [&] { return !c.fuel.active(); });
+        std::printf("  partner broke at %.2f m: ours ended %d\n", strained, int(c.fuel.ended));
+        CHECK(strained > 0.2 && !c.fuel.active() && c.fuel.ended == FuelLink::End::Broke);
+    }
     // A tanker takes nothing
     QuietWorld c;
     CHECK(stageBoomTanker(c, spec, testBoomTanker(), 0.5, 0, 0) >= 0);

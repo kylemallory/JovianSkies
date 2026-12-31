@@ -916,6 +916,8 @@ Ships are built from **parts** (components) declared in data files. At startup e
 
 ## Parked ideas
 
+- **Gamepad and joystick: dialogs without a mouse or keyboard** (Kyle, 2026-12-31). The resupply dialog takes the mouse while the flight keys keep flying the ship. With a gamepad or joystick the same controls fly the ship and would have to work the dialog, so they can't do both at once. Settle it when gamepad support comes: maybe a modifier or a held button that hands the stick to the dialog.
+
 **Cockpit displays to come** (owner, 2026-12-29)
 
 - **The ship diagram as a damage and systems display.** The centre screen's wireframe should show every essential part (drives, tanks, radiators, gimbal, weapons, pod) and light each by its state, so it earns its place in a fight. With the damage milestone.

@@ -80,7 +80,9 @@ protected:
     void initializeGL() override;
     void paintGL() override;
     void simulate(double now, double dt);   // one frame of the game, not drawn (paintGL, or the headless timer)
-    void tickHeadless();                    // headless: a frame with no window (timer)
+    void tickUnseen();
+    void nextFrame();                       // ask for the next frame (SJ_DEBUG_DRAW_HZ slows it)
+    long unseenSteps_ = 0;                  // steps taken without a frame (the window hidden): logged when it starts and ends                      // a step with nothing drawn: headless, or a window the desktop has stopped drawing
     void readConsoleLine();                 // headless: a command typed into the terminal
     void resizeGL(int w, int h) override;
     bool event(QEvent* e) override;

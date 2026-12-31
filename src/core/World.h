@@ -368,6 +368,7 @@ public:
     PendingDeal dealIn, dealOut;               // an offer or ask waiting for our answer; ours, waiting for theirs
     std::vector<DealMsg> dealOutbox;           // to send to other pilots (the network relays them through the host)
     std::vector<DealMsg> dealNotices;          // every offer, ask and answer sent or received: for the log, toasts and the bus
+    double fuelMismatchStretch = 0;            // m the couplings were apart when another pilot's boom stopped agreeing
     double fuelMismatch = 0;                   // s another pilot's boom hasn't said it is locked with ours (5 s while it is still capturing, else 0.5 s)
     SupplyRequest giveDeal{0, 0, 0};           // what we've agreed to give (0: nothing; -1: everything we have)
     int giveTo = kNoTarget;                    // to whom

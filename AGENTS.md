@@ -57,6 +57,7 @@ tests/net/test_net.py [test ...]                   # network tests: a server and
   - `--no-announce` keeps a game off the LAN list; `--port N` picks its UDP port. Test fleets use both, so a game someone is playing never joins them.
   - `tools/sjclient.py` (Python 3, standard library) is the SDK for bots, agents and tests. `Fleet` starts a server and pilots with temporary settings; `Pilot.cmd()` runs console commands; `Pilot.state(topic)` reads bus topics (`resupply`, `ship.state`, `radar.contacts`...).
   - `SJ_DEBUG_INTERP=1` logs each remote pilot's interpolated position and each snapshot sample a guest receives.
+  - `SJ_DEBUG_DRAW_HZ=<n>` draws only n frames a second, as a desktop does with a hidden window: the simulation must go on without frames.
 
 - **Screenshots for checking visuals:**
   - `--screenshot out.png --frames N` renders at a fixed 60 Hz and exits. It starts in the cockpit (the default view); add `--chase` for the chase view. Combine it with `--hold W`, `--orbit-yaw`, `--offline` and `--no-drones`.
