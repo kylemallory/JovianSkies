@@ -4,6 +4,16 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Ship-to-ship exchange: scope and first decisions (Kyle)
+
+The first of v0.2.0's three milestones (then docking, then damage).
+
+- **In:** two piloted ships (LAN) couple boom to boom with the same alignment zone, magnets and lock as a tanker. `resupply give [item [amount]]` offers, `resupply request [item [amount]]` asks; the other pilot sees it on the RESUPPLY display and answers `ack` or `nak`; then water, rounds and oxygen flow from the giver's own tanks and magazines. Display, log, ship-bus fields and the wire (a protocol bump).
+- **Out:** coupling to wrecks (salvage, the workshop), AI drones trading, any economy, docking (next).
+- **Both booms meet.** Each extended boom turns to face the other in the 5 m alignment zone; whoever flies closes the gap.
+- **The giver sets the amount.** No reserve is enforced: a pilot can give everything, down to empty.
+- **Enter accepts, Backspace refuses** (rebindable). Backspace already ejects when held, so it tells the two apart: a tap while an offer is waiting refuses it; held, it still ejects.
+
 ### 2026-12-30: Couplings meet on a shared axis; MISALIGNED only when stuck (Kyle)
 
 - **Closing in through the alignment zone (5 m to 1 m), each coupling turns more and more toward a shared axis halfway between the two facings** (`boomFacingGoal`), rather than at the other's position or face. Each turns only half the difference. Kyle's case (1.1 m apart, 1 m across, 119° off) went MISALIGNED; now the faces come to 1° apart (`testBoomSideBySide`). The pilot closes the remaining offset across.
