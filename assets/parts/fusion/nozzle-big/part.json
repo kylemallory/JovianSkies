@@ -1,0 +1,16 @@
+{
+  "format": "sj-part/1",
+  "id": "fusion/nozzle-big",
+  "name": "Plasma nozzle, big",
+  "category": "drive",
+  "attach": "fusion.mount",
+  "description": "The large exhaust, for three cores or more: four rings, eight struts and a heavier throat. Takes the same plasma port as every block.",
+  "specs": {"mass_kg": 2400, "nozzle": 1},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "plasma", "type": "fusion.plasma", "pos": [0, 0, 0]},
+    {"id": "water", "type": "water.feed", "pos": [-1.805, 0, -0.527], "rot": [0, -90, 0]}
+  ]
+}

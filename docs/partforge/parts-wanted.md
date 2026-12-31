@@ -12,7 +12,7 @@ take them quickly. Budget: about 1,200 triangles for a ship part, far less for s
 
 ## Fusion kit, still to come
 
-Big nozzle, plasma duct, spindle core, shadow shield, start bank. See `designs/fusion-power/`.
+Plasma duct, spindle core, shadow shield, start bank. See `designs/fusion-power/`.
 
 ## Older parts not yet redone
 
