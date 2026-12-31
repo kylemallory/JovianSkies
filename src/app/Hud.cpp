@@ -2785,10 +2785,13 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
         return;
     }
     const Frame me = boomFace(w.ship.spec->boom, w.boom.ch);
-    // The target, as an indicator: the supplier's hull, or none
-    World::SupplierView tv;
-    const bool haveSupplier = z.valid && z.supplier && w.supplierView(w.focusId, tv) && tv.spec;
-    const QString targetName = haveSupplier ? QString::fromStdString(tv.spec->name).toUpper() : QString("NONE");
+    const bool haveSupplier = z.valid && z.supplier;
+    // The boom itself, as an indicator (the systems display's style)
+    const double dep = boomDeployed(w.ship.spec->boom, w.boom.ch);
+    const QString boomState = ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
+                            : ph == P::Capture ? QString("CAPTURING") : ph == P::Recover ? QString("BROKEN AWAY")
+                            : w.boom.extended ? (dep < 0.99 ? QString("EXTENDING") : QString("OUT"))
+                                              : (dep > 0.01 ? QString("STOWING") : QString("STOWED"));
     if (pt.valid) {
         const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // their face in our face's frame: +Z ahead
         const Vec3 v = me.q.conj().rotate(pt.relVel);
@@ -2845,9 +2848,10 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
             else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW" : "TURN") : dist < kTrackRange ? "ALIGNING" : "CLOSE IN";
             chip(p, QRectF(x0 + cw + 8, 144, cw, 40), "MAGNETS", st, sl);
         }
-        const QRectF hintBox(x0, 194, a.width() - x0 - 10, 50);
+        chip(p, QRectF(x0, 198, cw, 40), "BOOM [L]", boomState, ph == P::Recover ? 1 : 0);
+        const QRectF hintBox(x0, 248, a.width() - x0 - 10, 52);   // the alert, in the key's place
         if (tooClose || misaligned) {
-            // The alert, where the status goes: TOO CLOSE flashes (critical, with the alarm); MISALIGNED is steady
+            // The alert: TOO CLOSE flashes (critical, with the alarm); MISALIGNED is steady
             const bool on = !tooClose || !blinkOff();
             p.setPen(QPen(kRd, 1.5)); p.setBrush(on ? QColor(150, 40, 34) : QColor(60, 18, 16));
             p.drawPolygon(chamfer2(hintBox, 8));
@@ -2860,25 +2864,19 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
                               : w.boom.ourMisaligned ? QString("OURS %1° OFF: TURN").arg(fmt(w.boom.ourPoint, 0))
                                                      : QString("THEIRS %1° OFF: REPOSITION").arg(fmt(w.boom.theirPoint, 0));
             p.drawText(hintBox.adjusted(8, 26, -8, -2), Qt::AlignLeft | Qt::AlignVCenter, why);
-        } else {
-            // Status, as on the systems display: what it is, and its key
-            const QString st = mated ? (fl.done ? QString("FULL") : QString("MATED")) : ph == P::Locked ? QString("LOCKED") : ph == P::Capture ? QString("CAPTURING") : QString("OUT");
-            chip(p, QRectF(x0, 198, cw, 40), "BOOM [L]", st, 0);   // indicators, as on the systems display
-            chip(p, QRectF(x0 + cw + 8, 198, cw, 40), "TARGET [T]", targetName, haveSupplier ? 0 : 1);
+        } else {   // the key
+            const double ky = 266, kx = x0 + 12;
+            p.setFont(mono(11));
+            coupling(QPointF(kx, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 7, kWh, 1.5);
+            p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 4), "OURS");
+            coupling(QPointF(kx + 100, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, -1}, 7, kAm, 1.5);
+            p.setPen(kLbl); p.drawText(QPointF(kx + 118, ky + 4), "THEIRS");
+            p.drawText(QPointF(kx - 6, ky + 28), "MATED: ONE SQUARE");
         }
-        // The key
-        const double ky = 262, kx = x0 + 12;
-        p.setFont(mono(11));
-        coupling(QPointF(kx, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 7, kWh, 1.5);
-        p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 4), "OURS");
-        coupling(QPointF(kx + 100, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, -1}, 7, kAm, 1.5);
-        p.setPen(kLbl); p.drawText(QPointF(kx + 118, ky + 4), "THEIRS");
-        p.drawText(QPointF(kx - 6, ky + 30), "MATED: ONE SQUARE");
     } else {
         p.setFont(mono(12)); p.setPen(kLbl);
         const double cw2 = (a.width() - 272 - 10 - 8) / 2;
-        chip(p, QRectF(272, 52, cw2, 40), "BOOM [L]", w.boom.extended ? "OUT" : w.boom.phase == P::Recover ? "FREE" : "STOWED", 0);
-        chip(p, QRectF(272 + cw2 + 8, 52, cw2, 40), "TARGET [T]", targetName, haveSupplier ? 0 : 1);
+        chip(p, QRectF(272, 52, cw2, 40), "BOOM [L]", boomState, ph == P::Recover ? 1 : 0);
         if (haveSupplier) {
             chip(p, QRectF(272, 98, cw2, 40), "RANGE  / 75 m", fmtDist(z.range), z.range > kPresentRange ? 1 : 0);
             chip(p, QRectF(272 + cw2 + 8, 98, cw2, 40), "REL", fmt(z.relSpeed, 2) + " m/s", 0);

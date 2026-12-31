@@ -6,7 +6,7 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ### 2026-12-30: Resupply prompts are status lines; the HUD carries less (Kyle)
 
-- **Prompts state status, not instructions.** We aren't training rookies. States are indicator chips, like the systems display's GIMBAL [Z]: BOOM [L] (STOWED, OUT, CAPTURING, MATED, FULL) and TARGET [T] (the supplier's hull, or NONE, amber), "BOOM [L]: OUT / MATED / FULL / STOWED", "TARGET [T]: NO SUPPLIER", "LINE [L]: REQUEST". Alerts are a word or two: "TOO CLOSE / BACK OFF", "MISALIGNED / OURS 30° OFF: TURN". This applies to all display copy from here on.
+- **Prompts state status, not instructions.** We aren't training rookies. States are indicator chips, like the systems display's GIMBAL [Z]: BOOM [L] says only what the boom is doing (STOWED, EXTENDING, OUT, CAPTURING, LOCKING, MATED, BROKEN AWAY, STOWING; the tank's FULL is on the FLOW chip). It is always shown; alerts take the key's place, not its, "TARGET [T]: NO SUPPLIER", "LINE [L]: REQUEST". Alerts are a word or two: "TOO CLOSE / BACK OFF", "MISALIGNED / OURS 30° OFF: TURN". This applies to all display copy from here on.
 - **No resupply banner on the HUD for a boom hull.** It floated over the couplings and repeated the resupply display. Once mated, the display's boxes show flow, taken, propellant, rounds and oxygen, tension and strain. Probe hulls keep the HUD box: they have no coupling scope.
 - **GIMBAL LOCKED moved off the HUD banners** into the SHIP console (and the chase view's ship display).
 - **Larger coupling squares** on the resupply display.
