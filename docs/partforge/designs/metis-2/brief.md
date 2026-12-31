@@ -92,3 +92,18 @@ The view from the seat, RCS cover, the radiators' sweep, and flight.
 | 2026-12-31 | 1, checked by the flight session | A turns its cage 10 degrees, port facing slightly inboard | With the real boom solver, a straight cage misses today's out point (0, 0.8, 3.5) by 0.11 m; at 10 degrees it reaches. The 60 degree limit is the base bend's; the base swivel must go all the way round. Little retuning expected. The spindle keeps the drum's figures |
 | 2026-12-31 | 1, redrawn | every finished part in its true outline, today's crescent included, and each new hull as a first curve | Kyle: "I see \"approximations\" of the crescent hull, but nothing that actually looks like the crescent hull. You're sketches should be able to draw irregular polygons (preferably with splines/curves, etc)." For one version the hull was left out, by a misreading |
 | 2026-12-31 | 1, redrawn as whole ships | a hull designed for each arrangement, everything attached to it; D's radiators moved onto the engines' axis | Kyle: "Refine it - make it better ... don't take short-cuts that "drop things out"", "The SHIP is the proposal. The hull is a major component of the ship (the literal part that binds everythign together)", and D's radiators "have nothing to attach to" |
+| 2026-12-31 | 1, second round | A and C taken on as A2 and C2 (`draw2.py`, `2-refined/`); E kept as a variant, D and B dropped for now | Kyle likes A and C for their thin cross structure, and the 10 degree carriage; wants a thinner hull, the same above and below, with engines and tanks showing, the radiator on its middle line, and the pod further forward. E's engine blocks the view aft |
+
+## Second round: A2 and C2
+
+The pod goes forward 0.5 to 0.65 m against the hull, and A2's engines go back a further 0.5 m. At the usual zoom (80 degrees, 16:9) the screen's edge is 56 degrees off centre.
+
+| | First thing in view | Engine in view at | Open aft, each side | Balance full / dry | Pitch, yaw t m2 | Width without radiators |
+|---|---|---|---|---|---|---|
+| Today | 48 deg | 48 | 35 | -0.35 / -0.44 m | 56, 274 | 10.1 m |
+| A2 | hull, 57 | 60 | 34 | -0.43 / -0.59 | 44, 242 | 10.5 m |
+| C2 | hull, 57 | 75 | 53 | -0.29 / -0.37 | 36, 270 | 12.3 m |
+
+- Moving the pod further forward opens the view more but costs balance: every 0.5 m puts the balance point about 0.33 m further behind the pilot.
+- The hull is 2.0 m tall at its crest, against about 3.0 m before. The boom's port is now at (-2.3, 0, 1.2), its cage at 10 degrees.
+- "Open" is at eye level, from the pod's middle. Aft, it's to the nozzles; the sight ring is behind the pilot as today. At wider zooms the hull's inner tips do come into view.

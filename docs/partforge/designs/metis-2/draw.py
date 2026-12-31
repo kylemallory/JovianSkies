@@ -117,16 +117,21 @@ S = {
  "E-comet": ("E. Comet", "One body: a fork holds the pod, and a tapering tail wraps a single engine.", "the slimmest and simplest hull; one nozzle", "balance 0.9 to 1.3 m behind the pilot, who then feels every turn", E),
 }
 KEY = [("#dfe5ec", "#3c4a5a", "hull"), ("#c9a8ee", "#7a35bd", "engine"), ("#8fc1f3", "#1f6fc0", "water"), ("#fbe3df", "#d1462f", "boom, stowed"), ("#cfeef2", "#2c8f9c", "radiator"), ("#59616b", "#22262b", "gun"), ("#f5c542", "#8a6a10", "manoeuvring thruster"), ("#d5efdd", "#2f9a55", "pod")]
-os.makedirs(here + "/1-arrangements", exist_ok=True); cells = []
-head = '<style>text{font-family:"Noto Sans",sans-serif;fill:#22262b}</style>'
-for i, (n, (title, text, plus, minus, f)) in enumerate(S.items()):
-    lines = "".join(f'<text x="18" y="{H - 62 + 21 * j}" font-size="13.5">{html.escape(s)}</text>' for j, s in enumerate((text, "+ " + plus, "\u2212 " + minus)))
-    g = f'<rect width="{W}" height="{H}" rx="8" fill="#fff" stroke="#cfd5db"/>{f()}<text x="18" y="30" font-size="20" font-weight="bold">{html.escape(title)}</text>{lines}'
-    open(f"{here}/1-arrangements/{n}.svg", "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">{head}{g}</svg>\n'); cells.append(f'<g transform="translate({20 + i % 2 * (W + 20)} {60 + i // 2 * (H + 20)})">{g}</g>')
-fw, fh = 2 * W + 60, 60 + 3 * (H + 20) + 40; key, x = "", 20
-for a, b, s in KEY: key += f'<rect x="{x}" y="{fh - 34}" width="16" height="16" fill="{a}" stroke="{b}" stroke-width="1.5"/><text x="{x + 23}" y="{fh - 21}" font-size="14">{s}</text>'; x += 60 + 8 * len(s)
-out = here + "/1-arrangements/sheet"
-open(out + ".svg", "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{fw}" height="{fh}" viewBox="0 0 {fw} {fh}">{head}<rect width="{fw}" height="{fh}" fill="#f4f6f8"/><text x="20" y="40" font-size="26" font-weight="bold">A new Metis: five ships, to scale</text><text x="{fw - 20}" y="40" font-size="14" text-anchor="end">above: from above, nose down. below: from the front. dashed: inside the hull</text>{"".join(cells)}{key}</svg>\n')
-for cmd in (["rsvg-convert", "-z", "1.5", "-o", out + ".png", out + ".svg"], ["inkscape", out + ".svg", "-d", "144", "-o", out + ".png"]):
-    try: subprocess.run(cmd, check=True, capture_output=True, timeout=60); print(out + ".png"); break
-    except (OSError, subprocess.SubprocessError): continue
+def sheet():
+    os.makedirs(here + "/1-arrangements", exist_ok=True); cells = []
+    head = '<style>text{font-family:"Noto Sans",sans-serif;fill:#22262b}</style>'
+    for i, (n, (title, text, plus, minus, f)) in enumerate(S.items()):
+        lines = "".join(f'<text x="18" y="{H - 62 + 21 * j}" font-size="13.5">{html.escape(s)}</text>' for j, s in enumerate((text, "+ " + plus, "\u2212 " + minus)))
+        g = f'<rect width="{W}" height="{H}" rx="8" fill="#fff" stroke="#cfd5db"/>{f()}<text x="18" y="30" font-size="20" font-weight="bold">{html.escape(title)}</text>{lines}'
+        open(f"{here}/1-arrangements/{n}.svg", "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">{head}{g}</svg>\n'); cells.append(f'<g transform="translate({20 + i % 2 * (W + 20)} {60 + i // 2 * (H + 20)})">{g}</g>')
+    fw, fh = 2 * W + 60, 60 + 3 * (H + 20) + 40; key, x = "", 20
+    for a, b, s in KEY: key += f'<rect x="{x}" y="{fh - 34}" width="16" height="16" fill="{a}" stroke="{b}" stroke-width="1.5"/><text x="{x + 23}" y="{fh - 21}" font-size="14">{s}</text>'; x += 60 + 8 * len(s)
+    out = here + "/1-arrangements/sheet"
+    open(out + ".svg", "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{fw}" height="{fh}" viewBox="0 0 {fw} {fh}">{head}<rect width="{fw}" height="{fh}" fill="#f4f6f8"/><text x="20" y="40" font-size="26" font-weight="bold">A new Metis: five ships, to scale</text><text x="{fw - 20}" y="40" font-size="14" text-anchor="end">above: from above, nose down. below: from the front. dashed: inside the hull</text>{"".join(cells)}{key}</svg>\n')
+    for cmd in (["rsvg-convert", "-z", "1.5", "-o", out + ".png", out + ".svg"], ["inkscape", out + ".svg", "-d", "144", "-o", out + ".png"]):
+        try: subprocess.run(cmd, check=True, capture_output=True, timeout=60); print(out + ".png"); break
+        except (OSError, subprocess.SubprocessError): continue
+
+
+if __name__ == "__main__":
+    sheet()
