@@ -1,0 +1,16 @@
+{
+  "format": "sj-part/1",
+  "id": "fusion/nozzle-small",
+  "name": "Plasma nozzle, small",
+  "category": "drive",
+  "attach": "fusion.mount",
+  "description": "Sprays water into the plasma of any fusion core and shapes the exhaust with magnets. Nothing solid touches it. Feeds from one to three cores.",
+  "specs": {"mass_kg": 650, "nozzle": 1},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "plasma", "type": "fusion.plasma", "pos": [0, 0, 0]},
+    {"id": "water", "type": "water.feed", "pos": [-1.28, 0, -0.36], "rot": [0, -90, 0]}
+  ]
+}

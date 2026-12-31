@@ -33,23 +33,13 @@
    "id": "drum_top",
    "parent": "junction",
    "part": "fusion/drum-core",
-   "socket": "top",
-   "rot": [
-    0,
-    0,
-    90
-   ]
+   "socket": "top"
   },
   {
    "id": "drum_bottom",
    "parent": "junction",
    "part": "fusion/drum-core",
-   "socket": "bottom",
-   "rot": [
-    0,
-    0,
-    90
-   ]
+   "socket": "bottom"
   }
  ],
  "channels": [],

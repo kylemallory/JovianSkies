@@ -47,6 +47,8 @@ Copy a small ship file into `<dir>/ships/<id>.ship.json` with only your blocks, 
   cost several times more. Surfaces are one-sided: draw the inside of anything that can be looked into.
 - **Beams that look like soap** need `flat=1` on the loft. One bent loft beats a box for each straight stretch, at about the same count.
 - **Hide corners under the pieces that cross them:** a wall with as many sides as it has ribs shows only flat panels, and costs half.
+- **Two ports that join face each other, so one is a mirror image.** Anything off centre (sockets, keys) must be swapped left to right on one
+  of them. Check the finished meshes joint by joint with numbers: a colour on the wrong side is easy to miss in a picture.
 - **Names:** a param can't share a name with a word you use as text (`tip`, `light`, `mark`), and `if()` picks numbers, not materials.
 - **Test launches** use temporary settings folders, or they change the user's own settings. `hangar_shot.sh` does this.
 

@@ -25,7 +25,7 @@ component fpipe {   # a straight pipe with open ends
 # The plasma port. Its face is at z = 0 and looks along +Z; the block is behind it. 0.8 m of plasma, and four service sockets, always
 # in the same places: coolant out at 45 degrees and back at 135, power at 225, data at 315. A port that something joins on to (jaws=1,
 # on every socket) has four jaws that reach over the other's collar, and an iris that shuts it when it is empty. The port a block
-# joins by (jaws=0, at its origin) is plain.
+# joins by (jaws=0, at its origin) is plain, with power and data the other way round: it is turned to face its partner, so it is a mirror image.
 component fusion-port {
   param s=12 depth=0.13m jaws=1 iris=1
   use fband s=(s) r0=0.56m z0=(-depth) r1=0.56m z1=0
@@ -44,8 +44,8 @@ component fusion-port {
   }
   group rot=(0, 0, 45) { use socket-dot metal=FusionCoolant }
   group rot=(0, 0, 135) { use socket-dot metal=FusionCoolant }
-  group rot=(0, 0, 225) { use socket-dot metal=FusionPower }
-  group rot=(0, 0, 315) { use socket-dot metal=FusionData }
+  group rot=(0, 0, 315 - jaws * 90) { use socket-dot metal=FusionPower }
+  group rot=(0, 0, 225 + jaws * 90) { use socket-dot metal=FusionData }
 }
 component socket-dot { param metal=FusionCoolant
   turn (metal) name=socket sides=6 open=1 at=(0.488m, 0, 0) { point 42mm 4mm; point 0 4mm }
