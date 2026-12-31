@@ -198,6 +198,8 @@ void GameWindow::registerCommands() {
     c.addString("cockpit.hold_controls", "Hold the cockpit stick and throttle at \"pitch roll yaw throttle\" (-1..1, throttle 0..1), "
                 "to check the hands at full deflection; empty: they move with what the flight computer commands.",
                 [this] { return heldControls_; }, [this](const QString& v) { heldControls_ = v.trimmed(); });
+    c.addString("ui.resupply_screen", "The cockpit screen that shows the resupply display while your boom is out (empty: none). "
+                "It goes back to its own display after.", [this] { return resupplyScreen_; }, [this](const QString& v) { resupplyScreen_ = v.trimmed(); }, A);
     c.addString("player.name", "Your name, as other pilots see it.", [this] { return QString::fromStdString(world_.localName); },
                 [this, changed](const QString& v) { world_.localName = v.trimmed().left(24).toStdString(); changed(); }, A | sj::cmd::Restart);
     c.addChoice("player.faction", "Your faction; same-faction pilots are allies (green).",
@@ -483,6 +485,17 @@ void GameWindow::registerCommands() {
         } else if (r == "updated") {
             toast("Resupply request changed" + what);
             qInfo("resupply: request changed to %s", what.isEmpty() ? "everything" : qPrintable(what.mid(1)));
+        } else if (r == "extending") {
+            toast(world_.hasBoom() ? QString("Boom out%1: fly its coupling to theirs, inside 1 m and under 0.5 m/s").arg(what) : QString("Resupply asked for") + what);
+            qInfo("resupply: boom extending%s", qPrintable(what));
+        } else if (r == "retracting") {
+            toast("Boom stowing");
+            qInfo("resupply: boom stowing");
+        } else if (r == "requested") {
+            toast("Resupply request set" + what);
+            qInfo("resupply: request set to %s", what.isEmpty() ? "everything" : qPrintable(what.mid(1)));
+        } else if (r == "already out" || r == "already stowed") {
+            // nothing to say: a key pressed twice
         } else if (r == "released") {
             toast("Resupply line released");
             qInfo("resupply: released after %.0f kg, %d rounds, %.2f kg oxygen", world_.fuel.water, world_.fuel.rounds, world_.fuel.o2);
@@ -490,17 +503,17 @@ void GameWindow::registerCommands() {
         return QString::fromStdString(r);
     };
     c.addCommand("resupply", "extend|retract|toggle|request [item [amount]]...|give [item [amount]]...|ack|nak",
-                 "Resupply from a tanker, the depot or (later) any ship. extend reaches for the nearest supplier, retract lets go, "
-                 "toggle does whichever fits. request asks for items (water, oxygen, rounds), each with an optional amount; "
-                 "none named asks for everything. It links after 3 s within reach and under 0.5 m/s. give, ack and nak deal "
-                 "with another pilot (ship-to-ship exchange, not built yet).",
+                 "Resupply from a tanker, the depot or (later) any ship. extend puts the boom out (straight ahead: fly its coupling "
+                 "within 1 m of theirs, under 0.5 m/s, and the magnets lock them), retract lets go and stows it, toggle does whichever "
+                 "fits. request asks for items (water, oxygen, rounds), each with an optional amount; none named asks for everything. "
+                 "Hulls with a fixed probe ask for a line instead. give, ack and nak deal with another pilot (ship-to-ship exchange, "
+                 "not built yet).",
                  [this, resupplyReport](const QStringList& a) {
                      const QString verb = a.value(0).toLower();
                      if (verb.isEmpty()) return QString("usage: resupply extend|retract|toggle|request [item [amount]]...|give ...|ack|nak");
-                     if (verb == "extend") return world_.fuel.active() ? QString("already out") : resupplyReport(world_.resupplyRequest(sj::SupplyRequest{}), QString());
-                     if (verb == "retract") return resupplyReport(world_.resupplyRelease(), QString());
-                     if (verb == "toggle") return world_.fuel.active() ? resupplyReport(world_.resupplyRelease(), QString())
-                                                                      : resupplyReport(world_.resupplyRequest(sj::SupplyRequest{}), QString());
+                     if (verb == "extend") return resupplyReport(world_.resupplyExtend(), QString());
+                     if (verb == "retract") return resupplyReport(world_.resupplyRetract(), QString());
+                     if (verb == "toggle") return resupplyReport(world_.refuelToggle(), QString());
                      if (verb == "request") {
                          std::vector<std::string> words;
                          for (int i = 1; i < a.size(); ++i) words.push_back(a[i].toStdString());
@@ -515,14 +528,25 @@ void GameWindow::registerCommands() {
                  }).flags = sj::cmd::Flight;
     c.addCommand("refuel", "", "Old name for \"resupply toggle\".", [this](const QStringList&) {
         return cmd_.execute("resupply toggle"); }).flags = sj::cmd::Flight;
-    c.addCommand("refuel.tanker", "[metres] [depot]", "Testing, solo or host: a drone tanker (or with \"depot\", a depot) this far ahead (default 300 m), moving with us.",
+    c.addCommand("refuel.tanker", "[metres] [depot] [coupling [roll [tilt]]]", "Testing, solo or host: a drone tanker (or with \"depot\", a depot) this far ahead (default 300 m), moving with us. "
+                 "With \"coupling\": placed so its coupling faces our boom's (out) this far ahead of it, turned roll degrees and tilted tilt degrees.",
                  [this](const QStringList& a) {
                      if (!world_.authority) return QString("error: only the host places tankers");
+                     if (a.contains("coupling")) {
+                         const int ci = int(a.indexOf("coupling"));
+                         const double d = a.isEmpty() || a[0] == "coupling" || a[0] == "depot" ? 2.0 : std::clamp(a[0].toDouble(), -10.0, 50.0);   // negative: behind ours (testing the warning)
+                         const int id = world_.addTankerAtCoupling(d, a.contains("depot"), a.value(ci + 1).toDouble(), a.value(ci + 2).toDouble());
+                         if (id < 0) return QString("error: needs a boom on our hull and on the supplier");
+                         lockTarget(id);   // targeted, so its boom stays out
+                         qInfo("refuel: %s %d placed, its coupling %.1f m from our boom's", a.contains("depot") ? "depot" : "tanker", id, d);
+                         return QString("supplier %1, coupling %2 m ahead of ours").arg(id).arg(d, 0, 'f', 1);
+                     }
                      const double d = a.isEmpty() ? 300 : std::clamp(a[0].toDouble(), 15.0, 20000.0);
                      const bool depot = a.value(1) == "depot";
                      const sj::Vec3 fwd = world_.ship.bodyForward();
                      const int id = world_.addTanker(world_.ship.pos + fwd * d, world_.ship.vel, fwd, depot);
                      if (id < 0) return QString("error: no %1 hull (its ship file)").arg(depot ? "depot" : "tanker");
+                     lockTarget(id);
                      qInfo("refuel: %s %d placed %.0f m ahead", depot ? "depot" : "tanker", id, d);
                      return QString("%1 %2, %3 m ahead").arg(depot ? "depot" : "tanker").arg(id).arg(d, 0, 'f', 0);
                  });
@@ -549,7 +573,7 @@ void GameWindow::registerCommands() {
         return QString("heat %1%").arg(100 * s.heat / s.spec->heatMax, 0, 'f', 0);
     });
     c.addCommand("ship.set_prop", "<percent>",
-                 "Set the water in the tanks. Alone only: for staging shots and tests of refuelling.",
+                 "Set the water in the tanks. Alone only: for staging shots and tests of resupply.",
                  [this](const QStringList& a) {
         for (const RemoteShip& r : world_.remotes)
             if (!r.drone) return QString("error: only when you're alone");
@@ -568,6 +592,13 @@ void GameWindow::registerCommands() {
     c.addCommand("view.zoom", "<degrees>", "Change the current view's field of view by this much (negative zooms in).", [this](const QStringList& a) {
         const double d = a.value(0, "-5").toDouble();
         return cmd_.execute(QString("inc %1 %2").arg(cockpit_ ? "video.fov_cockpit" : "video.fov_chase").arg(d));
+    });
+    c.addCommand("view.orbit", "<yaw> <pitch> [dist]", "Swing the chase camera round the ship: degrees of yaw and pitch, and metres away (testing and shots).",
+                 [this](const QStringList& a) {
+        if (a.size() < 2) return QString("usage: view.orbit <yaw> <pitch> [dist]");
+        orbitYaw_ = a[0].toDouble() * sj::kDeg; orbitPitch_ = a[1].toDouble() * sj::kDeg;
+        if (a.size() > 2) chaseDist_ = std::clamp(a[2].toDouble(), 2.0, 2000.0);
+        return QString();
     });
     c.addCommand("view.home", "", "Reset the chase camera (and the hangar turntable).", [this](const QStringList&) {
         orbitYaw_ = orbitPitch_ = 0;

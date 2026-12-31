@@ -33,6 +33,8 @@ void World::reset() {
     drones.clear();
     tankers.clear();
     fuel = FuelLink{};
+    boom = BoomState{};
+    if (ship.spec) boom.ch = ship.spec->boom.stowed;
     wave = -1;
     droneLevel = 1;
     dronesDestroyed = 0;
@@ -175,8 +177,8 @@ World::Rendezvous World::rendezvous() const {
     SupplierView v;
     if (r->faction == kNeutralFaction && supplierView(focusId, v)) {
         const int probe = fuelProbe(*ship.spec);
-        const Vec3 at = probe >= 0 ? ship.pointWorld(ship.spec->ports[size_t(probe)].pos) : ship.pos;
-        const Vec3 atV = probe >= 0 ? ship.pointVel(ship.spec->ports[size_t(probe)].pos) : ship.vel;
+        const Vec3 at = probe >= 0 ? ship.pointWorld(portBody(probe)) : ship.pos;
+        const Vec3 atV = probe >= 0 ? ship.pointVel(portBody(probe)) : ship.vel;
         for (size_t k = 0; k < v.spec->ports.size(); ++k) {
             if (v.spec->ports[k].type != Port::Type::FuelSupply) continue;
             const double d = norm(v.portPos(int(k)) - at);
@@ -203,7 +205,15 @@ ShipVisual World::visualOf(const Ship& s, bool alive, double convergeRange) {
         v.rcs[i] = static_cast<unsigned char>(std::clamp(s.tel.rcsLevel[i], 0.0, 1.0) * 255);
     return v;
 }
-ShipVisual World::localVisual(double convergeRange) const { return visualOf(ship, self.alive, convergeRange); }
+ShipVisual World::localVisual(double convergeRange) const {
+    ShipVisual v = visualOf(ship, self.alive, convergeRange);
+    v.wantsResupply = wantsResupply();
+    if (ship.spec && ship.spec->boom.present()) {
+        v.boomOn = true;
+        for (int k = 0; k < kBoomChannels; ++k) v.boomCh[size_t(k)] = float(boom.ch[size_t(k)]);
+    }
+    return v;
+}
 
 Vec3 World::actionCentre(bool includeSelf, Vec3* vel, bool humansOnly) const {
     Vec3 p{}, v{};
@@ -321,9 +331,10 @@ int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir, bool
     Vec3 u = normalized(pos, {0, 1, 0});
     if (std::fabs(dot(u, look)) > 0.99) u = {1, 0, 0};
     const Vec3 X = normalized(cross(u, look));
-    Tanker t{nextTankerId_++, Ship(*hull)};
+    Tanker t{nextTankerId_++, Ship(*hull), kTankerRounds, {}};
     t.ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
-    if (depot) { t.depot = true; t.rounds = kDepotRounds; t.boom = 1; }
+    if (depot) { t.depot = true; t.rounds = kDepotRounds; }
+    if (hull->boom.present()) t.boom.ch = hull->boom.stowed;
     RemoteShip rs;
     rs.id = t.id;
     rs.name = depot ? "DEPOT" : "TANKER";
@@ -337,15 +348,157 @@ int World::addTanker(const Vec3& pos, const Vec3& vel, const Vec3& lookDir, bool
 }
 
 
-Vec3 World::SupplierView::portPos(int k) const { return origin + q.rotate(spec->ports[size_t(k)].pos); }
-Vec3 World::SupplierView::portVel(int k) const { return ship ? ship->pointVel(spec->ports[size_t(k)].pos) : vel; }   // a mirror's spin is unknown (and slow)
+int World::addTankerAtCoupling(double d, bool depot, double rollDeg, double tiltDeg) {
+    if (!hasBoom()) return -1;
+    const ShipSpec* hull = depot ? depotHull : tankerHull;
+    if (!hull || !hull->boom.present()) return -1;
+    const Frame out = boomFace(ship.spec->boom, ship.spec->boom.out);
+    const Vec3 myFace = ship.pointWorld(out.p), fwd = ship.q.rotate(out.q.rotate({0, 0, 1}));
+    const Quat want = ship.q * out.q * Quat::fromAxisAngle({1, 0, 0}, tiltDeg * kDeg) * Quat::fromAxisAngle({0, 1, 0}, kPi) * Quat::fromAxisAngle({0, 0, 1}, rollDeg * kDeg);
+    const int id = addTanker(myFace + fwd * 30.0, ship.vel, fwd, depot);
+    if (id < 0) return -1;
+    for (Tanker& t : tankers) {
+        if (t.id != id) continue;
+        t.boom.out = t.boom.presented = true;
+        t.boom.ch = hull->boom.out;
+        const Frame tf = boomFace(hull->boom, hull->boom.out);
+        t.ship.q = t.ship.qPod = want * tf.q.conj();
+        t.ship.pos = t.ship.pos + (myFace + fwd * d) - t.ship.pointWorld(tf.p);
+        t.ship.vel = ship.vel;
+        t.ship.w = {};
+    }
+    return id;
+}
+
+Vec3 World::SupplierView::portBody(int k) const {
+    if (spec->boom.present() && k == spec->boom.port) return boomFace(spec->boom, ch).p;
+    return spec->ports[size_t(k)].pos;
+}
+Vec3 World::SupplierView::portPos(int k) const { return origin + q.rotate(portBody(k)); }
+Vec3 World::SupplierView::portVel(int k) const { return ship ? ship->pointVel(portBody(k)) : vel; }   // a mirror's spin is unknown (and slow)
+Quat World::SupplierView::portQ(int k) const {
+    if (spec->boom.present() && k == spec->boom.port) return q * boomFace(spec->boom, ch).q;
+    const Vec3 d = spec->ports[size_t(k)].dir, x = std::fabs(d.y) < 0.9 ? normalized(cross({0, 1, 0}, d)) : Vec3{1, 0, 0};
+    return q * Quat::fromBasis(x, cross(d, x), d);
+}
+
+Vec3 World::portBody(int k) const {
+    const ShipSpec& s = *ship.spec;
+    if (s.boom.present() && k == s.boom.port) return boomFace(s.boom, boom.ch).p;
+    return s.ports[size_t(k)].pos;
+}
+
+double Tanker::deployed() const {
+    if (!ship.spec->boom.present()) return boom.out ? 1.0 : 0.0;
+    return boom.presented ? 1.0 : std::min(0.99, boomDeployed(ship.spec->boom, boom.ch));
+}
+
+bool World::wantsResupply() const {
+    if (!self.alive) return false;
+    if (hasBoom()) return boom.extended || boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked;
+    return fuel.active();   // a probe: asking for a line, or on one
+}
+
+bool World::supplierWanted(const Tanker& t, bool linked) const {
+    // Coupled, or a pilot (all pilots are friends or neutrals to a supplier) inside kPresentRange who has it targeted and
+    // wants resupply: their boom out, or with a probe a line asked for. Stowing ours tells it we're done.
+    if (linked || (hasBoom() && boom.partner == t.id && boom.phase != BoomState::Phase::Recover)) return true;
+    const BoomSpec& b = t.ship.spec->boom;
+    const Vec3 at = t.ship.pointWorld(b.present() ? boomFace(b, b.out).p : Vec3{});
+    if (focusId == t.id && wantsResupply() && norm(ship.bodyOrigin() - at) < kPresentRange) return true;
+    for (const RemoteShip& r : remotes)
+        if (!r.drone && r.st.alive && r.focus == t.id && r.vis.wantsResupply && norm(r.pos - at) < kPresentRange) return true;
+    return false;
+}
+
+namespace {
+Frame frameFacing(const Vec3& p, const Vec3& z) {
+    const Vec3 x = std::fabs(z.y) < 0.9 ? normalized(cross({0, 1, 0}, z)) : normalized(cross({1, 0, 0}, z));
+    return Frame{p, Quat::fromBasis(x, cross(z, x), z)};
+}
+}
+
+bool World::supplierTarget(Tanker& t, bool linked, Frame& target, double dt) {
+    const BoomSpec& b = t.ship.spec->boom;
+    if (!b.present() || !t.boom.presented) { t.boom.held = false; return false; }
+    const Frame bodyW{t.ship.bodyOrigin(), t.ship.q};
+    const Frame theirOut = bodyW * boomFace(b, b.out), theirNow = bodyW * boomFace(b, t.boom.ch);
+    // The receiving couplings about: held on ours (captured or locked), or wanting resupply from us (targeting us, boom out)
+    struct Rc { const ShipSpec* spec; Frame body; BoomPose now; bool coupled, wants, locked = false; };
+    std::vector<Rc> rcs;
+    auto receiving = [](const ShipSpec& rs) { return rs.boom.present() && rs.boom.port >= 0 && rs.ports[size_t(rs.boom.port)].type == Port::Type::Fuel; };
+    if (hasBoom() && self.alive)
+        rcs.push_back({ship.spec, Frame{ship.bodyOrigin(), ship.q}, boom.ch,
+                       boom.partner == t.id && (boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked),
+                       focusId == t.id && wantsResupply(), boom.partner == t.id && boom.phase == BoomState::Phase::Locked});
+    for (const RemoteShip& r : remotes) {
+        if (r.drone || !r.st.alive || !r.spec || !r.vis.boomOn || !receiving(*r.spec)) continue;
+        Rc c{r.spec, Frame{r.pos, r.q}, {}, false, r.focus == t.id && r.vis.wantsResupply};
+        for (int k = 0; k < kBoomChannels; ++k) c.now[size_t(k)] = r.vis.boomCh[size_t(k)];
+        // a guest's capture isn't sent (it is brief): its link to us is
+        c.coupled = c.locked = linked && norm((c.body * boomFace(r.spec->boom, c.now)).p - theirNow.p) < kCaptureRange * 1.5;
+        rcs.push_back(c);
+    }
+    const Rc* held = nullptr;
+    const Rc* near = nullptr;
+    double best = kTrackRange;
+    for (const Rc& c : rcs) {
+        if (c.coupled) { held = &c; break; }
+        const double d = norm((c.body * boomFace(c.spec->boom, c.now)).p - theirOut.p);
+        if (c.wants && d < best) { best = d; near = &c; }
+    }
+    auto toBody = [&](const Frame& w) { return Frame{t.ship.q.conj().rotate(w.p - bodyW.p), t.ship.q.conj() * w.q}; };
+    if (held) {
+        // Held: the couplings meet on the straight line between the two booms' mounts, as far from the receiver's mount as its
+        // coupling rests (its boom straight along the line), facing along it. Ours reaches for this face wherever it gets to,
+        // so what one boom can't reach (a joint at its limit) the other makes up.
+        t.boom.held = true;
+        if (!held->locked) { target = toBody(theirNow); return true; }   // captured: it holds still while the magnets pull in
+        const BoomSpec& rb = held->spec->boom;
+        const Vec3 tm = bodyW.map(boomMount(b)), rm = held->body.map(boomMount(rb));
+        const double span = norm(rm - tm);
+        const Vec3 dir = normalized(rm - tm, theirNow.q.rotate({0, 0, 1}));
+        const double ours = std::min(boomStraightReach(rb, held->now[kExtension]), span * 0.5);   // ours straight along it
+        // Where the receiver's boom can get to toward that (its joints have limits): the joint goes there, not past it
+        BoomPose rp = held->now;
+        const Quat rq = held->body.q.conj();
+        boomSolve(rb, rp, rq.rotate(rm - dir * ours - held->body.p), rq.rotate(dir * -1.0), 8);
+        const Frame reach = held->body * boomFace(rb, rp);
+        const Vec3 goalP = reach.p, goalZ = reach.q.rotate({0, 0, -1});
+        // ...slowly (both booms carry the joint together; neither may drag the other): at most kJoinSpeed and kJoinTurn
+        const Vec3 nowZ = theirNow.q.rotate({0, 0, 1});
+        Vec3 dp = goalP - theirNow.p;
+        if (norm(dp) > kJoinSpeed * dt) dp = normalized(dp, {}) * (kJoinSpeed * dt);
+        Vec3 z = goalZ;
+        const double ang = std::acos(std::clamp(dot(nowZ, goalZ), -1.0, 1.0));
+        if (ang > kJoinTurn * kDeg * dt) z = Quat::fromAxisAngle(normalized(cross(nowZ, goalZ), {1, 0, 0}), kJoinTurn * kDeg * dt).rotate(nowZ);
+        target = toBody(frameFacing(theirNow.p + dp, z));
+        return true;
+    }
+    t.boom.held = false;
+    if (!near) return false;
+    // Pointing at the receiver's coupling, from its out place, turned at most kTrackLimit from its out pose
+    const Frame atF = near->body * boomFace(near->spec->boom, near->now);
+    const Vec3 at = atF.p;
+    const Vec3 z0 = theirOut.q.rotate({0, 0, 1});
+    const double gap = norm(at - theirNow.p);
+    Vec3 z = boomFacingGoal(normalized(at - theirNow.p, z0), theirNow.q.rotate({0, 0, 1}), atF.q.rotate({0, 0, 1}), gap);
+    const double ang = std::acos(std::clamp(dot(z, z0), -1.0, 1.0));
+    if (ang > kTrackLimit * kDeg) {   // as far as it may turn toward it
+        const Vec3 axis = normalized(cross(z0, z), {1, 0, 0});
+        z = Quat::fromAxisAngle(axis, kTrackLimit * kDeg).rotate(z0);
+    }
+    target = toBody(frameFacing(theirOut.p, z));
+    return true;
+}
 
 bool World::supplierView(int id, SupplierView& v) const {
     for (const Tanker& t : tankers)
         if (t.id == id) {
             v = SupplierView{};
             v.spec = t.ship.spec; v.origin = t.ship.bodyOrigin(); v.vel = t.ship.vel; v.q = t.ship.q; v.ship = &t.ship;
-            v.boom = t.boom; v.cargo = cargoLeft(t.ship); v.rounds = t.rounds;
+            v.boom = t.deployed(); v.cargo = cargoLeft(t.ship); v.rounds = t.rounds;
+            if (v.spec->boom.present()) v.ch = t.boom.ch;
             return true;
         }
     if (authority) return false;   // the host knows its tankers; a guest goes by the mirrors
@@ -356,6 +509,10 @@ bool World::supplierView(int id, SupplierView& v) const {
     const double ahead = r->at >= 0 ? std::max(0.0, time - r->at) : 0.0;
     v.spec = r->spec; v.origin = r->pos + r->vel * ahead; v.vel = r->vel; v.q = r->q; v.age = ahead;
     v.boom = r->vis.boom; v.cargo = r->cargo; v.rounds = r->rounds;
+    if (v.spec->boom.present()) {
+        if (r->vis.boomOn) for (int k = 0; k < kBoomChannels; ++k) v.ch[size_t(k)] = r->vis.boomCh[size_t(k)];
+        else v.ch = boomBlend(v.spec->boom, v.boom);
+    }
     return true;
 }
 
@@ -363,7 +520,7 @@ World::Supplier World::nearestSupplier() const {
     Supplier best;
     const int probe = fuelProbe(*ship.spec);
     if (!self.alive || probe < 0) return best;
-    const Vec3 at = ship.pointWorld(ship.spec->ports[size_t(probe)].pos);
+    const Vec3 at = ship.pointWorld(portBody(probe));
     std::vector<int> ids;
     for (const Tanker& t : tankers) ids.push_back(t.id);
     if (!authority) for (const RemoteShip& r : remotes) if (r.drone && r.faction == kNeutralFaction) ids.push_back(r.id);
@@ -384,7 +541,7 @@ bool World::fuelEnds(Vec3& drogue, Vec3& probe, Vec3* relVel) const {
     SupplierView v;
     if (!supplierView(fuel.supplier, v) || fuel.supplierPort >= int(v.spec->ports.size()) || fuel.receiverPort >= int(ship.spec->ports.size()))
         return false;
-    const Vec3 pp = ship.spec->ports[size_t(fuel.receiverPort)].pos;
+    const Vec3 pp = portBody(fuel.receiverPort);
     drogue = v.portPos(fuel.supplierPort);
     probe = ship.pointWorld(pp);
     if (relVel) *relVel = ship.pointVel(pp) - v.portVel(fuel.supplierPort);
@@ -409,6 +566,7 @@ void World::remoteFuel(int receiver, int supplier, int supplierPort, const Vec3&
 }
 
 std::string World::refuelToggle() {
+    if (hasBoom()) return boom.extended || boom.phase == BoomState::Phase::Locked ? resupplyRetract() : resupplyExtend();
     if (fuel.active()) return resupplyRelease();
     return resupplyRequest(SupplyRequest{});
 }
@@ -416,7 +574,95 @@ std::string World::refuelToggle() {
 std::string World::resupplyRelease() {
     if (!fuel.active()) return "no line to let go";
     fuel.state = FuelLink::State::Idle; fuel.ended = FuelLink::End::Released;
+    if (boom.phase == BoomState::Phase::Locked) { boom.phase = BoomState::Phase::Recover; boom.apart = 0; }
     return "released";
+}
+
+bool World::couplingTooClose() const {
+    if (!hasBoom() || !self.alive || !boom.extended || boom.phase == BoomState::Phase::Capture || boom.phase == BoomState::Phase::Locked) return false;
+    const BoomPartner pt = boomPartner();
+    if (!pt.valid) return false;
+    const Frame me = boomFace(ship.spec->boom, boom.ch);
+    const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // +Z ahead of our face
+    // Well behind ours, or in at the cockpit: inside that the couplings still turn face to face and mate
+    const Vec3 theirs = pt.face.p - ship.spec->eye;   // from the pilot's seat
+    const double ourReach = norm(me.p - ship.spec->eye);
+    return norm(rel) < 15 && (rel.z < -kTooCloseBehind || norm(theirs) < 0.6 * ourReach);
+}
+
+BoomPartner World::boomPartner() const {
+    BoomPartner pt;
+    if (!hasBoom()) return pt;
+    const BoomSpec& bs = ship.spec->boom;
+    // The nearest presented supplier coupling (our partner while captured or locked), in our body frame
+    const Vec3 myFaceW = ship.pointWorld(boomFace(bs, boom.ch).p);
+    std::vector<int> ids;
+    for (const Tanker& t : tankers) ids.push_back(t.id);
+    if (!authority) for (const RemoteShip& r : remotes) if (r.drone && r.faction == kNeutralFaction) ids.push_back(r.id);
+    double best = 1e18;
+    for (int id : ids) {
+        SupplierView v;
+        if (!supplierView(id, v) || !v.spec->boom.present() || !v.presented()) continue;
+        const int k = v.spec->boom.port;
+        if (boom.partner >= 0 && (id != boom.partner || k != boom.partnerPort)) continue;
+        const Vec3 pw = v.portPos(k);
+        const double d = norm(pw - myFaceW);
+        if (d >= best) continue;
+        best = d;
+        pt.valid = true; pt.id = id; pt.port = k;
+        pt.face.p = ship.q.conj().rotate(pw - ship.bodyOrigin());
+        pt.face.q = ship.q.conj() * v.portQ(k);
+        pt.relVel = v.portVel(k) - ship.pointVel(boomFace(bs, boom.ch).p);
+        // Their coupling turned to point at ours (they do this within kTrackRange for a pilot who wants resupply)
+        const Frame theirOut = Frame{v.origin, v.q} * boomFace(v.spec->boom, v.spec->boom.out);
+        pt.tracking = focusId == id && wantsResupply() && norm(myFaceW - theirOut.p) < kTrackRange;
+    }
+    return pt;
+}
+
+void World::stepBoom(double dt) {
+    if (!hasBoom()) return;
+    if (!self.alive) { boom = BoomState{}; boom.ch = ship.spec->boom.stowed; return; }
+    const BoomSpec& bs = ship.spec->boom;
+    // A locked boom whose link ended (broke, let go, lost): it holds where it is until the ships part
+    if (boom.phase == BoomState::Phase::Locked && !fuel.active()) { boom.phase = BoomState::Phase::Recover; boom.apart = 0; }
+    const BoomPartner pt = boomPartner();
+    const BoomEvents ev = sj::stepBoom(bs, boom, pt, dt);
+    if (ev.captured) ++boomCaptures;
+    if (ev.locked) {   // the couplings lock: the link forms, held until let go or broken
+        SupplierView v;
+        supplierView(pt.id, v);
+        fuel = FuelLink{};
+        fuel.supplier = pt.id; fuel.receiver = localId;
+        fuel.supplierPort = pt.port; fuel.receiverPort = bs.port;
+        fuel.state = FuelLink::State::Linked;
+        fuel.hold = true;
+        fuelLine = TetherSpec{};
+        fuelLine.length = 0;          // locked face to face: the booms' hinges take up the motion, the spring only what they can't
+        fuelLine.breakStretch = 0.4;  // m the faces may be pulled apart before the magnets let go (held 0.5 s; 0.8 at once)
+        fuelLine.strain = 0.15;
+        fuelLine.rate = v.spec ? v.spec->ports[size_t(pt.port)].rate : 25;
+        ++fuelEvents;
+    }
+}
+
+std::string World::resupplyExtend() {
+    if (!self.alive) return "";
+    if (!hasBoom()) return fuel.active() ? "already out" : resupplyRequest(fuelWant);
+    if (boom.extended) return "already out";
+    boom.extended = true;
+    return "extending";
+}
+
+std::string World::resupplyRetract() {
+    if (fuel.active()) { fuel.state = FuelLink::State::Idle; fuel.ended = FuelLink::End::Released; }
+    if (!hasBoom()) return fuel.ended == FuelLink::End::Released && fuel.supplier >= 0 ? "released" : "no line to let go";
+    const bool wasOut = boom.extended || boom.phase != BoomState::Phase::Free;
+    const bool locked = boom.phase == BoomState::Phase::Locked;
+    boom.extended = false;
+    boom.phase = BoomState::Phase::Free;
+    boom.partner = boom.partnerPort = -1;
+    return locked ? "released" : wasOut ? "retracting" : "already stowed";
 }
 
 std::string World::resupplyRequest(const SupplyRequest& want) {
@@ -425,9 +671,15 @@ std::string World::resupplyRequest(const SupplyRequest& want) {
         if (want.water >= 0) fuelWant.water += fuel.water;
         if (want.o2 >= 0) fuelWant.o2 += fuel.o2;
         if (want.rounds >= 0) fuelWant.rounds += fuel.rounds;
+        fuel.done = false;   // a held link opens again for it
         return "updated";
     }
     if (!self.alive) return "";
+    if (hasBoom()) {   // a boom moves what's asked once it locks
+        fuelWant = want;
+        if (!boom.extended) { boom.extended = true; return "extending"; }
+        return "requested";
+    }
     const int probe = fuelProbe(*ship.spec);
     if (probe < 0) return "this ship has no fuel probe";
     const Supplier s = nearestSupplier();
@@ -458,7 +710,8 @@ void World::stepFuel(double dt) {
     if (v.boom < 0.99 && fuel.state == FuelLink::State::Linking) { fuel.count = 0; return; }   // the boom isn't down yet
     const Port& rp = me.ports[size_t(fuel.receiverPort)];
     // A guest links against its mirror of the supplier (moving slowly and smoothly, so the mirror's lag barely shows)
-    const PortState a{v.portPos(fuel.supplierPort), v.portVel(fuel.supplierPort)}, b{ship.pointWorld(rp.pos), ship.pointVel(rp.pos)};
+    const Vec3 rpos = portBody(fuel.receiverPort);
+    const PortState a{v.portPos(fuel.supplierPort), v.portVel(fuel.supplierPort)}, b{ship.pointWorld(rpos), ship.pointVel(rpos)};
     FuelNeeds n;
     n.room = std::max(0.0, me.propMax - ship.prop);
     n.stock = v.cargo;
@@ -471,7 +724,8 @@ void World::stepFuel(double dt) {
     if (fuelWant.rounds >= 0) n.roundsRoom = std::min(n.roundsRoom, std::max(0, fuelWant.rounds - (fuel.state == FuelLink::State::Linked ? fuel.rounds : 0)));
     const FuelFlow f = stepFuelLink(fuel, fuelLine, a, b, n, dt);
     if (f.linkedNow) ++fuelEvents;
-    ship.applyForce(f.force, rp.pos);
+    if (f.doneNow) ++fuelDoneEvents;
+    ship.applyForce(f.force, rpos);
     fuelForce = f.force;
     ship.prop += f.water;
     ship.o2 = std::min(kO2Reserve, ship.o2 + f.o2);
@@ -486,7 +740,7 @@ void World::stepFuel(double dt) {
     Tanker* tk = nullptr;
     for (Tanker& t : tankers) if (t.id == fuel.supplier) tk = &t;
     if (tk) {
-        tk->ship.applyForce(f.force * -1.0, v.spec->ports[size_t(fuel.supplierPort)].pos);
+        tk->ship.applyForce(f.force * -1.0, v.portBody(fuel.supplierPort));
         tk->ship.prop -= f.water;
         tk->rounds -= moved;
     } else if (RemoteShip* r = remote(fuel.supplier)) {
@@ -546,30 +800,47 @@ void World::stepTankers(double dt) {
         Tanker& t = tankers[i];
         RemoteShip* r = remote(t.id);
         if (!r) { tankers.erase(tankers.begin() + long(i)); continue; }
-        // Boom down while a pilot is near: about 7 s to lower and extend it (the joints' rates), the same to stow
         double nearest = 1e18;
         for (const Vec3& h : humans) nearest = std::min(nearest, norm(h - t.ship.bodyOrigin()));
         bool linked = fuel.active() && fuel.supplier == t.id;
         for (const RemotePull& p : remotePulls)
             if (p.supplier == t.id && p.until > time && p.port < int(t.ship.spec->ports.size())) {
                 linked = true;
-                t.ship.applyForce(p.force, t.ship.spec->ports[size_t(p.port)].pos);
+                t.ship.applyForce(p.force, t.ship.spec->boom.present() && p.port == t.ship.spec->boom.port
+                                               ? boomFace(t.ship.spec->boom, t.boom.ch).p : t.ship.spec->ports[size_t(p.port)].pos);
             }
         Controls c;
-        if (t.depot) {   // free fall, hose out
+        if (t.depot) {   // free fall
             c.podTarget = t.ship.qPod;
             t.ship.coast(dt, c, [this](const Vec3& p) { return gravity(p); });
         } else {
-            t.boom = std::clamp(t.boom + (nearest < kTankerHoldRange || linked ? dt : -dt) / 7.0, 0.0, 1.0);
-            c = tankerControls(t, nearest < kTankerHoldRange || linked);
+            const bool hold = nearest < kTankerHoldRange || linked;
+            c = tankerControls(t, hold);
+            // Holding for a pilot: one attitude, kept (targeting the attitude it has each step let any slow roll run on)
+            if (hold && !t.holding) t.hold = t.ship.qPod;
+            t.holding = hold;
+            if (hold) c.podTarget = t.hold;
             t.ship.step(dt, c, [this](const Vec3& p) { return gravity(p); });
+        }
+        // The boom (after the tanker has moved, so it and the pilots are at the same time): out while a pilot close by wants
+        // it (or is coupled), pointing at their coupling, then meeting it
+        {
+            const bool want = supplierWanted(t, linked);
+            Frame target;
+            const bool reach = supplierTarget(t, linked, target, dt);
+            if (t.ship.spec->boom.present()) stepSupplierBoom(t.ship.spec->boom, t.boom, want, reach ? &target : nullptr, dt);
+            else { t.boom.out = want; t.boom.presented = want; }
         }
         r->pos = t.ship.bodyOrigin();
         r->vel = t.ship.vel;
         r->q = t.ship.q;
         r->qPod = t.ship.qPod;
         r->vis = visualOf(t.ship, true, c.convergeRange);
-        r->vis.boom = float(t.boom);
+        r->vis.boom = float(t.deployed());
+        if (t.ship.spec->boom.present()) {
+            r->vis.boomOn = true;
+            for (int k = 0; k < kBoomChannels; ++k) r->vis.boomCh[k] = float(t.boom.ch[size_t(k)]);
+        }
         r->cargo = cargoLeft(t.ship);
         r->rounds = t.rounds;
         const bool burnedUp = applyAtmosphere(t.ship, t.burn, dt).burn >= 1;
@@ -640,6 +911,8 @@ void World::spawnLocal() {
     const Vec3 X = normalized(cross(up, look));
     if (hull && hull != ship.spec) ship.setSpec(*hull);
     ship.reset(pos, vel, Quat::fromBasis(X, cross(look, X), look));
+    boom = BoomState{};
+    boom.ch = ship.spec->boom.stowed;
     self.health = kShipHealth;
     self.alive = true;
     self.respawnIn = 0;
@@ -1200,6 +1473,7 @@ void World::stepDrones(double dt) {
 
 void World::step(double dt, const Controls& c, const Vec3&) {
     // --- Our fuel line: its pull acts on both ships this step ---------------------------------------
+    stepBoom(dt);
     stepFuel(dt);
     // --- Own ship --------------------------------------------------------------------------------
     newShots_.clear();

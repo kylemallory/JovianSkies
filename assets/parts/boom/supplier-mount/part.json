@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/supplier-mount",
+  "name": "Supplier boom: mount",
+  "category": "utility",
+  "attach": "fuel.probe",
+  "description": "The foot on the hull (y = 0). The base hinge turns on it.",
+  "specs": {"mass_kg": 100},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "pivot", "type": "boom.pivot", "pos": [0, 0.4, 0], "rot": [-90, 0, 0]}
+  ]
+}

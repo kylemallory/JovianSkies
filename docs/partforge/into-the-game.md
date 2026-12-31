@@ -57,6 +57,45 @@ To replace a part, keep its `attach`, sockets, `spec` figures and general size. 
 - **The whole pilot** (`cockpit/pilot`, `cockpit/pilot-twin`) is one fixed pose for the hangar and outside views. Don't show it with the arms.
 - **The old interior has its own seat, legs and armrests** (`cockpit/gimbal/interior`). They overlap the new seat and pilot, so take them out of a hull that gets these.
 
+### The resupply boom
+
+`parts/boom/` makes two telescoping booms, the fighter's (1.6 to 5 m, from the base hinge to the coupling's face) and the supplier's (5.1 to 20 m), and the one magnetic coupling that ends both. Try them with their joints: `sj_partforge preview tools/partforge/parts/examples/resupply-boom.forge --part examples/fighter-boom`.
+
+![The coupling](images/coupling.png)
+
+There is a hinge at each end. Each one swivels on its collar, bends about its hub, and swivels again. The line runs through the collars and the hollow hub. Every moving piece is a part, in one chain. This is the fighter's on the Metis, in place of its probe:
+
+```json
+{"id": "boom_mount", "parent": "body", "part": "boom/fighter-mount", "pos": [-2.75, 1.05, 0.6]},
+{"id": "boom_base_fork", "parent": "boom_mount", "part": "boom/fighter-fork", "socket": "pivot", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.base_swivel", "scale": 1, "min": -180, "max": 180}},
+{"id": "boom_tube_1", "parent": "boom_base_fork", "part": "boom/fighter-tube-1", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.base_bend", "scale": 1, "min": -90, "max": 100}},
+{"id": "boom_tube_2", "parent": "boom_tube_1", "part": "boom/fighter-tube-2", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
+{"id": "boom_tube_3", "parent": "boom_tube_2", "part": "boom/fighter-tube-3", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
+{"id": "boom_tube_4", "parent": "boom_tube_3", "part": "boom/fighter-tube-4", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
+{"id": "boom_tube_5", "parent": "boom_tube_4", "part": "boom/fighter-tube-5", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
+{"id": "boom_tip_fork", "parent": "boom_tube_5", "part": "boom/tip-fork", "socket": "tip", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_swivel", "scale": 1, "min": -180, "max": 180}},
+{"id": "boom_tip_tongue", "parent": "boom_tip_fork", "part": "boom/tip-tongue", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.tip_bend", "scale": 1, "min": -90, "max": 90}},
+{"id": "boom_coupling", "parent": "boom_tip_tongue", "part": "boom/fighter-coupling", "socket": "coupling", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_roll", "scale": 1, "min": -60, "max": 60}}
+```
+
+| | fighter | supplier |
+|---|---|---|
+| parts | `boom/fighter-mount`, `-fork`, `-tube-1` to `-5` | `boom/supplier-...`, but the same `boom/tip-fork` and `boom/tip-tongue` |
+| coupling | `boom/fighter-coupling` (`fuel`) | `boom/supplier-coupling` (25 kg/s), `boom/supplier-coupling-depot` (40 kg/s) |
+| each tube's `scale` and `max` | 0.85 | 3.725 |
+| base hinge on the mount | (0, 0.2, 0) | (0, 0.4, 0) |
+| mass | 60 kg | 400 kg |
+| triangles | 1,068 | 1,080 |
+
+- **The mount** sits on the hull at y = 0, with +Y away from it. At `base_bend` 0 the boom stands straight out from the hull (+Y); at 90 it points along the mount's +Z; at -90, along -Z.
+- **Aiming.** To point the arm at a direction d in the mount's frame: bend = acos(d.y), swivel = atan2(d.x, d.z). Swivel + 180 with the bend's sign changed reaches the same place, so take whichever is nearer. Near straight the swivel hardly matters, so hold it there, or it will spin. The tip works the same way about the last tube: bend = acos(d.z), swivel = atan2(d.x, -d.y), with d in the last tube's frame.
+- **Stowing** is just a pose. The fighter's boom folds back at `base_bend` -90 and swings up and over to 90. It needs 1.7 m of clear hull behind the mount.
+- **The supplier's mount** has a plate that lies across the rails of `carme/truss-frame`. The Carme's goes at (0, -0.8, -4.6) turned `[180, 0, 0]`: stowed at `base_bend` 90, lowered at 55. The depot's goes on `truss_aft` at (0, -0.8, 5), turned the same, and hangs straight down at 0.
+- **Limits.** The base hinge bends 105 degrees each way and the tip 90. The hulls stop the base sooner: 100 on the Metis (105 meets the nacelle), 45 on the depot (60 meets a tank). On the Carme, 10 to 85 is clear for swivels up to 45 each way.
+- **Mating.** Two couplings meet face to face with one turned `[0, 180, 0]`. Locked, the three petals of one fill the gaps between the other's, so the roll must be within 1 degree of true, or of a third of a turn from it: turn the coupling with `boom.tip_roll` (60 degrees each way covers any roll). The petals' tips pass each other up to 38 degrees off when they first meet, 96 mm apart, so have the roll true by then.
+- **Lights:** the magnet and the ring on the coupling's back are the material `BoomMagnet`, used nowhere else, so the game can light it by name. The hinges' and tubes' lines are `BoomField`.
+- **`--check-assets`** tries only the ends of each channel's range on a ship with this many, and takes several seconds more for each such ship. It doesn't test a part against the one it is mounted on, so it can't see a hinge bent too far. To test a boom's travel, make a copy of the ship with the other joints fixed.
+
 ## 3. Check it
 
 ```sh

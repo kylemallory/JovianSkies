@@ -147,6 +147,7 @@ the defaults at start-up.
 | `alerts` | full screen | `hud.alerts` | hits, drone zone, status line, warnings, notices, ejecting |
 | `overlays` | full screen | `hud.overlay` | scoreboard, network panel, help |
 | `radar` | 230 × 250 | `hud.br` (chase) | radar scope, 2–20 km |
+| `resupply` | 512 × 320 | on `ui.resupply_screen` (`cockpit.right`), and the chase HUD's `hud.mr`, while the boom is out | both couplings in wire frame (square, petals, face arrow) on log rings; range, closing, magnets; TOO CLOSE (critical) and MISALIGNED banners |
 | `score` | 300 × 26 | `hud.tl` (cockpit) | kills and deaths |
 | `footer` | 760 × 40 | (none by default) | view, FOV, sound, fps |
 | `warp` | 320 × 72 | `hud.bl` | time warp while above 1×, and what it's doing (easing up, or down for a burn) |

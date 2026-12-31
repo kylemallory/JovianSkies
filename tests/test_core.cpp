@@ -232,6 +232,53 @@ static const ShipSpec& testReceiver() {
     return recv;
 }
 
+// A boom like the fighter's: swivel about the hull's normal, bend, a 3.4 m telescope on 1.4 m, a tip swivel and bend, the
+// coupling's roll. root: the mount, its +Z out of the hull.
+static BoomSpec testBoomChain(const Frame& root, double extLen) {
+    BoomSpec b;
+    b.root = root;
+    auto link = [&](Vec3 at, int type, Vec3 axis, int ch, double scale) {
+        BoomLink l; l.base = {at, Quat{}}; l.type = type; l.axis = axis; l.channel = ch; l.scale = scale; b.links.push_back(l); };
+    link({0, 0, 0.2}, 1, {0, 0, 1}, kBaseSwivel, 1);
+    link({0, 0, 0}, 1, {1, 0, 0}, kBaseBend, 1);   // bend 0: along the mount's +Z (out of the hull); +90 tips it over towards the mount's -Y
+    link({0, 0, 1.4}, 2, {0, 0, 1}, kExtension, extLen);
+    link({0, 0, 0}, 1, {0, 0, 1}, kTipSwivel, 1);
+    link({0, 0, 0}, 1, {1, 0, 0}, kTipBend, 1);
+    link({0, 0, 0.1}, 1, {0, 0, 1}, kTipRoll, 1);
+    b.face = {{0, 0, 0.087}, Quat{}};
+    b.extLength = extLen;
+    b.lo = {-180, -105, 0, -180, -90, -60};
+    b.hi = {180, 105, 1, 180, 90, 60};
+    return b;
+}
+static const ShipSpec& testBoomReceiver() {
+    static ShipSpec recv = [] {
+        ShipSpec r = testReceiver();
+        r.id = "test-boom-receiver";
+        // The mount on the dorsal hull, +Z up: out is bent 90 (straight ahead along the hull's +Z), stowed -90 (back)
+        r.boom = testBoomChain({{0, 1.2, 1}, Quat::fromBasis({1, 0, 0}, {0, 0, -1}, {0, 1, 0})}, 3.4);
+        r.boom.stowed = {0, -90, 0, 0, 0, 0};
+        r.boom.out = {0, 90, 0.8, 0, 0, 0};   // telescope travel left both ways
+        r.boom.port = 0;
+        return r;
+    }();
+    return recv;
+}
+static const ShipSpec& testBoomTanker() {
+    static ShipSpec tank = [] {
+        ShipSpec t = testTanker();
+        t.id = "test-boom-tanker";
+        // Hanging under the hull and presented lowered (bend 50) and extended
+        t.boom = testBoomChain({{0, -1.5, -4}, Quat::fromBasis({-1, 0, 0}, {0, 0, -1}, {0, -1, 0})}, 14.9);
+        t.boom.stowed = {0, 90, 0, 0, 0, 0};
+        t.boom.out = {0, 50, 1, 0, 0, 0};
+        t.boom.port = 0;
+        t.ports[0].reach = 20;
+        return t;
+    }();
+    return tank;
+}
+
 static const ShipSpec& testDepot() {
     static ShipSpec dep = [] {
         ShipSpec d = defaultShipSpec();
@@ -272,9 +319,9 @@ static void testTankerRefuel() {
         w.step(1.0 / 240, c);
         if (linkedAt < 0 && w.fuel.state == FuelLink::State::Linked) linkedAt = w.time;
     }
-    std::printf("  linked after %.1f s (boom ~7 s, then 3 s held); took %.0f kg and %d round; ended %d\n", linkedAt, w.fuel.water, w.fuel.rounds,
+    std::printf("  linked after %.1f s (no boom to come out: 3 s held); took %.0f kg and %d round; ended %d\n", linkedAt, w.fuel.water, w.fuel.rounds,
                 int(w.fuel.ended));
-    CHECK(linkedAt > 9.5 && linkedAt < 11);
+    CHECK(linkedAt > 2.9 && linkedAt < 3.5);
     CHECK(w.fuel.ended == FuelLink::End::Full && w.fuelEvents == 1);
     CHECK_NEAR(w.ship.prop, full, 1e-6);
     CHECK(tank0 - w.tankers[0].ship.prop > 499.9);   // what we took (plus its own attitude hold)
@@ -332,6 +379,331 @@ static void testResupplyRequest() {
     std::printf("  then 100 kg more after %.1f kg: %.1f kg in all\n", moved, w.fuel.water);
     CHECK_NEAR(w.fuel.water, moved + 100, 0.5);
     CHECK(w.resupplyRelease() == "no line to let go");
+}
+
+// The boom end to end: extended, it points ahead; a tanker's presented coupling 0.6 m from ours, turned 40 degrees in roll,
+// is captured, pulled in with the roll matched to a petal, and locked; it fills what was asked and stays locked; dragged
+// apart it breaks away safely; held more than 1 m apart for 3 s it straightens back out.
+static void testBoomCapture() {
+    const ShipSpec& recv = testBoomReceiver();
+    const ShipSpec& tank = testBoomTanker();
+    QuietWorld w;
+    w.ship.setSpec(recv);
+    w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
+    w.boom = BoomState{}; w.boom.ch = recv.boom.stowed;
+    w.tankerHull = &tank;
+    Controls c = holdAttitude(w.ship);
+    CHECK(w.hasBoom() && w.resupplyExtend() == "extending" && w.resupplyExtend() == "already out");
+    double outAt = -1;
+    for (int i = 0; i < 240 * 20 && outAt < 0; ++i) { w.step(1.0 / 240, c); if (w.boom.ch == recv.boom.out) outAt = (i + 1) / 240.0; }
+    std::printf("  boom out after %.2f s\n", outAt);
+    CHECK(outAt > 0 && outAt < 9);
+    const Frame out = boomFace(recv.boom, w.boom.ch);
+    CHECK(norm(out.p - boomFace(recv.boom, recv.boom.out).p) < 1e-6 && out.q.rotate({0, 0, 1}).z > 0.999);
+    // The tanker, placed so its coupling faces ours 0.6 m ahead (face to face, one turned 180 about Y, then 40 of roll)
+    const Vec3 myFace = w.ship.pointWorld(out.p), fwd = w.ship.q.rotate(out.q.rotate({0, 0, 1}));
+    const Quat wantFace = w.ship.q * out.q * Quat::fromAxisAngle({0, 1, 0}, kPi) * Quat::fromAxisAngle({0, 0, 1}, 40 * kDeg);
+    const int id = w.addTanker(myFace + fwd * 20.0, w.ship.vel, fwd);
+    CHECK(id >= 0);
+    if (id < 0) return;
+    Tanker& t = w.tankers[0];
+    t.boom.out = t.boom.presented = true;
+    t.boom.ch = tank.boom.out;
+    w.focusId = id;   // targeted, inside 75 m: its boom stays out
+    const Frame tf = boomFace(tank.boom, tank.boom.out);
+    t.ship.q = wantFace * tf.q.conj();
+    t.ship.qPod = t.ship.q;
+    t.ship.pos = t.ship.pos + (myFace + fwd * 0.6) - t.ship.pointWorld(tf.p);
+    t.ship.vel = w.ship.vel;
+    t.ship.w = {};
+    double capturedAt = -1, lockedAt = -1, rollAtCapture = 0;
+    for (int i = 0; i < 240 * 10 && w.boom.phase != BoomState::Phase::Locked; ++i) {
+        w.step(1.0 / 240, c);
+        if (capturedAt < 0 && w.boom.phase == BoomState::Phase::Capture) { capturedAt = w.time; rollAtCapture = w.boom.rollErr; }
+    }
+    lockedAt = w.time;
+    std::printf("  boom: captured %s with the roll %.1f deg off, locked after %.1f s more, roll %.2f deg off, link %d\n", capturedAt >= 0 ? "at once" : "never",
+                rollAtCapture, lockedAt - capturedAt, w.boom.rollErr, int(w.fuel.state));
+    CHECK(std::fabs(std::fabs(rollAtCapture) - 40) < 2);
+    CHECK(capturedAt >= 0 && w.boom.phase == BoomState::Phase::Locked && std::fabs(w.boom.rollErr) < kRollTolerance);
+    CHECK(w.fuel.state == FuelLink::State::Linked && w.fuel.hold && w.fuelEvents == 1);
+    CHECK(lockedAt - capturedAt > 1.5 && lockedAt - capturedAt < 4);   // 0.5 m pulled in at 0.25 m/s
+    // Full at the lock, so done at once; 300 kg burned while coupled flows again, and it stays locked
+    const int done0 = w.fuelDoneEvents;
+    w.ship.prop = recv.propMax - 300;
+    for (int i = 0; i < 240 * 20 && w.fuelDoneEvents == done0; ++i) w.step(1.0 / 240, c);
+    CHECK(w.fuelDoneEvents == done0 + 1 && w.fuel.state == FuelLink::State::Linked && w.boom.phase == BoomState::Phase::Locked);
+    CHECK_NEAR(w.ship.prop, recv.propMax, 1e-3);
+    // Drag the tanker away at 1 m/s: the booms follow until the hinges and telescope run out, then it breaks away
+    for (int i = 0; i < 240 * 12 && w.fuel.active(); ++i) { t.ship.vel = w.ship.vel + fwd * 1.0; w.step(1.0 / 240, c); }
+    std::printf("  dragged away: link %d (ended %d), boom phase %d, strain %.2f m\n", int(w.fuel.state), int(w.fuel.ended), int(w.boom.phase), w.boom.strain);
+    CHECK(w.fuel.state == FuelLink::State::Broken && w.fuel.ended == FuelLink::End::Broke);
+    w.step(1.0 / 240, c);
+    CHECK(w.boom.phase == BoomState::Phase::Recover);
+    for (int i = 0; i < 240 * 1; ++i) w.step(1.0 / 240, c);   // it slows to a stop (no joint stops at once)...
+    const BoomPose held = w.boom.ch;
+    for (int i = 0; i < 240 * 1; ++i) w.step(1.0 / 240, c);
+    CHECK(w.boom.ch == held);   // ...and holds there until 3 s apart
+    for (int i = 0; i < 240 * 12; ++i) w.step(1.0 / 240, c);
+    std::printf("  then straightened: phase %d, bend %.1f, ext %.2f\n", int(w.boom.phase), w.boom.ch[kBaseBend], w.boom.ch[kExtension]);
+    CHECK(w.boom.phase == BoomState::Phase::Free && std::fabs(w.boom.ch[kBaseBend] - 90) < 0.5 && std::fabs(w.boom.ch[kExtension] - 0.8) < 0.01);
+    CHECK(w.resupplyRetract() == "retracting");
+}
+
+// A tanker whose presented coupling sits gap m ahead of our boom's (out), tilted tiltDeg about our coupling's X, rolled
+// rollDeg, targeted. Returns its index, or -1.
+static int stageBoomTanker(QuietWorld& w, const ShipSpec& recv, const ShipSpec& tank, double gap, double tiltDeg, double rollDeg) {
+    w.ship.setSpec(recv);
+    w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
+    w.boom = BoomState{}; w.boom.ch = recv.boom.out; w.boom.extended = true;
+    w.tankerHull = &tank;
+    const Frame out = boomFace(recv.boom, recv.boom.out);
+    const Vec3 myFace = w.ship.pointWorld(out.p), fwd = w.ship.q.rotate(out.q.rotate({0, 0, 1}));
+    const Quat wantFace = w.ship.q * out.q * Quat::fromAxisAngle({1, 0, 0}, tiltDeg * kDeg) * Quat::fromAxisAngle({0, 1, 0}, kPi)
+                        * Quat::fromAxisAngle({0, 0, 1}, rollDeg * kDeg);
+    const int id = w.addTanker(myFace + fwd * 20.0, w.ship.vel, fwd);
+    if (id < 0) return -1;
+    Tanker& t = w.tankers.back();
+    t.boom.out = t.boom.presented = true;
+    t.boom.ch = tank.boom.out;
+    w.focusId = id;
+    const Frame tf = boomFace(tank.boom, tank.boom.out);
+    t.ship.q = t.ship.qPod = wantFace * tf.q.conj();
+    t.ship.pos = t.ship.pos + (myFace + fwd * gap) - t.ship.pointWorld(tf.p);
+    t.ship.vel = w.ship.vel;
+    t.ship.w = {};
+    return int(w.tankers.size()) - 1;
+}
+
+// The couplings must come face to face. The tanker's coupling turns (up to 60 degrees) to point at ours: 100 degrees off,
+// it can't turn far enough and the magnets don't take hold; 30 off, it points at ours, the magnets take hold, both booms
+// meet, and they lock square (within 2 degrees).
+static void testBoomAlign() {
+    const ShipSpec& tank = testBoomTanker();
+    const ShipSpec& recv = testBoomReceiver();
+    for (double tilt : {100.0, 30.0}) {
+        QuietWorld w;
+        const int i = stageBoomTanker(w, recv, tank, 0.6, tilt, 10);
+        CHECK(i >= 0);
+        if (i < 0) return;
+        Controls c = holdAttitude(w.ship);
+        double aimAtCapture = -1;
+        const BoomPose tank0 = w.tankers[size_t(i)].boom.ch;
+        BoomPose v0 = w.boom.vel, tv0 = w.tankers[size_t(i)].boom.vel;
+        double worstAcc = 0;   // the most any joint's rate changed in a second, over its ramp limit (1: at the limit)
+        auto ramp = [&](const BoomPose& a, const BoomPose& b) {
+            for (int k = 0; k < kBoomChannels; ++k) {
+                const double lim = (k == kExtension ? kBoomExtendRate : kBoomTurnRate) * kBoomFastFactor / kBoomRampTime;
+                worstAcc = std::max(worstAcc, std::fabs(b[size_t(k)] - a[size_t(k)]) * 240 / lim);
+            }
+        };
+        for (int k = 0; k < 240 * 10 && w.boom.phase != BoomState::Phase::Locked; ++k) {
+            w.step(1.0 / 240, c);
+            ramp(v0, w.boom.vel); ramp(tv0, w.tankers[size_t(i)].boom.vel);
+            v0 = w.boom.vel; tv0 = w.tankers[size_t(i)].boom.vel;
+            if (aimAtCapture < 0 && w.boom.phase == BoomState::Phase::Capture) aimAtCapture = w.boom.aimErr;
+        }
+        const Tanker& t = w.tankers[size_t(i)];
+        double moved = 0;
+        for (int k = 0; k < kBoomChannels; ++k) moved = std::max(moved, std::fabs(t.boom.ch[size_t(k)] - tank0[size_t(k)]));
+        const Frame me = boomFace(recv.boom, w.boom.ch);
+        const Quat theirs = t.ship.q * boomFace(tank.boom, t.boom.ch).q;
+        const double aim = boomAimError(w.ship.q * me.q, theirs);
+        std::printf("  tilted %.0f deg: phase %d, aim at capture %.1f, now %.2f deg, tanker boom moved %.1f, reaching %d; worst joint acceleration %.2f of its limit\n",
+                    tilt, int(w.boom.phase), aimAtCapture, aim, moved, int(t.boom.reaching), worstAcc);
+        CHECK(worstAcc <= 1.0001);   // no joint jumps: every one ramps its rate up and down
+        const double drift = norm(boomFace(tank.boom, t.boom.ch).p - boomFace(tank.boom, tank.boom.out).p);
+        std::printf("    in the alignment zone: ours %.1f deg off the line (misaligned %d), theirs %.1f (misaligned %d); their coupling %.2f m from its place\n",
+                    w.boom.ourPoint, int(w.boom.ourMisaligned), w.boom.theirPoint, int(w.boom.theirMisaligned), drift);
+        // 100 off: inside the magnets' range both turn face to face (not toward each other's edge), and they mate
+        if (tilt > 90) CHECK(w.boom.phase == BoomState::Phase::Locked && aim < kLockAim);
+        else {
+            CHECK(t.boom.reaching && moved > 2);
+            CHECK(aimAtCapture >= 0 && aimAtCapture < kCaptureCone);
+            CHECK(w.boom.phase == BoomState::Phase::Locked && aim < kLockAim && w.fuel.hold);
+            // Locked, the joined couplings move onto the straight line between the two mounts, as far as the joints let
+            // them (here our base bend reaches its stop), without straining the lock; no swivel spins on the way
+            {
+                auto offLine = [&] {
+                    const Tanker& tt = w.tankers[size_t(i)];
+                    const Vec3 tm = Frame{tt.ship.bodyOrigin(), tt.ship.q}.map(boomMount(tank.boom)), rm = w.ship.pointWorld(boomMount(recv.boom));
+                    const Vec3 j = w.ship.pointWorld(boomFace(recv.boom, w.boom.ch).p), d = normalized(rm - tm, {1, 0, 0});
+                    return norm((j - tm) - d * dot(j - tm, d));
+                };
+                const double off0 = offLine();
+                double maxStrain = 0, swivelTravel = 0, sw0 = w.boom.ch[kTipSwivel];
+                for (int k = 0; k < 240 * 12; ++k) {
+                    w.step(1.0 / 240, c);
+                    maxStrain = std::max(maxStrain, w.boom.strain);
+                    swivelTravel = std::max(swivelTravel, std::fabs(w.boom.ch[kTipSwivel] - sw0));
+                }
+                const double off = offLine();
+                const bool atStop = std::fabs(w.boom.ch[kBaseBend] - recv.boom.hi[kBaseBend]) < 0.5;
+                std::printf("  settled: the joint %.2f m off the line between the mounts (was %.2f; base bend at its stop %d), strain at most %.2f m, tip swivel moved %.1f deg\n",
+                            off, off0, int(atStop), maxStrain, swivelTravel);
+                CHECK(w.boom.phase == BoomState::Phase::Locked && maxStrain < 0.15 && swivelTravel < 20);
+                CHECK(off < 0.3 || (atStop && off < off0 * 0.5));
+            }
+            // Locked, the tanker swings 60 degrees (forced, against its attitude hold): its boom keeps reaching with ours
+            // and the lock holds
+            Tanker& tk = w.tankers[size_t(i)];
+            const BoomPose before = tk.boom.ch;
+            for (int k = 0; k < 240 * 10; ++k) { tk.ship.w = tk.ship.q.rotate({6 * kDeg, 0, 0}); w.step(1.0 / 240, c); }
+            double swung = 0;
+            for (int k = 0; k < kBoomChannels; ++k) swung = std::max(swung, std::fabs(tk.boom.ch[size_t(k)] - before[size_t(k)]));
+            std::printf("  locked, tanker swung 60 deg: its boom moved %.1f, reaching %d, strain %.2f m, link %d\n", swung, int(tk.boom.reaching),
+                        w.boom.strain, int(w.fuel.state));
+            CHECK(tk.boom.reaching && swung > 5 && w.fuel.state == FuelLink::State::Linked && w.boom.phase == BoomState::Phase::Locked);
+        }
+    }
+}
+
+// Holding still for a pilot, a tanker keeps one attitude: a slow roll it had is stopped and taken back out.
+static void testTankerHoldsAttitude() {
+    const ShipSpec& tank = testBoomTanker();
+    QuietWorld w;
+    w.tankerHull = &tank;
+    Controls c = holdAttitude(w.ship);
+    const int id = w.addTanker(w.ship.pos + w.ship.q.rotate({0, 0, 200}), w.ship.vel, {0, 0, 1});
+    CHECK(id >= 0);
+    if (id < 0) return;
+    w.step(1.0 / 240, c);   // starts holding
+    const Quat q0 = w.tankers[0].ship.q;
+    w.tankers[0].ship.w = w.tankers[0].ship.q.rotate({0, 0, 0.5 * kDeg});   // a slow roll, 0.5 deg/s
+    for (int i = 0; i < 240 * 30; ++i) w.step(1.0 / 240, c);
+    const Tanker& t = w.tankers[0];
+    const double off = 2 * std::acos(std::clamp(std::fabs((q0.conj() * t.ship.q).w), 0.0, 1.0)) / kDeg;
+    std::printf("  after 30 s: %.3f deg off its held attitude, turning %.4f deg/s\n", off, norm(t.ship.w) / kDeg);
+    CHECK(off < 0.5 && norm(t.ship.w) / kDeg < 0.02);
+}
+
+// In the alignment zone our coupling turns to face theirs; one placed where ours can't turn (behind it, off to the side)
+// is flagged misaligned after kAlignTime, and one it can face isn't.
+// Kyle's case: couplings side by side, about 1 m apart and 1 m across, turned 119 degrees from face to face. Both turn
+// toward a shared axis and come face to face (each only half the way), with no MISALIGNED alert
+static void testBoomSideBySide() {
+    const ShipSpec& tank = testBoomTanker();
+    const ShipSpec& recv = testBoomReceiver();
+    QuietWorld w;
+    const int i = stageBoomTanker(w, recv, tank, 0.6, 119, 0);
+    CHECK(i >= 0);
+    if (i < 0) return;
+    Controls c = holdAttitude(w.ship);
+    Tanker& t = w.tankers[size_t(i)];
+    const Frame out = boomFace(recv.boom, recv.boom.out);
+    t.ship.pos = t.ship.pos + w.ship.q.rotate(out.q.rotate({1, 0, 0})) * 0.9;
+    double worst = 0; bool flagged = false;
+    for (int k = 0; k < 240 * 10 && w.boom.phase == BoomState::Phase::Free; ++k) {
+        t.ship.vel = w.ship.vel; w.step(1.0 / 240, c);
+        if (k == 0) worst = w.boom.aimErr;
+        flagged |= w.boom.ourMisaligned || w.boom.theirMisaligned;
+    }
+    std::printf("  side by side, 119 deg: faces %.1f deg apart at the start, %.1f now (phase %d, misaligned seen %d)\n", worst, w.boom.aimErr,
+                int(w.boom.phase), int(flagged));
+    CHECK(worst > 90 && (w.boom.aimErr < kCaptureCone || w.boom.phase != BoomState::Phase::Free) && !flagged);
+}
+
+static void testBoomMisaligned() {
+    const ShipSpec& tank = testBoomTanker();
+    const ShipSpec& recv = testBoomReceiver();
+    QuietWorld w;
+    const int i = stageBoomTanker(w, recv, tank, 3.0, 0, 0);
+    CHECK(i >= 0);
+    if (i < 0) return;
+    Controls c = holdAttitude(w.ship);
+    // 3 m ahead and 1.5 m to the side: ours turns to face it (about 27 degrees), so no alarm
+    Tanker& t = w.tankers[size_t(i)];
+    const Frame out = boomFace(recv.boom, recv.boom.out);
+    const Vec3 side = w.ship.q.rotate(out.q.rotate({1, 0, 0}));
+    t.ship.pos = t.ship.pos + side * 1.5;
+    for (int k = 0; k < 240 * 4; ++k) { t.ship.vel = w.ship.vel; w.step(1.0 / 240, c); }
+    std::printf("  1.5 m across at 3 m: ours %.1f deg off the line (misaligned %d)\n", w.boom.ourPoint, int(w.boom.ourMisaligned));
+    CHECK(w.boom.ourPoint < 3 && !w.boom.ourMisaligned);
+    // Now 4 m to the side and 2 m behind our coupling: ours can't turn that far
+    t.ship.pos = t.ship.pos + side * 2.5 - w.ship.q.rotate(out.q.rotate({0, 0, 1})) * 5.0;
+    double flaggedAt = -1;
+    for (int k = 0; k < 240 * 10 && flaggedAt < 0; ++k) {
+        t.ship.vel = w.ship.vel; w.step(1.0 / 240, c);
+        if (w.boom.ourMisaligned) flaggedAt = k / 240.0;
+    }
+    // It turns as far as it can (about 80 to 23 degrees off), stops, and only then (kAlignTime later) is flagged
+    std::printf("  flagged %.1f s after the move\n", flaggedAt);
+    std::printf("  4 m across, 2 m behind: ours %.1f deg off the line (misaligned %d)\n", w.boom.ourPoint, int(w.boom.ourMisaligned));
+    CHECK(w.boom.ourMisaligned);
+}
+
+// The boom's mount is where it pivots on the hull (not the body origin): with the tip straight, swinging the base keeps the
+// face the same distance from it, and the telescope adds its length to the straight reach
+static void testBoomMount() {
+    const BoomSpec& b = testBoomReceiver().boom;
+    const Vec3 m = boomMount(b);
+    BoomPose a{}, c{};
+    a[kBaseBend] = 90; c[kBaseBend] = 40; c[kBaseSwivel] = 30;
+    const double da = norm(boomFace(b, a).p - m), dc = norm(boomFace(b, c).p - m);
+    std::printf("  mount (%.2f %.2f %.2f); face %.3f and %.3f m from it; straight reach %.2f to %.2f m\n", m.x, m.y, m.z, da, dc,
+                boomStraightReach(b, 0), boomStraightReach(b, 1));
+    CHECK(std::fabs(da - dc) < 1e-6 && norm(m) > 0.1);
+    CHECK(std::fabs(boomStraightReach(b, 1) - boomStraightReach(b, 0) - b.extLength) < 1e-6);
+}
+
+// Their coupling well behind ours (more than 1.5 m, toward our ship) or in at the cockpit is too close; just behind, ahead, or held, it isn't
+static void testCouplingTooClose() {
+    const ShipSpec& tank = testBoomTanker();
+    const ShipSpec& recv = testBoomReceiver();
+    {
+        QuietWorld w;
+        CHECK(stageBoomTanker(w, recv, tank, 3.0, 0, 0) >= 0);
+        CHECK(!w.couplingTooClose());
+    }
+    {
+        QuietWorld w;   // just behind ours, side by side: the couplings still turn face to face; not too close
+        CHECK(stageBoomTanker(w, recv, tank, -0.3, 0, 0) >= 0);
+        CHECK(!w.couplingTooClose());
+    }
+    {
+        QuietWorld w;
+        CHECK(stageBoomTanker(w, recv, tank, -2.5, 0, 0) >= 0);
+        CHECK(w.couplingTooClose());
+        w.boom.extended = false;   // stowed: no coupling out to foul
+        CHECK(!w.couplingTooClose());
+    }
+}
+
+// A supplier's boom comes out only for a pilot inside 75 m who has it targeted with their own boom out, and stows when
+// that's no longer so (out of range, or our boom stowed: we're done).
+static void testSupplierPresents() {
+    const ShipSpec& tank = testBoomTanker();
+    const ShipSpec& recv = testBoomReceiver();
+    QuietWorld w;
+    w.ship.setSpec(recv);
+    w.ship.reset(w.ship.pos, w.ship.vel, w.ship.q);
+    w.boom = BoomState{}; w.boom.ch = recv.boom.stowed;
+    w.tankerHull = &tank;
+    Controls c = holdAttitude(w.ship);
+    const int id = w.addTanker(w.ship.pos + w.ship.q.rotate({0, 0, 50}), w.ship.vel, {0, 0, 1});
+    CHECK(id >= 0);
+    if (id < 0) return;
+    for (int i = 0; i < 240 * 10; ++i) w.step(1.0 / 240, c);
+    CHECK(!w.tankers[0].boom.out && w.tankers[0].deployed() < 0.01);   // near, but not targeted
+    w.focusId = id;
+    for (int i = 0; i < 240 * 10; ++i) w.step(1.0 / 240, c);
+    CHECK(!w.tankers[0].boom.out);                                      // targeted, but our boom is stowed
+    w.boom.extended = true;
+    double at = -1;
+    for (int i = 0; i < 240 * 20 && at < 0; ++i) { w.step(1.0 / 240, c); if (w.tankers[0].boom.presented) at = i / 240.0; }
+    std::printf("  targeted at 50 m: presented after %.1f s\n", at);
+    CHECK(at > 0 && w.tankers[0].deployed() == 1);
+    Tanker& t = w.tankers[0];
+    t.ship.teleport(w.ship.pos + w.ship.q.rotate({0, 0, 150}), w.ship.vel);   // targeted, but out of range
+    for (int i = 0; i < 240 * 20; ++i) w.step(1.0 / 240, c);
+    CHECK(!w.tankers[0].boom.out && w.tankers[0].deployed() < 0.01);
+    // Back in range, out again; then stowing ours tells it we're done
+    w.tankers[0].ship.teleport(w.ship.pos + w.ship.q.rotate({0, 0, 50}), w.ship.vel);
+    for (int i = 0; i < 240 * 20; ++i) w.step(1.0 / 240, c);
+    CHECK(w.tankers[0].boom.presented);
+    w.boom.extended = false;
+    for (int i = 0; i < 240 * 20; ++i) w.step(1.0 / 240, c);
+    CHECK(!w.tankers[0].boom.out && w.tankers[0].deployed() < 0.01);
 }
 
 // Targeting a tanker: it can be locked (but isn't a fight), and the rendezvous gives the closure, the closest approach
@@ -570,7 +942,7 @@ static void testTankerStation() {
     CHECK(w.tankers.size() == 2);   // the tanker, and the depot once
     if (w.tankers.size() != 2 || w.tankers[0].depot || !w.tankers[1].depot) return;
     const Vec3 depot0 = w.tankers[1].ship.pos;
-    CHECK(w.tankers[1].boom == 1 && w.tankers[1].rounds == kDepotRounds && !w.hostile(w.tankers[1].id));
+    CHECK(!w.tankers[1].boom.out && w.tankers[1].rounds == kDepotRounds && !w.hostile(w.tankers[1].id));
     CHECK(std::fabs(norm(depot0 - w.zonePos) - std::hypot(kDepotOut, 3000.0)) < 200);
     const double d0 = norm(w.tankers[0].ship.pos - w.zonePos);
     CHECK_NEAR(d0, kZoneRadius + kTankerStandoff, 200);
@@ -1977,6 +2349,14 @@ int main(int argc, char** argv) {
         {"testTargetSelection", testTargetSelection, Tier::Fast},
         {"testFlightAssistLogic", testFlightAssistLogic, Tier::Fast},
         {"testResupplyRequest", testResupplyRequest, Tier::Fast},
+        {"testBoomCapture", testBoomCapture, Tier::Fast},
+        {"testBoomAlign", testBoomAlign, Tier::Fast},
+        {"testBoomMisaligned", testBoomMisaligned, Tier::Fast},
+        {"testBoomSideBySide", testBoomSideBySide, Tier::Fast},
+        {"testCouplingTooClose", testCouplingTooClose, Tier::Fast},
+        {"testBoomMount", testBoomMount, Tier::Fast},
+        {"testSupplierPresents", testSupplierPresents, Tier::Fast},
+        {"testTankerHoldsAttitude", testTankerHoldsAttitude, Tier::Fast},
         {"testFineMovesAndDampeners", testFineMovesAndDampeners, Tier::Fast},
         {"testGuestRefuel", testGuestRefuel, Tier::Fast},
         {"testTankerStation", testTankerStation, Tier::Fast},

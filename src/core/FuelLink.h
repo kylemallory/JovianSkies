@@ -63,6 +63,8 @@ struct FuelLink {
     int rounds = 0;          // coilgun rounds moved
     double o2 = 0;           // kg of oxygen moved
     double roundT = 0;       // s towards the next round
+    bool hold = false;       // a boom's lock: stays linked when the request is filled (until let go or broken)
+    bool done = false;       // held, and nothing more to move
 
     bool active() const { return state == State::Linking || state == State::Linked; }
 };
@@ -81,6 +83,7 @@ struct FuelFlow {
     double o2 = 0;           // kg of oxygen moved this step
     Vec3 force;              // on the receiver's port, world, N (the supplier's gets -force)
     bool linkedNow = false, brokeNow = false;   // events this step
+    bool doneNow = false;    // a held link finished what was asked
 };
 
 // Advances the link by dt from the two ports' states. Out of reach before linking just restarts the count.

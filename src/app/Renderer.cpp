@@ -917,6 +917,8 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         QMatrix4x4 bodyM;
         Quat rel;   // cockpit (or turret) attitude relative to the hull
         float radExt = 1, throttle = 0, exhaustVel = 50e3f, radLoad = 0.45f, boom = 0;
+        bool boomOn = false;
+        BoomPose boomCh{};
         bool burning = false, cockpit = false, pilot = false;
         std::vector<float> rcs;
         Vec3 stick;   // the flight computer's commanded turn, pilot's frame, -1..1 (x pitch, y yaw, z roll)
@@ -939,7 +941,10 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             set("gimbal.pitch", g.x / kDeg); set("gimbal.yaw", g.y / kDeg); set("gimbal.roll", g.z / kDeg);
         }
         set("radiator.extension", m.radExt);
-        set("boom.deploy", m.boom);   // a tanker's refuelling boom
+        if (m.spec && m.spec->boom.present()) {   // the resupply boom: a pilot's as it is, a tanker's by how far it's out
+            const BoomPose b = m.boomOn ? m.boomCh : boomBlend(m.spec->boom, m.boom);
+            for (int k = 0; k < kBoomChannels; ++k) set(boomChannelName(k), b[size_t(k)]);
+        }
         // The stick and throttle in the cockpit show what the flight computer commands, on autopilot too
         set("control.pitch", m.stick.x); set("control.yaw", m.stick.y); set("control.roll", m.stick.z);
         set("control.throttle", m.throttle);
@@ -965,6 +970,8 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             m.throttle = in.heldControls.w();
         }
         m.radLoad = float(std::min(1.0, (s.heat > 0 ? s.tel.reject : s.tel.waste) / std::max(1.0, s.tel.reject)));
+        m.boomOn = s.spec && s.spec->boom.present();
+        m.boomCh = w.boom.ch;
         if (m.model) ships.push_back(m);
     }
     for (const RemoteShip& r : w.remotes) {
@@ -979,6 +986,8 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         m.throttle = r.vis.throttle;
         m.exhaustVel = r.vis.exhaustVel;
         m.boom = r.vis.boom;
+        m.boomOn = r.vis.boomOn;
+        for (int k = 0; k < kBoomChannels; ++k) m.boomCh[size_t(k)] = r.vis.boomCh[size_t(k)];
         for (auto lv : r.vis.rcs) m.rcs.push_back(lv / 255.0f);
         if (m.model) ships.push_back(m);
     }

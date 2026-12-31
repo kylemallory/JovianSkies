@@ -97,6 +97,8 @@ private:
     void updateHeadMotion(double dt);
     void updateFocus();
     void lockTarget(int id);
+    void updateResupplyScreen();   // the resupply display on ui.resupply_screen while resupplying, the screen's own task after
+    QString resupplyScreen_ = "cockpit.right", resupplySaved_, resupplyOn_;
     void processEvents();
     void updateAlerts(double dt);
     void toast(const QString& text, double seconds = 4.0);
@@ -195,7 +197,8 @@ private:
     int frame_ = 0;
     // Event / alert bookkeeping
     int seenShots_ = 0, seenSlugs_ = 0, seenNearMisses_ = 0, seenSpawns_ = -1, seenCoilDry_ = 0;
-    int seenFuelEvents_ = 0;            // fuel links made (World::fuelEvents)
+    int seenFuelEvents_ = 0;
+    int seenBoomCaptures_ = 0, seenFuelDone_ = 0;            // fuel links made (World::fuelEvents)
     bool fuelWasLinked_ = false;        // our fuel link was up last frame: its end is called out once
     unsigned seenEvent_ = 0;
     double lastHealth_ = sj::kShipHealth, hullDamageCooldown_ = 0, incomingCooldown_ = 0;
@@ -209,6 +212,11 @@ private:
     std::array<bool, kAlarms> alarmSilenced_{};
     std::array<double, kAlarms> alarmSilencedAt_{};
     double alarmTimer_ = 1.0;
+    bool fuelDoneThisLink_ = false;   // "resupply complete" said and logged for this link
+    bool resupplyHudOn_ = false;      // the resupply display is on the chase HUD (hud.mr), over resupplyHudSaved_
+    QString resupplyHudSaved_;
+    double couplingAlarmTimer_ = 0;   // s to the next burst while their coupling is too close (behind ours)
+    bool couplingTooCloseLogged_ = false;
     int acquiredId_ = -999, seenLevelUps_ = 0, seenWaveUps_ = 0, seenFriendlyHits_ = 0;
     std::map<int, double> hitBy_;   // attacker id -> game time of its last hit on us
     double friendlyCooldown_ = 0;

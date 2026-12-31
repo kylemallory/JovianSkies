@@ -4,6 +4,7 @@
 // the SJ-2 Metis also has one built in code (metisSpec(), core/ShipDesign.h).
 // Body frame: origin at the cockpit (pod or gimbal) centre, +Z thrust, +Y dorsal, +X left. SI units.
 
+#include "core/Boom.h"
 #include "core/Math.h"
 
 #include <cstdint>
@@ -111,6 +112,7 @@ struct ShipSpec {
     std::vector<double> hullKey;          // the numbers inHull is made from, so the fingerprint covers the hull
 
     std::vector<Port> ports;
+    BoomSpec boom;                // the resupply boom, if it has one (its face is ports[boom.port], wherever the boom puts it)
 
     uint64_t fingerprint = 0;             // specFingerprint, set when registered
     bool foreign = false;                 // a community hull another player brought (registerForeignSpec); not fingerprinted

@@ -10,8 +10,17 @@
     "cargo_water_kg": 72000
   },
   "flight": {
+    "resupply_boom": {"stowed": {"boom.base_bend": 0}, "out": {"boom.base_bend": 0, "boom.extension": 0.75}},
     "control": "station"
   },
+  "channels": [
+    {"name": "boom.base_swivel", "min": -180, "max": 180, "default": 0, "note": "Resupply boom: base hinge swivel, deg"},
+    {"name": "boom.base_bend", "min": -45, "max": 45, "default": 0, "note": "Resupply boom: base hinge bend, deg (the stowed pose is the default)"},
+    {"name": "boom.extension", "min": 0, "max": 1, "default": 0, "note": "Resupply boom: telescope, 0 retracted to 1 extended"},
+    {"name": "boom.tip_swivel", "min": -180, "max": 180, "default": 0, "note": "Resupply boom: tip hinge swivel, deg"},
+    {"name": "boom.tip_bend", "min": -90, "max": 90, "default": 0, "note": "Resupply boom: tip hinge bend, deg"},
+    {"name": "boom.tip_roll", "min": -60, "max": 60, "default": 0, "note": "Resupply boom: the coupling's roll on its neck, deg"}
+  ],
   "nodes": [
     {"id": "truss_fore", "part": "carme/truss-frame", "pos": [ 0, 0, 4 ], "note": "Depot frame: two tanker trusses end to end, +Z forward."},
     {"id": "truss_aft", "parent": "truss_fore", "part": "carme/truss-frame", "pos": [ 0, 0, -12 ]},
@@ -39,7 +48,16 @@
     {"id": "tank_22", "parent": "truss_aft", "part": "fuel/sphere-tank", "pos": [ -0.0, -2.0, -4 ], "rot": [ 0, 0, 270 ]},
     {"id": "tank_23", "parent": "truss_aft", "part": "fuel/sphere-tank", "pos": [ 1.73205, -1.0, -4 ], "rot": [ 0, 0, 330 ]},
     {"id": "tank_24", "parent": "truss_aft", "part": "fuel/sphere-tank", "pos": [ 1.73205, 1.0, -4 ], "rot": [ 0, 0, 390 ]},
-    {"id": "hose", "parent": "truss_aft", "part": "fuel/hose-reel", "pos": [ 0, -1.0, 3.5 ], "rot": [ 90, 0, 0 ]},
+    {"id": "boom_mount", "parent": "truss_aft", "part": "boom/supplier-mount", "pos": [0, -0.8, 5], "rot": [180, 0, 0], "note": "The resupply boom (design note Refuelling 2b): swivel, bend, telescope, swivel, bend, roll"},
+    {"id": "boom_base_fork", "parent": "boom_mount", "part": "boom/supplier-fork", "socket": "pivot", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.base_swivel", "scale": 1, "min": -180, "max": 180}},
+    {"id": "boom_tube_1", "parent": "boom_base_fork", "part": "boom/supplier-tube-1", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.base_bend", "scale": 1, "min": -45, "max": 45}},
+    {"id": "boom_tube_2", "parent": "boom_tube_1", "part": "boom/supplier-tube-2", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 3.725, "min": 0, "max": 3.725}},
+    {"id": "boom_tube_3", "parent": "boom_tube_2", "part": "boom/supplier-tube-3", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 3.725, "min": 0, "max": 3.725}},
+    {"id": "boom_tube_4", "parent": "boom_tube_3", "part": "boom/supplier-tube-4", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 3.725, "min": 0, "max": 3.725}},
+    {"id": "boom_tube_5", "parent": "boom_tube_4", "part": "boom/supplier-tube-5", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 3.725, "min": 0, "max": 3.725}},
+    {"id": "boom_tip_fork", "parent": "boom_tube_5", "part": "boom/tip-fork", "socket": "tip", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_swivel", "scale": 1, "min": -180, "max": 180}},
+    {"id": "boom_tip_tongue", "parent": "boom_tip_fork", "part": "boom/tip-tongue", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.tip_bend", "scale": 1, "min": -90, "max": 90}},
+    {"id": "boom_coupling", "parent": "boom_tip_tongue", "part": "boom/supplier-coupling-depot", "socket": "coupling", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_roll", "scale": 1, "min": -60, "max": 60}},
     {"id": "collar", "parent": "truss_fore", "part": "docking/collar", "pos": [ 0, 0, 6 ]}
   ]
 }

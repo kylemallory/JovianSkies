@@ -62,5 +62,5 @@ The forge doesn't make textures, animation, or ship files.
 
 - `tools/partforge/`: the tool.
 - `tools/partforge/parts/`: the definitions. `lib/` holds components to import; the other folders hold parts, named as in `assets/parts/`.
-- `parts/examples/`: `floodlight` (the tutorial), `showcase` (one of everything; the pictures on these pages), `landing-leg` (joints and inverse kinematics).
+- `parts/examples/`: `floodlight` (the tutorial), `showcase` (one of everything; the pictures on these pages), `landing-leg` (joints and inverse kinematics), `resupply-boom` (a mechanism with a slider for every joint).
 - `tests/test_forge.cpp`: builds every definition one folder below `parts/`, so the examples can't go stale.

@@ -270,14 +270,14 @@ int main(int argc, char** argv) {
             {   // Docking collars and refuelling points: where, facing which way (a flyable ship needs a fuel probe to refuel)
                 bool probe = false;
                 for (const sj::Port& p : s.ports) {
-                    const char* ty = p.type == sj::Port::Type::Fuel ? "fuel probe" : p.type == sj::Port::Type::FuelSupply ? "fuel supply" : "dock";
+                    const char* ty = p.type == sj::Port::Type::Fuel ? "resupply port" : p.type == sj::Port::Type::FuelSupply ? "resupply (gives)" : "dock";
                     probe |= p.type == sj::Port::Type::Fuel;
                     std::printf("             port %s (%s) at %.2f %.2f %.2f facing %.2f %.2f %.2f", p.id.c_str(), ty, p.pos.x, p.pos.y, p.pos.z, p.dir.x,
                                 p.dir.y, p.dir.z);
                     if (p.type == sj::Port::Type::FuelSupply) std::printf(", %.0f m line, %.0f kg/s", p.reach, p.rate);
                     std::printf("\n");
                 }
-                if (!probe && !s.station) std::printf("             no fuel probe: this ship can't take on water\n");
+                if (!probe && !s.station) std::printf("             no resupply port: this ship can't take on water\n");
             }
             const std::vector<int> ammo(s.coilguns.muzzles.size(), s.coilguns.rounds);
             const sj::MassProps full = sj::massProps(s, s.propMax, 1.0, ammo), dry = sj::massProps(s, 0, 1.0, ammo);

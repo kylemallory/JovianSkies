@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "boom/tip-fork",
+  "name": "Boom tip hinge, fork",
+  "category": "utility",
+  "attach": "boom.tip",
+  "description": "The tip hinge's armoured fork: swivels on the last tube.",
+  "specs": {"mass_kg": 2},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

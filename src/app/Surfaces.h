@@ -69,6 +69,7 @@ public:
     void drawHud(QPainter& p, const HudContext& c) const;   // c.size: the viewport (logical px)
     std::vector<ScreenSurface>& screens() { return screens_; }
     const std::vector<ScreenSurface>& screens() const { return screens_; }
+    std::vector<HudSurface>& chaseHud() { return chase_; }   // the chase view's HUD layout (for a passing swap, never saved)
     QImage drawScreen(const ScreenSurface& s, const HudContext& c) const;
 
 private:

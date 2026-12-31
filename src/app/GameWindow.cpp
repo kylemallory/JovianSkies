@@ -443,7 +443,7 @@ void GameWindow::buildOverlays(RenderInput& in, double dt) {
     };
     // The fuel line, once linked: straight when taut, bowed when slack (its length is fixed), white going amber then red
     // as it strains. Drawn as a thin line with a faint glow (a lit tube would be better: later).
-    if (sj::Vec3 dro, pro; world_.fuel.state == sj::FuelLink::State::Linked && world_.fuelEnds(dro, pro)) {
+    if (sj::Vec3 dro, pro; world_.fuel.state == sj::FuelLink::State::Linked && !world_.fuel.hold && world_.fuelEnds(dro, pro)) {   // a boom's lock has no line
         const double L = world_.fuelLine.length, d = norm(pro - dro);
         const double strain = std::clamp(world_.fuel.stretch / world_.fuelLine.breakStretch, 0.0, 1.0);
         const float cr = 1.0f, cg = float(1.0 - 0.6 * strain), cb = float(std::max(0.0, 0.9 - 1.2 * strain));
@@ -608,6 +608,29 @@ void GameWindow::updateAudio(double) {
 
 // Focus: a target the pilot locked (target.* commands) stays until it dies or is released. Otherwise the hostile nearest
 // the aim (within 15 degrees); otherwise keep the current one while it lives, else the nearest hostile.
+void GameWindow::updateResupplyScreen() {
+    // Shown while our boom is out or coupled (or, with a probe, a line asked for); the screen gets its own task back after.
+    // A direct swap, not display.assign: it isn't the player's layout, so it is never saved.
+    const bool want = world_.self.alive && world_.wantsResupply() && !resupplyScreen_.isEmpty();
+    auto find = [this](const QString& id) -> ScreenSurface* {
+        for (ScreenSurface& sc : surfaces_.screens()) if (sc.def.id == id) return &sc;
+        return nullptr;
+    };
+    if (!resupplyOn_.isEmpty() && (!want || resupplyOn_ != resupplyScreen_)) {
+        if (ScreenSurface* sc = find(resupplyOn_); sc && sc->task == "resupply") sc->task = resupplySaved_;
+        resupplyOn_.clear();
+    }
+    if (want && resupplyOn_.isEmpty())
+        if (ScreenSurface* sc = find(resupplyScreen_); sc && sc->task != "resupply") { resupplySaved_ = sc->task; sc->task = "resupply"; resupplyOn_ = resupplyScreen_; }
+    // The chase view has no screens to look at: the display goes on its HUD, middle right (empty by default)
+    const bool wantHud = world_.self.alive && world_.wantsResupply();
+    HudSurface* hs = nullptr;
+    for (HudSurface& s : surfaces_.chaseHud()) if (s.id == "hud.mr") hs = &s;
+    if (!hs) return;
+    if (wantHud && !resupplyHudOn_ && hs->task != "resupply") { resupplyHudSaved_ = hs->task; hs->task = "resupply"; resupplyHudOn_ = true; }
+    else if (!wantHud && resupplyHudOn_) { if (hs->task == "resupply") hs->task = resupplyHudSaved_; resupplyHudOn_ = false; }
+}
+
 void GameWindow::lockTarget(int id) {
     if (id == sj::kNoTarget) return;
     world_.focusId = id;
@@ -736,6 +759,13 @@ void GameWindow::updateAlerts(double dt) {
         if (!sound) alarmTimer_ = 1.0;   // the first burst a second after it goes critical: clear of the voice line's own chime
         else if (alarmTimer_ <= 0) { audio_.alarm(); alarmTimer_ = 2.0; }
     }
+    {   // Their coupling behind ours: fouling the boom or the cockpit. The critical alarm, every second, at once.
+        const bool tooClose = world_.couplingTooClose();
+        couplingAlarmTimer_ -= dt;
+        if (!tooClose) couplingAlarmTimer_ = 0;
+        else if (couplingAlarmTimer_ <= 0) { audio_.alarm(); couplingAlarmTimer_ = 1.0; }
+        if (tooClose != couplingTooCloseLogged_) { couplingTooCloseLogged_ = tooClose; qInfo("resupply: %s", tooClose ? "TOO CLOSE: their coupling is behind ours" : "no longer too close"); }
+    }
     if (s.tel.dry && !dryLogged_) { dryLogged_ = true; qInfo("NO PROPELLANT: tank dry %.0f s after spawn", world_.time - me.spawnedAt); }
     // Altitude: periapsis under 30 km while descending
     {   // about whichever body dominates here
@@ -755,16 +785,35 @@ void GameWindow::updateAlerts(double dt) {
         const sj::FuelLink& fl = world_.fuel;
         if (world_.fuelEvents > seenFuelEvents_) {
             seenFuelEvents_ = world_.fuelEvents;
-            say(VoiceLine::FuelLinked, false, "Fuel line connected");
+            say(VoiceLine::FuelLinked, false, "Resupply line connected");
             qInfo("refuel: linked to %d (%.0f m line, %.0f kg/s)", fl.supplier, world_.fuelLine.length, world_.fuelLine.rate);
         }
+        if (world_.boomCaptures > seenBoomCaptures_) {
+            seenBoomCaptures_ = world_.boomCaptures;
+            toast("Captured");
+            qInfo("resupply: magnets captured supplier %d's coupling (roll %.1f deg off)", world_.boom.partner, world_.boom.rollErr);
+        }
+        if (world_.fuelDoneEvents > seenFuelDone_) {
+            seenFuelDone_ = world_.fuelDoneEvents;
+          if (!fuelDoneThisLink_) {   // once a link: topping off as the tank is drawn again would repeat it every few frames
+            fuelDoneThisLink_ = true;
+            const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
+            if (limited) toast("Resupply complete");
+            else if (fl.ended == sj::FuelLink::End::Empty) toast("The tanker is empty");
+            else say(VoiceLine::TanksFull, false, "Resupply complete");
+            qInfo("resupply: done while coupled after %.0f kg, %d rounds, %.2f kg oxygen; propellant %.0f kg", fl.water, fl.rounds, fl.o2, s.prop);
+          }
+        }
+        if (!fl.active()) fuelDoneThisLink_ = false;
         const bool linked = fl.state == sj::FuelLink::State::Linked;
         if (fuelWasLinked_ && !linked) {
             using E = sj::FuelLink::End;
             const bool limited = world_.fuelWant.water >= 0 || world_.fuelWant.o2 >= 0 || world_.fuelWant.rounds >= 0;
-            if (fl.ended == E::Full && limited) toast("Resupply complete");
-            else if (fl.ended == E::Full) say(VoiceLine::TanksFull, false, "Tanks full");
-            else if (fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "FUEL LINE BROKEN");
+            if (fl.hold && fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "RESUPPLY LINE BROKEN");
+            else if (fl.hold) {}   // let go (or lost): the toast said so, or the panel does
+            else if (fl.ended == E::Full && limited) toast("Resupply complete");
+            else if (fl.ended == E::Full) say(VoiceLine::TanksFull, false, "Resupply complete");
+            else if (fl.ended == E::Broke) say(VoiceLine::FuelLineBroken, true, "RESUPPLY LINE BROKEN");
             else if (fl.ended == E::Empty) toast("The tanker is empty");
             const char* why = fl.ended == E::Full ? "full" : fl.ended == E::Empty ? "supplier empty" : fl.ended == E::Broke ? "line broke"
                             : fl.ended == E::Released ? "released" : "lost";
@@ -1224,6 +1273,7 @@ void GameWindow::paintGL() {
         return;
     }
     updateFocus();
+    updateResupplyScreen();
     processEvents();
     updateAlerts(dt);
     updateAudio(dt);

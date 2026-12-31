@@ -4,6 +4,95 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Couplings meet on a shared axis; MISALIGNED only when stuck (Kyle)
+
+- **Closing in through the alignment zone (5 m to 1 m), each coupling turns more and more toward a shared axis halfway between the two facings** (`boomFacingGoal`), rather than at the other's position or face. Each turns only half the difference. Kyle's case (1.1 m apart, 1 m across, 119° off) went MISALIGNED; now the faces come to 1° apart (`testBoomSideBySide`). The pilot closes the remaining offset across.
+- **MISALIGNED counts only the time a coupling is off and not coming round** (closing on its goal by less than 2°/s). One still turning is not stuck.
+- **The BOOM [L] / REMOTE BOOM row is the top row in every state.** Both read EXTENDING n% and STOWING n% while moving.
+
+### 2026-12-30: Up close the couplings turn face to face; TOO CLOSE only when it is (Kyle)
+
+- **Inside the magnets' range (1 m) each coupling turns more and more to face the other's face**, not toward the other's position (`boomFacingGoal`). Side by side, "toward the other" pointed both at each other's edge, so they never turned to mate. Now a coupling 100° off mates, which it used to refuse. One facing nearly the same way as ours (150°) still can't: MISALIGNED, "BOTH AT LIMITS: COME ROUND".
+- **TOO CLOSE only when their coupling is more than 1.5 m behind ours, or nearer the seat than 60% of our coupling's distance** (in at the cockpit). Just behind ours, the two still turn and mate.
+
+### 2026-12-30: Resupply prompts are status lines; the HUD carries less (Kyle)
+
+- **Prompts state status, not instructions.** We aren't training rookies. States are indicator chips, like the systems display's GIMBAL [Z]: BOOM [L] says only what the boom is doing (STOWED, EXTENDING, EXTENDED, CAPTURING, LOCKING, MATED, BROKEN AWAY, STOWING; the tank's FULL is on the FLOW chip). It is paired with REMOTE BOOM (the supplier's: STOWED, EXTENDING n%, EXTENDED, CAPTURING, MATED), one row drawn by one piece of code in the same place in every state of the display. It is always shown; alerts take the key's place, not its, "TARGET [T]: NO SUPPLIER", "LINE [L]: REQUEST". Alerts are a word or two: "TOO CLOSE / BACK OFF", "MISALIGNED / OURS 30° OFF: TURN". This applies to all display copy from here on.
+- **No resupply banner on the HUD for a boom hull.** It floated over the couplings and repeated the resupply display. Once mated, the display's boxes show flow, taken, propellant, rounds and oxygen, tension and strain. Probe hulls keep the HUD box: they have no coupling scope.
+- **GIMBAL LOCKED moved off the HUD banners** into the SHIP console (and the chase view's ship display).
+- **Larger coupling squares** on the resupply display.
+
+### 2026-12-30: The resupply display draws the couplings; TOO CLOSE is critical (Kyle)
+
+- **The couplings in wire frame** replace the ring and the cross. Each is a square with its three petals and an arrow out of its face, seen from a little above and behind ours (35°).
+  - **Theirs** sits where it is across our axis (the log rings), turned as it is turned, its petals turned by the roll still to take up. Nearer is larger; behind ours, larger still and red.
+  - **Mated:** one square, one arrow up and one down.
+- **TOO CLOSE** (their coupling behind ours, between our coupling and our ship, not held by the magnets) is a critical alert:
+  - The alert rule is `World::couplingTooClose`, shared by the screen and the alarm.
+  - The panel edge and range box flash red, and a flashing banner replaces the hint.
+  - The critical alarm sounds every second, and MASTER CAUTION lights.
+  - It no longer sits over the scope. MISALIGNED uses the same banner place, steady.
+- **Chase view:** while the boom is out, the resupply display goes on the HUD at middle right (`hud.mr`, empty by default). Like the cockpit screen's swap, it is never saved.
+
+### 2026-12-30: Coupled booms take the straight line between the ships (Kyle)
+
+Kyle's sketch: once connected, the two booms should make the shortest, most direct path between the ships, limited by their joints; if one boom hits a limit, the other bends and telescopes to make up. (The joint used to settle halfway between where the tanker's coupling had been and where ours rests, a dog-leg.)
+
+- **Locked, the joint moves onto the straight line between the two booms' mounts** (each boom's first moving joint, `boomMount`; the first version used the body origin by mistake, which left a dog-leg). It sits at our boom's straight length for its telescope, so ours lies straight. It sits as far from the receiver's mount as its coupling rests, and faces along the line, so both booms straighten along it.
+- **Only as far as the receiver's boom can reach:** the target is where our boom's solver can actually get to. Our boom follows the tanker's face wherever it goes, so a limit on either side is made up by the other's joints.
+- **Slowly,** at 0.5 m/s and 10°/s, so neither boom drags the other: peak strain 0.10 m (it breaks at 0.4).
+- **While captured but not yet locked, the tanker holds still** and lets the magnets pull in. Moving it onto the line during capture stopped the lock.
+- **Swivels near a straight bend are damped** (within 6°). A straight tip's swivel turns without moving the coupling, so the solver had spun it 60° and back as the bend passed through zero. Now the bend goes through zero instead.
+
+### 2026-12-30: Boom joints move together, at the coupling's pace
+
+Kyle: "still some janky movements… this should be standard inverse-kinematics stuff". Measured (a scratch program flying the Metis onto the Carme): no joint hunted back and forth, but (1) joint rates were in degrees, so the Carme's 15 m pole swung its coupling at up to 8 m/s and 46 m/s², and (2) each joint ran to its own target at its own pace, so one finished first and the coupling swung round a curve.
+
+- **Each joint's rate is capped by how fast it moves the coupling**: 1.5 m/s free, 3 m/s reaching. A long pole's base turns slowly, the short tip joints quickly.
+- **Coordinated motion:** all joints but the roll are paced to arrive together, so the coupling moves on a straight path.
+- Peak coupling acceleration is now about 10 m/s² for both booms. Deploying takes 7.5 s (was about 4).
+- Tried and dropped: making our locked boom follow theirs exactly each step. Its solver jumped between postures (2,000°/s² spikes).
+
+### 2026-12-30: The alignment zone (Kyle)
+
+- **Within 5 m of each other, both couplings turn to face each other**, continuously, so the pilot sees at once whether they can line up. Each stays where it rests and turns what its joints allow; neither swings its whole pole to do it. Inside 1 m the magnets take over as before. (The tanker's coupling used to point from 25 m; now both use the same 5 m zone.)
+- **Misaligned:** a coupling in the zone that is still more than 8° off the line to the other after 1.5 s (time enough to swing) can't turn that far. The resupply display says MISALIGNED and which coupling can't turn, with what to do: turn the ship (ours), or move round to where theirs points (theirs).
+
+### 2026-12-30: The coupling ahead of the cockpit; the tanker points at you; booms move smoothly (boom, third cut)
+
+Kyle flew the second cut: face-to-face locking and the tanker's attitude hold worked as hoped. Four refinements:
+
+- **Our coupling sits ahead of the cockpit** (Kyle: the boom is articulated, so it can be placed in front of the ship rather than straight out). On the Metis it rests on the centreline 3.5 m ahead and 0.8 m above the eye (about 13° above the reticle), facing ahead. Mating becomes: put their coupling in the reticle and close. The mount stays on the right tank: the coupling can't come down below the line of sight from there.
+- **The tanker's coupling points at yours** within 25 m (turning up to 60° from its out pose). Once the magnets hold, its boom moves halfway from where it was toward yours and turns to split the angle; ours closes onto its face. (The fixed meeting worked out from both out poses is gone.)
+- **Supplier booms come out to 75%** of their telescope, leaving room to reach further into the magnets' range.
+- **Every joint ramps:** each joint gains or loses rate over 0.5 s and slows in time to stop on its mark, so nothing jumps entering or leaving the magnets' hold (a sudden jerk would shear a real pole). Reaching for a coupling, joints may move twice the free rate (was six times, instantly).
+- **The resupply display has a key** for its marks, and warns TOO CLOSE when their coupling is behind ours (between our coupling and our ship).
+
+### 2026-12-30: Couplings meet face to face; suppliers come out on request (boom, second cut)
+
+Kyle flew the first cut: the couplings locked crossed at 90 degrees, the depot's boom never moved to help, and judging the coupling in 3D on a flat screen was hard.
+
+- **Face to face is required.** The magnets take hold only within 25 degrees of face to face; the couplings lock only within 2 degrees (with the 0.1 m gap and the roll true).
+- **Both booms reach.** Within 3 m, both booms turn toward one meeting worked out from both out poses (halfway between, on the line both share), each taking half the turn. Ours aims at where their face actually is, so it covers whatever theirs can't reach.
+- **When a supplier's boom comes out (Kyle):**
+  - A piloted ship's boom moves only when its pilot says so. Giving from a piloted ship is still parked (`resupply give`).
+  - An unmanned supplier (tanker, depot) puts its boom out only for a pilot within 75 m who has it targeted and whose own boom is out. A probe hull asking for a line counts as out. All pilots are friends or neutrals to a supplier, and drones never target one.
+  - Extending ours asks for theirs; stowing ours (or letting go) tells it we're done, and it stows.
+  - Coupled, it stays out until the link ends.
+- **A resupply display** (`resupply`) shows a scope down our coupling's axis: where their coupling is across it, how far its face is turned, its petals against ours, and range, closing speed and the magnets' state. It replaces the right-hand screen while our boom is out (`ui.resupply_screen`), and that screen gets its own display back after.
+- **Later, maybe:** move the Metis's boom nearer the pilot, in line with the forward view (Kyle's first thought); the display comes first.
+
+### 2026-12-30: The boom as built (refuelling 2b, first cut)
+
+- **The core copies the boom's joint chain from the assembly,** so its coupling is exactly where the mesh draws it; a damped least-squares solver aims it from where it is (so a swivel near straight never spins).
+- **Out is not fully extended:** a fighter's boom goes out at 0.8 of its telescope (about 4.3 m on the Metis), leaving travel both ways for the magnets to reach.
+- **Only the receiving boom moves to meet:** the supplier presents its coupling and holds it; ours swivels, bends, telescopes and rolls. A supplier that also gives way can come later.
+- **Capture:** inside 1 m and under 0.5 m/s; the magnets close the gap at 0.25 m/s while the coupling rolls to the nearest petal match, and lock at 0.1 m when the roll is within 1°.
+- **Locked:** the link holds after the request is filled (and flows again when there's room); the booms take up the motion, and a stiff spring takes what they can't, breaking away past 0.4 m of strain held 0.5 s (0.8 m at once).
+- **After a break or a pull-out:** the boom holds its pose until the ships are more than 1 m apart for 3 s, then straightens back out. `retract` lets go and stows at once.
+- **Only the Metis, Carme and depot have booms so far;** the other hulls keep the probe and line until their mounts are fitted. A player's Carme keeps its probe to receive (its boom supplies).
+- **Words:** everything the player reads or hears says resupply (Kyle: "resupply, not refuel, or fuel").
+
 ### 2026-12-30: One resupply command, for every inventory (user)
 
 - **`resupply extend|retract|request [...]|give [...]|ack|nak`** is the whole interface, for the boom and for agreeing what moves (Kyle's suggestion). `toggle` was added so one key (L) can reach out and let go. `refuel` stays as the old name for `resupply toggle`.

@@ -882,7 +882,7 @@ void drawMarkers(QPainter& p, const HudContext& c) {
         p.drawEllipse(dp, 6.0, 6.0);
         p.drawLine(dp + QPointF(-10, 0), dp + QPointF(-6, 0)); p.drawLine(dp + QPointF(6, 0), dp + QPointF(10, 0));
         p.drawLine(dp + QPointF(0, -10), dp + QPointF(0, -6)); p.drawLine(dp + QPointF(0, 6), dp + QPointF(0, 10));
-        const QString dl = z.boom > 0.99 ? QString("DROGUE %1  %2 m/s").arg(fmtDist(z.probeDist), fmt(z.probeRel, z.probeRel < 10 ? 2 : 1))
+        const QString dl = z.boom > 0.99 ? QString(w.hasBoom() ? "COUPLING %1  %2 m/s" : "DROGUE %1  %2 m/s").arg(fmtDist(z.probeDist), fmt(z.probeRel, z.probeRel < 10 ? 2 : 1))
                                          : QString("BOOM %1%").arg(fmt(100 * z.boom, 0));
         haloLabel(p, dp + QPointF(-QFontMetricsF(mono(kFine)).horizontalAdvance(dl) / 2, 24), dl, dc, kFine);
     };
@@ -1262,10 +1262,21 @@ void taskSystemsList(QPainter& p, const QSizeF& area, const HudContext& c) {
     label(p, QPointF(14, area.height() - 30), "HEAT SINK", kDim, 13);
 }
 
+// GIMBAL LOCKED, under a ship display's header (it lived on the HUD's banners, over the view)
+static void gimbalTag(QPainter& p, const QSizeF& a, const Ship& s, double top) {
+    if (!s.tel.gimbalLocked) return;
+    const QRectF r(a.width() / 2 - 110, top, 220, 22);
+    p.setPen(QPen(QColor(255, 200, 90), 1.2)); p.setBrush(QColor(60, 44, 14, 220));
+    p.drawRect(r);
+    p.setFont(mono(12, true));
+    p.drawText(r, Qt::AlignCenter, s.spec->control == ControlStyle::Turret ? "TURRET LOCKED [Z]" : "GIMBAL LOCKED [Z]");
+}
+
 void taskShipAim(QPainter& p, const QSizeF& area, const HudContext& c) {
     if (!c.world->self.alive) return;
     screenTitle(p, area, "YOUR SHIP vs. YOUR AIM");
     drawBodyDiagram(p, c.world->ship, QRectF(6, 44, area.width() - 12, area.height() - 54));
+    gimbalTag(p, area, c.world->ship, 46);
 }
 
 void taskNavigationList(QPainter& p, const QSizeF& area, const HudContext& c) {
@@ -1687,16 +1698,52 @@ QStringList warnings(const HudContext& c) {
         if (a.burn > 0) warn << QString("BURNING UP — HULL %1% THROUGH — CLIMB OUT").arg(fmt(100 * a.burn, 0));
         else warn << QString("JUPITER ATMOSPHERE: heating %1 MW, drag %2 g").arg(fmt(a.heatW / 1e6, 0), fmt(a.dragG, 2));
     }
-    if (t.gimbalLocked) warn << "GIMBAL LOCKED [Z]";
-    if (w.fuel.state == FuelLink::State::Linked && w.fuel.stretch > w.fuelLine.breakStretch) warn << "FUEL LINE BREAKING — CLOSE IN";
+    if (w.fuel.state == FuelLink::State::Linked && w.fuel.stretch > w.fuelLine.breakStretch)
+        warn << "RESUPPLY LINE BREAKING — CLOSE IN";
     return warn;
 }
 
 // The fuel line (refuelling 2a), under the banners: while linking, range and relative speed against their limits and the
 // 3 s hold; once linked, the flow, what's been taken and the line's tension; then for 5 s, why it ended.
+static void drawPanelBox(QPainter& p, const HudContext& c, double top, const QStringList& lines, const std::vector<QColor>& cols, double bar);
+
+// The boom out and no link yet: our coupling against the nearest presented supplier coupling within 60 m (range and speed
+// against the magnets' limits), then the capture (the gap closing, the roll turning true)
+static bool drawBoomApproach(QPainter& p, const HudContext& c, double top) {
+    const World& w = *c.world;
+    if (!w.hasBoom() || w.fuel.active() || (!w.boom.extended && w.boom.phase == BoomState::Phase::Free)) return false;
+    const BoomPartner pt = w.boomPartner();
+    QStringList lines;
+    std::vector<QColor> cols;
+    double bar = -1;
+    const RemoteShip* r = pt.valid ? w.remote(pt.id) : nullptr;
+    const QString who = r ? QString::fromStdString(r->name) : QString("TANKER");
+    if (w.boom.phase == BoomState::Phase::Capture) {
+        lines << QString("MAGNETS — %1").arg(who) << QString("GAP %1 m    ROLL %2°").arg(fmt(w.boom.gap, 2), fmt(w.boom.rollErr, 1));
+        cols = {kCyan, std::fabs(w.boom.rollErr) < kRollTolerance ? kHud : kAmber};
+        bar = 1 - std::clamp(w.boom.gap / kCaptureRange, 0.0, 1.0);
+    } else if (w.boom.phase == BoomState::Phase::Recover) {
+        lines << "BOOM FREE" << "straightens 3 s after you part";
+        cols = {kHud, kHudSub};
+    } else {
+        if (!pt.valid) return false;
+        const double d = norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p), rel = norm(pt.relVel);
+        if (d > 60) return false;
+        const bool inR = d <= kCaptureRange, inV = rel < kCaptureSpeed;
+        lines << QString("COUPLING — %1").arg(who)
+              << QString("RANGE %1 m / %2    REL %3 m/s / %4").arg(fmt(d, d < 10 ? 2 : 1), fmt(kCaptureRange, 1), fmt(rel, 2), fmt(kCaptureSpeed, 1))
+              << QString(!inV ? "match speed" : !inR ? "fly the coupling to theirs" : "capturing");
+        cols = {kHud, inR && inV ? kHud : kAmber, kHudSub};
+    }
+    drawPanelBox(p, c, top, lines, cols, bar);
+    return true;
+}
+
 static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
     const World& w = *c.world;
     const FuelLink& fl = w.fuel;
+    if (w.hasBoom()) return;   // a boom: the resupply display carries all of it
+    if (drawBoomApproach(p, c, top)) return;
     static double endedAt = -1, lastActive = -1;
     static FuelLink last;
     if (fl.active()) { lastActive = w.time; last = fl; endedAt = -1; }
@@ -1712,8 +1759,8 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
     double bar = -1;
     if (showEnd) {
         using E = FuelLink::End;
-        const QString why = fl.ended == E::Full ? "TANKS FULL" : fl.ended == E::Empty ? who + " EMPTY" : fl.ended == E::Broke ? "FUEL LINE BROKE"
-                          : fl.ended == E::Released ? "FUEL LINE RELEASED" : "FUEL LINE LOST";
+        const QString why = fl.ended == E::Broke ? QString("RESUPPLY LINE BROKE AWAY") : fl.ended == E::Released ? QString("RESUPPLY LINE RELEASED")
+                          : fl.ended == E::Full ? QString("RESUPPLY COMPLETE") : fl.ended == E::Empty ? who + " EMPTY" : QString("RESUPPLY LINE LOST");
         lines << why << QString("took %1 kg, %2 rounds").arg(fmt(fl.water, 0)).arg(fl.rounds);
         cols = {fl.ended == E::Broke ? kWarn : kHud, kHudSub};
     } else {
@@ -1723,9 +1770,9 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
         if (fl.state == FuelLink::State::Linking) {
             const bool inR = range <= w.fuelLine.length, inV = rel < w.fuelLine.speedTol;
             World::SupplierView sv;
-            lines << QString("FUEL LINE — %1").arg(who);
+            lines << QString("RESUPPLY LINE — %1").arg(who);
             cols.push_back(kHud);
-            if (w.supplierView(fl.supplier, sv) && sv.boom < 0.99) { lines << "boom coming down"; cols.push_back(kHudSub); }
+            if (w.supplierView(fl.supplier, sv) && sv.boom < 0.99) { lines << "boom coming out"; cols.push_back(kHudSub); }
             else {
                 lines << QString("RANGE %1 m / %2    REL %3 m/s / %4").arg(fmt(range, range < 100 ? 1 : 0), fmt(w.fuelLine.length, 0), fmt(rel, 2), fmt(w.fuelLine.speedTol, 1));
                 cols.push_back(inR && inV ? kHud : kAmber);
@@ -1736,15 +1783,29 @@ static void drawFuelPanel(QPainter& p, const HudContext& c, double top) {
         } else {
             const Ship& s = w.ship;
             const bool strained = fl.stretch > w.fuelLine.strain;
-            lines << QString("FUEL LINK — %1    +%2 kg/s").arg(who, fmt(w.fuelLine.rate, 0));
+            if (fl.hold) {   // a boom's lock
+                lines << QString("RESUPPLY LINE — %1    %2").arg(who, fl.done ? QString("COMPLETE") : QString("+%1 kg/s").arg(fmt(w.fuelLine.rate, 0)));
+                cols.push_back(kHud);
+                lines << QString("took %1 kg, %2 rounds, %3 kg O2    PROP %4%").arg(fmt(fl.water, 0)).arg(fl.rounds).arg(fmt(fl.o2, 2)).arg(fmt(100 * s.prop / s.spec->propMax, 0));
+                cols.push_back(kHudSub);
+                lines << QString("STRAIN %1 m / %2    TENSION %3 kN%4    [L] lets go").arg(fmt(std::max(0.0, fl.stretch), 2), fmt(w.fuelLine.breakStretch, 1), fmt(fl.tension / 1000, 1), strained ? QString("  STRAINED") : QString());
+                cols.push_back(strained ? kAmber : kHudSub);
+            } else {
+            lines << QString("RESUPPLY LINE — %1    +%2 kg/s").arg(who, fmt(w.fuelLine.rate, 0));
             cols.push_back(kHud);
             lines << QString("took %1 kg, %2 rounds    PROP %3%").arg(fmt(fl.water, 0)).arg(fl.rounds).arg(fmt(100 * s.prop / s.spec->propMax, 0));
             cols.push_back(kHudSub);
             lines << QString("LINE %1 m / %2    TENSION %3 kN%4").arg(fmt(range, 1), fmt(w.fuelLine.length, 0), fmt(fl.tension / 1000, 1), strained ? QString("  STRAINED") : QString());
             cols.push_back(strained ? kAmber : kHudSub);
+            }
             bar = std::clamp(s.prop / s.spec->propMax, 0.0, 1.0);
         }
     }
+    drawPanelBox(p, c, top, lines, cols, bar);
+}
+
+static void drawPanelBox(QPainter& p, const HudContext& c, double top, const QStringList& lines, const std::vector<QColor>& cols, double bar) {
+    const double W = c.size.width();
     p.setFont(mono(kFine, true));
     const QFontMetricsF fm(p.font());
     double tw = 0;
@@ -2627,6 +2688,7 @@ void taskShip(QPainter& p, const QSizeF& a, const HudContext& c) {
     if (!w.self.alive) return;
     const double lw = 74;   // the thrust lever's column on the right
     drawBodyDiagram(p, s, QRectF(10, 48, a.width() - 20 - lw, a.height() - 58), lv == 2 ? kRd : lv == 1 ? kAm : kCy);
+    gimbalTag(p, QSizeF(a.width() - lw, a.height()), s, 52);
     // The thrust limit lever (second wheel, [ and ]): a tall bar filled to the limit, amber below full; under it the
     // dampeners' switch, and FINE while proximity shaping holds the thrust back
     const double x0 = a.width() - 10 - lw + 8, bw = 22, top = 70, bot = a.height() - 74;
@@ -2651,6 +2713,188 @@ void taskShip(QPainter& p, const QSizeF& a, const HudContext& c) {
     p.setPen(c.damping ? kCy : c.dampenOn ? kAm : kSub);
     p.drawText(QRectF(x0 - 4, bot + 22, lw - 8, 14), Qt::AlignCenter, c.damping ? "DAMP ON" : c.dampenOn ? "DAMP: NO TGT" : "DAMP [X]");
     if (c.shaped) { p.setPen(kCy); p.drawText(QRectF(x0, bot + 38, lw - 16, 14), Qt::AlignCenter, "FINE"); }
+}
+
+// RESUPPLY: a scope looking down our coupling's axis, and the numbers that matter for mating it. The partner coupling is the
+// ring (where it is across our axis, rings at 0.1, 1, 5 and 20 m), the cross is how far its face is turned from ours (the
+// dashed circle is the magnets' 25 degrees), and the three ticks on the ring are its petals against ours (at the top).
+// Both centred, ticks lined up: mated.
+void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
+    using namespace sty;
+    const World& w = *c.world;
+    const World::Rendezvous z = w.rendezvous();
+    const bool boomHull = w.hasBoom();
+    const BoomPartner pt = boomHull ? w.boomPartner() : BoomPartner{};
+    using P = BoomState::Phase;
+    const P ph = w.boom.phase;
+    const QString state = !boomHull ? QString("PROBE") : ph == P::Locked ? QString("LOCKED") : ph == P::Capture ? QString("MAGNETS")
+                        : ph == P::Recover ? QString("BROKEN AWAY") : w.boom.extended ? QString("BOOM OUT") : QString("BOOM STOWED");
+    const bool tooClose = w.couplingTooClose();
+    const int lv = tooClose ? 2 : ph == P::Recover ? 1 : 0;
+    panelBase(p, a, lv);
+    panelHeader(p, a, "RESUPPLY", "COUPLING // " + state, lv);
+    if (!w.self.alive) return;
+    // The scope
+    const QPointF o(136, 186);
+    const double R = 122;
+    auto radial = [&](double m) { return R * std::log10(1 + m / 0.1) / std::log10(1 + 20 / 0.1); };
+    p.setBrush(Qt::NoBrush);
+    for (double m : {0.1, 1.0, 5.0, 20.0}) {
+        p.setPen(QPen(m == 1.0 ? kEdgeHi : kEdge, m == 1.0 ? 1.6 : 1));
+        const double r = radial(m);
+        p.drawEllipse(o, r, r);
+        p.setFont(mono(9)); p.setPen(kSub);
+        if (m >= 1) p.drawText(QPointF(o.x() + r * 0.72 + 2, o.y() - r * 0.72 - 2), m == 1.0 ? QString("1 MAGNETS") : m == 5.0 ? QString("5 ALIGN") : QString::number(int(m)));
+    }
+    p.setPen(QPen(kEdge, 1));
+    p.drawLine(QPointF(o.x() - R, o.y()), QPointF(o.x() + R, o.y()));
+    p.drawLine(QPointF(o.x(), o.y() - R), QPointF(o.x(), o.y() + R));
+    // The couplings in wire frame, seen from a little above and behind ours (35 deg): each a square with its petals and an
+    // arrow out of its face. Placed where they are across our axis (the rings); turned as they are turned; mated, they make
+    // one square, one arrow up and one down.
+    const double pitch = 35 * kDeg;
+    auto proj = [&](const Vec3& v) { return QPointF(v.x, -(v.y * std::cos(pitch) + v.z * std::sin(pitch))); };   // our face's frame, px
+    auto coupling = [&](QPointF c, Vec3 x, Vec3 y, Vec3 n, double h, const QColor& col, double width) {
+        p.setPen(QPen(col, width)); p.setBrush(Qt::NoBrush);
+        QPolygonF sq;
+        for (const auto& [u, v] : {std::pair{1, 1}, {-1, 1}, {-1, -1}, {1, -1}}) sq << c + proj((x * double(u) + y * double(v)) * h);
+        p.drawPolygon(sq);
+        for (int k = 0; k < 3; ++k) {   // petals
+            const double t = (90 + 120 * k) * kDeg;
+            const Vec3 d = x * std::cos(t) + y * std::sin(t);
+            p.drawLine(c + proj(d * (h * 0.25)), c + proj(d * (h * 0.7)));
+        }
+        const QPointF tip = c + proj(n * (h * 1.3));   // the arrow out of the face
+        p.drawLine(c, tip);
+        const QPointF dir = tip - c;
+        const double len = std::hypot(dir.x(), dir.y());
+        if (len > 4) {
+            const QPointF u = dir / len, side(-u.y(), u.x());
+            p.drawLine(tip, tip - u * 7 + side * 4); p.drawLine(tip, tip - u * 7 - side * 4);
+        } else p.drawEllipse(c, 3, 3);   // seen end on
+    };
+    const double sqH = 40;
+    coupling(o, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, sqH, kWh, 2);   // ours
+    if (!boomHull) {
+        std::vector<Row> rs;
+        p.setFont(mono(12)); p.setPen(kLbl);
+        p.drawText(QRectF(272, 56, a.width() - 282, 60), Qt::AlignLeft | Qt::TextWordWrap, "LINE [L]: REQUEST");
+        if (z.supplier) {
+            chip(p, QRectF(272, 120, a.width() - 282, 40), "DROGUE", fmtDist(z.probeDist) + "  " + fmt(z.probeRel, 2) + " m/s", z.probeRel > 0.5 ? 1 : 0);
+        }
+        return;
+    }
+    const Frame me = boomFace(w.ship.spec->boom, w.boom.ch);
+    const bool haveSupplier = z.valid && z.supplier;
+    // The boom itself, as an indicator (the systems display's style)
+    const double dep = boomDeployed(w.ship.spec->boom, w.boom.ch);
+    const QString boomState = ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
+                            : ph == P::Capture ? QString("CAPTURING") : ph == P::Recover ? QString("BROKEN AWAY")
+                            : w.boom.extended ? (dep < 0.99 && !(pt.valid && norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p) < kTrackRange) ? "EXTENDING " + fmt(100 * dep, 0) + "%" : QString("EXTENDED"))
+                                              : (dep > 0.01 ? "STOWING " + fmt(100 * dep, 0) + "%" : QString("STOWED"));
+    // The supplier's boom, beside ours
+    // Which way theirs is moving, from frame to frame (the view gives only how far out it is)
+    static double lastRemote = 0;
+    static bool remoteIn = false;
+    if (haveSupplier && std::fabs(z.boom - lastRemote) > 1e-4) remoteIn = z.boom < lastRemote;
+    lastRemote = haveSupplier ? z.boom : 0;
+    const QString remoteState = !haveSupplier ? QString("—")
+                              : ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
+                              : ph == P::Capture ? QString("CAPTURING")
+                              : z.boom >= 0.99 ? QString("EXTENDED") : z.boom > 0.01 ? (remoteIn ? "STOWING " : "EXTENDING ") + fmt(100 * z.boom, 0) + "%" : QString("STOWED");
+    const double ix0 = 272, icw = (a.width() - ix0 - 10 - 8) / 2;
+    auto indicators = [&] {   // one row, the same place in every state of the display
+        chip(p, QRectF(ix0, 52, icw, 40), "BOOM [L]", boomState, ph == P::Recover ? 1 : 0);
+        chip(p, QRectF(ix0 + icw + 8, 52, icw, 40), "REMOTE BOOM", remoteState, 0);
+    };
+    indicators();   // first, top row, in every state
+    if (pt.valid) {
+        const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // their face in our face's frame: +Z ahead
+        const Vec3 v = me.q.conj().rotate(pt.relVel);
+        const Vec3 tz = me.q.conj().rotate(pt.face.q.rotate({0, 0, 1}));   // their facing: mated, it is our -Z
+        const double lat = std::hypot(rel.x, rel.y), dist = norm(rel);
+        const bool near = dist < 25;
+        // Their ring, across our axis (screen x = our face's +X, up = +Y)
+        const QPointF at = o + (lat > 1e-6 ? QPointF(rel.x, -rel.y) / lat * radial(lat) : QPointF());
+        const QColor rc = ph == P::Locked ? kCy : dist < kCaptureRange ? kWh : kAm;
+        if (near) {
+            // Theirs: its facing as it is; its petals turned by the roll still to take up (zero when they fit); nearer is larger
+            const double rollNow = ph == P::Free ? boomRollError(me.q, pt.face.q) : w.boom.rollErr;
+            const double r0 = -rollNow * kDeg;
+            const Vec3 n = normalized(tz, {0, 0, -1});
+            Vec3 x = Vec3{std::cos(r0), std::sin(r0), 0};
+            x = normalized(x - n * dot(n, x), {1, 0, 0});
+            const Vec3 y = cross(n, x);
+            const double scale = rel.z >= 0 ? std::clamp(1 / (1 + rel.z / 3), 0.5, 1.0) : 1 + std::min(-rel.z, 3.0) * 0.15;
+            const double tilt = std::acos(std::clamp(-tz.z, -1.0, 1.0)) / kDeg;
+            const QColor tc = tooClose ? kRd : ph == P::Locked || (tilt < kLockAim && dist < 0.2) ? kCy : tilt < kCaptureCone ? rc : kAm;
+            coupling(at, x, y, n, sqH * scale, tc, 2.4);
+        } else {
+            p.setFont(mono(12)); p.setPen(kSub);
+            p.drawText(QRectF(o.x() - R, o.y() + R - 20, 2 * R, 18), Qt::AlignCenter, "partner beyond 25 m");
+        }
+        const double closing = -v.z;
+        // In the alignment zone, a coupling that can't turn to face the other (its joints are at their limits)
+        const bool misaligned = ph == P::Free && (w.boom.ourMisaligned || w.boom.theirMisaligned) && !tooClose;
+        const double aim = w.boom.aimErr;
+        const double roll = ph == P::Free ? boomRollError(me.q, pt.face.q) : w.boom.rollErr;
+        const double x0 = 272, cw = (a.width() - x0 - 10 - 8) / 2;
+        const FuelLink& fl = w.fuel;
+        const bool mated = ph == P::Locked && fl.state == FuelLink::State::Linked;
+        if (mated) {   // the resupply itself
+            const Ship& s = w.ship;
+            const bool strained = fl.stretch > w.fuelLine.strain;
+            chip(p, QRectF(x0, 106, cw, 40), "FLOW", fl.done ? QString("FULL") : "+" + fmt(w.fuelLine.rate, 0) + " kg/s", 0);
+            chip(p, QRectF(x0 + cw + 8, 106, cw, 40), "TAKEN", fmt(fl.water, 0) + " kg", 0);
+            chip(p, QRectF(x0, 152, cw, 40), "PROP", fmt(100 * s.prop / s.spec->propMax, 0) + "%", 0);
+            chip(p, QRectF(x0 + cw + 8, 152, cw, 40), "ROUNDS / O2", QString::number(fl.rounds) + " / " + fmt(fl.o2, 1), 0);
+            chip(p, QRectF(x0, 198, cw, 40), "TENSION", fmt(fl.tension / 1000, 1) + " kN", strained ? 1 : 0);
+            chip(p, QRectF(x0 + cw + 8, 198, cw, 40), "STRAIN / 0.4", fmt(std::max(0.0, w.boom.strain), 2) + " m", w.boom.strain > 0.25 ? 2 : strained ? 1 : 0);
+        } else {
+            chip(p, QRectF(x0, 106, cw, 40), "RANGE  / 1.0 m", dist < 10 ? fmt(dist, 2) + " m" : fmtDist(dist), tooClose ? 2 : dist < kCaptureRange ? 0 : 1);
+            chip(p, QRectF(x0 + cw + 8, 106, cw, 40), "CLOSING / 0.5", fmt(closing, 2) + " m/s", norm(pt.relVel) < kCaptureSpeed ? 0 : 1);
+            chip(p, QRectF(x0, 152, cw, 40), "ACROSS", fmt(lat, 2) + " m", 0);
+            chip(p, QRectF(x0 + cw + 8, 152, cw, 40), "ANGLE  / 25°", fmt(aim, 1) + "°", aim < kCaptureCone ? 0 : 1);
+            chip(p, QRectF(x0, 198, cw, 40), "ROLL", fmt(roll, 1) + "°", 0);
+            QString st;
+            int sl = 0;
+            if (ph == P::Capture) st = "GAP " + fmt(w.boom.gap, 2) + " m";
+            else if (ph == P::Locked) st = "LOCKED";
+            else if (misaligned) { st = "MISALIGNED"; sl = 2; }
+            else st = dist < kCaptureRange ? (aim < kCaptureCone ? "SLOW" : "TURN") : dist < kTrackRange ? "ALIGNING" : "CLOSE IN";
+            chip(p, QRectF(x0 + cw + 8, 198, cw, 40), "MAGNETS", st, sl);
+        }
+        const QRectF hintBox(x0, 248, a.width() - x0 - 10, 52);   // the alert, in the key's place
+        if (tooClose || misaligned) {
+            // The alert: TOO CLOSE flashes (critical, with the alarm); MISALIGNED is steady
+            const bool on = !tooClose || !blinkOff();
+            p.setPen(QPen(kRd, 1.5)); p.setBrush(on ? QColor(150, 40, 34) : QColor(60, 18, 16));
+            p.drawPolygon(chamfer2(hintBox, 8));
+            p.setPen(kWh);
+            p.setFont(mono(16, true));
+            p.drawText(hintBox.adjusted(8, 2, -8, -24), Qt::AlignLeft | Qt::AlignVCenter, tooClose ? "TOO CLOSE" : "MISALIGNED");
+            p.setFont(mono(11, true));
+            const QString why = tooClose ? QString("BACK OFF")
+                              : w.boom.ourMisaligned && w.boom.theirMisaligned ? QString("BOTH AT LIMITS: COME ROUND")
+                              : w.boom.ourMisaligned ? QString("OURS %1° OFF: TURN").arg(fmt(w.boom.ourPoint, 0))
+                                                     : QString("THEIRS %1° OFF: REPOSITION").arg(fmt(w.boom.theirPoint, 0));
+            p.drawText(hintBox.adjusted(8, 26, -8, -2), Qt::AlignLeft | Qt::AlignVCenter, why);
+        } else {   // the key
+            const double ky = 266, kx = x0 + 12;
+            p.setFont(mono(11));
+            coupling(QPointF(kx, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 7, kWh, 1.5);
+            p.setPen(kLbl); p.drawText(QPointF(kx + 18, ky + 4), "OURS");
+            coupling(QPointF(kx + 100, ky), {1, 0, 0}, {0, 1, 0}, {0, 0, -1}, 7, kAm, 1.5);
+            p.setPen(kLbl); p.drawText(QPointF(kx + 118, ky + 4), "REMOTE");
+            p.drawText(QPointF(kx - 6, ky + 28), "MATED: ONE SQUARE");
+        }
+    } else {
+        p.setFont(mono(12)); p.setPen(kLbl);
+        if (haveSupplier) {
+            chip(p, QRectF(ix0, 106, icw, 40), "RANGE  / 75 m", fmtDist(z.range), z.range > kPresentRange ? 1 : 0);
+            chip(p, QRectF(ix0 + icw + 8, 106, icw, 40), "REL", fmt(z.relSpeed, 2) + " m/s", 0);
+        }
+    }
 }
 
 // NAVIGATION cruising: the orbit drawn about its body (heights stretched so they show), and the numbers beside it
@@ -2817,16 +3061,22 @@ void navRendezvous(QPainter& p, const QSizeF& a, const HudContext& c) {
     };
     World::SupplierView v;
     if (z.supplier) {
-        if (z.boom < 0.99) row("BOOM", z.range < 1000 ? QString("DEPLOYING %1%").arg(fmt(100 * z.boom, 0)) : QString("STOWED — deploys inside 1 km"), kAm);
+        if (z.boom < 0.99) row("BOOM", z.boom > 0.005 ? QString("DEPLOYING %1%").arg(fmt(100 * z.boom, 0)) : QString("STOWED — comes out inside %1 m").arg(int(kPresentRange)), kAm);
         else {
-            const double reach = tgt && tgt->spec && z.port >= 0 ? tgt->spec->ports[size_t(z.port)].reach : w.fuelLine.length;
             const QColor ok(110, 235, 140);
-            row("DROGUE", QString("%1 / %2 m").arg(fmt(z.probeDist, z.probeDist < 100 ? 1 : 0), fmt(reach, 0)), z.probeDist <= reach ? ok : kWh);
-            row("REL SPEED", QString("%1 / %2 m/s").arg(fmt(z.probeRel, 2), fmt(w.fuelLine.speedTol, 1)), z.probeRel < w.fuelLine.speedTol ? ok : kWh);
+            if (w.hasBoom()) {   // couplings: within 1 m and under 0.5 m/s the magnets take hold
+                row("COUPLING", QString("%1 / %2 m").arg(fmt(z.probeDist, z.probeDist < 100 ? 2 : 0), fmt(kCaptureRange, 1)), z.probeDist <= kCaptureRange ? ok : kWh);
+                row("REL SPEED", QString("%1 / %2 m/s").arg(fmt(z.probeRel, 2), fmt(kCaptureSpeed, 1)), z.probeRel < kCaptureSpeed ? ok : kWh);
+            } else {
+                const double reach = tgt && tgt->spec && z.port >= 0 ? tgt->spec->ports[size_t(z.port)].reach : w.fuelLine.length;
+                row("DROGUE", QString("%1 / %2 m").arg(fmt(z.probeDist, z.probeDist < 100 ? 1 : 0), fmt(reach, 0)), z.probeDist <= reach ? ok : kWh);
+                row("REL SPEED", QString("%1 / %2 m/s").arg(fmt(z.probeRel, 2), fmt(w.fuelLine.speedTol, 1)), z.probeRel < w.fuelLine.speedTol ? ok : kWh);
+            }
         }
         if (w.supplierView(w.focusId, v))
             row("STOCK", QString("%1 kg water   %2 rounds").arg(fmt(v.cargo, 0)).arg(v.rounds), v.cargo > 1 || v.rounds > 0 ? kWh : kAm);
-        if (w.fuel.state == FuelLink::State::Idle) row("", "[L] asks for a line", kSub);
+        if (w.hasBoom() && !w.boom.extended && w.boom.phase == BoomState::Phase::Free) row("BOOM [L]", "STOWED", kSub);
+        else if (!w.hasBoom() && w.fuel.state == FuelLink::State::Idle) row("LINE [L]", "REQUEST", kSub);
     }
     contactRows(p, a, c, y + 6, 2, false);
 }
@@ -2971,6 +3221,7 @@ const std::vector<DisplayTask>& displayTasks() {
         {"status.brief", "Ammunition, propellant, heat and radiators in four large cells (cockpit strip).", {640, 120}, true, taskStatusBrief},
         {"status", "Status strip: what the ship is doing, a master caution lamp, recent notices, and heat, hull, propellant, dose, oxygen and coilgun tiles.", {1024, 192}, true, taskStatus, true},
         {"status.list", "Status console as text: what the ship is doing, and recent notices.", {1024, 192}, true, taskStatusList},
+        {"resupply", "Resupply: both couplings in wire frame (where theirs is, how it is turned, its petals), range, closing speed, the magnets and the TOO CLOSE alert.", {512, 320}, true, taskResupply, true},
         {"burn.preview", "The next burn: your path now and after it, and what it changes.", {512, 320}, false, taskBurnPreview},
     };
     return tasks;

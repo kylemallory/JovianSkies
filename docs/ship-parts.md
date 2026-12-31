@@ -183,7 +183,10 @@ The hull for hits and contact is each part's exterior bounding box. Parts on joi
   "heat_capacity_J": 4e9, "waste_idle_W": 2e6, "waste_drive_W": 15e6, "body_reject_W": 4e5,
   "tvc_lever": 0.23, "roll_lever": 0.17,                 // N m of thrust-vector torque per N of thrust
   "pod_rate_deg_s": 300, "pod_accel_deg_s2": 1500, "body_rate_max_deg_s": 200, "align_tolerance_deg": 5,
-  "coilgun_align_deg": 0.7, "coilgun_timeout_s": 4
+  "coilgun_align_deg": 0.7, "coilgun_timeout_s": 4,
+  "resupply_boom": {"stowed": {"boom.base_bend": -90}, "out": {"boom.base_bend": 90, "boom.extension": 0.8}}
+                                  // the resupply boom's poses by channel (unnamed channels: their default): stowed, and out
+                                  // (a fighter's straight ahead, a supplier's presented)
 }
 ```
 
@@ -210,6 +213,7 @@ The hull for hits and contact is each part's exterior bounding box. Parts on joi
 
 - **Value:** joint value = channel × `scale` + `offset`, clamped to `min`/`max`. For example, a fin that folds 75° down when stowed uses `"scale": 75, "offset": -75`.
 - **Channels** are the ship's named inputs. The game sets them (Metis: `gimbal.pitch`, `gimbal.yaw`, `gimbal.roll`, `radiator.extension`), and the hangar sweeps them through `min`–`max`.
+- **The resupply boom:** `boom.base_swivel`, `boom.base_bend`, `boom.extension`, `boom.tip_swivel`, `boom.tip_bend` and `boom.tip_roll` pose it (the chain is in `docs/partforge/into-the-game.md`, "The resupply boom"). The game copies the chain from the coupling (a part with `port` and `boom_max_m` in its specs) back to the first joint not on a `boom.*` channel, and moves it to aim the coupling. A coupling with port `fuel` is a receiver's boom; `fuel-supply`, a supplier's. Give the channels limits that keep the boom off the hull (the Metis's swivel is ±60°).
 - **Cockpit controls:** `control.pitch`, `control.roll` and `control.yaw` (−1..1) are the flight computer's commanded turn of the pilot's frame (the pod, or the hull with a fixed cockpit) over its top rate; `control.throttle` (0..1) is the main drive's throttle. They move the stick and throttle (see `docs/partforge/into-the-game.md`, "Controls that move"), on autopilot too. `cockpit.hold_controls "p r y t"` holds them still for checking.
 - **Declared constraints:** `maxRate`, `maxTorque` (revolute) or `maxForce`, `stiffness` and `damping` (for torsion). They are recorded but not simulated yet.
 

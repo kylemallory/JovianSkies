@@ -17,6 +17,7 @@ add_library(sj_core STATIC
   src/core/Ephemeris.cpp
   src/core/Ship.cpp
   src/core/LifeSupport.cpp
+  src/core/Boom.cpp
   src/core/FlightAssist.cpp
   src/core/FuelLink.cpp
   src/core/ShipDesign.cpp

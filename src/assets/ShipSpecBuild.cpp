@@ -128,6 +128,7 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
     bool haveCockpit = false;
     QMatrix4x4 cockpitAt;   // the cockpit node in the body frame, at rest (the eye is given in its frame)
     int coilIndex = 0;
+    int boomNode = -1;   // the resupply boom's coupling
     for (size_t i = 0; i < model.nodes.size(); ++i) {
         const ShipModel::NodeInfo& ni = model.nodes[i];
         if (ni.part.isEmpty()) continue;
@@ -246,6 +247,8 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
             }
             s.ports.push_back(pt);
         }
+        // The resupply boom: its coupling's port moves with the boom (Refuelling 2b)
+        if (sp.contains("port") && sp.contains("boom_max_m")) { boomNode = int(i); s.boom.port = int(s.ports.size()) - 1; }
         // Hull: the part's exterior surfaces (radiators deployed), and the bounding sphere around everything
         if (bx.ok) {
             for (int k = 0; k < 8; ++k) {
@@ -305,6 +308,59 @@ bool buildShipSpec(const Library& lib, const ShipModel& model, ShipSpec& out, QS
         c = e;
     }
     s.inHull = [grid](const Vec3& p, double) { return grid->at(p); };
+
+    // The resupply boom's chain: the coupling's group back to the first group not moved by a boom channel, every frame and
+    // joint copied as the renderer will pose them, so the core's face is the mesh's
+    if (boomNode >= 0 && s.boom.port >= 0) {
+        auto toFrame = [](const QMatrix4x4& m) {
+            Frame f;
+            f.p = v3(m.map(QVector3D()));
+            f.q = Quat::fromBasis(normalized(v3(m.mapVector({1, 0, 0}))), normalized(v3(m.mapVector({0, 1, 0}))), normalized(v3(m.mapVector({0, 0, 1}))));
+            return f;
+        };
+        auto boomCh = [](const QString& name) { for (int k = 0; k < kBoomChannels; ++k) if (name == boomChannelName(k)) return k; return -1; };
+        const ShipModel::NodeInfo& cn = model.nodes[size_t(boomNode)];
+        std::vector<int> chainGroups;
+        int g = cn.group;
+        while (g > 0 && boomCh(model.groups[size_t(g)].joint.channel) >= 0) { chainGroups.push_back(g); g = model.groups[size_t(g)].parent; }
+        std::reverse(chainGroups.begin(), chainGroups.end());
+        std::vector<QMatrix4x4> gp;
+        model.pose(QMatrix4x4(), model.defaults(), gp);
+        BoomSpec& b = s.boom;
+        b.root = toFrame(gp[size_t(std::max(0, g))]);
+        b.extLength = 0;
+        for (int gi : chainGroups) {
+            const ShipModel::Group& G = model.groups[size_t(gi)];
+            BoomLink l;
+            l.base = toFrame(G.base);
+            l.type = G.joint.type == JointType::Revolute ? 1 : G.joint.type == JointType::Prismatic ? 2 : 0;
+            l.axis = v3(G.joint.axis); l.pivot = v3(G.joint.pivot);
+            l.channel = boomCh(G.joint.channel);
+            l.scale = G.joint.scale; l.offset = G.joint.offset; l.min = G.joint.min; l.max = G.joint.max;
+            if (l.type == 2) b.extLength += std::fabs(l.scale);
+            b.links.push_back(l);
+        }
+        const PartDef* cp = lib.part(cn.part);
+        const Socket* face = cp ? cp->socket("face") : nullptr;
+        b.face = toFrame(cn.inGroup * (face ? face->xf : QMatrix4x4()));
+        if (b.extLength <= 0) b.extLength = 1;
+        // Limits and poses from the ship's channels: flight.resupply_boom gives "stowed" and "out" by channel name
+        const QJsonObject poses = fl.value("resupply_boom").toObject();
+        for (int k = 0; k < kBoomChannels; ++k) {
+            b.lo[size_t(k)] = -1e9; b.hi[size_t(k)] = 1e9;
+            double def0 = 0;
+            for (const ChannelDef& cd : def.channels)
+                if (cd.name == boomChannelName(k)) { b.lo[size_t(k)] = cd.min; b.hi[size_t(k)] = cd.max; def0 = cd.def; }
+            b.stowed[size_t(k)] = poses.value("stowed").toObject().value(boomChannelName(k)).toDouble(def0);
+            b.out[size_t(k)] = poses.value("out").toObject().value(boomChannelName(k)).toDouble(b.stowed[size_t(k)]);
+        }
+        if (chainGroups.empty()) { problems << def.id + ": the boom's coupling isn't on boom.* joints"; b.links.clear(); }
+        else {   // the port is where the boom puts it out
+            const Frame f = boomFace(b, b.out);
+            s.ports[size_t(b.port)].pos = f.p;
+            s.ports[size_t(b.port)].dir = f.q.rotate({0, 0, 1});
+        }
+    }
 
     bool ok = true;
     double total = 0;
