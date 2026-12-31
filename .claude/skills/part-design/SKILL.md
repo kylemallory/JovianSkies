@@ -103,7 +103,7 @@ Read `references/concept-diagrams.md`, write one small sketch file for each, and
 python3 .claude/skills/part-design/scripts/concept_sheet.py docs/partforge/designs/<name>/1-arrangements
 ```
 
-Keep them flat and plain. Under each, one thing it is good at and one thing it costs, and note what kind of new ship it invites. Say which you'd
+Keep them flat and plain, but in true shapes: trace finished parts and draw hulls as curves (`scripts/outline.py`). Under each, one thing it is good at and one thing it costs, and note what kind of new ship it invites. Say which you'd
 choose and why, then ask. Mixing is welcome ("C, but with B's nozzle"): redraw the mix before going on.
 
 Draw the blocks bare, without a hull. A thin dashed line may show where a hull could go.

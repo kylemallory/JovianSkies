@@ -60,7 +60,7 @@ Worked out by `balance.py`, which gives today's Metis the game's own mass and ba
 ## Fixed and free
 
 - **Fixed:** the flight session's list: mass and thrust line near today's, nothing inside the ring sweep, pod, guns, radiators and RCS cover kept, the boom on its carriage with its base joints limited to 60 degrees.
-- **Free:** where engines, tanks and boom sit; what holds them together. The crescent hull isn't a given.
+- **Free:** where engines, tanks and boom sit; the hull's shape. The curves in the sketches are first ideas.
 
 ## Budget
 
@@ -76,4 +76,4 @@ The view from the seat, RCS cover, the radiators' sweep, and flight.
 |---|---|---|---|
 | 2026-12-31 | 1, overview | shown: five arrangements beside today's | waiting. Recommended: A, tanks first |
 | 2026-12-31 | 1, checked by the flight session | A turns its cage 10 degrees, port facing slightly inboard | With the real boom solver, a straight cage misses today's out point (0, 0.8, 3.5) by 0.11 m; at 10 degrees it reaches. The 60 degree limit is the base bend's; the base swivel must go all the way round. Little retuning expected. The spindle keeps the drum's figures |
-| 2026-12-31 | 1, redrawn | the arrangements show only the parts, without the arms | Kyle: "Can you Step 1 designs not draw the curved crescent hull?" |
+| 2026-12-31 | 1, redrawn | every finished part in its true outline, today's crescent included, and each new hull as a first curve | Kyle: "I see \"approximations\" of the crescent hull, but nothing that actually looks like the crescent hull. You're sketches should be able to draw irregular polygons (preferably with splines/curves, etc)." For one version the hull was left out, by a misreading |

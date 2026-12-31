@@ -18,6 +18,17 @@ a few SVG shapes, about 10 to 25 lines. If one takes longer than a few minutes i
 - Every header line is optional except `title`. Keep each under about 60 characters.
 - The script adds the frame, the letter, the text and a key of the colours used.
 
+## True shapes
+
+Boxes and circles are fine for a part that doesn't exist yet. **Draw a part that exists in its own outline, and a hull as a curve:** the user judges
+the shape as well as the layout, and a crescent drawn as a box tells them nothing. `scripts/outline.py` does both:
+
+- `trace("fusion/spindle-core", "top")` gives a finished part's outline from its mesh ("top", "front" or "side"); `path()` turns it into SVG.
+- `curve(points, place)` draws a closed spline through a few points; mark a point `"corner"` to keep it sharp.
+
+For a whole ship, write a small `draw.py` that places the parts to scale: see `docs/partforge/designs/metis-2/draw.py`. Draw the hull's edge again,
+dashed, over the parts that hide it.
+
 ## Ready-made pieces
 
 Each is centred on its origin. Place it with `transform="translate(x y) scale(s)"`. Sizes are at scale 1.

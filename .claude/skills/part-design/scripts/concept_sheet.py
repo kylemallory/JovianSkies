@@ -78,7 +78,7 @@ def main():
            f'<text class="note" x="{fw - GAP}" y="36" text-anchor="end">forward is right</text>{"".join(cells)}{"".join(key)}</svg>')
     path = os.path.join(a.folder, "sheet.svg"); png = path[:-3] + "png"
     open(path, "w", encoding="utf-8").write(svg)
-    for cmd in (["rsvg-convert", "-o", png, path], ["inkscape", path, "-o", png], ["magick", path, png]):
+    for cmd in (["rsvg-convert", "-z", "2", "-o", png, path], ["inkscape", path, "-d", "192", "-o", png], ["magick", "-density", "192", path, png]):
         try:
             subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
             print(png); return
