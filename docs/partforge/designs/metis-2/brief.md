@@ -1,0 +1,77 @@
+# The new Metis: brief
+
+**Asked for** (Kyle, passed on by the flight session): a "new and improved" Metis, replacing the old one, for v0.2.0, from the parts we now have. Kyle is inclined to update some other parts first (the tanks, etc.), and wants the new thruster parts reviewed by both sessions. For the boom's carriage: inside the right arm, its port at the arm's forward tip, running about 2 m aft and outboard, about 35 degrees off fore-and-aft. "How much must the hull change?"
+
+**What it does:** carries one pilot, who aims a pod that turns freely, on a body that swings its drives to push wherever they ask.
+
+## What it is made of
+
+| Piece | Mass | Keep or change |
+|---|---|---|
+| Pod, gimbal rings, yoke posts, sight ring | about 4.2 t | keep: just reworked |
+| Plasma claws, coil lances | 0.2 t, 1.5 t | keep; the lances move with the engines |
+| Droplet radiators | 0.9 t | keep; new mounts |
+| Drives and nozzles | 5.1 t | replace with the fusion kit: the same mass and power |
+| Water tanks, four | 0.5 t, holding 7.4 t | replace first |
+| Arms, two | 1.9 t | replace: everything mounts on them |
+| Boom | 60 kg | on the carriage, 97 kg with it |
+
+## Numbers to go by
+
+Worked out by `balance.py`, which gives today's Metis the game's own mass and balance exactly, and its recorded pitch inertia; its yaw is 6% under the recorded 291. Good for comparing, not for tuning. All with the new boom, except today's.
+
+| | Balance ahead of the pod, full / dry | Pitch inertia, t m2 | Yaw | Width, without radiators | Open ahead, each side |
+|---|---|---|---|---|---|
+| Today | -0.35 / -0.44 m | 56 | 274 | 10.1 m | 48 deg |
+| **A** spindles, cage straight | +0.06 / -0.11 | 48 | 246 | 10.1 m | 47 |
+| B spindles, cage at 35 | +0.11 / -0.04 | 49 | 298 | 11.6 m | 52 |
+| C drums, cage straight | +0.11 / -0.04 | 40 | 278 | 11.9 m | 55 |
+| C with the cage at 35 | +0.11 / -0.04 | 40 | 336 | 13.4 m | 56 |
+| D over and under | as A or C | A's yaw | A's pitch | radiators only | nothing beside the pod |
+| E one engine astern | -0.85 / -1.31 | 81 | 176 | 7 m | 39 |
+
+- Mass and power are today's in A to D: 21.9 t full, 39 GW, so 7.2 g full. The power comes from the core parts' figures, which are proposals.
+- "Open ahead" is the angle from straight ahead to the nearest block at eye level. It isn't the 79 degrees measured from the seat; that has to be measured again on a model.
+- Clearances are between simple boxes and rounds, with only 4 to 6 cm in places. Real parts will need more; stage 3 has to show it.
+
+## What the numbers say
+
+- **Today's nacelle is 2.1 m across,** so a drum (2.6 m) is only a little fatter, and a spindle (1.7 m) is slimmer.
+- **On today's hull the carriage doesn't fit at 35 degrees.** It runs about 0.8 m into the engine, besides the tanks. Turned straight fore and aft beside a slimmer engine, it fits with no extra width.
+- **Today's tanks don't fit round the carriage or the new nozzle.** They need a 0.6 m gap between them (now 0.2) and to be shorter: 1.0 m thick and 2.7 m long holds the same water.
+
+## Which parts to update first
+
+1. **Water tank:** shorter and fatter, as above, with a water port that meets the nozzle's. Two above and two below, a little ahead of the pod to balance the nozzles.
+2. **Arm:** a new frame with the carriage's port in its tip, feet for the nozzle and core, and tank cradles. It can't be designed until an arrangement is chosen.
+3. **Radiator mount:** takes the hot coolant from the core's port.
+4. **Later, not needed for this ship to fly:** lighter versions of the parts with the most triangles (sight ring 4,368, coil lance 3,350 each). The new engines cut about 3,200 between them.
+
+## Inheritance check
+
+| Feature | What is it for? | Keep, drop, or keep as style |
+|---|---|---|
+| Pod at the balance point | the pilot isn't thrown about as the body swings | keep: it decides against E |
+| Crescent arms | hold two engines clear of the rings | keep the job, not the shape |
+| Two engines side by side | leaves room for the pod | open: D |
+| Nose cones | nothing | drop |
+| Four tanks across the balance point | balance doesn't move as they drain | keep |
+
+## Fixed and free
+
+- **Fixed:** the flight session's list: mass and thrust line near today's, nothing inside the ring sweep, pod, guns, radiators and RCS cover kept, the boom on its carriage with its base joints limited to 60 degrees.
+- **Free:** where engines, tanks and boom sit; the arm.
+
+## Budget
+
+Today 88,482 triangles, of which the pod is 29,260. Aim lower. New arm about 1,200, tank about 300.
+
+## Not checked
+
+The view from the seat, the boom's reach from each place, RCS cover, the radiators' sweep, and flight.
+
+## Decision log
+
+| Date | Stage | Decided | Why, and what was rejected |
+|---|---|---|---|
+| 2026-12-31 | 1, overview | shown: five arrangements beside today's | waiting. Recommended: A, tanks first |
