@@ -478,9 +478,11 @@ bool World::supplierTarget(Tanker& t, bool linked, Frame& target, double dt) {
     t.boom.held = false;
     if (!near) return false;
     // Pointing at the receiver's coupling, from its out place, turned at most kTrackLimit from its out pose
-    const Vec3 at = (near->body * boomFace(near->spec->boom, near->now)).p;
+    const Frame atF = near->body * boomFace(near->spec->boom, near->now);
+    const Vec3 at = atF.p;
     const Vec3 z0 = theirOut.q.rotate({0, 0, 1});
-    Vec3 z = normalized(at - theirOut.p, z0);
+    const double gap = norm(at - theirNow.p);
+    Vec3 z = boomFacingGoal(normalized(at - theirNow.p, z0), atF.q.rotate({0, 0, 1}), gap);
     const double ang = std::acos(std::clamp(dot(z, z0), -1.0, 1.0));
     if (ang > kTrackLimit * kDeg) {   // as far as it may turn toward it
         const Vec3 axis = normalized(cross(z0, z), {1, 0, 0});
@@ -582,7 +584,10 @@ bool World::couplingTooClose() const {
     if (!pt.valid) return false;
     const Frame me = boomFace(ship.spec->boom, boom.ch);
     const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // +Z ahead of our face
-    return rel.z < -0.05 && norm(rel) < 15;
+    // Well behind ours, or in at the cockpit: inside that the couplings still turn face to face and mate
+    const Vec3 theirs = pt.face.p - ship.spec->eye;   // from the pilot's seat
+    const double ourReach = norm(me.p - ship.spec->eye);
+    return norm(rel) < 15 && (rel.z < -kTooCloseBehind || norm(theirs) < 0.6 * ourReach);
 }
 
 BoomPartner World::boomPartner() const {

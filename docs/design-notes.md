@@ -4,6 +4,11 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-30: Up close the couplings turn face to face; TOO CLOSE only when it is (Kyle)
+
+- **Inside the magnets' range (1 m) each coupling turns more and more to face the other's face**, not toward the other's position (`boomFacingGoal`). Side by side, "toward the other" pointed both at each other's edge, so they never turned to mate. Now a coupling 100° off mates, which it used to refuse. One facing nearly the same way as ours (150°) still can't: MISALIGNED, "BOTH AT LIMITS: COME ROUND".
+- **TOO CLOSE only when their coupling is more than 1.5 m behind ours, or nearer the seat than 60% of our coupling's distance** (in at the cockpit). Just behind ours, the two still turn and mate.
+
 ### 2026-12-30: Resupply prompts are status lines; the HUD carries less (Kyle)
 
 - **Prompts state status, not instructions.** We aren't training rookies. States are indicator chips, like the systems display's GIMBAL [Z]: BOOM [L] says only what the boom is doing (STOWED, EXTENDING, OUT, CAPTURING, LOCKING, MATED, BROKEN AWAY, STOWING; the tank's FULL is on the FLOW chip). It is always shown; alerts take the key's place, not its, "TARGET [T]: NO SUPPLIER", "LINE [L]: REQUEST". Alerts are a word or two: "TOO CLOSE / BACK OFF", "MISALIGNED / OURS 30° OFF: TURN". This applies to all display copy from here on.

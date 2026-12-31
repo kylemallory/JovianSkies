@@ -515,8 +515,8 @@ static void testBoomAlign() {
         const double drift = norm(boomFace(tank.boom, t.boom.ch).p - boomFace(tank.boom, tank.boom.out).p);
         std::printf("    in the alignment zone: ours %.1f deg off the line (misaligned %d), theirs %.1f (misaligned %d); their coupling %.2f m from its place\n",
                     w.boom.ourPoint, int(w.boom.ourMisaligned), w.boom.theirPoint, int(w.boom.theirMisaligned), drift);
-        if (tilt > 90) CHECK(drift < 0.3);   // turning to face, it stays put (it doesn't swing the whole pole)
-        if (tilt > 90) CHECK(w.boom.phase == BoomState::Phase::Free && aimAtCapture < 0 && aim > kCaptureCone && w.boom.theirMisaligned && !w.boom.ourMisaligned);
+        // 100 off: inside the magnets' range both turn face to face (not toward each other's edge), and they mate
+        if (tilt > 90) CHECK(w.boom.phase == BoomState::Phase::Locked && aim < kLockAim);
         else {
             CHECK(t.boom.reaching && moved > 2);
             CHECK(aimAtCapture >= 0 && aimAtCapture < kCaptureCone);
@@ -616,7 +616,7 @@ static void testBoomMount() {
     CHECK(std::fabs(boomStraightReach(b, 1) - boomStraightReach(b, 0) - b.extLength) < 1e-6);
 }
 
-// Their coupling behind ours (between our coupling and our ship) is too close; ahead of ours, or held by the magnets, it isn't
+// Their coupling well behind ours (more than 1.5 m, toward our ship) or in at the cockpit is too close; just behind, ahead, or held, it isn't
 static void testCouplingTooClose() {
     const ShipSpec& tank = testBoomTanker();
     const ShipSpec& recv = testBoomReceiver();
@@ -626,8 +626,13 @@ static void testCouplingTooClose() {
         CHECK(!w.couplingTooClose());
     }
     {
+        QuietWorld w;   // just behind ours, side by side: the couplings still turn face to face; not too close
+        CHECK(stageBoomTanker(w, recv, tank, -0.3, 0, 0) >= 0);
+        CHECK(!w.couplingTooClose());
+    }
+    {
         QuietWorld w;
-        CHECK(stageBoomTanker(w, recv, tank, -1.5, 0, 0) >= 0);
+        CHECK(stageBoomTanker(w, recv, tank, -2.5, 0, 0) >= 0);
         CHECK(w.couplingTooClose());
         w.boom.extended = false;   // stowed: no coupling out to foul
         CHECK(!w.couplingTooClose());

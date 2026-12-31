@@ -74,6 +74,11 @@ inline constexpr double kPresentRange = 75;     // m: a supplier's boom comes ou
 inline constexpr double kTrackRange = 5;        // m: within this the couplings turn to face each other (the alignment zone)
 inline constexpr double kJoinSpeed = 0.5;       // m/s: locked, the joined couplings move onto the line between the mounts this fast...
 inline constexpr double kJoinTurn = 10;         // ...turning at most this, deg/s
+// Where a coupling in the alignment zone turns to face: toward the other coupling (line: unit, from it to the other), and
+// inside the magnets' range more and more against the other's facing (otherZ), so two side by side turn face to face
+// rather than toward each other's edge
+Vec3 boomFacingGoal(const Vec3& line, const Vec3& otherZ, double dist);
+inline constexpr double kTooCloseBehind = 1.5;  // m their coupling may be behind ours before it is TOO CLOSE
 inline constexpr double kAlignTolerance = 8;    // deg: a coupling in the zone facing the other's this far off...
 inline constexpr double kTurnInPlace = 0.15;    // aim weight (m per radian) turning to face: the coupling stays put, turning what it can
 inline constexpr double kAlignTime = 1.5;       // ...for this long can't turn that far (time enough to swing): misaligned

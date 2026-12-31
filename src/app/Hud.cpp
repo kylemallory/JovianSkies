@@ -2790,7 +2790,7 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
     const double dep = boomDeployed(w.ship.spec->boom, w.boom.ch);
     const QString boomState = ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
                             : ph == P::Capture ? QString("CAPTURING") : ph == P::Recover ? QString("BROKEN AWAY")
-                            : w.boom.extended ? (dep < 0.99 ? QString("EXTENDING") : QString("OUT"))
+                            : w.boom.extended ? (dep < 0.99 && !(pt.valid && norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p) < kTrackRange) ? QString("EXTENDING") : QString("OUT"))
                                               : (dep > 0.01 ? QString("STOWING") : QString("STOWED"));
     if (pt.valid) {
         const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // their face in our face's frame: +Z ahead
@@ -2860,7 +2860,7 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
             p.drawText(hintBox.adjusted(8, 2, -8, -24), Qt::AlignLeft | Qt::AlignVCenter, tooClose ? "TOO CLOSE" : "MISALIGNED");
             p.setFont(mono(11, true));
             const QString why = tooClose ? QString("BACK OFF")
-                              : w.boom.ourMisaligned && w.boom.theirMisaligned ? QString("BOTH AT LIMITS")
+                              : w.boom.ourMisaligned && w.boom.theirMisaligned ? QString("BOTH AT LIMITS: COME ROUND")
                               : w.boom.ourMisaligned ? QString("OURS %1° OFF: TURN").arg(fmt(w.boom.ourPoint, 0))
                                                      : QString("THEIRS %1° OFF: REPOSITION").arg(fmt(w.boom.theirPoint, 0));
             p.drawText(hintBox.adjusted(8, 26, -8, -2), Qt::AlignLeft | Qt::AlignVCenter, why);
