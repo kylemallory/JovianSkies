@@ -2790,7 +2790,7 @@ void taskResupply(QPainter& p, const QSizeF& a, const HudContext& c) {
     const double dep = boomDeployed(w.ship.spec->boom, w.boom.ch);
     const QString boomState = ph == P::Locked ? (w.fuel.state == FuelLink::State::Linked ? QString("MATED") : QString("LOCKING"))
                             : ph == P::Capture ? QString("CAPTURING") : ph == P::Recover ? QString("BROKEN AWAY")
-                            : w.boom.extended ? (dep < 0.99 && !(pt.valid && norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p) < kTrackRange) ? QString("EXTENDING") : QString("OUT"))
+                            : w.boom.extended ? (dep < 0.99 && !(pt.valid && norm(pt.face.p - boomFace(w.ship.spec->boom, w.boom.ch).p) < kTrackRange) ? QString("EXTENDING") : QString("EXTENDED"))
                                               : (dep > 0.01 ? QString("STOWING") : QString("STOWED"));
     if (pt.valid) {
         const Vec3 rel = me.q.conj().rotate(pt.face.p - me.p);   // their face in our face's frame: +Z ahead
