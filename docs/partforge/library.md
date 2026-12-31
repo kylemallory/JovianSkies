@@ -102,6 +102,19 @@ Materials: `BoomShell BoomTube BoomDark BoomField BoomMagnet`.
 
 Materials: `DriveCoil DrivePlasma`, and `boom.forge`'s.
 
+## `fusion.forge`: the fusion kit
+
++Z is forward. For the blocks in `parts/fusion/`.
+
+| Component | What | Params |
+|---|---|---|
+| `fusion-port` | the plasma port, its face at z = 0 looking along +Z | `jaws` (1: something joins on to it; 0: the plain one, at a block's origin), `iris` (1), `depth` (0.13m), `s` (12) |
+| `fband` | one band of the surface | `r0`, `z0` to `r1`, `z1`, `s` (24), `metal` |
+| `fpipe` | a straight pipe with open ends | `a`, `b`, `r` (30mm), `s` (6), `metal` |
+| `cold-unit`, `control-unit`, `fuel-flask` | the service boxes, standing on z = 0 | |
+
+Materials, one for each service: `FusionCoolant` (orange), `FusionCold` (teal, helium), `FusionWater` (blue), `FusionFuel` (pink), `FusionPower` (yellow), `FusionData` (violet). Also `FusionPlasma FusionStatus FusionLeaf FusionCoil`.
+
 ## `weapons.forge`: finishes for guns
 
 `bar`: a straight bar along Z. Params: `z0` (0), `z1` (1m), `x`, `y` (0), `w`, `h` (20mm), `chamfer` (0), `metal` (GunDark).

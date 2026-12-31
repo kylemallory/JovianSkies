@@ -12,7 +12,7 @@ take them quickly. Budget: about 1,200 triangles for a ship part, far less for s
 
 ## Fusion kit, still to come
 
-Spindle core, shadow shield, start bank. See `designs/fusion-power/`.
+Shadow shield, start bank, and perhaps a collector (joins up to six spindles side by side into one nozzle; concept model only). See `designs/fusion-power/`.
 
 ## Older parts not yet redone
 

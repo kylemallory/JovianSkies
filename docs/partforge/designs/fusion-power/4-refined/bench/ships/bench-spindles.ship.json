@@ -1,0 +1,47 @@
+{
+ "format": "sj-ship/1",
+ "id": "bench-spindles",
+ "name": "Bench: three spindles on the big nozzle",
+ "class": "",
+ "description": "",
+ "flight": {
+  "control": "station"
+ },
+ "specs": {},
+ "nodes": [
+  {
+   "id": "root"
+  },
+  {
+   "id": "nozzle",
+   "parent": "root",
+   "part": "fusion/nozzle-big"
+  },
+  {
+   "id": "junction",
+   "parent": "nozzle",
+   "part": "fusion/junction",
+   "socket": "plasma"
+  },
+  {
+   "id": "spindle_front",
+   "parent": "junction",
+   "part": "fusion/spindle-core",
+   "socket": "front"
+  },
+  {
+   "id": "spindle_top",
+   "parent": "junction",
+   "part": "fusion/spindle-core",
+   "socket": "top"
+  },
+  {
+   "id": "spindle_bottom",
+   "parent": "junction",
+   "part": "fusion/spindle-core",
+   "socket": "bottom"
+  }
+ ],
+ "channels": [],
+ "skins": []
+}

@@ -125,6 +125,24 @@ There is a hinge at each end. Each one swivels on its collar, bends about its hu
 - **Inboard is -X**, where the tungsten plate shades the crew.
 - **Colours:** the armour is the game's `HullLight`, so liveries repaint it. The reactor's light is the material `DrivePlasma`, used nowhere else, so the game could brighten it with the throttle.
 
+### The fusion kit
+
+Blocks for new ships, in `parts/fusion/`. They all join at one plasma port, 0.8 m wide, which also carries coolant, power and data. How they were designed: `designs/fusion-power/brief.md`. No built-in ship uses them yet.
+
+| Part | Triangles | Size | Mass | Joins on by | Others join at |
+|---|---|---|---|---|---|
+| `fusion/nozzle-small` | 1,199 | 2.4 m across | 650 kg | `fusion.mount` | `plasma`, `water` |
+| `fusion/nozzle-big` | 1,488 | 4.8 m across, 3.2 m long | 2,400 kg | `fusion.mount` | `plasma`, `water` |
+| `fusion/junction` | 1,163 | 2.8 m long | 900 kg | `fusion.plasma` | `front`, `top`, `bottom` |
+| `fusion/duct` | 682 | 2.5 m long, 1.1 m across | 350 kg | `fusion.plasma` | `front` |
+| `fusion/drum-core` | 1,771 | 1.1 m long, 2.6 m across | 1,900 kg | `fusion.plasma` | `front` |
+| `fusion/spindle-core` | 1,786 | 3.7 m long, 1.6 m across | 1,900 kg | `fusion.plasma` | nothing: its front is closed |
+
+- **Start from the nozzle** and work forward: nozzle, then a core, or a duct or junction with cores on it. No joint needs a `rot`; the services line up by themselves. Example ships: `designs/fusion-power/4-refined/bench/ships/`.
+- **Each core declares 19.5 GW,** which the game adds up over the ship. None of this has been flown. The spindle's power and mass are copied from the drum; the big nozzle's and duct's masses are proposals.
+- **Leave clear:** the exhaust, the drum's service pack (+Y) and the spindle's front, each facing a hatch. Cores have feet on -Y.
+- **To check the services after a change:** `python3 docs/partforge/designs/fusion-power/4-refined/bench/ports.py`.
+
 ### The docking passage
 
 `parts/docking/passage.forge` makes a way through for people between two ships, with a 0.72 m bore. Try it: `sj_partforge preview tools/partforge/parts/examples/docking-passage.forge`.
