@@ -43,9 +43,9 @@ part "concept/metis-arm" {{ name "Metis 2 arm, left"; category structure; use ar
 part "concept/metis-arm-boom" {{ name "Metis 2 arm, with the boom's bay"; category structure; use arm bay=1 }}
 part "concept/metis-shield" {{   # the radiation shield: dark leaded glass over the whole engine, from the thrust ring forward. It rises out of the hull above and below, and its front rakes down to the slope, inside the leading edge
   name "Metis 2 engine cover"; category structure
-  turn TintedGlass name=glass sides=32 open=1 {{ point 0.927 -2.28; point 0.927 0.98; point 0.09 1.74 }}      # close round the engine: bits of it may poke through
+  turn TintedGlass name=glass sides=32 open=1 {{ point 0.927 -2.28; point 0.927 0.70; point 0.09 1.74 }}      # close round the engine: bits of it may poke through
   turn Armor name=hoop sides=32 at=(0, 0, -2.28) {{ point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07; point 0.902 0 }}
-  turn Armor name=brow sides=32 at=(0, 0, 0.95) {{ point 0.902 0; point 0.947 0; point 0.947 0.045; point 0.902 0.06; point 0.902 0 }}
+  turn Armor name=brow sides=32 at=(0, 0, 0.67) {{ point 0.902 0; point 0.947 0; point 0.947 0.045; point 0.902 0.06; point 0.902 0 }}
 }}
 part "concept/metis-tank" {{   # 1,850 kg of water: 1.0 m across, 2.7 m long
   name "Metis 2 water tank"; category structure
