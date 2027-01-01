@@ -65,7 +65,7 @@ Polyhedron soccerBall() {
     std::vector<QVector3D> c;
     addCyclic(c, 0, 1, phi);                                    // pentagons
     for (int sx : {-1, 1}) for (int sy : {-1, 1}) for (int sz : {-1, 1}) c.push_back(QVector3D(sx, sy, sz));   // hexagons
-    addCyclic(c, 0, 1 / phi, phi);                              // hexagons
+    addCyclic(c, 0, phi, 1 / phi);                              // hexagons (this order: the other way round names points that aren't faces)
     // Orient: a hexagon centre straight ahead (+Z).
     QQuaternion rot = QQuaternion::rotationTo(QVector3D(1, 1, 1).normalized(), {0, 0, 1});
     {   // Roll about Z so the forward hexagon's top edge midpoint sits straight up: the hexagon's
