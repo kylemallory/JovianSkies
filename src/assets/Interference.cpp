@@ -181,7 +181,7 @@ CockpitRays::CockpitRays(const Library& lib, const ShipModel& m, const QVector3D
     for (size_t gi = 0; gi < m.groups.size(); ++gi)
         for (const Piece& pc : m.groups[gi].pieces) {
             if (pc.vis == Vis::Exterior || pc.vis == Vis::Pilot) continue;
-            if (size_t(pc.material) < lib.materials().size() && lib.materials()[size_t(pc.material)].name == QLatin1String("Glass")) continue;
+            if (size_t(pc.material) < lib.materials().size() && lib.materials()[size_t(pc.material)].glass()) continue;
             for (int v = 0; v + 2 < pc.mesh.count(); v += 3)
                 for (int k = 0; k < 3; ++k) {
                     const float* f = &pc.mesh.data[size_t(v + k) * 8];

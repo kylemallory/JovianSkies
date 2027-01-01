@@ -40,9 +40,11 @@ struct Material {
     QString name;
     QVector3D color;      // linear
     float metal = 0, rough = 1;
+    float opacity = 1;    // below 1: glass, the share of the light behind it that a pane blocks, seen straight on
     QVector3D emissive;   // linear, already scaled
     int display = -1;     // >= 0: cockpit display screen (texture index)
     QString texture;      // albedo texture file (resolved path; may be a Qt resource), multiplies color
+    bool glass() const { return opacity < 1; }
 };
 
 // Interior: drawn from that ship's cockpit (and from outside close enough to see in). FirstPerson: only from the cockpit

@@ -42,7 +42,7 @@ A `-` joins words outside parentheses (`side-stick`) and is minus inside them. S
 
 - Only the parts of the file you name are built. Parts in imported files can still be used as components.
 - Names must be unique across a file and all it imports. A material can't share a name with one in the game's palette.
-- Palette materials need no definition: `Hull HullLight Armor Dark Gold Foil Copper Tungsten Pipe Glass Ring Radiator Accent Cyan Lens Wall Frame Screen`.
+- Palette materials need no definition: `Hull HullLight Armor Dark Gold Foil Copper Tungsten Pipe Glass TintedGlass Ring Radiator Accent Cyan Lens Wall Frame Screen`.
 
 ## About the part
 

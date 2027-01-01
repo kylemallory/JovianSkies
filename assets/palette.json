@@ -16,9 +16,11 @@
       "color": "#0c1820",
       "metal": 0.9,
       "rough": 0.05,
+      "opacity": 0.35,
       "emissive": "#3a2a10",
       "emissiveScale": 0.25
     },
+    {"name": "TintedGlass", "color": "#06090c", "metal": 0.9, "rough": 0.08, "opacity": 0.9},
     {"name": "Ring", "color": "#8a8f96", "metal": 0.85, "rough": 0.35},
     {"name": "Radiator", "color": "#101215", "metal": 0.15, "rough": 0.9},
     {
