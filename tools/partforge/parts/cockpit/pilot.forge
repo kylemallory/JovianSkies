@@ -31,7 +31,7 @@ part "cockpit/pilot-twin" {
 component figure {
   param look=0 twin=0 pod=0        # pod=1: legs out in front, for the Metis pod, whose shell leaves no room below the seat
   let rs=(-0.19m, -0.242m, -0.056m) re=(-0.36m, -0.40m, -0.08m)
-  let ls=(0.19m, -0.242m, -0.056m)  le=(0.36m, -0.40m, -0.08m)
+  let ls=(0.19m, -0.242m, -0.056m)  le=(if(twin, 0.36m, 0.37m), -0.40m, if(twin, -0.08m, -0.115m))
   let hip=(0, -0.663m, 8mm) lean=8
   let rh=(-0.095m, -0.67m, 0.035m) rk=(-0.14m, if(pod, -0.568m, -0.60m), if(pod, 0.423m, 0.43m)) ra=(if(pod, -0.11m, -0.14m), if(pod, -0.77m, -0.92m), if(pod, 0.70m, 0.55m))
   let lh=(0.095m, -0.67m, 0.035m)  lk=(0.14m, if(pod, -0.568m, -0.60m), if(pod, 0.423m, 0.43m))  la=(if(pod, 0.11m, 0.14m), if(pod, -0.77m, -0.92m), if(pod, 0.70m, 0.55m))

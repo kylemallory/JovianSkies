@@ -18,7 +18,7 @@ material HelmetVisor color="#8a5f1c" metal=0.95 rough=0.14
 component hands {
   param fine=1.4mm twin=0
   use stick-hand as=rh fine=(fine) at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8
-  if (twin == 0) { group at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 { use throttle-hand as=lh fine=(fine) at=(0, 32mm, 0) } }
+  if (twin == 0) { group at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 { use throttle-hand as=lh fine=(fine) at=(0, 32mm, -56mm) } }      # the lever at idle, where it rests: the back of its travel
   if (twin) { use stick-hand as=lh side=-1 fine=(fine) at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 }
 }
 # Just the point where the right wrist is, for a sleeve made without its glove
