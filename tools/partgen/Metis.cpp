@@ -582,7 +582,7 @@ void buildMetis(Out& out) {
                            "the seat with its rotary union and hoses, and the water-jacket manifold. Mount it on the cockpit interior.";
         cage.specs.set("mass_kg", 0);
         // Grab handles on the frame beside the screens: each runs along the most upright member near the bearing, on two
-        // standoffs to it, so it is plainly bolted to structure (they once sat on a sphere and floated in the panes)
+        // posts built straight into it, so it is plainly part of the structure (they once sat on a sphere and floated in the panes)
         {
             const mgen::Polyhedron P = mgen::soccerBall();
             const float R = float(kPodR);
@@ -600,10 +600,9 @@ void buildMetis(Out& out) {
                 if (bestScore < -1e8f) continue;
                 const QVector3D p0 = (ba + (bb - ba) * 0.28f) * (R - 0.19f), p1 = (ba + (bb - ba) * 0.72f) * (R - 0.19f);
                 cage.add("Ring", gen::cylinderZ(0.012f, 0.012f, (p1 - p0).length(), 6, true), orientZ((p0 + p1) / 2, p1 - p0));
-                for (const QVector3D& e : {p0, p1}) {   // standoffs out to the member's inner face
+                for (const QVector3D& e : {p0, p1}) {   // posts out into the member
                     const QVector3D n = e.normalized(), q = n * (R - 0.055f);
                     cage.add("Tungsten", gen::cylinderZ(0.009f, 0.009f, (q - e).length(), 5, false), orientZ((e + q) / 2, q - e));
-                    cage.add("Tungsten", box(0.04f, 0.04f, 0.012f), orientZ(q, n));   // foot plate on the member
                 }
             }
         }

@@ -38,7 +38,7 @@ def ship(src):
     J("boom_tip_fork", "boom_tube_5", "boom/tip-fork", "tip", ("revolute", Z, "tip_swivel", 1, -180, 180)); J("boom_tip_tongue", "boom_tip_fork", "boom/tip-tongue", "", ("revolute", X, "tip_bend", 1, -90, 90))
     J("boom_coupling", "boom_tip_tongue", "boom/fighter-coupling", "coupling", ("revolute", Z, "tip_roll", 1, -60, 60))
     s["channels"] = [c for c in s["channels"] if not c["name"].startswith("boom.")] + [{"name": "boom." + k, "min": a, "max": b, "default": 0, "note": "Resupply boom: " + note} for k, (a, b, note) in BOOM.items()]
-    s["flight"]["resupply_boom"] = {"stowed": {}, "out": {"boom.extension": 0.8}}      # stowed: straight, inside the arm. Out: straight ahead
+    s["flight"]["resupply_boom"] = {"stowed": {}, "out": {"boom.base_swivel": -67.14, "boom.base_bend": -44.71, "boom.extension": 0.445, "boom.tip_swivel": 175.22, "boom.tip_bend": -54.04, "boom.tip_roll": 19.4}}      # stowed: straight, inside the arm. Out: the coupling at (0, 0.8, 3.5), ahead of the cockpit and facing forward (solved by the flight session)
     at = next(i for i, n in enumerate(out) if n["id"] == "body") + 1; s["nodes"] = out[:at] + new + out[at:]; return s
 
 out = os.path.abspath(sys.argv[1]); src = json.load(open(root + "/assets/ships/metis.ship.json"))

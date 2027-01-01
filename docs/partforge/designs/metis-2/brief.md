@@ -135,6 +135,7 @@ A full turn at eye level from the pod's middle, with the parts cut from their me
 | 2026-12-31 | 3, accepted | Kyle: "I'm good with this" | The mockup as it stands in `3-concept-models/`. |
 | 2026-12-31 | 4, started | a budget of about 30,000 triangles; the pod's nodes are stars that tie the spars together | Kyle's figures, and Kyle's idea for the nodes. Each was a ball, a hub and a cap, 184 triangles; now 12 |
 | 2026-12-31 | 4, the arms | Kyle: "Yeah. It all looks great." | Their plating and fittings. The tanks, glass, mounts and life support then became parts the same way (`4-refined/ship.py`) |
+| 2026-12-31 | 4, all real parts | Kyle: "I can't see anything else.. nice work." | Cockpit handles built into the frame; engines 60 mm lower for the balance; the boom's joints and poses. Next: skins, then a test flight |
 
 At eye level A3 and C3 are equal. C3's engines are further out of the way, but behind the hull. Left out: the pod's own frame and rings, and anything above or below eye level.
 
