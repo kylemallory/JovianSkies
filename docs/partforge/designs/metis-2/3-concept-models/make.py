@@ -37,7 +37,6 @@ component arm {{
     cut {{ capsule r=0.53 length=1.69 at=(2.6, 0.9, {TZ}); capsule r=0.53 length=1.69 at=(2.6, -0.9, {TZ}) }}
     if (bay) {{ cut {{ box size=(0.54, 0.54, 2.4) at=(2.449, 0, 0.348) rot=(0, -10, 0) }} }}
     if (1 - bay) {{ cut {{ box size=(0.54, 0.54, 1.84) at=(2.52, 0, -0.1) rot=(0, -10, 0) }} }}
-    paint Armor {{ box size=(9, 3, 1.1) at=({LEAD[1][0]}, 0, {LEAD[1][1]}) rot=(0, {-SWEEP:.2f}, 0) }}      # a darker band along the leading edge
   }}
 }}
 part "concept/metis-arm" {{ name "Metis 2 arm, left"; category structure; use arm }}
