@@ -5,7 +5,7 @@
   "category": "drive",
   "attach": "nozzle.magnetic.large",
   "description": "Superconducting field coils on armoured struts shape the exhaust. Nothing solid touches the plasma.",
-  "specs": {"mass_kg": 1900, "nozzle": 1},
+  "specs": {"mass_kg": 1900, "nozzle": true},
   "geometry": [
     {"mesh": "mesh.obj"}
   ]

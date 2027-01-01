@@ -67,6 +67,8 @@ static void testLanguage() {
     // A spec can be text (in quotes) or a vector; a bare word that isn't a variable is a mistake
     const PartModel q = model("part \"t/p\" { spec port=\"fuel-supply\" pivot=(0, 1cm, 2) }");
     CHECK(q.specs[0].second.s == "fuel-supply"); CHECK(q.specs[1].second.t == Value::Vec && near(q.specs[1].second.n[1], 0.01, 1e-9));
+    const PartModel b = model("part \"t/p\" { spec nozzle=true port=false }");   // the game reads a flag only as JSON true or false
+    CHECK(b.specs[0].second.t == Value::Bool && b.specs[0].second.n[0] == 1); CHECK(b.specs[1].second.t == Value::Bool && b.specs[1].second.n[0] == 0);
     CHECK(errorOf("part \"t/p\" {\n spec mass_kg=heavy }").contains("t.forge:2"));
     // Mistakes are errors that name the line
     CHECK(errorOf("part \"t/p\" {\n body Hull {\n  sphere r=1 colour=2\n } }").contains("t.forge:3: sphere has no \"colour=\""));

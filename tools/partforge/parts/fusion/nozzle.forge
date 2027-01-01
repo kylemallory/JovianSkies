@@ -32,7 +32,7 @@ component power-box {   # stands on z = 0 and looks along +Z
 part "fusion/nozzle-small" {
   name "Plasma nozzle, small"; category drive; attach "fusion.mount"
   description "Sprays water into the plasma of any fusion core and shapes the exhaust with magnets. Nothing solid touches it. Feeds from one to three cores."
-  spec mass_kg=650 nozzle=1
+  spec mass_kg=650 nozzle=true
   triangles 1200; solid 1
   use fusion-port iris=0
   use fband s=12 r0=0.55m z0=-0.24m r1=0.52m z1=-0.12m metal=BoomDark
@@ -74,7 +74,7 @@ part "fusion/nozzle-small" {
 part "fusion/nozzle-big" {
   name "Plasma nozzle, big"; category drive; attach "fusion.mount"
   description "The large exhaust, for three cores or more: four rings, eight struts and a heavier throat. Takes the same plasma port as every block."
-  spec mass_kg=2400 nozzle=1
+  spec mass_kg=2400 nozzle=true
   triangles 1500; solid 1
   use fusion-port iris=0
   use fband s=12 r0=0.55m z0=-0.26m r1=0.52m z1=-0.12m metal=BoomDark
