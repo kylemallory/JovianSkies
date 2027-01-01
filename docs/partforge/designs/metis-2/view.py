@@ -35,11 +35,11 @@ def outline(pts): s = d.sample(pts, n=30); return list(zip(s, s[1:] + s[:1]))
 BAND = [0.0]
 sight = cuts("cockpit/gimbal/sight-ring", 0, 0, -3.15, BAND) + cuts("rcs/reaction-pod", 1.7, 0, -3.25, BAND)
 today = {"hull": cuts("metis/crescent-arm", 0, 0, 0, BAND), "engine": cuts("thruster/fusion", 3.9, 0, 0, BAND), "nozzle": cuts("thruster/magnetic-nozzle", 3.9, 0, -2.55, BAND), "gun": cuts("weapons/coil-lance", 4.85, -.15, .9, BAND), "sight ring": sight}
-round_view("today", today)
+if __name__ == "__main__": round_view("today", today)
 def ship(m, fn, core, c, p):
     got = {}; old = m.ship2
     def grab(core_, c_, p_, port, tz, top, up, seams, rad, gun, tooth, lid): got.update(top=top, gun=gun, tooth=tooth); return ""
     m.ship2 = grab; fn(); m.ship2 = old; g, t = got["gun"], got["tooth"]
     return {"hull": outline(got["top"]), "engine": cuts(f"fusion/{core}-core", c, 0, p, BAND), "nozzle": cuts("fusion/nozzle-small", c, 0, p, BAND), "gun": cuts("weapons/coil-lance", *g, BAND), "thruster": cuts("rcs/reaction-pod", t[0], 0, t[1], BAND), "sight ring": sight}
-for n, a in (("A3", (draw3, draw3.spindles, "spindle", 3.8, -2.0)), ("C3", (draw3, draw3.drums, "drum", 4.3, -.4)), ("A4", (draw4, draw4.spindles, "spindle", 3.8, -2.0))):
+for n, a in () if __name__ != "__main__" else (("A3", (draw3, draw3.spindles, "spindle", 3.8, -2.0)), ("C3", (draw3, draw3.drums, "drum", 4.3, -.4)), ("A4", (draw4, draw4.spindles, "spindle", 3.8, -2.0))):
     th = ship(*a); round_view(n, th); round_view(n + " no hull", {k: v for k, v in th.items() if k != "hull"})
