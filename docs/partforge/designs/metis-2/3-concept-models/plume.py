@@ -49,9 +49,9 @@ def plume(o,d,skip,half=15):   # share of a 15 degree cone that meets the ship w
     return sum(q[0] for q in hit.values())/n,{k:(q[0],round(q[1],2)) for k,q in hit.items()}
 JET={"out":(1,0,0),"up":(0,1,0),"down":(0,-1,0),"fore":(0,0,1),"aft":(0,0,-1)}
 if __name__=="__main__":
-    for i in ("noz","nozzle_L","sight_ring","rcs_aft_L","rcs_fore_L","arm_L","coilgun_L"):
+    for i in ("noz","nozzle_L","sight_ring","rcs_aft_top","rcs_fore_L","arm_L","coilgun_L"):
         if i in names: t=tri[own==names.index(i)].reshape(-1,3); print(i,t.min(0).round(2),t.max(0).round(2))
-    for p in ("rcs_aft_L","rcs_aft_R","rcs_fore_L","rcs_fore_R"):
+    for p in ("rcs_aft_top","rcs_aft_bottom","rcs_fore_L","rcs_fore_R"):
         M=W[p]
         for j,v in JET.items():
             d=M[:3,:3]@np.array(v,float); o=M[:3,3]+d*.17; f,h=plume(o,d,(p,)); print(p,j,"blocked %.0f%%"%(100*f),h)

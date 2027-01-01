@@ -7,7 +7,7 @@ sys.dont_write_bytecode = True
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.abspath(here + "/../../../../.."); sys.path.insert(0, here + "/.."); sys.path.insert(0, root + "/.claude/skills/part-design/scripts")
 from outline import sample
 E, EZ, TZ = 4.0, -2.25, -.55      # the engines' middle and port; the tanks' middle
-AFT = (2.05, 0, -4.6)      # the rear thruster, on the end of a nacelle: aft of the nozzle, so no jet meets the ship, and wide of the view through the ring
+AFT = (0, 1.67, -3.91)      # the rear thrusters: on the backs of the sight ring's two avionics bays, each on a tapered mount 0.3 m deep
 TOOTH = (4.8, 0, 2.14)      # the front thruster, on the corner of the leading edge
 mir = lambda p: p + [(a, -y, *c) for a, y, *c in p[::-1]]
 # One blade with one straight leading edge, and three round bodies through it: two tanks and the engine. The engine and hull may run into each other.
@@ -39,8 +39,6 @@ component arm {{
     if (bay) {{ cut {{ box size=(0.54, 0.54, 2.4) at=(2.449, 0, 0.348) rot=(0, -10, 0) }} }}
     if (1 - bay) {{ cut {{ box size=(0.54, 0.54, 1.84) at=(2.52, 0, -0.1) rot=(0, -10, 0) }} }}
   }}
-  loft Hull name=nacelle sides=8 steps=1 up=(0, 1, 0) {{ key at=(1.78, 0, -2.5) size=(0.16, 0.20); key at=(1.90, 0, -3.3) size=(0.21, 0.23); key at=(2.03, 0, -4.1) size=(0.19, 0.19); key at=({AFT[0]}, 0, {AFT[2]} + 0.2) size=(0.13, 0.13) }}      # carries the rear thruster
-  turn Dark sides=8 open=1 at=({AFT[0]}, 0, {AFT[2]} + 0.13) {{ point 0 0; point 0.12 0; point 0.14 0.03; point 0.14 0.08; point 0 0.08 }}      # its collar
 }}
 part "concept/metis-arm" {{ name "Metis 2 arm, left"; category structure; use arm }}
 part "concept/metis-arm-boom" {{ name "Metis 2 arm, with the boom's bay"; category structure; use arm bay=1 }}
@@ -56,6 +54,11 @@ part "concept/metis-tank" {{   # 1,850 kg of water: 1.0 m across, 2.7 m long
   repeat 2 as=i {{ turn Armor sides=16 open=1 at=(0, 0, i * 1.24 - 0.62) {{ point 0.49 -0.06; point 0.525 -0.05; point 0.525 0.05; point 0.49 0.06 }} }}
   turn Dark sides=10 open=1 at=(0, 0, -1.43) {{ point 0 0; point 0.11 0; point 0.13 0.02; point 0.13 0.12 }}      # the water outlet, and its pipe down into the hull
   loft Copper sides=8 steps=3 up=(1, 0, 0) {{ key at=(0, 0, -1.40) size=0.055; key at=(0, -0.03, -1.52) size=0.055; key at=(0, -0.15, -1.58) size=0.055; key at=(0, -0.55, -1.58) size=0.055 }}
+}}
+part "concept/metis-rcs-mount" {{   # holds a rear thruster off the back of an avionics bay
+  name "Metis 2 rear thruster mount"; category structure
+  loft Armor sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) {{ key at=(0, 0, 0.02) size=(0.34, 0.195); key at=(0, 0, -0.04) size=(0.34, 0.195); key at=(0, 0, -0.28) size=(0.165, 0.15) }}
+  block Dark size=(0.27, 0.25, 0.03) at=(0, 0, -0.29)      # the thruster's seat
 }}
 part "concept/metis-fittings" {{   # what joins the pieces, for the left arm
   name "Metis 2 fittings"; category structure
@@ -86,9 +89,12 @@ def ship(src):
         a = f"arm_{k}"; new.append({"id": a, "parent": "body", "part": "concept/metis-arm" + ("-boom" if k == "R" else ""), **({"mirror": "x"} if k == "R" else {})})
         def add(i, part, pos, rot=None, parent=a): new.append({"id": f"{i}_{k}", "parent": parent, "part": part, "pos": pos, **({"rot": rot} if rot else {})})
         add("fittings", "concept/metis-fittings", [0, 0, 0]); add("shield", "concept/metis-shield", [E, 0, 0]); add("nacelle", "fusion/spindle-core", [E, 0, EZ]); add("nozzle", "fusion/nozzle-small", [E, 0, EZ])
-        add("tank_dorsal", "concept/metis-tank", [2.6, .9, TZ]); add("tank_ventral", "concept/metis-tank", [2.6, -.9, TZ], [0, 0, 180]); add("coilgun", "weapons/coil-lance", [5.26, -.42, -.15]); add("rcs_fore", "rcs/reaction-pod", list(TOOTH)); add("rcs_aft", "rcs/reaction-pod", list(AFT), [0, 90, 0])      # its mounting plate forward
+        add("tank_dorsal", "concept/metis-tank", [2.6, .9, TZ]); add("tank_ventral", "concept/metis-tank", [2.6, -.9, TZ], [0, 0, 180]); add("coilgun", "weapons/coil-lance", [5.26, -.42, -.15]); add("rcs_fore", "rcs/reaction-pod", list(TOOTH))
         add("radiator", "cooling/droplet-emitter", [5.3, 0, -.05])
         for i in ("struts", "collector"): n = copy.deepcopy(keep[f"radiator_{i}_{k}"]); new.append(n)
+    for i, k in (("top", 1), ("bottom", -1)):
+        new.append({"id": "rcs_mount_" + i, "parent": "body", "part": "concept/metis-rcs-mount", "pos": [0, k * AFT[1], -3.46]})
+        new.append({"id": "rcs_aft_" + i, "parent": "body", "part": "rcs/reaction-pod", "pos": [0, k * AFT[1], AFT[2]], "rot": [0, 90, 0]})      # mounting plate forward, against the mount
     new.append({"id": "life_support", "parent": "body", "part": "concept/metis-life-support", "pos": [2.367, 0, .8], "rot": [0, -10, 0]})
     J = lambda i, p, part, sock="", pos=None: new.append({"id": i, "parent": p, "part": part, **({"socket": sock} if sock else {}), **({"pos": pos} if pos else {})})
     new.append({"id": "boom_cage", "parent": "body", "part": "carriage/small-cage", "pos": [-2.265, 0, 1.397], "rot": [0, 10, 0]})
@@ -123,6 +129,6 @@ if __name__ == "__main__":
         subprocess.run(["rm", "-rf", out + f + "parts/fusion/nozzle-small"], check=True); os.rename(out + f + "parts/nozzle-small", out + f + "parts/fusion/nozzle-small")
         for p in glob.glob(out + f + "parts/concept/*/part.json") + [out + f + "parts/fusion/nozzle-small/part.json"]:
             d = json.load(open(p)); q = d.setdefault("specs", {})
-            if "nozzle-small" in p: q.update(nozzle=True, jet_power_W=1.95e10)
+            if "nozzle-small" in p: q.update(jet_power_W=1.95e10)
             elif not q.get("mass_kg"): q["mass_kg"] = 500
             json.dump(d, open(p, "w"), indent=1)
