@@ -213,6 +213,15 @@ static void testFolderLayout() {
     bool idErr = false;
     for (const QString& e : bad.errors()) idErr |= e.contains("weapons/coilgun") && e.contains("weapons/coil-gun");
     CHECK(idErr);
+    // A "nozzle" spec that isn't a boolean is an error (a number read as false, and the drive went missing)
+    QDir(tmp.filePath("parts/weapons/coil-gun")).removeRecursively();
+    put("parts/thruster/numbered/part.json", R"({"format": "sj-part/1", "name": "Numbered nozzle", "specs": {"mass_kg": 10, "nozzle": 1},
+        "geometry": [{"shape": "box", "size": [0.2, 0.2, 0.2], "material": "Hull"}]})");
+    Library num;
+    CHECK(!num.load(tmp.path()));
+    bool nozErr = false;
+    for (const QString& e : num.errors()) nozErr |= e.contains("thruster/numbered") && e.contains("nozzle");
+    CHECK(nozErr);
 }
 
 // "opacity" in the palette makes a material glass; out of range is an error

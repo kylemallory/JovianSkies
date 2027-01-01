@@ -330,6 +330,9 @@ void Library::loadPart(const QString& file, const QString& id) {
     p->description = o.value("description").toString();
     p->attach = o.value("attach").toString();
     p->specs = o.value("specs").toObject();
+    // "nozzle" marks a drive exit and must be true or false: a number (the part forge once wrote 1) read as false, and the
+    // nozzle silently stopped counting as a drive
+    if (p->specs.contains("nozzle") && !p->specs.value("nozzle").isBool()) c.err("specs \"nozzle\" must be true or false");
     const QDir dir = QFileInfo(file).dir();
     int k = 0;
     for (const QJsonValue& v : o.value("geometry").toArray()) {
