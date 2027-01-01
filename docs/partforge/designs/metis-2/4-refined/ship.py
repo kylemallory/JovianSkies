@@ -7,6 +7,16 @@ BAY = 1.67, -3.46      # the back of each avionics bay on the sight ring: how fa
 BOOM = {"carriage": (0, 1, "its carriage, 0 in the hull to 1 out"), "base_swivel": (-180, 180, "base hinge swivel, deg"), "base_bend": (-60, 60, "base hinge bend, deg (0: straight out of the port)"),
         "extension": (0, 1, "telescope, 0 retracted to 1 extended"), "tip_swivel": (-180, 180, "tip hinge swivel, deg"), "tip_bend": (-90, 90, "tip hinge bend, deg"), "tip_roll": (-60, 60, "the coupling's roll on its neck, deg")}
 
+def skins(s):      # today's two, with the wear carried on to what the new ship adds. The engines are worn in both, never painted
+    T = "skins/wear.png"; m = lambda name, color, metal, rough: {"name": name, "color": color, "metal": metal, "rough": rough, "texture": T}
+    bare = {"Pipe": m("PipeWorn", "#6d7279", .6, .6), "Foil": m("FoilWorn", "#9b9c9a", .6, .5), "FusionShell": m("FusionShellWorn", "#5d636b", .35, .7),
+            "FusionPanel": m("FusionPanelWorn", "#8f9296", .3, .7), "RcsShell": m("RcsShellWorn", "#73777b", .4, .5), "GunArmor": m("GunArmorWorn", "#434850", .35, .7)}
+    for k in s["skins"]:
+        have = {x["name"] for x in k["materials"]}
+        for old, new in bare.items():
+            k["swap"][old] = new["name"]
+            if new["name"] not in have: k["materials"].append(new)
+
 def ship(src):
     s = copy.deepcopy(src); keep = {n["id"]: n for n in s["nodes"]}; out = []
     gone = ("arm_", "nacelle_", "nozzle_", "rcs_fore", "tank_", "coilgun_", "radiator_", "rcs_aft", "yoke_post", "fuel_probe")
@@ -43,5 +53,5 @@ def ship(src):
 
 out = os.path.abspath(sys.argv[1]); src = json.load(open(root + "/assets/ships/metis.ship.json"))
 for folder, i, name in (("", "metis-2", "SJ-2 Metis, new"), ("/fly", "metis", "SJ-2 Metis")):
-    s = ship(src); s["id"] = i; s["name"] = name; s["skins"] = []; s.pop("shots", None)
+    s = ship(src); s["id"] = i; s["name"] = name; s.pop("shots", None); skins(s)
     os.makedirs(out + folder + "/ships", exist_ok=True); json.dump(s, open(f"{out}{folder}/ships/{i}.ship.json", "w"), indent=1)
