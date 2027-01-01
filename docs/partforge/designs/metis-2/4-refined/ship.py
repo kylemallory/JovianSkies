@@ -17,6 +17,18 @@ def skins(s):      # today's two, with the wear carried on to what the new ship 
             k["swap"][old] = new["name"]
             if new["name"] not in have: k["materials"].append(new)
 
+def components(s):      # the ship map (docs/partforge/designs/ship-map): what each part is, its nodes, and its outline from above. In drawing order, lowest first
+    at = {n["id"]: n for n in s["nodes"]}; out = []
+    for p in json.load(open(root + "/docs/partforge/designs/ship-map/metis.map.json"))["parts"]: out.append({"id": p["id"], "kind": p["kind"], "nodes": list(p["nodes"]), "damageable": True, "outline": p["loops"]})
+    taken = {n for c in out for n in c["nodes"]}; pod = next(c for c in out if c["id"] == "pod")
+    for n in s["nodes"]:      # whatever rides in the pod is part of the cockpit
+        up = n
+        while up and up["id"] not in taken: up = at.get(up.get("parent"))
+        if n["id"] not in taken and "part" in n and up and up["id"] in pod["nodes"]: pod["nodes"].append(n["id"])
+    left = [n["id"] for n in s["nodes"] if "part" in n and not any(n["id"] in c["nodes"] for c in out)]
+    assert not left, f"on no component: {left}"
+    s["components"] = out
+
 def ship(src):
     s = copy.deepcopy(src); keep = {n["id"]: n for n in s["nodes"]}; out = []
     gone = ("arm_", "nacelle_", "nozzle_", "rcs_fore", "tank_", "coilgun_", "radiator_", "rcs_aft", "yoke_post", "fuel_probe")
@@ -53,5 +65,5 @@ def ship(src):
 
 out = os.path.abspath(sys.argv[1]); src = json.load(open(root + "/assets/ships/metis.ship.json"))
 for folder, i, name in (("", "metis-2", "SJ-2 Metis, new"), ("/fly", "metis", "SJ-2 Metis")):
-    s = ship(src); s["id"] = i; s["name"] = name; s.pop("shots", None); skins(s)
+    s = ship(src); s["id"] = i; s["name"] = name; s.pop("shots", None); skins(s); components(s)
     os.makedirs(out + folder + "/ships", exist_ok=True); json.dump(s, open(f"{out}{folder}/ships/{i}.ship.json", "w"), indent=1)

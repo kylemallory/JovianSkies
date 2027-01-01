@@ -38,6 +38,8 @@ add("rcs_aft_bottom", ["rcs_mount_bottom", "rcs_aft_bottom"], "LO", box(-.34, -3
 add("gimbal", ["gimbal_outer", "gimbal_yaw"], "GIMBAL", [[[-1.95, -.07], [1.95, -.07], [1.95, .07], [-1.95, .07]]])
 add("pod", ["pod"], "POD", shape("cockpit/gimbal/pod", least=.5)[:1])
 for k, s in (("L", 1), ("R", -1)): add("repeater_" + k, ["repeater_" + k], "PLASMA", shape("weapons/plasma-claw", .5, .3, s, least=.03)[:1])
+KIND = {"radiator": "radiator", "nozzle": "drive", "arm": "structure", "shield": "shield", "core": "core", "tank": "tank", "coilgun": "gun", "repeater": "gun", "rcs": "rcs", "life": "life_support", "boom": "boom", "sight": "structure", "gimbal": "gimbal", "pod": "cockpit"}
+for p in parts: p["kind"] = KIND[p["id"].split("_")[0]]
 json.dump({"ship": "metis", "parts": parts}, open(here + "/metis.map.json", "w"))
 if __name__ == "__main__":
     for p in parts:

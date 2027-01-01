@@ -8,3 +8,4 @@ Kyle, 2026-12-31: a detailed 2D map of the ship with its parts, for the centre s
 - **Colour is the state:** cyan good, amber 60% or less, red 30% or less, a dashed ghost with a cross when lost. The limits are placeholders. A part just hit glows.
 - **Live now, without damage:** water, coilgun rounds, drives, thrusters, radiators, boom, aim. Damage to single parts waits for the damage milestone.
 - **Size from the seat in a 1920 x 1080 window:** about 330 px wide at 60 degrees, 230 at 80. At 80 the shapes and colours read; the small labels barely do.
+- **In the ship file:** `../metis-2/4-refined/ship.py` writes these shapes as its `components` block: 27, in drawing order, 973 points. Fill a component's loops as one even-odd path: the cores' and nozzles' inner loops are openings.
