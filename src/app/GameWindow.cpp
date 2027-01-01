@@ -491,7 +491,8 @@ CameraState GameWindow::camera() const {
         const Vec3 fwd = qc.rotate({0, 0, 1});
         const Vec3 X = normalized(cross(qc.rotate({0, 1, 0}), fwd));
         cam.q = Quat::fromBasis(X, cross(fwd, X), fwd);
-        cam.pos = s.pos + hangarTurntable().rotate(hangarFocus_) + hangarEyeOffset(orbitYaw_, orbitPitch_);
+        const Vec3 focus = hangarMoveShip_ ? s.pos : s.pos + s.q.rotate(hangarShipOff_) + hangarTurntable().rotate(hangarFocus_);
+        cam.pos = focus + hangarEyeOffset(orbitYaw_, orbitPitch_);
         cam.fovDeg = 45;
         return cam;
     }
@@ -1380,7 +1381,7 @@ void GameWindow::paintGL() {
             }
             ShipDraw sd;
             sd.model = m;
-            sd.pos = world_.ship.pos;
+            sd.pos = world_.ship.pos + world_.ship.q.rotate(hangarShipOff_);
             sd.q = world_.ship.q * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_);
             sd.channels = hangarChannels_;
             sd.skin = std::min(hangarSkin_, int(m->skins.size()) - 1);
@@ -1658,13 +1659,14 @@ void GameWindow::mouseMoveEvent(QMouseEvent* e) {
             const CameraState c = camera();
             const double k = 0.0015 * std::max(chaseDist_, 0.5);   // m per pixel
             const Vec3 move = c.q.rotate({1, 0, 0}) * (d.x() * k) + c.q.rotate({0, 1, 0}) * (d.y() * k);
-            hangarFocus_ += hangarTurntable().conj().rotate(move);
+            if (hangarMoveShip_) hangarShipOff_ -= world_.ship.q.conj().rotate(move);   // the ship follows the pointer
+            else hangarFocus_ += hangarTurntable().conj().rotate(move);
             return;
         }
         const Vec3 eye = hangarEyeOffset(orbitYaw_, orbitPitch_);
         orbitYaw_ -= d.x() * 0.005;
         orbitPitch_ = std::clamp(orbitPitch_ + d.y() * 0.005, -1.55, 1.55);
-        if (hangar_ && hangarLook_)   // turn the head: the eye stays put and the look point swings round it
+        if (hangar_ && hangarLook_ && !hangarMoveShip_)   // turn the head: the eye stays put and the look point swings round it
             hangarFocus_ += hangarTurntable().conj().rotate(eye - hangarEyeOffset(orbitYaw_, orbitPitch_));
     } else if (captured_ && cockpit_ && alt) {
         turnHead(-d.x() * kMouseSens * scale, d.y() * kMouseSens * scale);
@@ -1804,14 +1806,15 @@ void GameWindow::drawHangar(QPainter& p) {
     }
     std::sort(rows.begin(), rows.end());
     for (const auto& r : rows) {
-        if (y > panel.bottom() - 60) { line("…", dim, 12); break; }
+        if (y > panel.bottom() - 94) { line("…", dim, 12); break; }
         line(r.first.leftJustified(10, ' ') + r.second, text, 12, false, Qt::TextSingleLine);
     }
     f.setPixelSize(12); f.setBold(false); p.setFont(f); p.setPen(dim);
-    p.drawText(QRect(x, panel.bottom() - 40, w, 36), Qt::TextWordWrap,
-               QString("←/→ ship (%1/%2)   L skin   PgUp/PgDn close-ups   J joints %3   G joints to rest   Space spin   WASD R/F move (Shift slow, Ctrl fast)   "
-                       "drag orbit   right-drag look   middle-drag pan   wheel zoom   P copy view   Home reset   H panel   Esc menu   ` console")
-                   .arg(hangarIdx_ + 1).arg(lib_.ships().size()).arg(hangarAnim_ ? "on" : "off"));
+    p.drawText(QRect(x, panel.bottom() - 76, w, 72), Qt::TextWordWrap,
+               QString("←/→ ship (%1/%2)   L skin   PgUp/PgDn close-ups   J joints %3   G joints to rest   Space spin   M moves: %4   WASD R/F move (Shift slow, Ctrl fast)   "
+                       "%5   middle-drag pan   wheel zoom   P copy view   Home reset   Tab panel   Esc menu   ` console")
+                   .arg(hangarIdx_ + 1).arg(lib_.ships().size()).arg(hangarAnim_ ? "on" : "off").arg(hangarMoveShip_ ? "the ship" : "the camera")
+                   .arg(hangarMoveShip_ ? "drag orbits the hangar's centre" : "drag orbit   right-drag look"));
 }
 
 // ---------------- Menu and settings ----------------
@@ -2058,7 +2061,8 @@ void GameWindow::flyHangar(double dt) {
     const double speed = cmd_.actionDown("hangar.fly.slow") ? 0.3 : cmd_.actionDown("hangar.fly.fast") ? 15.0 : 3.0;   // m/s
     const CameraState c = camera();
     const Vec3 move = (c.q.rotate({0, 0, 1}) * f + c.q.rotate({-1, 0, 0}) * r + c.q.rotate({0, 1, 0}) * u) * (speed * dt);
-    hangarFocus_ += hangarTurntable().conj().rotate(move);
+    if (hangarMoveShip_) hangarShipOff_ += world_.ship.q.conj().rotate(move);   // W pushes the ship away along the view
+    else hangarFocus_ += hangarTurntable().conj().rotate(move);
     hangarShot_ = hangarShotNext_ = -1;   // taking the camera ends a shot where it stands
 }
 

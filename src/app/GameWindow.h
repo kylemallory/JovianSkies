@@ -252,7 +252,9 @@ private:
     // Hangar viewer
     bool hangar_ = false, hangarAnim_ = false, hangarSpin_ = false;   // still by default: inspecting wants a ship that holds still
     bool hangarLook_ = false, hangarPan_ = false;   // the drag under way: look round in place (right button), pan (middle, or Shift+left)
-    double hangarAnimT_ = 0;   // s of joint sweep played: it pauses where it is when the sweep is turned off
+    double hangarAnimT_ = 0;
+    bool hangarMoveShip_ = false;   // the move keys move the ship, and drags orbit the hangar's centre (hangar.move)
+    sj::Vec3 hangarShipOff_;        // the ship moved from the hangar's centre, in the hangar's frame (m)   // s of joint sweep played: it pauses where it is when the sweep is turned off
     int hangarIdx_ = 0, hangarSkin_ = 0;
     double hangarAngle_ = 0;
     sj::Vec3 hangarFocus_;   // what the hangar camera orbits, in the ship's frame (m; set by hangar.camera)
