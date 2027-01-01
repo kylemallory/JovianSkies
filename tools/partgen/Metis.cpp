@@ -493,7 +493,9 @@ void buildMetis(Out& out) {
         }
         // The console under the forward view, below the band the repeater fire rises through: the ship diagram, and
         // under it the status strip (it used to hang in the overhead glass, where targets go in a turn)
+        // It is open in the middle, a footwell: the pilot's shins pass through it to the footrests on the lower pane
         for (int k = -4; k <= 4; ++k) {
+            if (std::abs(k) < 3) continue;
             const float az = k * 11.f;
             const QVector3D dir(std::sin(az * d) * std::cos(-60.f * d), std::sin(-60.f * d), std::cos(az * d) * std::cos(-60.f * d));
             QMatrix4x4 m = T(dir * 0.9f);
@@ -504,9 +506,10 @@ void buildMetis(Out& out) {
             QMatrix4x4 lip = m; lip.translate(0, 0.24f, -0.03f);
             p.add("Ring", box(0.175f, 0.006f, 0.006f), lip);   // a thin metal rim (cyan is the gunsight pane's)
         }
+        for (float sx : {-1.f, 1.f}) p.add("Armor", box(0.02f, 0.5f, 0.1f), T(sx * 0.19f, -0.78f, 0.42f) * rotX(60));   // the footwell's cheeks
         // Raised to just under the gun tips (top edge about 29 deg down), whole in the default view
         screen(1, 0.f, -37.5f, 0.76f, 0.29f, 0.23f);
-        for (float az : {-22.f, 22.f}) for (int r = 0; r < 2; ++r) for (int k = 0; k < 3; ++k) {   // switch caps either side
+        for (float az : {-37.f, 37.f}) for (int r = 0; r < 2; ++r) for (int k = 0; k < 3; ++k) {   // switch caps either side
             const float a = az + (k - 1.f) * 6.f, e = -50.f - r * 8.f;
             const QVector3D dir(std::sin(a * d) * std::cos(e * d), std::sin(e * d), std::cos(a * d) * std::cos(e * d));
             p.add("Tungsten", box(0.065f, 0.055f, 0.03f), orientZ(dir * 0.86f, dir));
