@@ -9,14 +9,13 @@ from outline import sample
 E, EZ, TZ = 4.0, -2.25, -.55      # the engines' middle and port; the tanks' middle
 TOOTH = (4.8, 0, 2.14)      # the front thruster, on the corner of the leading edge
 mir = lambda p: p + [(a, -y, *c) for a, y, *c in p[::-1]]
-# One blade with one straight leading edge, and three round bodies through it: two tanks and the engine.
+# One blade with one straight leading edge, and three round bodies through it: two tanks and the engine. The engine and hull may run into each other.
 LEAD = [(1.6, 1.055, "c"), (4.82, 2.09, "c")]; SWEEP = math.degrees(math.atan2(LEAD[1][1] - LEAD[0][1], LEAD[1][0] - LEAD[0][0]))
 PLAN = [(1.9, .6), (1.98, 0), (1.94, -.85), (1.84, -1.6), (1.62, -2.25), (1.32, -2.8, "c"), (1.38, -3.46, "c"), (1.72, -3.3), (2.1, -2.8), (2.6, -2.42), (3.2, -2.28, "c"), (4.95, -2.28, "c"), (5.16, -1.9, "c"), (5.16, 1.72, "c")] + LEAD[::-1]      # from above
-SECTION = mir([(1.2, .74, "c"), (2.2, .74, "c"), (5.16, .2, "c")])      # from the front: one plate, falling outboard
-SIDE = mir([(-3.6, .26, "c"), (-3.0, .29), (-2.3, .44), (-1.5, .66), (-.6, .74), (3.4, .74, "c")])      # from the side
-WEDGE = mir([(0, .025, "c"), (-1.24, .74, "c"), (-8, .74, "c")])      # square to the leading edge: one plate, at 30 degrees
-NOSE = [(.95, .95), (.95, 1.02), (.87, 1.2), (.71, 1.40), (.47, 1.58), (.2, 1.70), (0, 1.73)]      # the engine's nose: radius, z
-CORE = [(z + EZ, r) for z, r in ((-.9, 0), (-.9, 1.02), (-.03, 1.02), (-.03, .71), (1.9, .70), (1.93, .80), (2.36, .80), (2.4, .76), (2.62, .76), (2.65, .87), (3.27, .87))] + [(z, r - .04) for r, z in NOSE[1:-1]] + [(1.69, 0)]      # the hole the engine stands in: 3 cm clear of it, and under its nose
+SECTION = mir([(1.2, .74, "c"), (3.0, .74, "c"), (4.35, .5, "c"), (5.16, .2, "c")])      # from the front: falling outboard
+SIDE = mir([(-3.6, .26, "c"), (-3.0, .29), (-2.3, .44), (-1.5, .66), (-.6, .74), (.33, .74, "c"), (1.83, .21, "c"), (2.3, .045, "c")])      # from the side: the front slope is Kyle's green line, 19.5 degrees
+WEDGE = mir([(0, .025, "c"), (-.883, .74, "c"), (-8, .74, "c")])      # square to the leading edge: a bevel at 39 degrees, from the edge up to the slope
+CORE = [(z + EZ, r) for z, r in ((-.9, 0), (-.9, 1.02), (-.03, 1.02), (-.03, .71), (1.9, .70), (1.93, .80), (2.36, .80), (2.4, .76), (2.62, .76), (2.65, .78), (2.9, .78), (2.9, 0))]      # the slot the engine lies in; it ends inside the engine's front ring, so the hull closes straight onto the ring and all ahead of it
 def pts(p, n=5): return "\n      ".join("; ".join(f"point {a:.3f} {b:.3f}" for a, b in q) for s in [sample(p, n=n)] for q in [s[i:i + 6] for i in range(0, len(s), 6)])
 FORGE = f'''# The new Metis, conceptual mockup. Written by make.py from the sketch's curves: change them there.
 component arm {{
@@ -31,24 +30,23 @@ component arm {{
     common {{ extrude depth=16 at=({LEAD[1][0]}, 0, {LEAD[1][1]}) rot=(0, {-90 - SWEEP:.2f}, 0) {{
       {pts(WEDGE)} }} }}
     box size=(0.34, 0.32, 0.56) chamfer=50mm at=(4.8, 0, 1.76)      # the front thruster's seat
-    if (bay) {{ box size=(0.62, 0.62, 0.9) chamfer=25mm at=(2.378, 0, 0.757) rot=(0, -10, 0) }}      # the boom's sleeve
+    if (bay) {{ box size=(0.62, 0.62, 1.1) chamfer=25mm at=(2.361, 0, 0.855) rot=(0, -10, 0) }}      # the boom's sleeve
     cut {{ sphere r=2.17 }}      # the gimbal rings' sweep, with a little room
     cut {{ revolve at=({E}, 0, 0) {{ {"; ".join(f"point {r:.3f} {z:.3f}" for z, r in CORE)} }} }}
     cut {{ use shield-room at=({E}, 0, 0) }}
     cut {{ capsule r=0.53 length=1.69 at=(2.6, 0.9, {TZ}); capsule r=0.53 length=1.69 at=(2.6, -0.9, {TZ}) }}
-    if (bay) {{ cut {{ box size=(0.54, 0.54, 2.1) at=(2.475, 0, 0.2) rot=(0, -10, 0) }} }}
+    if (bay) {{ cut {{ box size=(0.54, 0.54, 2.4) at=(2.449, 0, 0.348) rot=(0, -10, 0) }} }}
     if (1 - bay) {{ cut {{ box size=(0.54, 0.54, 1.84) at=(2.52, 0, -0.1) rot=(0, -10, 0) }} }}
     paint Armor {{ box size=(9, 3, 1.1) at=({LEAD[1][0]}, 0, {LEAD[1][1]}) rot=(0, {-SWEEP:.2f}, 0) }}      # a darker band along the leading edge
   }}
 }}
 part "concept/metis-arm" {{ name "Metis 2 arm, left"; category structure; use arm }}
 part "concept/metis-arm-boom" {{ name "Metis 2 arm, with the boom's bay"; category structure; use arm bay=1 }}
-component shield-room {{ cylinder r=0.955 length=3.0 at=(0, 0, -0.55); common {{ box size=(3, 3, 6) at=(-1.90, 0, 0) }} }}
-part "concept/metis-shield" {{   # a curved plate round the engine's inner side, the hull's backbone too, and the engine's nose, as one piece
-  name "Metis 2 shield and nose"; category structure
-  body Armor detail=20mm tolerance=3mm {{ cylinder r=0.95 length=3.0 at=(0, 0, -0.55); cut {{ cylinder r=0.87 length=8 }}; common {{ box size=(3, 3, 6) at=(-1.90, 0, 0) }} }}
-  repeat 2 as=i {{ block HullLight size=(0.15, 0.05, 2.45) at=(-0.40, if(i, 0.74, -0.74), -0.83) rot=(0, 0, if(i, -62, 62)) }}      # its rims, closing the gap to the engine
-  turn Hull sides=20 open=1 {{ {"; ".join(f"point {r} {z}" for r, z in [(.88, .95)] + NOSE)} }}
+component shield-room {{ cylinder r=0.955 length=2.75 at=(0, 0, -0.675); common {{ box size=(3, 3, 6) at=(-1.90, 0, 0) }} }}
+part "concept/metis-shield" {{   # a curved plate round the engine's inner side, the hull's backbone too
+  name "Metis 2 shield"; category structure
+  body Armor detail=20mm tolerance=3mm {{ cylinder r=0.95 length=3.0 at=(0, 0, -0.55); cut {{ cylinder r=0.87 length=8 }}; cut {{ extrude depth=6 rot=(0, -90, 0) {{ point 0.07 0.83; point 0.07 2; point 1.6 2; point 1.6 0.2; point 0.36 0.68 }}; extrude depth=6 rot=(0, -90, 0) {{ point 0.07 -0.83; point 0.36 -0.68; point 1.6 -0.2; point 1.6 -2; point 0.07 -2 }} }}; common {{ box size=(3, 3, 6) at=(-1.90, 0, 0) }} }}
+  repeat 2 as=i {{ block HullLight size=(0.15, 0.05, 2.10) at=(-0.40, if(i, 0.74, -0.74), -1.0) rot=(0, 0, if(i, -62, 62)) }}      # its rims, closing the gap to the engine
 }}
 part "concept/metis-tank" {{   # 1,850 kg of water: 1.0 m across, 2.7 m long
   name "Metis 2 water tank"; category structure
@@ -90,7 +88,7 @@ def ship(src):
         for i in ("struts", "collector"): n = copy.deepcopy(keep[f"radiator_{i}_{k}"]); new.append(n)
     new.append({"id": "life_support", "parent": "body", "part": "concept/metis-life-support", "pos": [2.367, 0, .8], "rot": [0, -10, 0]})
     J = lambda i, p, part, sock="", pos=None: new.append({"id": i, "parent": p, "part": part, **({"socket": sock} if sock else {}), **({"pos": pos} if pos else {})})
-    new.append({"id": "boom_cage", "parent": "body", "part": "carriage/small-cage", "pos": [-2.3, 0, 1.2], "rot": [0, 10, 0]})
+    new.append({"id": "boom_cage", "parent": "body", "part": "carriage/small-cage", "pos": [-2.265, 0, 1.397], "rot": [0, 10, 0]})
     J("boom_sled", "boom_cage", "carriage/small-sled", "sled"); J("boom_mount", "boom_sled", "boom/fighter-mount", "mount"); J("boom_base_fork", "boom_mount", "boom/fighter-fork", "pivot"); J("boom_tube_1", "boom_base_fork", "boom/fighter-tube-1")
     for i in range(2, 6): J(f"boom_tube_{i}", f"boom_tube_{i - 1}", f"boom/fighter-tube-{i}")
     J("boom_tip_fork", "boom_tube_5", "boom/tip-fork", "tip"); J("boom_tip_tongue", "boom_tip_fork", "boom/tip-tongue"); J("boom_coupling", "boom_tip_tongue", "boom/fighter-coupling", "coupling")

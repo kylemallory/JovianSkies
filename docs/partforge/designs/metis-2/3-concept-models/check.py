@@ -29,7 +29,7 @@ def cloud(n, pos=(0, 0, 0), deg=0, mirror=False, step=.03):      # points all ov
 from make import E, EZ, TZ, TOOTH      # everything on the left arm; the boom's cage is mirrored over from the right one
 if what == "gaps":
     c = {"hull": cloud("concept/metis-arm"), "boom arm": cloud("concept/metis-arm-boom"), "engine": cloud("fusion/spindle-core", (E, 0, EZ)), "nozzle": cloud("fusion/nozzle-small", (E, 0, EZ)), "shield": cloud("concept/metis-shield", (E, 0, 0)), "upper tank": cloud("concept/metis-tank", (2.6, .9, TZ)),
-         "boom cage": cloud("carriage/small-cage", (-2.3, 0, 1.2), 10, True), "life support": cloud("concept/metis-life-support", (2.367, 0, .8), -10), "fittings": cloud("concept/metis-fittings"), "gun": cloud("weapons/coil-lance", (5.26, -.42, -.15)),
+         "boom cage": cloud("carriage/small-cage", (-2.265, 0, 1.397), 10, True), "life support": cloud("concept/metis-life-support", (2.367, 0, .8), -10), "fittings": cloud("concept/metis-fittings"), "gun": cloud("weapons/coil-lance", (5.26, -.42, -.15)),
          "front thruster": cloud("rcs/reaction-pod", TOOTH), "radiator": cloud("cooling/droplet-emitter", (5.3, 0, -.05))}
     tree = {k: cKDTree(p) for k, p in c.items()}
     print("gaps, m (to about 0.03):")
