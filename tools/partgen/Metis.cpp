@@ -201,9 +201,9 @@ void buildMetis(Out& out) {
                         "Avionics bays sit above and below.";
         p.specs.set("mass_kg", 900);
         const float rz = float(kSightRingZ), rr = float(kSightRingR);
-        p.add("Armor", gen::torus(rr, float(kSightRingTube), 10, 44));   // dark: from the seat it out-shone the roll bearing
-        p.add("Dark", gen::torus(float(kSightHoleR) + 0.02f, 0.045f, 4, 44));
-        p.add("Ring", gen::torus(rr, 0.02f, 3, 44), T(0, 0, float(kSightRingTube)));   // a metal lip (a lit ring read as a yellow plate from the seat)
+        p.add("Armor", gen::torus(rr, float(kSightRingTube), 8, 40));   // dark: from the seat it out-shone the roll bearing
+        p.add("Dark", gen::torus(float(kSightHoleR) + 0.02f, 0.045f, 4, 32));
+        p.add("Ring", gen::torus(rr, 0.02f, 3, 40), T(0, 0, float(kSightRingTube)));   // a metal lip (a lit ring read as a yellow plate from the seat)
         for (float sy : {-1.f, 1.f}) p.add("Armor", gen::box(0.8f, 0.42f, 0.62f), T(0, sy * (rr + 0.2f), 0));
         for (float sx : {-1.f, 1.f}) {
             const double a = (-90 + sx * kArcGapDeg) * sj::kDeg, r = (kRin + crescentOuter(-90 + sx * kArcGapDeg)) / 2;
@@ -235,8 +235,8 @@ void buildMetis(Out& out) {
         o.description = "Pitch ring. Doubles as the superconducting deflector coil.";
         o.specs.set("mass_kg", 400);
         // Dark armour grey: overhead from the seat it was the brightest thing in view (a light, polished ring in full sun)
-        o.add("Armor", gen::torus(float(kRingOuter), 0.09f, 6, 48));
-        o.add("Frame", gen::torus(float(kRingOuter) - 0.075f, 0.03f, 3, 48));   // the coil's winding, a dark band on the inner face
+        o.add("Armor", gen::torus(float(kRingOuter), 0.09f, 6, 44));
+        o.add("Frame", gen::torus(float(kRingOuter) - 0.075f, 0.03f, 3, 44));   // the coil's winding, a dark band on the inner face
         for (float sy : {-1.f, 1.f}) {   // yaw bearing housings, where the yoke's stubs enter the ring (top and bottom): about
             // 26 kN each at 9 g, so the ring's biggest machined parts, twice its thickness, with a collar and a bolt circle
             o.add("Armor", gen::cylinderZ(0.13f, 0.13f, 0.3f, 12, true), T(0, sy * float(kRingOuter), 0) * rotX(90));   // dark: in sun, metal read as white plastic
@@ -256,10 +256,11 @@ void buildMetis(Out& out) {
         m.category = "gimbal";
         m.description = "Rear half-ring carrying the roll bearing.";
         m.specs.set("mass_kg", 250);
+        QMatrix4x4 rotZ45; rotZ45.rotate(45, 0, 0, 1);
         for (int k = 0; k < 24; ++k) {   // a box-section half-ring (14 cm), behind the pod from the top stub to the bottom one
             const float a0 = float((-90 + k * 7.5) * sj::kDeg), a1 = float((-90 + (k + 1) * 7.5) * sj::kDeg), Rm = float(kRingMiddle);
             const QVector3D p0(0, Rm * std::sin(a0), -Rm * std::cos(a0)), p1(0, Rm * std::sin(a1), -Rm * std::cos(a1));
-            m.add("Tungsten", gen::box(0.14f, 0.14f, (p1 - p0).length() + 0.01f), orientZ((p0 + p1) / 2, p1 - p0));
+            m.add("Tungsten", gen::cylinderZ(0.099f, 0.099f, (p1 - p0).length() + 0.01f, 4, false), orientZ((p0 + p1) / 2, p1 - p0) * rotZ45);
         }
         m.add("Dark", gen::cylinderZ(0.32f, 0.28f, float(kRingMiddle - kPodR) + 0.05f, 16, true), T(0, 0, -float(kRingMiddle + kPodR) / 2));
         out.write(m);
@@ -283,7 +284,7 @@ void buildMetis(Out& out) {
             QMatrix4x4 m(x.x(), y.x(), z.x(), (a.x() + b.x()) / 2, x.y(), y.y(), z.y(), (a.y() + b.y()) / 2,
                          x.z(), y.z(), z.z(), (a.z() + b.z()) / 2, 0, 0, 0, 1);
             // An open bar, 12 triangles: its ends are inside the nodes. The outer edges are cut so they catch the light
-            const float w = 0.013f, hi = 0.055f, lo = -0.035f, c = 0.006f, h = (b - a).length() / 2 + 0.01f;
+            const float w = 0.014f, hi = 0.055f, lo = -0.046f, c = 0.006f, h = (b - a).length() / 2 + 0.01f;
             MeshData bar, face;
             auto side = [&](MeshData& d, float x0, float y0, float x1, float y1, const QVector3D& n) {
                 const QVector3D q0(x0, y0, -h), q1(x1, y1, -h), q2(x1, y1, h), q3(x0, y0, h);
@@ -293,7 +294,7 @@ void buildMetis(Out& out) {
             side(bar, -w, hi - c, -w + c, hi, {-1, 1, 0}); side(bar, w, hi - c, w - c, hi, {1, 1, 0});
             p.add("Pipe", bar, m);
             // Its inner face, the one the pilot sees, is dark: struts silhouette against the sky rather than outshining a target
-            side(face, -0.015f, -0.046f, 0.015f, -0.046f, {0, -1, 0}); side(face, -0.015f, -0.046f, -w, lo, {-1, 0, 0}); side(face, 0.015f, -0.046f, w, lo, {1, 0, 0});
+            side(face, -w, lo, w, lo, {0, -1, 0});
             p.add("Frame", face, m, Vis::Interior);
         }
         // A star at each node ties its three spars together (Kyle's idea; it was a ball and a hub): a point along each
@@ -364,10 +365,10 @@ void buildMetis(Out& out) {
                 p.add("Wall", inner, QMatrix4x4(), Vis::Exterior);   // seen only through the glass from outside
                 p.add("Tungsten", deep, QMatrix4x4(), Vis::Interior);   // mid grey: reads as a tank panel, not a hole
                 p.add("Pipe", rim, QMatrix4x4(), Vis::Interior);
-                p.add("Ring", gen::cylinderZ(0.032f, 0.034f, 0.035f, 8, false), orientZ(mid * (R - 0.107f), mid), Vis::Interior);   // fill port
+                p.add("Ring", gen::cylinderZ(0.032f, 0.034f, 0.035f, 6, false), orientZ(mid * (R - 0.107f), mid), Vis::Interior);   // fill port
                 // capped: a blanking plug standing proud of the rim with a light face, so it can't read as an open hole
-                p.add("Pipe", gen::cylinderZ(0.03f, 0.03f, 0.03f, 8, true), orientZ(mid * (R - 0.135f), mid), Vis::Interior);
-                p.add("HullLight", gen::cylinderZ(0.022f, 0.025f, 0.004f, 8, true), orientZ(mid * (R - 0.152f), mid), Vis::Interior);
+                p.add("Pipe", gen::cylinderZ(0.03f, 0.03f, 0.03f, 6, false), orientZ(mid * (R - 0.135f), mid), Vis::Interior);
+                p.add("HullLight", gen::cylinderZ(0.001f, 0.03f, 0.005f, 6, false), orientZ(mid * (R - 0.1525f), mid), Vis::Interior);
                 if (c.z() > -0.9f) {   // a seam band across the panel: it reads at its real size (not behind the seat: the bearing is there)
                     const QVector3D up0 = QVector3D::crossProduct(c, QVector3D(0, 1, 0)).length() > 0.1f ? QVector3D(0, 1, 0) : QVector3D(1, 0, 0);
                     const QVector3D across = QVector3D::crossProduct(c, up0).normalized();
@@ -382,12 +383,11 @@ void buildMetis(Out& out) {
                     const QVector3D a = P.verts[size_t(ei)] * (R - 0.028f), b = P.verts[size_t(ej)] * (R - 0.028f);
                     const QVector3D in = (mid * (R - 0.028f) - (a + b) / 2).normalized() * 0.022f;
                     // a thin light line, run nearly to the node hubs, so the frame shows one crisp edge per pane and no gaps
-                    // (two faces: the one toward the seat and the one toward the pane)
+                    // (only the face toward the seat: it is 6 mm deep)
                     const QVector3D along = (b - a) * 0.465f, out = mid.normalized(), ctr = (a + b) / 2 + in, across = in.normalized() * 0.004f;
                     MeshData strip;
                     auto quad = [&](const QVector3D& u, const QVector3D& v, const QVector3D& n) { strip.tri(u - along, v - along, v + along, n); strip.tri(u - along, v + along, u + along, n); };
                     quad(ctr - across - out * 0.003f, ctr + across - out * 0.003f, -out);
-                    quad(ctr + across - out * 0.003f, ctr + across + out * 0.003f, across);
                     p.add("Ring", strip, QMatrix4x4(), Vis::Interior);
                 }
             }
@@ -404,7 +404,7 @@ void buildMetis(Out& out) {
             mid = mid / float(P.faces[hf].size());
             QMatrix4x4 hm = orientZ(mid * (R - 0.1f), mid);
             p.add("Pipe", gen::torus(0.26f, 0.022f, 4, 20), hm, Vis::Interior);
-            p.add("Gold", box(0.16f, 0.025f, 0.03f), hm * T(0, -0.18f, -0.03f), Vis::Interior);   // painted handle
+            p.add("Gold", gen::box(0.16f, 0.025f, 0.03f), hm * T(0, -0.18f, -0.03f), Vis::Interior);   // painted handle
         }
         // Forward of the chin and toed in 1.5 deg, so from the seat the barrels reach up toward the gunsight
         p.socket("repeater_L", "weapon.repeater", {0.5f, -0.98f, 0.3f}, {0, -1.5f, 0});
@@ -530,7 +530,7 @@ void buildMetis(Out& out) {
             const float az = k * 6.5f, e = -37.f;
             const QVector3D dir(std::sin(az * d) * std::cos(e * d), std::sin(e * d), std::cos(az * d) * std::cos(e * d));
             QMatrix4x4 m = T(dir * 0.98f); m.rotate(az, 0, 1, 0); m.rotate(-e, 1, 0, 0);
-            p.add("Armor", box(0.12f, 0.06f, 0.144f), m * T(0, 0, -0.008f));   // its far edge stops inside the pod's glass
+            p.add("Armor", gen::box(0.12f, 0.06f, 0.144f), m * T(0, 0, -0.008f));   // its far edge stops inside the pod's glass
             QMatrix4x4 top = m; top.translate(0, 0.032f, -0.045f);
             p.add("Ring", box(0.12f, 0.006f, 0.07f), top);    // a light top face, catching the light
             QMatrix4x4 lip = m; lip.translate(0, 0.033f, -0.082f);
@@ -554,7 +554,7 @@ void buildMetis(Out& out) {
         for (float sx : {-1.f, 1.f}) p.add("Armor", box(0.02f, 0.5f, 0.1f), T(sx * 0.19f, -0.773f, 0.412f) * rotX(60));   // the footwell's cheeks
         // What the side screens' posts stand on: a rail from each end of the coaming, with a leg down to the console
         for (float sx : {-1.f, 1.f}) {
-            auto bar = [&](QVector3D a, QVector3D b) { p.add("Armor", box(0.05f, 0.03f, (b - a).length() + 0.03f), orientZ((a + b) / 2, b - a)); };
+            auto bar = [&](QVector3D a, QVector3D b) { p.add("Armor", gen::box(0.05f, 0.03f, (b - a).length() + 0.03f), orientZ((a + b) / 2, b - a)); };
             const QVector3D end(sx * 0.27f, -0.6f, 0.73f), post(sx * 0.395f, -0.592f, 0.666f), brace(sx * 0.491f, -0.592f, 0.599f), shelf(sx * 0.363f, -0.66f, 0.565f);
             bar(end, post); bar(post, brace); bar(post, shelf);
         }
@@ -563,7 +563,10 @@ void buildMetis(Out& out) {
         for (float az : {-37.f, 37.f}) for (int r = 0; r < 2; ++r) for (int k = 0; k < 3; ++k) {   // switch caps either side
             const float a = az + (k - 1.f) * 6.f, e = -50.f - r * 8.f;
             const QVector3D dir(std::sin(a * d) * std::cos(e * d), std::sin(e * d), std::cos(a * d) * std::cos(e * d));
-            p.add("Tungsten", box(0.065f, 0.055f, 0.03f), orientZ(dir * 0.86f, dir));
+            {   // a tapered cap: no square corner toward the pilot, in 16 triangles
+                QMatrix4x4 cap = orientZ(dir * 0.86f, dir); cap.scale(1.f, 0.85f, 1.f); cap.rotate(45, 0, 0, 1);
+                p.add("Tungsten", gen::cylinderZ(0.038f, 0.046f, 0.03f, 4, true), cap);
+            }
             p.add("Ring", box(0.05f, 0.04f, 0.008f), orientZ(dir * 0.842f, dir));
             // unlit caps at rest: lit cyan squares meant nothing and borrowed the gunsight's colour
             p.add("Pipe", box(0.016f, 0.016f, 0.005f), orientZ(dir * 0.836f, dir) * T(0, 0.01f, 0));
@@ -596,10 +599,10 @@ void buildMetis(Out& out) {
                 }
                 if (bestScore < -1e8f) continue;
                 const QVector3D p0 = (ba + (bb - ba) * 0.28f) * (R - 0.19f), p1 = (ba + (bb - ba) * 0.72f) * (R - 0.19f);
-                cage.add("Ring", gen::cylinderZ(0.012f, 0.012f, (p1 - p0).length(), 10, true), orientZ((p0 + p1) / 2, p1 - p0));
+                cage.add("Ring", gen::cylinderZ(0.012f, 0.012f, (p1 - p0).length(), 6, true), orientZ((p0 + p1) / 2, p1 - p0));
                 for (const QVector3D& e : {p0, p1}) {   // standoffs out to the member's inner face
                     const QVector3D n = e.normalized(), q = n * (R - 0.055f);
-                    cage.add("Tungsten", gen::cylinderZ(0.009f, 0.009f, (q - e).length(), 8, true), orientZ((e + q) / 2, q - e));
+                    cage.add("Tungsten", gen::cylinderZ(0.009f, 0.009f, (q - e).length(), 5, false), orientZ((e + q) / 2, q - e));
                     cage.add("Tungsten", box(0.04f, 0.04f, 0.012f), orientZ(q, n));   // foot plate on the member
                 }
             }
@@ -657,19 +660,23 @@ void buildMetis(Out& out) {
             // It follows the cage's members (never across open glass), clamped at each node
             const mgen::Polyhedron P = mgen::soccerBall();
             const float R = float(kPodR), rp = R - 0.115f;   // just inside the members' inner faces
+            std::vector<int> clamped;
             for (auto [i, j] : P.edges) {
                 const QVector3D a = P.verts[size_t(i)], b = P.verts[size_t(j)];
                 if (a.z() > -0.25f || b.z() > -0.25f || std::fabs(a.y()) > 0.45f || std::fabs(b.y()) > 0.45f) continue;   // the band behind the seat
                 const QVector3D pa = a * rp, pb = b * rp;
                 cage.add("Pipe", gen::cylinderZ(0.0125f, 0.0125f, (pb - pa).length(), 5, false), orientZ((pa + pb) / 2, pb - pa));   // grey: copper read as a second frame colour
-                for (const QVector3D& v : {a, b}) cage.add("Tungsten", gen::cylinderZ(0.02f, 0.02f, 0.03f, 6, false), orientZ(v * (R - 0.11f), v));   // pipe clamp at the node (the hub shows round it)
+                for (int k : {int(i), int(j)}) if (std::find(clamped.begin(), clamped.end(), k) == clamped.end()) {   // one at each node, however many pipes meet there
+                    clamped.push_back(k); const QVector3D v = P.verts[size_t(k)];
+                    cage.add("Tungsten", gen::cylinderZ(0.02f, 0.02f, 0.03f, 6, false), orientZ(v * (R - 0.11f), v));   // pipe clamp
+                }
             }
             for (float az : {125.f, 235.f}) {   // valves on the members nearest these bearings
                 const QVector3D want(std::sin(az * d), 0.1f, std::cos(az * d));
                 size_t best = 0;
                 for (size_t k = 0; k < P.verts.size(); ++k) if ((P.verts[k] - want.normalized()).length() < (P.verts[best] - want.normalized()).length()) best = k;
                 const QVector3D at = P.verts[best];
-                cage.add("Tungsten", box(0.07f, 0.07f, 0.06f), orientZ(at * (R - 0.13f), at));
+                cage.add("Tungsten", gen::box(0.07f, 0.07f, 0.06f), orientZ(at * (R - 0.13f), at));
                 cage.add("Pipe", box(0.1f, 0.014f, 0.014f), orientZ(at * (R - 0.175f), at));   // T-handle, plain metal (it read as a lamp)
                 cage.add("Pipe", box(0.014f, 0.014f, 0.05f), orientZ(at * (R - 0.155f), at));
             }

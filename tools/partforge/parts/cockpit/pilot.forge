@@ -5,6 +5,7 @@ import "../lib/pilot.forge"
 component pilot-part { category cockpit; attach "cockpit.interior"; spec mass_kg=0; triangles 2000 }
 
 part "cockpit/pilot" {
+  density 0.5
   name "Pilot"
   description "A seated pilot in a flight suit, harness and helmet, hands on the side-stick and throttle."
   use pilot-part
@@ -13,12 +14,14 @@ part "cockpit/pilot" {
   use figure look=(look)
 }
 part "cockpit/pilot-pod" {
+  density 0.5
   name "Pilot, Metis pod"
   description "The same pilot with the legs out in front, for the SJ-2's spherical pod. Goes with cockpit/flight-seat-pod."
   use pilot-part
   use figure pod=1
 }
 part "cockpit/pilot-twin" {
+  density 0.5
   name "Pilot, twin stick"
   description "The same pilot with a hand on each of two sticks."
   use pilot-part

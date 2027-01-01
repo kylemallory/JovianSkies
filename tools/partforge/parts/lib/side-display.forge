@@ -18,7 +18,7 @@ component side-display {
 
   screen (display) size=(w, h) corner=2mm at=(0, 0, -0.5mm)
 
-  body SlabGrey name=slab detail=2mm tolerance=0.5mm crease=25 {
+  body SlabGrey name=slab detail=2mm tolerance=1.2mm crease=25 {
     extrude depth=24mm at=(0, 0, 4mm) chamfer=4mm { use slab-outline side=(side) I=(I) O=(O) T=(T) B=(B) }
     # the control spine stands proud of the slab
     extrude depth=14mm at=(0, 0, -7mm) chamfer=3mm {
@@ -51,7 +51,7 @@ component side-display {
     use rotary at=(0, T - 62mm, 0) r=8.5mm
     repeat 4 as=i {
       group at=(0, 18mm - i * 19mm, 0) {
-        block SlabDark name=soft-key size=(17mm, 13mm, 5mm) chamfer=1.5mm
+        block SlabDark name=soft-key size=(17mm, 13mm, 5mm)
         block KeyGlow name=key-light size=(8mm, 1.4mm, 0.8mm) at=(0, 0, 2.6mm)
       }
     }
@@ -66,13 +66,13 @@ component side-display {
 
   # ---- Fixings, and the arm's knuckle ----
   group rot=(0, 180, 0) {
-    use bolt at=(side * (I - 7mm), T - 22mm, 8mm) r=2.8mm height=1.4mm
-    use bolt at=(side * (I - 7mm), -B + 24mm, 8mm) r=2.8mm height=1.4mm
-    use bolt at=(-side * (O - 12mm), T - 25mm, 8mm) r=2.8mm height=1.4mm
-    use bolt at=(-side * (O - 14mm), -B + 41mm, 8mm) r=2.8mm height=1.4mm
+    turn BezelEdge name=bolt sides=5 open=1 at=(side * (I - 7mm), T - 22mm, 8mm) { point 2.8mm 0; point 2.2mm 1.4mm; point 0 1.4mm }
+    turn BezelEdge name=bolt sides=5 open=1 at=(side * (I - 7mm), -B + 24mm, 8mm) { point 2.8mm 0; point 2.2mm 1.4mm; point 0 1.4mm }
+    turn BezelEdge name=bolt sides=5 open=1 at=(-side * (O - 12mm), T - 25mm, 8mm) { point 2.8mm 0; point 2.2mm 1.4mm; point 0 1.4mm }
+    turn BezelEdge name=bolt sides=5 open=1 at=(-side * (O - 14mm), -B + 41mm, 8mm) { point 2.8mm 0; point 2.2mm 1.4mm; point 0 1.4mm }
   }
-  repeat 7 as=i { block SlabDark name=fin size=(3mm, h * 0.46, 10mm) at=(side * 10mm + (i - 3) * 22mm, 14mm, 58mm) }
-  turn BezelEdge name=knuckle sides=12 at=(side * 10mm, -h * 0.32, 0) { point 0 50mm; point 17mm 50mm; point 17mm 62mm; point 12mm 68mm; point 0 68mm }
+  repeat 4 as=i { block SlabDark name=fin size=(4mm, h * 0.46, 10mm) at=(side * 10mm + (i - 1.5) * 40mm, 14mm, 58mm) }
+  turn BezelEdge name=knuckle sides=8 open=1 at=(side * 10mm, -h * 0.32, 0) { point 17mm 50mm; point 17mm 62mm; point 0 68mm }
   socket arm type="cockpit.display-arm" at=(side * 10mm, -h * 0.32, 68mm)
 }
 
@@ -92,7 +92,7 @@ component slab-outline {
 # A knurled rotary selector with a lit index
 component rotary {
   param r=9mm
-  turn BezelEdge name=collar sides=12 open=1 { point (r + 2mm) 0; point (r + 1.5mm) 2.5mm; point (r) 2.5mm }
-  turn SlabDark name=knob sides=12 flat=1 open=1 { point (r) 1mm; point (r * 0.92) 11mm; point (r * 0.75) 13mm; point 0 13mm }
+  turn BezelEdge name=collar sides=8 open=1 { point (r + 2mm) 0; point (r) 2.5mm }
+  turn SlabDark name=knob sides=8 flat=1 open=1 { point (r) 1mm; point (r * 0.9) 13mm; point 0 13mm }
   block KeyGlow name=index size=(1.4mm, r * 0.6, 0.8mm) at=(0, r * 0.4, 13mm)
 }

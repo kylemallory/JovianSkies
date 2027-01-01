@@ -14,6 +14,7 @@ material SeatHandle  color="#c79a1e" metal=0.1 rough=0.5
 component seat-part { category cockpit; attach "cockpit.interior"; spec mass_kg=0; triangles 2000 }
 
 part "cockpit/flight-seat" {
+  density 0.5
   name "Flight seat"
   description "Flight seat with a side-stick base on the right armrest and a throttle track on the left. The grips are separate."
   use seat-part
@@ -21,6 +22,7 @@ part "cockpit/flight-seat" {
   use track at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8
 }
 part "cockpit/flight-seat-pod" {
+  density 0.5
   name "Flight seat, Metis pod"
   description "The flight seat with its footrests further out and higher, to fit the SJ-2's spherical pod."
   use seat-part
@@ -28,6 +30,7 @@ part "cockpit/flight-seat-pod" {
   use track at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8
 }
 part "cockpit/flight-seat-twin" {
+  density 0.5
   name "Flight seat, twin stick"
   description "Flight seat with a stick base on each armrest: rotation on the right, linear movement on the left. The grips are separate."
   use seat-part

@@ -8,18 +8,21 @@ import "throttle.forge"
 component moving { category cockpit; attach "cockpit.control"; triangles 900 }
 
 part "cockpit/stick-grip" {             # origin: the gimbal's centre, 20 mm above the base. X pitch, Z roll, Y twist
+  density 0.7
   name "Side-stick grip"
   description "The moving part of the right-hand side-stick: tilts for pitch and roll, twists for yaw."
   use moving; spec mass_kg=0
   use stick
 }
 part "cockpit/stick-grip-left" {        # the same origin. Tilts for fore-aft and sideways, slides along Y for up and down
+  density 0.7
   name "Translation grip"
   description "The moving part of a left-hand stick for linear movement: controls mirrored, a plain trigger."
   use moving; spec mass_kg=0
   use stick hand=-1 gun=0
 }
 part "cockpit/throttle-lever" {         # origin: the carriage at mid-travel, 32 mm above the base. Slides 56 mm each way on Z
+  density 0.7
   name "Throttle lever"
   description "The moving part of the throttle: the arm and palm grip on its carriage."
   use moving; spec mass_kg=0
