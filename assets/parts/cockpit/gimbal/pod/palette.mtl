@@ -97,7 +97,17 @@ Ns 902.5
 Ke 0.0096 0.0047 0.0006
 Pr 0.05
 Pm 0.9
-d 1
+d 0.35
+illum 2
+
+newmtl TintedGlass
+Kd 0.0003 0.0006 0.0012
+Ks 0.5 0.5 0.5
+Ns 846.4
+Ke 0.0000 0.0000 0.0000
+Pr 0.08
+Pm 0.9
+d 0.9
 illum 2
 
 newmtl Ring
