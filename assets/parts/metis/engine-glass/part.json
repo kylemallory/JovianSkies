@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/engine-glass",
+  "name": "Engine shield, glass",
+  "category": "structure",
+  "attach": "structure.shield",
+  "description": "Dark leaded glass all round the engine: it stops the core's radiation, and shows the engine through the hull.",
+  "specs": {"mass_kg": 400},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

@@ -1,20 +1,87 @@
 # The new Metis, conceptual mockup. Written by make.py from the sketch's curves: change them there.
+component arm {
+  param bay=0      # 1: a mouth at the front, for the boom
+  body Hull detail=20mm tolerance=3mm crease=20 {
+    extrude depth=2.6 rot=(90, 0, 0) {
+      point 1.900 0.600; point 1.932 0.493; point 1.954 0.382; point 1.967 0.265; point 1.975 0.138; point 1.980 0.000
+      point 1.981 -0.156; point 1.976 -0.327; point 1.966 -0.505; point 1.954 -0.682; point 1.940 -0.850; point 1.926 -1.008
+      point 1.910 -1.162; point 1.892 -1.312; point 1.869 -1.458; point 1.840 -1.600; point 1.805 -1.738; point 1.764 -1.872
+      point 1.720 -2.002; point 1.671 -2.128; point 1.620 -2.250; point 1.556 -2.384; point 1.477 -2.530; point 1.401 -2.664
+      point 1.343 -2.762; point 1.320 -2.800; point 1.326 -2.869; point 1.341 -3.032; point 1.359 -3.228; point 1.374 -3.391
+      point 1.380 -3.460; point 1.404 -3.454; point 1.465 -3.435; point 1.548 -3.404; point 1.639 -3.359; point 1.720 -3.300
+      point 1.792 -3.220; point 1.863 -3.119; point 1.937 -3.008; point 2.016 -2.898; point 2.100 -2.800; point 2.191 -2.712
+      point 2.287 -2.628; point 2.387 -2.549; point 2.492 -2.479; point 2.600 -2.420; point 2.733 -2.372; point 2.890 -2.333
+      point 3.042 -2.304; point 3.155 -2.286; point 3.200 -2.280; point 3.382 -2.280; point 3.816 -2.280; point 4.334 -2.280
+      point 4.768 -2.280; point 4.950 -2.280; point 4.972 -2.240; point 5.024 -2.146; point 5.086 -2.034; point 5.138 -1.940
+      point 5.160 -1.900; point 5.160 -1.524; point 5.160 -0.626; point 5.160 0.446; point 5.160 1.344; point 5.160 1.720
+      point 5.125 1.758; point 5.040 1.850; point 4.940 1.960; point 4.855 2.052; point 4.820 2.090; point 4.485 1.982
+      point 3.687 1.726; point 2.733 1.419; point 1.935 1.163; point 1.600 1.055; point 1.625 1.025; point 1.687 0.945
+      point 1.767 0.836; point 1.844 0.715 }
+    common { extrude depth=12 {
+      point 1.200 0.740; point 1.387 0.740; point 1.834 0.740; point 2.366 0.740; point 2.813 0.740; point 3.000 0.740
+      point 3.140 0.715; point 3.475 0.656; point 3.875 0.584; point 4.210 0.525; point 4.350 0.500; point 4.434 0.469
+      point 4.635 0.394; point 4.875 0.306; point 5.076 0.231; point 5.160 0.200; point 5.160 0.158; point 5.160 0.059
+      point 5.160 -0.059; point 5.160 -0.158; point 5.160 -0.200; point 5.076 -0.231; point 4.875 -0.306; point 4.635 -0.394
+      point 4.434 -0.469; point 4.350 -0.500; point 4.210 -0.525; point 3.875 -0.584; point 3.475 -0.656; point 3.140 -0.715
+      point 3.000 -0.740; point 2.813 -0.740; point 2.366 -0.740; point 1.834 -0.740; point 1.387 -0.740; point 1.200 -0.740
+      point 1.200 -0.586; point 1.200 -0.219; point 1.200 0.219; point 1.200 0.586 } }
+    common { extrude depth=14 rot=(0, -90, 0) {
+      point -3.600 0.260; point -3.558 0.260; point -3.451 0.262; point -3.305 0.266; point -3.146 0.275; point -3.000 0.290
+      point -2.868 0.311; point -2.732 0.338; point -2.592 0.369; point -2.448 0.404; point -2.300 0.440; point -2.148 0.482
+      point -1.992 0.530; point -1.832 0.579; point -1.668 0.624; point -1.500 0.660; point -1.327 0.686; point -1.149 0.706
+      point -0.967 0.720; point -0.784 0.731; point -0.600 0.740; point -0.386 0.745; point -0.141 0.746; point 0.090 0.744
+      point 0.263 0.741; point 0.330 0.740; point 0.486 0.685; point 0.858 0.553; point 1.302 0.397; point 1.674 0.265
+      point 1.830 0.210; point 1.879 0.193; point 1.995 0.152; point 2.135 0.103; point 2.251 0.062; point 2.300 0.045
+      point 2.300 0.036; point 2.300 0.013; point 2.300 -0.013; point 2.300 -0.036; point 2.300 -0.045; point 2.251 -0.062
+      point 2.135 -0.103; point 1.995 -0.152; point 1.879 -0.193; point 1.830 -0.210; point 1.674 -0.265; point 1.302 -0.397
+      point 0.858 -0.553; point 0.486 -0.685; point 0.330 -0.740; point 0.263 -0.741; point 0.090 -0.744; point -0.141 -0.746
+      point -0.386 -0.745; point -0.600 -0.740; point -0.784 -0.731; point -0.967 -0.720; point -1.149 -0.706; point -1.327 -0.686
+      point -1.500 -0.660; point -1.668 -0.624; point -1.832 -0.579; point -1.992 -0.530; point -2.148 -0.482; point -2.300 -0.440
+      point -2.448 -0.404; point -2.592 -0.369; point -2.732 -0.338; point -2.868 -0.311; point -3.000 -0.290; point -3.146 -0.275
+      point -3.305 -0.266; point -3.451 -0.262; point -3.558 -0.260; point -3.600 -0.260; point -3.600 -0.206; point -3.600 -0.077
+      point -3.600 0.077; point -3.600 0.206 } }
+    common { extrude depth=16 at=(4.82, 0, 2.09) rot=(0, -107.82, 0) {
+      point 0.000 0.025; point -0.092 0.099; point -0.311 0.277; point -0.572 0.488; point -0.791 0.666; point -0.883 0.740
+      point -1.623 0.740; point -3.388 0.740; point -5.495 0.740; point -7.260 0.740; point -8.000 0.740; point -8.000 0.586
+      point -8.000 0.219; point -8.000 -0.219; point -8.000 -0.586; point -8.000 -0.740; point -7.260 -0.740; point -5.495 -0.740
+      point -3.388 -0.740; point -1.623 -0.740; point -0.883 -0.740; point -0.791 -0.666; point -0.572 -0.488; point -0.311 -0.277
+      point -0.092 -0.099; point 0.000 -0.025; point 0.000 -0.020; point 0.000 -0.007; point 0.000 0.007; point 0.000 0.020 } }
+    box size=(0.34, 0.32, 0.56) chamfer=50mm at=(4.8, 0, 1.76)      # the front thruster's seat
+    if (bay) { box size=(0.62, 0.62, 1.1) chamfer=25mm at=(2.361, 0, 0.855) rot=(0, -10, 0) }      # the boom's sleeve
+    cut { sphere r=2.17 }      # the gimbal rings' sweep, with a little room
+    cut { revolve at=(4.0, 0, 0) { point 0.000 -3.150; point 1.020 -3.150; point 1.020 -2.280; point 0.710 -2.280; point 0.700 -0.350; point 0.800 -0.320; point 0.800 0.110; point 0.760 0.150; point 0.760 0.370; point 0.780 0.400; point 0.780 0.650; point 0.000 0.650 } }
+    cut { capsule r=0.53 length=1.69 at=(2.6, 0.9, -0.55); capsule r=0.53 length=1.69 at=(2.6, -0.9, -0.55) }
+    if (bay) { cut { box size=(0.54, 0.54, 2.4) at=(2.449, 0, 0.348) rot=(0, -10, 0) } }
+    if (1 - bay) { cut { box size=(0.54, 0.54, 1.84) at=(2.52, 0, -0.1) rot=(0, -10, 0) } }
+  }
+}
+part "concept/metis-arm" { name "Metis 2 arm, left"; category structure; use arm }
+part "concept/metis-arm-boom" { name "Metis 2 arm, with the boom's bay"; category structure; use arm bay=1 }
 part "concept/metis-shield" {   # the radiation shield: dark leaded glass round the engine, from the thrust ring to its front rings. It rises out of the hull above and below
   name "Metis 2 engine cover"; category structure
-  turn TintedGlass name=glass sides=24 open=1 { point 0.927 -2.28; point 0.927 -0.40; point 0.825 0.66; point 0.74 0.70 }      # comes out of the dark band between the engine's front rings and widens toward the aft; nothing ahead of it
-  turn Armor name=hoop sides=24 open=1 at=(0, 0, -2.28) { point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07 }
+  turn TintedGlass name=glass sides=32 open=1 { point 0.927 -2.28; point 0.927 -0.40; point 0.825 0.66; point 0.74 0.70 }      # comes out of the dark band between the engine's front rings and widens toward the aft; nothing ahead of it
+  turn Armor name=hoop sides=32 at=(0, 0, -2.28) { point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07; point 0.902 0 }
 }
 part "concept/metis-tank" {   # 1,850 kg of water: 1.0 m across, 2.7 m long
   name "Metis 2 water tank"; category structure
-  turn Foil sides=16 open=1 smooth=0 { point 0 -1.345; point 0.33 -1.22; point 0.5 -0.845; point 0.5 0.845; point 0.33 1.22; point 0 1.345 }
-  repeat 2 as=i { turn Armor sides=16 open=1 at=(0, 0, i * 1.24 - 0.62) { point 0.508 -0.06; point 0.508 0.06 } }
-  turn Dark sides=8 open=1 at=(0, 0, -1.43) { point 0 0; point 0.12 0; point 0.13 0.12 }      # the water outlet, and its pipe down into the hull
-  loft Copper sides=6 steps=1 up=(1, 0, 0) open=both { key at=(0, 0, -1.40) size=0.055; key at=(0, -0.03, -1.52) size=0.055; key at=(0, -0.15, -1.58) size=0.055; key at=(0, -0.55, -1.58) size=0.055 }
+  turn Foil sides=16 open=1 smooth=0 { point 0 -1.345; point 0.25 -1.28; point 0.433 -1.095; point 0.5 -0.845; point 0.5 0.845; point 0.433 1.095; point 0.25 1.28; point 0 1.345 }
+  repeat 2 as=i { turn Armor sides=16 open=1 at=(0, 0, i * 1.24 - 0.62) { point 0.49 -0.06; point 0.525 -0.05; point 0.525 0.05; point 0.49 0.06 } }
+  turn Dark sides=10 open=1 at=(0, 0, -1.43) { point 0 0; point 0.11 0; point 0.13 0.02; point 0.13 0.12 }      # the water outlet, and its pipe down into the hull
+  loft Copper sides=8 steps=3 up=(1, 0, 0) { key at=(0, 0, -1.40) size=0.055; key at=(0, -0.03, -1.52) size=0.055; key at=(0, -0.15, -1.58) size=0.055; key at=(0, -0.55, -1.58) size=0.055 }
 }
 part "concept/metis-rcs-mount" {   # holds a rear thruster off the back of an avionics bay
   name "Metis 2 rear thruster mount"; category structure
   loft Armor sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) { key at=(0, 0, 0.02) size=(0.34, 0.195); key at=(0, 0, -0.04) size=(0.34, 0.195); key at=(0, 0, -0.28) size=(0.165, 0.15) }
   block Dark size=(0.27, 0.25, 0.03) at=(0, 0, -0.29)      # the thruster's seat
+}
+part "concept/metis-fittings" {   # what joins the pieces, for the left arm
+  name "Metis 2 fittings"; category structure
+  turn Frame sides=12 at=(1.87, 0, 0) dir=(1, 0, 0) { point 0.11 0; point 0.11 0.27; point 0.2 0.29; point 0.2 0.36; point 0 0.36; point 0 0 }      # the pod's pivot, on a square frame round the bay
+  repeat 2 as=i { block Frame size=(0.62, 0.08, 0.5) at=(2.5, i * 0.7 - 0.35, 0) }
+  loft Armor sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) { key at=(5.12, 0, -2.1) size=(0.1, 0.13); key at=(5.2, 0, -1.2) size=(0.07, 0.15); key at=(5.2, 0, 1.45) size=(0.07, 0.15); key at=(5.16, 0, 1.78) size=(0.07, 0.1) }      # the edge rail
+  block Dark size=(0.16, 0.12, 2.2) at=(5.22, -0.2, -0.9)      # the gun's recoil slide
+  repeat 2 as=i { block Copper size=(0.5, 0.07, 0.07) at=(5.0, 0.12, -1.5 + i * 0.2) }
+  turn Frame sides=16 open=1 at=(4.0, 0, -2.25 - 0.16) { point 0.86 0; point 1.06 0; point 1.06 0.12; point 0.86 0.12; point 0.86 0 }      # the thrust ring
 }
 part "concept/metis-life-support" {
   name "Metis 2 life support"; category structure

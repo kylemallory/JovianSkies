@@ -1,0 +1,31 @@
+# Materials of metis/life-support. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl Dark
+Kd 0.0060 0.0078 0.0104
+Ks 0.5 0.5 0.5
+Ns 22.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.85
+Pm 0.25
+d 1
+illum 2
+
+newmtl FusionWater
+Kd 0.0242 0.1604 0.4647
+Ks 0.5 0.5 0.5
+Ns 360.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.4
+Pm 0.3
+d 1
+illum 2
+
+newmtl HullLight
+Kd 0.4045 0.4313 0.4647
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.5
+Pm 0.35
+d 1
+illum 2

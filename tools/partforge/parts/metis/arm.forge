@@ -16,12 +16,12 @@ part "metis/hull-arm-boom" {
 }
 component arm-part {
   param bay=0
-  category structure; attach "structure.arm"; spec mass_kg=950; triangles 1500
+  category structure; attach "structure.arm"; spec mass_kg=1010; triangles 1500
   use arm bay=(bay)
   use arm-fittings
-  socket core type="fusion.core" at=(4.0m, 0, -2.25m)
-  socket nozzle type="fusion.mount" at=(4.0m, 0, -2.25m)
-  socket shield type="structure.shield" at=(4.0m, 0, 0)
+  socket core type="fusion.plasma" at=(4.0m, -60mm, -2.25m)      # the engine sits 60 mm low, so its thrust passes through the balance, which the guns pull down
+  socket nozzle type="fusion.mount" at=(4.0m, -60mm, -2.25m)
+  socket shield type="structure.shield" at=(4.0m, -60mm, 0)
   socket tank_dorsal type="tank.water" at=(2.6m, 0.9m, -0.55m)
   socket tank_ventral type="tank.water" at=(2.6m, -0.9m, -0.55m) rot=(0, 0, 180)
   socket coilgun type="weapon.coilgun" at=(5.26m, -0.42m, -0.15m)
@@ -79,7 +79,7 @@ component arm {
     box size=(0.34, 0.32, 0.56) chamfer=50mm at=(4.8, 0, 1.76)      # the front thruster's seat
     if (bay) { box size=(0.62, 0.62, 1.1) chamfer=25mm at=(2.361, 0, 0.855) rot=(0, -10, 0) }      # the boom's sleeve
     cut { sphere r=2.17 }      # the gimbal rings' sweep, with a little room
-    cut { revolve at=(4.0, 0, 0) { point 0.000 -3.150; point 1.020 -3.150; point 1.020 -2.280; point 0.710 -2.280; point 0.700 -0.350; point 0.800 -0.320; point 0.800 0.110; point 0.760 0.150; point 0.760 0.370; point 0.780 0.400; point 0.780 0.650; point 0.000 0.650 } }
+    cut { revolve at=(4.0, -0.06, 0) { point 0.000 -3.150; point 1.020 -3.150; point 1.020 -2.280; point 0.710 -2.280; point 0.700 -0.350; point 0.800 -0.320; point 0.800 0.110; point 0.760 0.150; point 0.760 0.370; point 0.780 0.400; point 0.780 0.650; point 0.000 0.650 } }
     cut { capsule r=0.53 length=1.69 at=(2.6, 0.9, -0.55); capsule r=0.53 length=1.69 at=(2.6, -0.9, -0.55) }
     if (bay) { cut { box size=(0.54, 0.54, 2.4) at=(2.449, 0, 0.348) rot=(0, -10, 0) } }
     if (1 - bay) { cut { box size=(0.54, 0.54, 1.84) at=(2.52, 0, -0.1) rot=(0, -10, 0) } }
@@ -88,7 +88,7 @@ component arm {
     paint Armor { use plate x0=1.0 x1=6 z0=-4 z1=-3.28 }                           # the root, where it bolts to the sight ring
     paint Armor { use plate x0=4.97 x1=6 z0=-4 z1=3 }                              # the outer edge, behind the gun
     paint Armor { capsule r=0.60 length=1.69 at=(2.6, 0.9, -0.55); capsule r=0.60 length=1.69 at=(2.6, -0.9, -0.55) }      # a collar round each tank
-    paint Armor { revolve at=(4.0, 0, 0) { point 0 -2.6; point 1.01 -2.6; point 1.01 -0.40; point 0.91 0.66; point 0.88 0.95; point 0 0.95 } }      # and round the engine
+    paint Armor { revolve at=(4.0, -0.06, 0) { point 0 -2.6; point 1.01 -2.6; point 1.01 -0.40; point 0.91 0.66; point 0.88 0.95; point 0 0.95 } }      # and round the engine
     paint Armor { box size=(8, 3, 0.52) at=(4.82, 0, 2.09) rot=(0, -17.82, 0) }     # the leading edge: a thicker cap that takes the knocks
   }
 }
@@ -100,7 +100,7 @@ component plate { param x0=0 x1=1 z0=0 z1=1      # everything above and below a 
 component arm-fittings {
   turn Frame name=pivot sides=12 open=1 at=(1.87, 0, 0) dir=(1, 0, 0) { point 0 0; point 0.11 0; point 0.11 0.27; point 0.2 0.29; point 0.2 0.36 }      # the pod's pivot, on a square frame round the bay
   repeat 2 as=i { block Frame name=pivot-frame size=(0.62, 0.08, 0.5) at=(2.5, i * 0.7 - 0.35, 0) }
-  turn Frame name=thrust-ring sides=16 open=1 at=(4.0, 0, -2.41) { point 0.86 0; point 1.06 0; point 1.06 0.12; point 0.86 0.12 }      # the engine pushes on this
+  turn Frame name=thrust-ring sides=16 open=1 at=(4.0, -0.06, -2.41) { point 0.86 0; point 1.06 0; point 1.06 0.12; point 0.86 0.12 }      # the engine pushes on this
   loft Armor name=rail sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) { key at=(5.12, 0, -2.1) size=(0.1, 0.13); key at=(5.2, 0, -1.2) size=(0.07, 0.15); key at=(5.2, 0, 1.45) size=(0.07, 0.15); key at=(5.16, 0, 1.78) size=(0.07, 0.1) }      # the radiator and gun hang on this
   block Dark name=gun-slide size=(0.16, 0.12, 2.2) at=(5.22, -0.2, -0.9)      # takes the gun's recoil
   repeat 2 as=i { block Copper name=coolant size=(0.5, 0.07, 0.07) at=(5.0, 0.12, -1.5 + i * 0.2) }      # engine to radiator

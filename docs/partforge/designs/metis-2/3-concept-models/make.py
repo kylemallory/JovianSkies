@@ -19,22 +19,53 @@ WEDGE = mir([(0, .025, "c"), (-.883, .74, "c"), (-8, .74, "c")])      # square t
 CORE = [(z + EZ, r) for z, r in ((-.9, 0), (-.9, 1.02), (-.03, 1.02), (-.03, .71), (1.9, .70), (1.93, .80), (2.36, .80), (2.4, .76), (2.62, .76), (2.65, .78), (2.9, .78), (2.9, 0))]      # the slot the engine lies in; it ends inside the engine's front ring, so the hull closes straight onto the ring and all ahead of it
 def pts(p, n=5): return "\n      ".join("; ".join(f"point {a:.3f} {b:.3f}" for a, b in q) for s in [sample(p, n=n)] for q in [s[i:i + 6] for i in range(0, len(s), 6)])
 FORGE = f'''# The new Metis, conceptual mockup. Written by make.py from the sketch's curves: change them there.
+component arm {{
+  param bay=0      # 1: a mouth at the front, for the boom
+  body Hull detail=20mm tolerance=3mm crease=20 {{
+    extrude depth=2.6 rot=(90, 0, 0) {{
+      {pts(PLAN)} }}
+    common {{ extrude depth=12 {{
+      {pts(SECTION)} }} }}
+    common {{ extrude depth=14 rot=(0, -90, 0) {{
+      {pts(SIDE)} }} }}
+    common {{ extrude depth=16 at=({LEAD[1][0]}, 0, {LEAD[1][1]}) rot=(0, {-90 - SWEEP:.2f}, 0) {{
+      {pts(WEDGE)} }} }}
+    box size=(0.34, 0.32, 0.56) chamfer=50mm at=(4.8, 0, 1.76)      # the front thruster's seat
+    if (bay) {{ box size=(0.62, 0.62, 1.1) chamfer=25mm at=(2.361, 0, 0.855) rot=(0, -10, 0) }}      # the boom's sleeve
+    cut {{ sphere r=2.17 }}      # the gimbal rings' sweep, with a little room
+    cut {{ revolve at=({E}, 0, 0) {{ {"; ".join(f"point {r:.3f} {z:.3f}" for z, r in CORE)} }} }}
+    cut {{ capsule r=0.53 length=1.69 at=(2.6, 0.9, {TZ}); capsule r=0.53 length=1.69 at=(2.6, -0.9, {TZ}) }}
+    if (bay) {{ cut {{ box size=(0.54, 0.54, 2.4) at=(2.449, 0, 0.348) rot=(0, -10, 0) }} }}
+    if (1 - bay) {{ cut {{ box size=(0.54, 0.54, 1.84) at=(2.52, 0, -0.1) rot=(0, -10, 0) }} }}
+  }}
+}}
+part "concept/metis-arm" {{ name "Metis 2 arm, left"; category structure; use arm }}
+part "concept/metis-arm-boom" {{ name "Metis 2 arm, with the boom's bay"; category structure; use arm bay=1 }}
 part "concept/metis-shield" {{   # the radiation shield: dark leaded glass round the engine, from the thrust ring to its front rings. It rises out of the hull above and below
   name "Metis 2 engine cover"; category structure
-  turn TintedGlass name=glass sides=24 open=1 {{ point 0.927 -2.28; point 0.927 -0.40; point 0.825 0.66; point 0.74 0.70 }}      # comes out of the dark band between the engine's front rings and widens toward the aft; nothing ahead of it
-  turn Armor name=hoop sides=24 open=1 at=(0, 0, -2.28) {{ point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07 }}
+  turn TintedGlass name=glass sides=32 open=1 {{ point 0.927 -2.28; point 0.927 -0.40; point 0.825 0.66; point 0.74 0.70 }}      # comes out of the dark band between the engine's front rings and widens toward the aft; nothing ahead of it
+  turn Armor name=hoop sides=32 at=(0, 0, -2.28) {{ point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07; point 0.902 0 }}
 }}
 part "concept/metis-tank" {{   # 1,850 kg of water: 1.0 m across, 2.7 m long
   name "Metis 2 water tank"; category structure
-  turn Foil sides=16 open=1 smooth=0 {{ point 0 -1.345; point 0.33 -1.22; point 0.5 -0.845; point 0.5 0.845; point 0.33 1.22; point 0 1.345 }}
-  repeat 2 as=i {{ turn Armor sides=16 open=1 at=(0, 0, i * 1.24 - 0.62) {{ point 0.508 -0.06; point 0.508 0.06 }} }}
-  turn Dark sides=8 open=1 at=(0, 0, -1.43) {{ point 0 0; point 0.12 0; point 0.13 0.12 }}      # the water outlet, and its pipe down into the hull
-  loft Copper sides=6 steps=1 up=(1, 0, 0) open=both {{ key at=(0, 0, -1.40) size=0.055; key at=(0, -0.03, -1.52) size=0.055; key at=(0, -0.15, -1.58) size=0.055; key at=(0, -0.55, -1.58) size=0.055 }}
+  turn Foil sides=16 open=1 smooth=0 {{ point 0 -1.345; point 0.25 -1.28; point 0.433 -1.095; point 0.5 -0.845; point 0.5 0.845; point 0.433 1.095; point 0.25 1.28; point 0 1.345 }}
+  repeat 2 as=i {{ turn Armor sides=16 open=1 at=(0, 0, i * 1.24 - 0.62) {{ point 0.49 -0.06; point 0.525 -0.05; point 0.525 0.05; point 0.49 0.06 }} }}
+  turn Dark sides=10 open=1 at=(0, 0, -1.43) {{ point 0 0; point 0.11 0; point 0.13 0.02; point 0.13 0.12 }}      # the water outlet, and its pipe down into the hull
+  loft Copper sides=8 steps=3 up=(1, 0, 0) {{ key at=(0, 0, -1.40) size=0.055; key at=(0, -0.03, -1.52) size=0.055; key at=(0, -0.15, -1.58) size=0.055; key at=(0, -0.55, -1.58) size=0.055 }}
 }}
 part "concept/metis-rcs-mount" {{   # holds a rear thruster off the back of an avionics bay
   name "Metis 2 rear thruster mount"; category structure
   loft Armor sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) {{ key at=(0, 0, 0.02) size=(0.34, 0.195); key at=(0, 0, -0.04) size=(0.34, 0.195); key at=(0, 0, -0.28) size=(0.165, 0.15) }}
   block Dark size=(0.27, 0.25, 0.03) at=(0, 0, -0.29)      # the thruster's seat
+}}
+part "concept/metis-fittings" {{   # what joins the pieces, for the left arm
+  name "Metis 2 fittings"; category structure
+  turn Frame sides=12 at=(1.87, 0, 0) dir=(1, 0, 0) {{ point 0.11 0; point 0.11 0.27; point 0.2 0.29; point 0.2 0.36; point 0 0.36; point 0 0 }}      # the pod's pivot, on a square frame round the bay
+  repeat 2 as=i {{ block Frame size=(0.62, 0.08, 0.5) at=(2.5, i * 0.7 - 0.35, 0) }}
+  loft Armor sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) {{ key at=(5.12, 0, -2.1) size=(0.1, 0.13); key at=(5.2, 0, -1.2) size=(0.07, 0.15); key at=(5.2, 0, 1.45) size=(0.07, 0.15); key at=(5.16, 0, 1.78) size=(0.07, 0.1) }}      # the edge rail
+  block Dark size=(0.16, 0.12, 2.2) at=(5.22, -0.2, -0.9)      # the gun's recoil slide
+  repeat 2 as=i {{ block Copper size=(0.5, 0.07, 0.07) at=(5.0, 0.12, -1.5 + i * 0.2) }}
+  turn Frame sides=16 open=1 at=({E}, 0, {EZ} - 0.16) {{ point 0.86 0; point 1.06 0; point 1.06 0.12; point 0.86 0.12; point 0.86 0 }}      # the thrust ring
 }}
 part "concept/metis-life-support" {{
   name "Metis 2 life support"; category structure
@@ -53,10 +84,10 @@ def ship(src):
         if not n["id"].startswith(gone): out.append(n)
     new = []
     for k in "LR":
-        a = f"arm_{k}"; new.append({"id": a, "parent": "body", "part": "metis/hull-arm" + ("-boom" if k == "R" else ""), **({"mirror": "x"} if k == "R" else {})})
+        a = f"arm_{k}"; new.append({"id": a, "parent": "body", "part": "concept/metis-arm" + ("-boom" if k == "R" else ""), **({"mirror": "x"} if k == "R" else {})})
         def add(i, part, pos, rot=None, parent=a): new.append({"id": f"{i}_{k}", "parent": parent, "part": part, "pos": pos, **({"rot": rot} if rot else {})})
-        add("shield", "concept/metis-shield", [E, 0, 0]); add("nacelle", "fusion/spindle-core", [E, 0, EZ]); add("nozzle", "fusion/nozzle-small", [E, 0, EZ])
-        add("tank_dorsal", "concept/metis-tank", [2.6, .9, TZ]); add("tank_ventral", "concept/metis-tank", [2.6, -.9, TZ], [0, 0, 180]); add("coilgun", "weapons/coil-lance", [5.26, -.42, -.15]); add("rcs_fore", "rcs/reaction-pod-four", list(TOOTH))
+        add("fittings", "concept/metis-fittings", [0, 0, 0]); add("shield", "concept/metis-shield", [E, 0, 0]); add("nacelle", "fusion/spindle-core", [E, 0, EZ]); add("nozzle", "fusion/nozzle-small", [E, 0, EZ])
+        add("tank_dorsal", "concept/metis-tank", [2.6, .9, TZ]); add("tank_ventral", "concept/metis-tank", [2.6, -.9, TZ], [0, 0, 180]); add("coilgun", "weapons/coil-lance", [5.26, -.42, -.15]); add("rcs_fore", "rcs/reaction-pod", list(TOOTH))
         add("radiator", "cooling/droplet-emitter", [5.3, 0, -.05])
         for i in ("struts", "collector"): n = copy.deepcopy(keep[f"radiator_{i}_{k}"]); new.append(n)
     for i, k in (("top", 1), ("bottom", -1)):

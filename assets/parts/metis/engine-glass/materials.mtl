@@ -1,0 +1,21 @@
+# Materials of metis/engine-glass. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl Armor
+Kd 0.0220 0.0278 0.0356
+Ks 0.5 0.5 0.5
+Ns 62.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.75
+Pm 0.3
+d 1
+illum 2
+
+newmtl TintedGlass
+Kd 0.0003 0.0006 0.0012
+Ks 0.5 0.5 0.5
+Ns 846.4
+Ke 0.0000 0.0000 0.0000
+Pr 0.08
+Pm 0.9
+d 1
+illum 2
