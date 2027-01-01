@@ -164,4 +164,4 @@ Kyle, 2026-12-31: "take A3 forward with slimmer arm roots", the radiators pulled
 - **Front thruster:** on the corner at (4.8, 0, 2.14), its back in the hull, so it has no aft jet.
 - **Colour comes later.** The forge nicks long painted seams across flat plates (see below), so the mockup is plain.
 
-**Forge bug, open:** a `paint` region's edge across a large flat face leaves needle triangles of the wrong colour and normal beside the seam. Neither a tighter `tolerance` nor a finer `detail` cures it (12 mm cleared the top of the hull, not the bottom); without the paint there are none. Fix before stage 4 needs colour.
+**Forge bug, fixed in stage 4:** a `paint` region's edge across a large flat face left needle triangles of the wrong colour beside the seam.

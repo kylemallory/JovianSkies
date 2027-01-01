@@ -15,8 +15,17 @@ part "rcs/reaction-pod" {
   attach "rcs.block"
   description "Five flush electrothermal thrusters in a sealed housing: up, down, outboard (+X), fore and aft."
   spec mass_kg=45 nozzles=5 thrust_N_each=80000 exhaust_velocity_m_s=5000
-  triangles 320
+  triangles 370
   use pod scale=0.76
+}
+part "rcs/reaction-pod-four" {      # for a corner where the aft face is buried in the hull
+  name "Reaction pod, four jets"
+  category rcs
+  attach "rcs.block"
+  description "Four electrothermal thrusters in a sealed housing: up, down, outboard (+X) and fore. The aft face is blank."
+  spec mass_kg=42 nozzles=4 thrust_N_each=80000 exhaust_velocity_m_s=5000
+  triangles 370
+  use pod scale=0.76 aft=0
 }
 part "rcs/reaction-pod-heavy" {
   name "Reaction pod, heavy"
@@ -24,12 +33,12 @@ part "rcs/reaction-pod-heavy" {
   attach "rcs.station"
   description "Five 100 kN flush thrusters in a sealed housing: up, down, outboard, fore and aft."
   spec mass_kg=60 nozzles=5 thrust_N_each=100000
-  triangles 320
+  triangles 370
   use pod mouth=66mm scale=0.76
 }
 
 component pod {
-  param mouth=58mm
+  param mouth=58mm aft=1
   let face=0.196m
   body RcsShell name=housing detail=8mm tolerance=1mm facet=1 {
     box size=(0.392m, 0.392m, 0.392m)
@@ -39,7 +48,7 @@ component pod {
       mirror x { mirror z { plane at=(0.146m, 0, 0.146m) dir=(-1, 0, -1) } }
     }
   }
-  use faces {      # a low eight-sided boss with the throat sunk in it: the housing's face is never cut
+  use faces aft=(aft) {      # a low eight-sided boss with the throat sunk in it: the housing's face is never cut
     turn RcsSeam name=boss sides=8 flat=1 half=1 open=1 { point (mouth * 1.60) (face); point (mouth * 1.18) (face + 26mm) }
     turn RcsRim name=rim sides=8 flat=1 half=1 open=1 { point (mouth * 1.18) (face + 26mm); point (mouth * 0.98) (face + 26mm) }
     turn RcsThroat name=throat sides=8 flat=1 half=1 open=1 { point (mouth * 0.98) (face + 26mm); point (mouth * 0.62) (face + 2mm) }
@@ -50,7 +59,9 @@ component pod {
 }
 # The five thruster faces, each with +Z out of the nozzle
 component faces {
+  param aft=1
   group dir=(1, 0, 0) { children }
   mirror y { group dir=(0, 1, 0) { children } }
-  mirror z { group dir=(0, 0, 1) { children } }
+  group dir=(0, 0, 1) { children }
+  if (aft) { group dir=(0, 0, -1) { children } }
 }

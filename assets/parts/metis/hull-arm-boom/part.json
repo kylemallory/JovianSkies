@@ -1,0 +1,22 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/hull-arm-boom",
+  "name": "Hull arm, with the boom's bay",
+  "category": "structure",
+  "attach": "structure.arm",
+  "description": "The new Metis's right arm: the same, with a bay and a mouth for the resupply boom in place of the life support.",
+  "specs": {"mass_kg": 950},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "core", "type": "fusion.core", "pos": [4, 0, -2.25]},
+    {"id": "nozzle", "type": "fusion.mount", "pos": [4, 0, -2.25]},
+    {"id": "shield", "type": "structure.shield", "pos": [4, 0, 0]},
+    {"id": "tank_dorsal", "type": "tank.water", "pos": [2.6, 0.9, -0.55]},
+    {"id": "tank_ventral", "type": "tank.water", "pos": [2.6, -0.9, -0.55], "rot": [0, 0, 180]},
+    {"id": "coilgun", "type": "weapon.coilgun", "pos": [5.26, -0.42, -0.15]},
+    {"id": "radiator", "type": "radiator.droplet", "pos": [5.3, 0, -0.05]},
+    {"id": "rcs", "type": "rcs.block", "pos": [4.8, 0, 2.14]}
+  ]
+}

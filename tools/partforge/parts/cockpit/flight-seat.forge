@@ -11,7 +11,7 @@ material SeatPiping  color="#a8481c" metal=0 rough=0.7
 material SeatBottle  color="#c9ccd0" metal=0.2 rough=0.5
 material SeatHandle  color="#c79a1e" metal=0.1 rough=0.5
 
-component seat-part { category cockpit; attach "cockpit.interior"; spec mass_kg=0; triangles 2000 }
+component seat-part { category cockpit; attach "cockpit.interior"; spec mass_kg=0; triangles 2200 }
 
 part "cockpit/flight-seat" {
   density 0.5

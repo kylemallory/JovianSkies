@@ -33,7 +33,7 @@ part "fusion/nozzle-small" {
   name "Plasma nozzle, small"; category drive; attach "fusion.mount"
   description "Sprays water into the plasma of any fusion core and shapes the exhaust with magnets. Nothing solid touches it. Feeds from one to three cores."
   spec mass_kg=650 nozzle=true
-  triangles 1000; solid 1
+  triangles 1150; solid 1
   use fusion-port iris=0
   use fband s=12 r0=0.55m z0=-0.24m r1=0.52m z1=-0.12m metal=BoomDark
   # The water ring, just ahead of the throat

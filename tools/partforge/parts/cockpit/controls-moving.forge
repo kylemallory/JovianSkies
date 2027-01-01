@@ -5,7 +5,7 @@ import "../lib/pilot.forge"
 import "side-stick.forge"
 import "throttle.forge"
 
-component moving { category cockpit; attach "cockpit.control"; triangles 900 }
+component moving { category cockpit; attach "cockpit.control"; triangles 1080 }
 
 part "cockpit/stick-grip" {             # origin: the gimbal's centre, 20 mm above the base. X pitch, Z roll, Y twist
   density 0.7
