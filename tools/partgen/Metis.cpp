@@ -356,8 +356,14 @@ void buildMetis(Out& out) {
         p.add("Dark", gen::cylinderZ(0.42f, 0.42f, 0.1f, 24, true), T(0, 0, -R - 0.02f));
         // Egress hatch on the panel behind the seat's left shoulder: a ring and a handle, seen from inside
         {
-            const QVector3D hc = QVector3D(0.55f, 0.25f, -0.8f).normalized() * (R - 0.1f);
-            QMatrix4x4 hm = orientZ(hc, hc);
+            // flat on that panel's inner skin: set by a rough bearing, its rim used to cut through to the outside
+            const QVector3D want = QVector3D(0.55f, 0.25f, -0.8f).normalized();
+            size_t hf = 0;
+            for (size_t f = 1; f < P.faces.size(); ++f) if (QVector3D::dotProduct(P.centers[f], want) > QVector3D::dotProduct(P.centers[hf], want)) hf = f;
+            QVector3D mid;
+            for (int k : P.faces[hf]) mid += P.verts[size_t(k)];
+            mid = mid / float(P.faces[hf].size());
+            QMatrix4x4 hm = orientZ(mid * (R - 0.1f), mid);
             p.add("Pipe", gen::torus(0.26f, 0.022f, 6, 24), hm, Vis::Interior);
             p.add("Gold", box(0.16f, 0.025f, 0.03f), hm * T(0, -0.18f, -0.03f), Vis::Interior);   // painted handle
         }
@@ -481,7 +487,7 @@ void buildMetis(Out& out) {
             const float az = k * 6.5f, e = -37.f;
             const QVector3D dir(std::sin(az * d) * std::cos(e * d), std::sin(e * d), std::cos(az * d) * std::cos(e * d));
             QMatrix4x4 m = T(dir * 0.98f); m.rotate(az, 0, 1, 0); m.rotate(-e, 1, 0, 0);
-            p.add("Armor", box(0.12f, 0.06f, 0.16f), m);
+            p.add("Armor", box(0.12f, 0.06f, 0.144f), m * T(0, 0, -0.008f));   // its far edge stops inside the pod's glass
             QMatrix4x4 top = m; top.translate(0, 0.032f, -0.045f);
             p.add("Ring", box(0.12f, 0.006f, 0.07f), top);    // a light top face, catching the light
             QMatrix4x4 lip = m; lip.translate(0, 0.033f, -0.082f);
@@ -502,7 +508,7 @@ void buildMetis(Out& out) {
             QMatrix4x4 lip = m; lip.translate(0, 0.24f, -0.03f);
             p.add("Ring", box(0.175f, 0.006f, 0.006f), lip);   // a thin metal rim (cyan is the gunsight pane's)
         }
-        for (float sx : {-1.f, 1.f}) p.add("Armor", box(0.02f, 0.5f, 0.1f), T(sx * 0.19f, -0.78f, 0.42f) * rotX(60));   // the footwell's cheeks
+        for (float sx : {-1.f, 1.f}) p.add("Armor", box(0.02f, 0.5f, 0.1f), T(sx * 0.19f, -0.773f, 0.412f) * rotX(60));   // the footwell's cheeks
         // What the side screens' posts stand on: a rail from each end of the coaming, with a leg down to the console
         for (float sx : {-1.f, 1.f}) {
             auto bar = [&](QVector3D a, QVector3D b) { p.add("Armor", box(0.05f, 0.03f, (b - a).length() + 0.03f), orientZ((a + b) / 2, b - a)); };
@@ -564,7 +570,7 @@ void buildMetis(Out& out) {
             cage.add("Tungsten", gen::torus(0.24f, 0.015f, 6, 40), T(0, 0, zr + 0.02f));   // the race, a step in
             for (const QVector3D& v : P.verts) {
                 if (v.normalized().z() > -0.62f) continue;   // the nodes round the bearing
-                const QVector3D q = v.normalized() * (R - 0.06f);
+                const QVector3D q = v.normalized() * (R - 0.085f);   // inside the panels' faces: nearer, the foot plates' corners showed outside
                 const QVector3D on = QVector3D(q.x(), q.y(), 0).normalized() * 0.3f + QVector3D(0, 0, zr);
                 cage.add("Frame", box(0.06f, 0.06f, (q - on).length()), orientZ((q + on) / 2, q - on));
                 cage.add("Tungsten", box(0.1f, 0.1f, 0.015f), orientZ(q - (q - on).normalized() * 0.01f, q - on));   // foot plate at the node
@@ -600,7 +606,7 @@ void buildMetis(Out& out) {
                 line(QVector3D(o, 0.05f, zr + 0.12f), port + QVector3D(o, 0, 0), QVector3D(0, 0, 0.22f), 0.015f);   // bowed in, clear of the strut
             line(QVector3D(0, -0.06f, zr + 0.12f), QVector3D(0.17f, -0.2f, -0.49f), QVector3D(0, 0, 0.06f), 0.012f);   // to the seat back
             for (float sx : {-1.f, 1.f}) {   // the overhead console hangs from the cage's members by a strut at each end
-                const QVector3D a(sx * 0.27f, 0.51f, 0.74f), b(sx * 0.33f, 0.62f, 0.88f);
+                const QVector3D a(sx * 0.27f, 0.51f, 0.74f), b(sx * 0.326f, 0.611f, 0.868f);
                 cage.add("Frame", box(0.022f, 0.022f, (b - a).length()), orientZ((a + b) / 2, b - a));
             }
         }
