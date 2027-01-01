@@ -7,14 +7,14 @@ component drum-half {   # the cooled wall, forward of the middle
   use fband s=12 r0=1.16m z0=70mm r1=1.22m z1=70mm metal=BoomDark
   use fband s=12 r0=1.22m z0=70mm r1=1.22m z1=0.30m
   use fband s=12 r0=1.22m z0=0.30m r1=1.10m z1=0.42m
-  use fband s=12 r0=1.10m z0=0.42m r1=0.66m z1=0.42m metal=Hull
+  use fband s=12 r0=1.10m z0=0.42m r1=0.66m z1=0.42m metal=FusionShell
   use fband s=12 r0=0.70m z0=0.42m r1=0.56m z1=0.50m metal=FusionCoil      # the start coil
   use fband s=12 r0=1.105m z0=0.40m r1=1.09m z1=0.465m metal=FusionCoolant  # the coolant ring, straight from magnet to magnet
   use fband s=12 r0=1.09m z0=0.465m r1=1.035m z1=0.465m metal=FusionCoolant
   use fband s=12 r0=1.035m z0=0.465m r1=1.02m z1=0.41m metal=FusionCoolant
 }
 component bent-loft {   # one piece from the port, over the rim, to the other port. in: how far inside the magnet's own line it runs
-  param in=0 tall=60mm wide=85mm from=0.70m n=4 pow=20 turned=0 metal=HullLight
+  param in=0 tall=60mm wide=85mm from=0.70m n=4 pow=20 turned=0 metal=FusionPanel
   loft (metal) name=magnet sides=(n) power=(pow) steps=1 flat=1 up=(0, 1, 0) {
     key at=(from, 0, -0.465m + in) size=(tall, wide) twist=(turned)
     key at=(1.09m - in * 0.4, 0, -0.465m + in) size=(tall * 1.08, wide) twist=(turned)
@@ -47,8 +47,8 @@ part "fusion/drum-core" {
       block FusionFuel name=grip size=(50mm, 0.16m, 40mm) at=(0.40m, -20mm, 0.32m)
     }
     repeat 2 as=i { group rot=(0, 0, -105 + i * 30) {
-      block Hull name=leg size=(0.22m, 0.14m, 0.30m) at=(1.36m, 0, 0)
-      block HullLight name=foot size=(60mm, 0.24m, 0.50m) at=(1.46m, 0, 0)
+      block FusionShell name=leg size=(0.22m, 0.14m, 0.30m) at=(1.36m, 0, 0)
+      block FusionPanel name=foot size=(60mm, 0.24m, 0.50m) at=(1.46m, 0, 0)
     } }
   }
   socket front type="fusion.plasma" at=(0, 0, 1.10m)

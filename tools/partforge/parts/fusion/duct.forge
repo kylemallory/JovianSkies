@@ -19,14 +19,14 @@ part "fusion/duct" {
     use fusion-port at=(0, 0, 1.25m)
     use fusion-port at=(0, 0, -1.25m) rot=(0, 180, 0) jaws=0
     mirror z { use fband s=12 r0=0.40m z0=1.12m r1=0.56m z1=1.12m metal=BoomDark }
-    use fband s=8 r0=0.44m z0=-1.13m r1=0.44m z1=1.13m metal=Hull      # the cooled lining
+    use fband s=8 r0=0.44m z0=-1.13m r1=0.44m z1=1.13m metal=FusionShell      # the cooled lining
     repeat 5 as=i { use guide-coil at=(0, 0, (i - 2) * 0.42m) }
     group rot=(0, 0, 45) { use fpipe a=(0.515m, 0, -1.14m) b=(0.515m, 0, 1.14m) }
     group rot=(0, 0, 135) { use fpipe a=(0.515m, 0, -1.14m) b=(0.515m, 0, 1.14m) }
     use cable-tray rot=(0, 0, 225)
     use cable-tray rot=(0, 0, 315) metal=FusionData
     group at=(0, 0.47m, 0.21m) {      # keeps the coils cold
-      block HullLight name=cold size=(0.26m, 0.16m, 0.30m)
+      block FusionPanel name=cold size=(0.26m, 0.16m, 0.30m)
       block FusionCold name=label size=(0.27m, 0.17m, 40mm)
     }
   }
