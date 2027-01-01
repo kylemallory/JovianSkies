@@ -100,6 +100,8 @@ Material parseMaterial(const QJsonObject& m, const QDir& baseDir, Ctx& c) {
     if (!ok) c.err(where + ": \"color\" must be \"#rrggbb\"");
     mat.metal = float(c.number(m, "metal", 0, where));
     mat.rough = float(c.number(m, "rough", 1, where));
+    mat.opacity = float(c.number(m, "opacity", 1, where));
+    if (!(mat.opacity > 0 && mat.opacity <= 1)) { c.err(where + ": \"opacity\" must be above 0, and at most 1"); mat.opacity = 1; }
     if (m.contains("emissive")) {
         mat.emissive = srgbHex(m.value("emissive").toString(), &ok) * float(c.number(m, "emissiveScale", 1, where));
         if (!ok) c.err(where + ": \"emissive\" must be \"#rrggbb\"");

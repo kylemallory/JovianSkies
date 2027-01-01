@@ -63,6 +63,7 @@ QStringList exportPart(const Built& b, const Materials& palette, const Materials
     auto figure = [](const Value& v) {
         if (v.t == Value::Str) return str(v.s);
         if (v.t == Value::Num) return num(v.n[0]);
+        if (v.t == Value::Bool) return QByteArray(v.n[0] != 0 ? "true" : "false");
         QByteArray a = "[";
         for (size_t i = 0; i < v.n.size(); ++i) a += (i ? ", " : "") + num(v.n[i]);
         return a + "]";

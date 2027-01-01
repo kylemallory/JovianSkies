@@ -8,6 +8,7 @@ import "../lib/pilot.forge"
 component arm-part { category cockpit; attach "cockpit.interior" }
 
 part "cockpit/glove" {
+  density 0.7
   name "Glove"
   description "Right hand round the side-stick, with a flared gauntlet that the sleeve moves inside. Mirror it for the left."
   use arm-part; spec mass_kg=0
@@ -15,6 +16,7 @@ part "cockpit/glove" {
   group at=(0, -20mm, 0) { use stick-hand cuff=1 fine=1.2mm }
 }
 part "cockpit/sleeve" {
+  density 0.7
   name "Sleeve"
   description "Right arm from the shoulder to the wrist, resting on the armrest. Mirror it for the left."
   use arm-part; spec mass_kg=0
@@ -27,6 +29,7 @@ part "cockpit/sleeve" {
   }
 }
 part "cockpit/throttle-arm" {
+  density 0.7
   name "Throttle hand and forearm"
   description "Left hand over the throttle and the forearm behind it. Slides with the lever; its elbow runs inside the upper arm's."
   use arm-part; spec mass_kg=0
@@ -40,6 +43,7 @@ part "cockpit/throttle-arm" {
   }
 }
 part "cockpit/upper-arm" {
+  density 0.7
   name "Upper arm"
   description "Left arm from the shoulder to the elbow, for the throttle hand. The elbow is long enough to hide the forearm's travel."
   use arm-part; spec mass_kg=0

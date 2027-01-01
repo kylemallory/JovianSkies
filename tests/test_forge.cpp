@@ -67,6 +67,8 @@ static void testLanguage() {
     // A spec can be text (in quotes) or a vector; a bare word that isn't a variable is a mistake
     const PartModel q = model("part \"t/p\" { spec port=\"fuel-supply\" pivot=(0, 1cm, 2) }");
     CHECK(q.specs[0].second.s == "fuel-supply"); CHECK(q.specs[1].second.t == Value::Vec && near(q.specs[1].second.n[1], 0.01, 1e-9));
+    const PartModel b = model("part \"t/p\" { spec nozzle=true port=false }");   // the game reads a flag only as JSON true or false
+    CHECK(b.specs[0].second.t == Value::Bool && b.specs[0].second.n[0] == 1); CHECK(b.specs[1].second.t == Value::Bool && b.specs[1].second.n[0] == 0);
     CHECK(errorOf("part \"t/p\" {\n spec mass_kg=heavy }").contains("t.forge:2"));
     // Mistakes are errors that name the line
     CHECK(errorOf("part \"t/p\" {\n body Hull {\n  sphere r=1 colour=2\n } }").contains("t.forge:3: sphere has no \"colour=\""));
@@ -221,6 +223,23 @@ static void testScreen() {
     }
 }
 
+static void testPaintOnPlate() {   // a seam slanting across a flat plate: no folded faces, and every face on its own side of the line
+    const Built b = body("box size=(0.8, 0.04, 0.6); paint Gold { box size=(0.15, 1, 2) rot=(0, 18, 0) }");
+    const double c = std::cos(18 * sj::kDeg), s = std::sin(18 * sj::kDeg);
+    int wrong = 0, folded = 0, gold = 0;
+    for (const auto& [name, m] : b.geo[0])
+        for (size_t i = 0; i + 23 < m.data.size(); i += 24) {
+            const float* d = m.data.data() + i;
+            const Vec3 p0{d[0], d[1], d[2]}, p1{d[8], d[9], d[10]}, p2{d[16], d[17], d[18]}, mid = (p0 + p1 + p2) / 3, n = cross(p1 - p0, p2 - p0);
+            const double off = std::fabs(c * mid.x - s * mid.z) - 0.075;   // from the painted band's edge
+            const bool isGold = name == "Gold";
+            gold += isGold;
+            if (std::fabs(off) > 0.005 && isGold != (off < 0)) ++wrong;
+            if (dot(n, Vec3{d[3], d[4], d[5]}) < 0.5 * norm(n)) ++folded;
+        }
+    CHECK(gold > 0); CHECK(wrong == 0); CHECK(folded == 0);
+}
+
 static void testJoints() {
     const QByteArray arm = "joint a axis=(0, 0, 1) min=-170 max=170 rest=20 { joint b at=(1, 0, 0) axis=(0, 0, 1) min=-170 max=170 rest=30 { anchor tip at=(1, 0, 0) } }";
     BuildInputs in; in.pose["a"] = {90, 0, 0}; in.pose["b"] = {-90, 0, 0};
@@ -291,7 +310,7 @@ int main(int argc, char** argv) {
     QTemporaryDir d; dir = &d;
     const QString only = argc > 1 ? argv[1] : "";
     try {
-        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testHalves(); testHidden(); testFlatLoft(); testDensity(); testFacets(); testScreen(); testJoints(); testExport(); }
+        if (only != "parts") { testLanguage(); testBodies(); testSkins(); testHalves(); testHidden(); testFlatLoft(); testDensity(); testFacets(); testScreen(); testPaintOnPlate(); testJoints(); testExport(); }
         if (only != "units") testParts();
     } catch (const std::exception& e) { std::printf("FAIL: %s\n", e.what()); ++failures; }
     std::printf(failures ? "%d failure(s)\n" : "forge tests OK\n", failures);

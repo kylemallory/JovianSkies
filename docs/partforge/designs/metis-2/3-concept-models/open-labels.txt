@@ -1,0 +1,13 @@
+600 240  600 110  Water tank, lifts off upwards
+455 230  300 60  Sight ring, joins the arms
+505 545  420 650  Life support, slides into the bay
+258 350  150 480  Boom, stowed in the right arm
+655 480  800 690  Hull
+668 600  600 740  Front thruster
+765 385  800 190  Shield cradle: backbone too
+745 285  690 25  Thrust ring
+815 440  770 560  Edge rail
+960 470  960 655  Engine core
+1020 270  1010 160  Nozzle
+1130 540  1110 710  Radiator
+1175 480  1185 370  Coilgun

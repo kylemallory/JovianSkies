@@ -42,7 +42,7 @@ A `-` joins words outside parentheses (`side-stick`) and is minus inside them. S
 
 - Only the parts of the file you name are built. Parts in imported files can still be used as components.
 - Names must be unique across a file and all it imports. A material can't share a name with one in the game's palette.
-- Palette materials need no definition: `Hull HullLight Armor Dark Gold Foil Copper Tungsten Pipe Glass Ring Radiator Accent Cyan Lens Wall Frame Screen`.
+- Palette materials need no definition: `Hull HullLight Armor Dark Gold Foil Copper Tungsten Pipe Glass TintedGlass Ring Radiator Accent Cyan Lens Wall Frame Screen`.
 
 ## About the part
 
@@ -54,7 +54,7 @@ Inside a `part`, in any order:
 | `category cockpit` | one of the game's groups: `weapon`, `cockpit`, `structure`, `drive`, ... |
 | `attach "cockpit.control"` | the socket type it fits |
 | `description "..."` | |
-| `spec mass_kg=90 rate_hz=8` | the figures the flight model reads (`ship-parts.md` lists them). Use `mass_kg=0` for parts that are only looks. A figure can also be a vector, or text in quotes: `port="fuel"` |
+| `spec mass_kg=90 rate_hz=8` | the figures the flight model reads (`ship-parts.md` lists them). Use `mass_kg=0` for parts that are only looks. A figure can also be a vector, `true` or `false` (`nozzle=true`), or text in quotes: `port="fuel"` |
 | `triangles 1700`, `density 1`, `facet 0`, `solid 1` | see [Tuning](tuning.md) |
 | `slider "r" min=6mm max=20mm step=1mm` | a param to offer in the preview window. The name goes in quotes |
 

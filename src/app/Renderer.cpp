@@ -544,7 +544,7 @@ void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, c
             if (p.vis == asset::Vis::Pilot && (cockpit || !pilot)) continue;
             if (shadowPass) {   // everything casts shadows except glass (sunlight comes in through it) and screens
                 const asset::Material& sm = mats[size_t(p.mat)];
-                if (sm.display >= 0 || sm.name == "Glass") continue;
+                if (sm.display >= 0 || sm.glass()) continue;
                 p.mesh->draw(this);
                 continue;
             }
@@ -552,7 +552,7 @@ void Renderer::drawShip(const asset::ShipModel& model, const QMatrix4x4& root, c
             if (p.vis == asset::Vis::Exterior && cockpit) continue;
             const int mi = remap && size_t(p.mat) < remap->size() ? (*remap)[size_t(p.mat)] : p.mat;
             const asset::Material& m = mats[size_t(mi)];
-            if (m.name == QLatin1String("Glass")) {   // drawn last, blended
+            if (m.glass()) {   // drawn last, blended
                 glass_.push_back({M, p.mesh.get(), mi, g.lib, dist});
                 continue;
             }
@@ -1332,7 +1332,6 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         std::sort(glass_.begin(), glass_.end(), [](const GlassDraw& a, const GlassDraw& b) { return a.dist > b.dist; });
         meshProg_.bind();
         meshProg_.setUniformValue("uUseTex", 0);
-        meshProg_.setUniformValue("uGlass", 0.35f);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
@@ -1340,6 +1339,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             const asset::Material& m = gd.lib->materials()[size_t(gd.mat)];
             meshProg_.setUniformValue("uModel", gd.model);
             meshProg_.setUniformValue("uNormalMat", gd.model.normalMatrix());
+            meshProg_.setUniformValue("uGlass", m.opacity);
             meshProg_.setUniformValue("uColor", m.color);
             meshProg_.setUniformValue("uMetal", m.metal);
             meshProg_.setUniformValue("uRough", m.rough);

@@ -116,7 +116,7 @@ int dropHidden(Built& b, bool quick) {
         const float* d = &m.data[i];
         Tri t; t.a = {d[0], d[1], d[2]}; t.e1 = Vec3{d[8], d[9], d[10]} - t.a; t.e2 = Vec3{d[16], d[17], d[18]} - t.a; t.n = normalized(cross(t.e1, t.e2));
         each[v].push_back(t);
-        if (name != "Glass") walls[v].push_back(t);
+        if (name != "Glass" && name != "TintedGlass") walls[v].push_back(t);
     }
     const Directions few = directions(1, 96), many = directions(8, 160);
     const double size = std::max({b.hi.x() - b.lo.x(), b.hi.y() - b.lo.y(), b.hi.z() - b.lo.z()});

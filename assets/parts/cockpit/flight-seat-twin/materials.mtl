@@ -1,5 +1,15 @@
 # Materials of cockpit/flight-seat-twin. Names in assets/palette.json use the palette in the game; the others are this part's own.
 
+newmtl SeatBottle
+Kd 0.5924 0.6121 0.6388
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.5
+Pm 0.2
+d 1
+illum 2
+
 newmtl SeatFrame
 Kd 0.1087 0.1275 0.1542
 Ks 0.5 0.5 0.5

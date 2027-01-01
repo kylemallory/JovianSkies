@@ -1,0 +1,91 @@
+# Materials of cockpit/pilot-pod. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl BootLeather
+Kd 0.0097 0.0104 0.0119
+Ks 0.5 0.5 0.5
+Ns 160.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.6
+Pm 0.05
+d 1
+illum 2
+
+newmtl GloveLeather
+Kd 0.0189 0.0210 0.0242
+Ks 0.5 0.5 0.5
+Ns 62.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.75
+Pm 0
+d 1
+illum 2
+
+newmtl HelmetShell
+Kd 0.2632 0.2801 0.2758
+Ks 0.5 0.5 0.5
+Ns 422.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.35
+Pm 0.05
+d 1
+illum 2
+
+newmtl HelmetTrim
+Kd 0.0135 0.0161 0.0199
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.5
+Pm 0.3
+d 1
+illum 2
+
+newmtl HelmetVisor
+Kd 0.2590 0.1139 0.0078
+Ks 0.5 0.5 0.5
+Ns 739.6
+Ke 0.0000 0.0000 0.0000
+Pr 0.14
+Pm 0.95
+d 1
+illum 2
+
+newmtl SuitAccent
+Kd 0.3297 0.0385 0.0023
+Ks 0.5 0.5 0.5
+Ns 40.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.8
+Pm 0
+d 1
+illum 2
+
+newmtl SuitCloth
+Kd 0.0658 0.0697 0.0478
+Ks 0.5 0.5 0.5
+Ns 10.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.9
+Pm 0
+d 1
+illum 2
+
+newmtl SuitPanel
+Kd 0.0290 0.0342 0.0399
+Ks 0.5 0.5 0.5
+Ns 10.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.9
+Pm 0
+d 1
+illum 2
+
+newmtl SuitStrap
+Kd 0.0135 0.0170 0.0210
+Ks 0.5 0.5 0.5
+Ns 40.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.8
+Pm 0
+d 1
+illum 2

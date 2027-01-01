@@ -32,23 +32,23 @@ component power-box {   # stands on z = 0 and looks along +Z
 part "fusion/nozzle-small" {
   name "Plasma nozzle, small"; category drive; attach "fusion.mount"
   description "Sprays water into the plasma of any fusion core and shapes the exhaust with magnets. Nothing solid touches it. Feeds from one to three cores."
-  spec mass_kg=650 nozzle=1
-  triangles 1200; solid 1
+  spec mass_kg=650 nozzle=true
+  triangles 1150; solid 1
   use fusion-port iris=0
   use fband s=12 r0=0.55m z0=-0.24m r1=0.52m z1=-0.12m metal=BoomDark
   # The water ring, just ahead of the throat
-  use fband s=16 r0=0.72m z0=-0.24m r1=0.52m z1=-0.22m
-  use fband s=16 r0=0.80m z0=-0.39m r1=0.72m z1=-0.24m metal=FusionWater
+  use fband s=14 r0=0.72m z0=-0.24m r1=0.52m z1=-0.22m
+  use fband s=14 r0=0.80m z0=-0.39m r1=0.72m z1=-0.24m metal=FusionWater
   # The throat: the strongest magnet, its winding between two lips
-  use fband s=16 r0=0.85m z0=-0.52m r1=0.80m z1=-0.39m
-  use fband s=16 r0=0.82m z0=-0.67m r1=0.82m z1=-0.52m metal=FusionCoil
-  use fband s=16 r0=0.85m z0=-0.78m r1=0.85m z1=-0.67m
-  use fband s=16 r0=0.45m z0=-0.78m r1=0.85m z1=-0.78m metal=BoomDark
-  use fband s=16 r0=0.45m z0=-0.60m r1=0.45m z1=-0.78m metal=FusionCoil
-  use fband s=16 r0=0 z0=-0.60m r1=0.45m z1=-0.62m metal=FusionPlasma
-  use nozzle-ring r=0.76m z=-1.12m wide=0.12m long=0.13m s=16 face=BoomDark
-  use nozzle-ring r=0.98m z=-1.47m wide=0.11m long=0.11m s=16 face=BoomDark
-  use nozzle-ring r=1.20m z=-1.80m wide=70mm long=90mm s=16
+  use fband s=14 r0=0.85m z0=-0.52m r1=0.80m z1=-0.39m
+  use fband s=14 r0=0.82m z0=-0.67m r1=0.82m z1=-0.52m metal=FusionCoil
+  use fband s=14 r0=0.85m z0=-0.78m r1=0.85m z1=-0.67m
+  use fband s=14 r0=0.45m z0=-0.78m r1=0.85m z1=-0.78m metal=BoomDark
+  use fband s=14 r0=0.45m z0=-0.60m r1=0.45m z1=-0.78m metal=FusionCoil
+  use fband s=14 r0=0 z0=-0.60m r1=0.45m z1=-0.62m metal=FusionPlasma
+  use nozzle-ring r=0.76m z=-1.12m wide=0.12m long=0.13m s=14 face=BoomDark
+  use nozzle-ring r=0.98m z=-1.47m wide=0.11m long=0.11m s=14 face=BoomDark
+  use nozzle-ring r=1.20m z=-1.80m wide=70mm long=90mm s=14
   # The push runs down four heavy struts, thin at the mouth and thick at the throat, straight into the feet on the ship's frame
   repeat 4 as=i { group rot=(0, 0, 45 + i * 90) {
     loft HullLight name=strut sides=4 power=20 steps=1 flat=1 up=(1, 0, 0) { key at=(0.90m, 0, -0.38m) size=(0.15m, 80mm); key at=(0.875m, 0, -1.05m) size=(0.10m, 60mm); key at=(1.245m, 0, -1.80m) size=(50mm, 32mm) }
@@ -74,7 +74,7 @@ part "fusion/nozzle-small" {
 part "fusion/nozzle-big" {
   name "Plasma nozzle, big"; category drive; attach "fusion.mount"
   description "The large exhaust, for three cores or more: four rings, eight struts and a heavier throat. Takes the same plasma port as every block."
-  spec mass_kg=2400 nozzle=1
+  spec mass_kg=2400 nozzle=true
   triangles 1500; solid 1
   use fusion-port iris=0
   use fband s=12 r0=0.55m z0=-0.26m r1=0.52m z1=-0.12m metal=BoomDark

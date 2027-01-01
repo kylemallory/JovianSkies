@@ -12,11 +12,11 @@ part "weapons/plasma-claw" {
   param grip=1                       # how far the claws hook in over the muzzle
   slider "grip" min=0 max=1.5
   facet 1
-  triangles 1700
+  triangles 850
   socket muzzle type="muzzle" at=(0, 0, 1.55m)
 
   # ---- Breech: one armoured wedge, with the coil driver under a raised spine ----
-  body GunArmor name=breech detail=5mm tolerance=1mm {
+  body GunArmor name=breech detail=5mm tolerance=2.5mm {
     sweep up=(0, 1, 0) power=3.2 {
       key at=(0, 25mm, 0.04m) size=(80mm, 55mm, 50mm)
       key at=(0, 25mm, 0.16m) size=(122mm, 88mm, 75mm)
@@ -31,7 +31,7 @@ part "weapons/plasma-claw" {
     paint GunDark { mirror x { box size=(56mm, 84mm, 0.176m) at=(126mm, 15mm, 0.27m) } }
     paint GunMark { box size=(0.3m, 0.1m, 16mm) at=(0, 0.13m, 0.36m) }
   }
-  mirror x { repeat 5 as=i { block GunEdge name=vane size=(24mm, 70mm, 9mm) at=(108mm, 15mm, 0.206m + i * 32mm) rot=(0, 24, 0) } }
+  mirror x { repeat 3 as=i { block GunEdge name=vane size=(24mm, 70mm, 12mm) at=(108mm, 15mm, 0.218m + i * 52mm) rot=(0, 24, 0) } }
 
   # ---- Channel: the plasma's light, brighter toward the muzzle ----
   turn PlasmaCore name=channel sides=8 open=1 fixed=1 { point 30mm 0.54m; point 26mm 1.30m }
@@ -40,7 +40,7 @@ part "weapons/plasma-claw" {
   # ---- Rails, a third of a turn apart: one below, two above the sides ----
   repeat 3 as=i {
     group rot=(0, 0, -90 + i * 120) {
-      loft GunDark name=rail sides=8 corner=7mm steps=1 up=(0, 1, 0) crease=20 fixed=1 {
+      loft GunDark name=rail sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) fixed=1 {
         key at=(52mm, 0, 0.52m) size=(20mm, 36mm)
         key at=(50mm, 0, 1.18m) size=(16mm, 29mm)
         key at=(74mm, 0, 1.31m) size=(20mm, 30mm)
@@ -61,11 +61,11 @@ part "weapons/plasma-claw" {
   # so blue means plasma and the copper is the coilgun's alone ----
   repeat 5 as=i {
     let z=(0.66m + 0.158m * i - 0.0135m * i * i)
-    turn GunSteel name=coil sides=9 flat=1 fixed=1 open=1 { point 70mm (z - 17mm); point 91mm (z - 13mm); point 91mm (z + 13mm); point 70mm (z + 17mm) }
-    turn PlasmaCore name=coil-glow sides=9 flat=1 fixed=1 open=1 { point 90mm (z - 4mm); point 92.5mm (z - 3mm); point 92.5mm (z + 3mm); point 90mm (z + 4mm) }
+    turn GunSteel name=coil sides=8 flat=1 fixed=1 open=1 { point 70mm (z - 17mm); point 91mm (z - 12mm); point 91mm (z + 12mm); point 70mm (z + 17mm) }
+    turn PlasmaCore name=coil-glow sides=8 flat=1 fixed=1 open=1 { point 92.5mm (z - 4mm); point 92.5mm (z + 4mm) }
   }
   # the collar where the rails enter the breech
-  turn GunEdge name=collar sides=12 open=1 fixed=1 { point 84mm 0.53m; point 94mm 0.545m; point 94mm 0.575m; point 78mm 0.59m; point 40mm 0.59m }
+  turn GunEdge name=collar sides=8 flat=1 open=1 fixed=1 { point 84mm 0.53m; point 94mm 0.56m; point 40mm 0.59m }
 
   # ---- Radiator blades swept back from the breech: eight shots a second is a lot of heat ----
   mirror x {
@@ -79,7 +79,7 @@ part "weapons/plasma-claw" {
 
   # ---- Two power leads back into the mount ----
   mirror x {
-    loft GunDark name=lead sides=6 steps=2 fixed=1 {
+    loft GunDark name=lead sides=4 steps=1 fixed=1 {
       key at=(34mm, 55mm, 0.10m) size=15mm
       key at=(34mm, 60mm, -0.04m) size=15mm
       key at=(20mm, 50mm, -0.27m) size=15mm

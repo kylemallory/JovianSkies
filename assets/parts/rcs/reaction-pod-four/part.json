@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "rcs/reaction-pod-four",
+  "name": "Reaction pod, four jets",
+  "category": "rcs",
+  "attach": "rcs.block",
+  "description": "Four electrothermal thrusters in a sealed housing: up, down, outboard (+X) and fore. The aft face is blank.",
+  "specs": {"mass_kg": 42, "nozzles": 4, "thrust_N_each": 80000, "exhaust_velocity_m_s": 5000},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

@@ -1,0 +1,25 @@
+# The new Metis, conceptual mockup. Written by make.py from the sketch's curves: change them there.
+part "concept/metis-shield" {   # the radiation shield: dark leaded glass round the engine, from the thrust ring to its front rings. It rises out of the hull above and below
+  name "Metis 2 engine cover"; category structure
+  turn TintedGlass name=glass sides=24 open=1 { point 0.927 -2.28; point 0.927 -0.40; point 0.825 0.66; point 0.74 0.70 }      # comes out of the dark band between the engine's front rings and widens toward the aft; nothing ahead of it
+  turn Armor name=hoop sides=24 open=1 at=(0, 0, -2.28) { point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07 }
+}
+part "concept/metis-tank" {   # 1,850 kg of water: 1.0 m across, 2.7 m long
+  name "Metis 2 water tank"; category structure
+  turn Foil sides=16 open=1 smooth=0 { point 0 -1.345; point 0.33 -1.22; point 0.5 -0.845; point 0.5 0.845; point 0.33 1.22; point 0 1.345 }
+  repeat 2 as=i { turn Armor sides=16 open=1 at=(0, 0, i * 1.24 - 0.62) { point 0.508 -0.06; point 0.508 0.06 } }
+  turn Dark sides=8 open=1 at=(0, 0, -1.43) { point 0 0; point 0.12 0; point 0.13 0.12 }      # the water outlet, and its pipe down into the hull
+  loft Copper sides=6 steps=1 up=(1, 0, 0) open=both { key at=(0, 0, -1.40) size=0.055; key at=(0, -0.03, -1.52) size=0.055; key at=(0, -0.15, -1.58) size=0.055; key at=(0, -0.55, -1.58) size=0.055 }
+}
+part "concept/metis-rcs-mount" {   # holds a rear thruster off the back of an avionics bay
+  name "Metis 2 rear thruster mount"; category structure
+  loft Armor sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) { key at=(0, 0, 0.02) size=(0.34, 0.195); key at=(0, 0, -0.04) size=(0.34, 0.195); key at=(0, 0, -0.28) size=(0.165, 0.15) }
+  block Dark size=(0.27, 0.25, 0.03) at=(0, 0, -0.29)      # the thruster's seat
+}
+part "concept/metis-life-support" {
+  name "Metis 2 life support"; category structure
+  block HullLight size=(0.5, 0.5, 1.8) at=(0, 0, -0.95) chamfer=20mm
+  block Dark size=(0.4, 0.4, 0.05) at=(0, 0, -0.04)
+  repeat 5 as=i { block Frame size=(0.34, 0.025, 0.05) at=(0, i * 0.07 - 0.14, -0.02) }
+  block Accent size=(0.4, 0.03, 0.02) at=(0, 0.215, -0.03)
+}

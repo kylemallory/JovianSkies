@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""The conceptual mockup of the new Metis (stage 3): A4 with the shield, so the engines and all outside them are 0.2 m further out. Writes metis-2.forge from the
+sketch's curves and, into <folder>, the built parts and two ships: `metis-2` for the hangar and, under fly/, a copy that stands in for `metis` in flight.
+usage: make.py <folder>"""
+import glob, copy, json, math, os, subprocess, sys
+sys.dont_write_bytecode = True
+here = os.path.dirname(os.path.abspath(__file__)); root = os.path.abspath(here + "/../../../../.."); sys.path.insert(0, here + "/.."); sys.path.insert(0, root + "/.claude/skills/part-design/scripts")
+from outline import sample
+E, EZ, TZ = 4.0, -2.25, -.55      # the engines' middle and port; the tanks' middle
+AFT = (0, 1.67, -3.91)      # the rear thrusters: on the backs of the sight ring's two avionics bays, each on a tapered mount 0.3 m deep
+TOOTH = (4.8, 0, 2.14)      # the front thruster, on the corner of the leading edge
+mir = lambda p: p + [(a, -y, *c) for a, y, *c in p[::-1]]
+# One blade with one straight leading edge, and three round bodies through it: two tanks and the engine. The engine and hull may run into each other.
+LEAD = [(1.6, 1.055, "c"), (4.82, 2.09, "c")]; SWEEP = math.degrees(math.atan2(LEAD[1][1] - LEAD[0][1], LEAD[1][0] - LEAD[0][0]))
+PLAN = [(1.9, .6), (1.98, 0), (1.94, -.85), (1.84, -1.6), (1.62, -2.25), (1.32, -2.8, "c"), (1.38, -3.46, "c"), (1.72, -3.3), (2.1, -2.8), (2.6, -2.42), (3.2, -2.28, "c"), (4.95, -2.28, "c"), (5.16, -1.9, "c"), (5.16, 1.72, "c")] + LEAD[::-1]      # from above
+SECTION = mir([(1.2, .74, "c"), (3.0, .74, "c"), (4.35, .5, "c"), (5.16, .2, "c")])      # from the front: falling outboard
+SIDE = mir([(-3.6, .26, "c"), (-3.0, .29), (-2.3, .44), (-1.5, .66), (-.6, .74), (.33, .74, "c"), (1.83, .21, "c"), (2.3, .045, "c")])      # from the side: the front slope is Kyle's green line, 19.5 degrees
+WEDGE = mir([(0, .025, "c"), (-.883, .74, "c"), (-8, .74, "c")])      # square to the leading edge: a bevel at 39 degrees, from the edge up to the slope
+CORE = [(z + EZ, r) for z, r in ((-.9, 0), (-.9, 1.02), (-.03, 1.02), (-.03, .71), (1.9, .70), (1.93, .80), (2.36, .80), (2.4, .76), (2.62, .76), (2.65, .78), (2.9, .78), (2.9, 0))]      # the slot the engine lies in; it ends inside the engine's front ring, so the hull closes straight onto the ring and all ahead of it
+def pts(p, n=5): return "\n      ".join("; ".join(f"point {a:.3f} {b:.3f}" for a, b in q) for s in [sample(p, n=n)] for q in [s[i:i + 6] for i in range(0, len(s), 6)])
+FORGE = f'''# The new Metis, conceptual mockup. Written by make.py from the sketch's curves: change them there.
+part "concept/metis-shield" {{   # the radiation shield: dark leaded glass round the engine, from the thrust ring to its front rings. It rises out of the hull above and below
+  name "Metis 2 engine cover"; category structure
+  turn TintedGlass name=glass sides=24 open=1 {{ point 0.927 -2.28; point 0.927 -0.40; point 0.825 0.66; point 0.74 0.70 }}      # comes out of the dark band between the engine's front rings and widens toward the aft; nothing ahead of it
+  turn Armor name=hoop sides=24 open=1 at=(0, 0, -2.28) {{ point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07 }}
+}}
+part "concept/metis-tank" {{   # 1,850 kg of water: 1.0 m across, 2.7 m long
+  name "Metis 2 water tank"; category structure
+  turn Foil sides=16 open=1 smooth=0 {{ point 0 -1.345; point 0.33 -1.22; point 0.5 -0.845; point 0.5 0.845; point 0.33 1.22; point 0 1.345 }}
+  repeat 2 as=i {{ turn Armor sides=16 open=1 at=(0, 0, i * 1.24 - 0.62) {{ point 0.508 -0.06; point 0.508 0.06 }} }}
+  turn Dark sides=8 open=1 at=(0, 0, -1.43) {{ point 0 0; point 0.12 0; point 0.13 0.12 }}      # the water outlet, and its pipe down into the hull
+  loft Copper sides=6 steps=1 up=(1, 0, 0) open=both {{ key at=(0, 0, -1.40) size=0.055; key at=(0, -0.03, -1.52) size=0.055; key at=(0, -0.15, -1.58) size=0.055; key at=(0, -0.55, -1.58) size=0.055 }}
+}}
+part "concept/metis-rcs-mount" {{   # holds a rear thruster off the back of an avionics bay
+  name "Metis 2 rear thruster mount"; category structure
+  loft Armor sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) {{ key at=(0, 0, 0.02) size=(0.34, 0.195); key at=(0, 0, -0.04) size=(0.34, 0.195); key at=(0, 0, -0.28) size=(0.165, 0.15) }}
+  block Dark size=(0.27, 0.25, 0.03) at=(0, 0, -0.29)      # the thruster's seat
+}}
+part "concept/metis-life-support" {{
+  name "Metis 2 life support"; category structure
+  block HullLight size=(0.5, 0.5, 1.8) at=(0, 0, -0.95) chamfer=20mm
+  block Dark size=(0.4, 0.4, 0.05) at=(0, 0, -0.04)
+  repeat 5 as=i {{ block Frame size=(0.34, 0.025, 0.05) at=(0, i * 0.07 - 0.14, -0.02) }}
+  block Accent size=(0.4, 0.03, 0.02) at=(0, 0.215, -0.03)
+}}
+'''.replace('  repeat 2 as=i { group mirror=if(i, y, "") { } }\n', "")
+open(here + "/metis-2.forge", "w").write(FORGE)
+
+def ship(src):
+    s = copy.deepcopy(src); keep = {n["id"]: n for n in s["nodes"]}; out = []
+    gone = ("arm_", "nacelle_", "nozzle_", "rcs_fore", "tank_", "coilgun_", "radiator_", "rcs_aft", "yoke_post", "fuel_probe")
+    for n in s["nodes"]:
+        if not n["id"].startswith(gone): out.append(n)
+    new = []
+    for k in "LR":
+        a = f"arm_{k}"; new.append({"id": a, "parent": "body", "part": "metis/hull-arm" + ("-boom" if k == "R" else ""), **({"mirror": "x"} if k == "R" else {})})
+        def add(i, part, pos, rot=None, parent=a): new.append({"id": f"{i}_{k}", "parent": parent, "part": part, "pos": pos, **({"rot": rot} if rot else {})})
+        add("shield", "concept/metis-shield", [E, 0, 0]); add("nacelle", "fusion/spindle-core", [E, 0, EZ]); add("nozzle", "fusion/nozzle-small", [E, 0, EZ])
+        add("tank_dorsal", "concept/metis-tank", [2.6, .9, TZ]); add("tank_ventral", "concept/metis-tank", [2.6, -.9, TZ], [0, 0, 180]); add("coilgun", "weapons/coil-lance", [5.26, -.42, -.15]); add("rcs_fore", "rcs/reaction-pod-four", list(TOOTH))
+        add("radiator", "cooling/droplet-emitter", [5.3, 0, -.05])
+        for i in ("struts", "collector"): n = copy.deepcopy(keep[f"radiator_{i}_{k}"]); new.append(n)
+    for i, k in (("top", 1), ("bottom", -1)):
+        new.append({"id": "rcs_mount_" + i, "parent": "body", "part": "concept/metis-rcs-mount", "pos": [0, k * AFT[1], -3.46]})
+        new.append({"id": "rcs_aft_" + i, "parent": "body", "part": "rcs/reaction-pod", "pos": [0, k * AFT[1], AFT[2]], "rot": [0, 90, 0]})      # mounting plate forward, against the mount
+    new.append({"id": "life_support", "parent": "body", "part": "concept/metis-life-support", "pos": [2.367, 0, .8], "rot": [0, -10, 0]})
+    J = lambda i, p, part, sock="", pos=None: new.append({"id": i, "parent": p, "part": part, **({"socket": sock} if sock else {}), **({"pos": pos} if pos else {})})
+    new.append({"id": "boom_cage", "parent": "body", "part": "carriage/small-cage", "pos": [-2.265, 0, 1.397], "rot": [0, 10, 0]})
+    J("boom_sled", "boom_cage", "carriage/small-sled", "sled"); J("boom_mount", "boom_sled", "boom/fighter-mount", "mount"); J("boom_base_fork", "boom_mount", "boom/fighter-fork", "pivot"); J("boom_tube_1", "boom_base_fork", "boom/fighter-tube-1")
+    for i in range(2, 6): J(f"boom_tube_{i}", f"boom_tube_{i - 1}", f"boom/fighter-tube-{i}")
+    J("boom_tip_fork", "boom_tube_5", "boom/tip-fork", "tip"); J("boom_tip_tongue", "boom_tip_fork", "boom/tip-tongue"); J("boom_coupling", "boom_tip_tongue", "boom/fighter-coupling", "coupling")
+    at = next(i for i, n in enumerate(out) if n["id"] == "body") + 1; s["nodes"] = out[:at] + new + out[at:]; return s
+if __name__ == "__main__":
+    out = os.path.abspath(sys.argv[1]); src = json.load(open(root + "/assets/ships/metis.ship.json"))
+    for f, i, name in (("", "metis-2", "SJ-2 Metis, mockup"), ("/fly", "metis", "SJ-2 Metis")):
+        os.makedirs(out + f + "/ships", exist_ok=True); s = ship(src); s["id"] = i; s["name"] = name; s.pop("shots", None); s["skins"] = []; json.dump(s, open(f"{out}{f}/ships/{i}.ship.json", "w"), indent=1)
+    subprocess.run([root + "/build/sj_partforge", "build", here + "/metis-2.forge", "--out", out, "--palette", root + "/assets/palette.json", "--force", "--triangles", "0"], check=True, stdin=subprocess.DEVNULL)
+    s = ship(src); s["id"] = "metis-2-open"; s["name"] = "SJ-2 Metis, mockup opened"; s["skins"] = []; s.pop("shots", None)      # the left arm's pieces drawn apart
+    APART = {"shield_L": (1.5, 0, 0), "nacelle_L": (3.4, 0, 0), "nozzle_L": (3.4, 0, -1.2), "tank_dorsal_L": (0, 1.3, 0), "tank_ventral_L": (0, -1.3, 0), "coilgun_L": (4.6, 0, 0), "radiator_L": (4.0, 0, 0), "rcs_fore_L": (0, 0, .8), "life_support": (.35, 0, 2.3), "fittings_L": (0, 0, 0)}
+    for n in s["nodes"]:
+        if n["id"] in APART: n["pos"] = [p + q for p, q in zip(n["pos"], APART[n["id"]])]
+    s["nodes"] = [n for n in s["nodes"] if not n["id"].startswith(("radiator_struts", "radiator_collector"))]
+    json.dump(s, open(out + "/ships/metis-2-open.ship.json", "w"), indent=1)
+    for i, drop in (("side", ("radiator_struts", "radiator_collector")), ("inner", ("radiator_struts", "radiator_collector", "life_support", "arm_L"))):      # for the side views: without the radiators' frames, and without the near arm
+        s = ship(src); s["id"] = "metis-2-" + i; s["skins"] = []; s.pop("shots", None); gone = set()
+        for n in s["nodes"]:
+            if n["id"].startswith(drop) or n.get("parent") in gone: gone.add(n["id"])
+        s["nodes"] = [n for n in s["nodes"] if n["id"] not in gone]; json.dump(s, open(f"{out}/ships/metis-2-{i}.ship.json", "w"), indent=1)
+    s = json.load(open(out + "/fly/ships/metis.ship.json"))      # aft/: the same with the hull turned round, to photograph the view behind
+    for n in s["nodes"]:
+        if n.get("parent") == "body" and n["id"] != "gimbal_outer": n["parent"] = "turned"
+    s["nodes"].insert(1 + next(i for i, n in enumerate(s["nodes"]) if n["id"] == "body"), {"id": "turned", "parent": "body", "rot": [0, 180, 0]})
+    os.makedirs(out + "/aft/ships", exist_ok=True); json.dump(s, open(out + "/aft/ships/metis.ship.json", "w"), indent=1)
+    for f in ("/fly/", "/aft/"): subprocess.run(["cp", "-r", out + "/parts", out + f], check=True)
+    for f in ("/fly/", "/aft/"):      # stand-in figures, so the game flies the mockup's own file: without them it falls back to the built-in Metis, whose eye is somewhere else
+        subprocess.run(["cp", "-r", root + "/assets/parts/fusion/nozzle-small", out + f + "parts/"], check=True); os.makedirs(out + f + "parts/fusion", exist_ok=True)
+        subprocess.run(["rm", "-rf", out + f + "parts/fusion/nozzle-small"], check=True); os.rename(out + f + "parts/nozzle-small", out + f + "parts/fusion/nozzle-small")
+        for p in glob.glob(out + f + "parts/concept/*/part.json") + [out + f + "parts/fusion/nozzle-small/part.json"]:
+            d = json.load(open(p)); q = d.setdefault("specs", {})
+            if "nozzle-small" in p: q.update(jet_power_W=1.95e10)
+            elif not q.get("mass_kg"): q["mass_kg"] = 500
+            json.dump(d, open(p, "w"), indent=1)

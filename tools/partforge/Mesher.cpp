@@ -198,11 +198,22 @@ void cutSeam(IMesh& m, const Field& f, const Paint& paint, double h) {
         }
         return p;
     };
+    std::vector<std::vector<int>> round(m.v.size());
+    for (size_t i = 0; i < m.f.size(); ++i) for (int v : m.f[i]) round[size_t(v)].push_back(int(i));
+    auto folds = [&](size_t v, Vec3 to) {   // would moving it turn a face over, or flatten it? On a plate nothing later would mend that
+        for (int o : round[v]) {
+            Vec3 a[3], b[3];
+            for (size_t k = 0; k < 3; ++k) { a[k] = m.v[size_t(m.f[size_t(o)][k])]; b[k] = m.f[size_t(o)][k] == int(v) ? to : a[k]; }
+            const Vec3 n0 = cross(a[1] - a[0], a[2] - a[0]), n1 = cross(b[1] - b[0], b[2] - b[0]);
+            if (dot(n0, n1) < 0.5 * norm(n0) * norm(n1) || norm(n1) < 0.1 * norm(n0)) return true;
+        }
+        return false;
+    };
     for (size_t i = 0; i < m.v.size(); ++i) {
         s[i] = g.d(m.v[i]);
         if (std::fabs(s[i]) < 0.28 * h) {   // nearly on the seam: move it there rather than cut a sliver
             const Vec3 q = toSeam(m.v[i]);
-            if (norm(q - m.v[i]) < 0.45 * h) { m.v[i] = q; s[i] = 0; }
+            if (norm(q - m.v[i]) < 0.45 * h && !folds(i, q)) { m.v[i] = q; s[i] = 0; }
         }
     }
     std::unordered_map<uint64_t, int> cut;
@@ -210,9 +221,11 @@ void cutSeam(IMesh& m, const Field& f, const Paint& paint, double h) {
         const uint64_t key = (uint64_t(std::min(a, b)) << 32) | uint32_t(std::max(a, b));
         auto it = cut.find(key);
         if (it != cut.end()) return it->second;
-        const double t = s[size_t(a)] / (s[size_t(a)] - s[size_t(b)]);
-        const Vec3 p = m.v[size_t(a)] + (m.v[size_t(b)] - m.v[size_t(a)]) * t, q = toSeam(p);
-        m.v.push_back(norm(q - p) < 0.5 * h ? q : p);
+        // Where the edge itself crosses. Moving the point off the edge, onto the exact seam, folded the faces beside it
+        const Vec3 pa = m.v[size_t(a)], ab = m.v[size_t(b)] - pa;
+        double lo = 0, hi = 1;
+        for (int k = 0; k < 24; ++k) { const double t = (lo + hi) / 2; ((g.d(pa + ab * t) < 0) == (s[size_t(a)] < 0) ? lo : hi) = t; }
+        m.v.push_back(pa + ab * ((lo + hi) / 2));
         s.push_back(0);
         return cut[key] = int(m.v.size()) - 1;
     };

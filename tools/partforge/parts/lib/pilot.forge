@@ -18,7 +18,7 @@ material HelmetVisor color="#8a5f1c" metal=0.95 rough=0.14
 component hands {
   param fine=1.4mm twin=0
   use stick-hand as=rh fine=(fine) at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8
-  if (twin == 0) { group at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 { use throttle-hand as=lh fine=(fine) at=(0, 32mm, 0) } }
+  if (twin == 0) { group at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 { use throttle-hand as=lh fine=(fine) at=(0, 32mm, -56mm) } }      # the lever at idle, where it rests: the back of its travel
   if (twin) { use stick-hand as=lh side=-1 fine=(fine) at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8 }
 }
 # Just the point where the right wrist is, for a sleeve made without its glove
@@ -28,6 +28,19 @@ component sleeve-form {
   param s=(0, 0, 0) e=(0, 0, 0) w=(0, 0, 0) end=34mm to=0.9      # end: the radius at the wrist. to: how far along the forearm it stops
   capsule from=(s) to=(e) r=68mm r2=50mm blend=35mm
   capsule from=(e) to=(e * (1 - to) + w * to) r=50mm r2=(end) blend=16mm
+}
+# The same sleeve for the whole pilot, as rings: a body's triangles fall anywhere, and few of them leave a crumpled elbow.
+# It starts as a round shoulder set into the suit and ends inside the glove's cuff
+component sleeve-tube {
+  param s=(0, 0, 0) e=(0, 0, 0) w=(0, 0, 0)
+  loft SuitCloth name=sleeve sides=8 steps=1 up=(1, 0, 0) open=both fixed=1 {
+    key at=(s * 1.27 - e * 0.27) size=26mm; key at=(s * 1.17 - e * 0.17) size=54mm; key at=(s) size=70mm; key at=(s * 0.54 + e * 0.46) size=60mm
+  }
+  loft SuitAccent name=arm-band sides=8 steps=1 up=(1, 0, 0) open=both fixed=1 { key at=(s * 0.54 + e * 0.46) size=60mm; key at=(s * 0.45 + e * 0.55) size=59mm }
+  loft SuitCloth name=sleeve sides=8 steps=1 up=(1, 0, 0) open=both fixed=1 {
+    key at=(s * 0.45 + e * 0.55) size=59mm; key at=(s * 0.22 + e * 0.78) size=56mm; key at=(e) size=52mm
+    key at=(e * 0.72 + w * 0.28) size=50mm; key at=(e * 0.12 + w * 0.88) size=36mm; key at=(w) size=24mm
+  }
 }
 component band { param a=(0, 0, 0) b=(0, 0, 1) t=0.5 w=0.06
   cylinder r=0.105m from=(a * (1 - t) + b * t) to=(a * (1 - t - w) + b * (t + w))
@@ -83,7 +96,7 @@ component torso-form {
     key at=(0, 0.04m, 0) size=(0.165m, 0.115m, 0.11m)
     key at=(0, 0.16m, 0) size=(0.145m, 0.115m, 0.10m)
     key at=(0, 0.31m, 0) size=(0.175m, 0.13m, 0.115m)
-    key at=(0, 0.42m, -5mm) size=(0.17m, 0.095m, 0.10m)
+    key at=(0, 0.41m, -5mm) size=(0.20m, 0.10m, 0.10m)
     key at=(0, 0.50m, -5mm) size=(0.085m, 0.075m, 0.075m)
   }
 }
@@ -102,7 +115,7 @@ component leg-form {
 component chest-kit {
   turn HelmetTrim name=buckle sides=8 open=1 at=(0, 0.165m, 0.112m) { point 34mm 0; point 32mm 12mm; point 0 14mm }
   block SuitPanel name=chest-unit size=(0.10m, 76mm, 34mm) at=(0, 0.30m, 0.139m)
-  loft SuitStrap name=hose sides=5 steps=2 open=both {
+  loft SuitStrap name=hose sides=4 steps=2 open=both {
     key at=(50mm, 0.29m, 0.14m) size=13mm; key at=(0.12m, 0.25m, 0.165m) size=13mm; key at=(0.17m, 0.12m, 0.12m) size=13mm; key at=(0.20m, 0.05m, -0.04m) size=13mm
   }
 }
@@ -123,18 +136,17 @@ component boot {
 # ================ Helmet ================
 # About the top of the neck; the eye is 165 mm up and 62 mm forward
 component helmet {
-  turn HelmetTrim name=neck-ring sides=12 at=(0, -14mm, 4mm) dir=(0, 1, 0) { point 70mm 0; point 0.116m 4mm; point 0.116m 24mm; point 90mm 30mm }
-  body HelmetShell name=helmet detail=4.5mm tolerance=1.6mm facet=0 at=(0, 0.165m, 12mm) {
+  turn HelmetTrim name=neck-ring sides=12 open=1 at=(0, -14mm, 4mm) dir=(0, 1, 0) { point 0.116m 0; point 0.116m 24mm; point 90mm 30mm }
+  body HelmetShell name=helmet detail=4.5mm tolerance=1.2mm facet=0 at=(0, 0.165m, 12mm) {
     ellipsoid r=(0.134m, 0.152m, 0.163m) at=(0, 0, -8mm)
     ellipsoid r=(0.098m, 0.070m, 0.088m) at=(0, -92mm, 78mm) blend=60mm
     cylinder r=0.104m length=40mm at=(0, -0.138m, -6mm) dir=(0, 1, 0) blend=25mm
-    mirror x { cylinder r=46mm length=30mm at=(0.122m, -12mm, -12mm) dir=(1, 0, 0) blend=12mm }
     # a stripe over the crown, then the visor and its seal
     paint SuitAccent { box size=(36mm, 0.2m, 0.5m) at=(0, 0.12m, 0) }
     paint HelmetTrim { use visor-outline grow=11mm }
     paint HelmetVisor { use visor-outline }
   }
-  mirror x { turn HelmetTrim name=ear-cap sides=8 flat=1 at=(0.136m, 0.153m, 0) dir=(1, 0, 0) open=1 { point 34mm -4mm; point 30mm 7mm; point 0 9mm } }
+  mirror x { turn HelmetTrim name=ear-cap sides=8 flat=1 at=(0.128m, 0.153m, 0) dir=(1, 0, 0) open=1 { point 42mm -14mm; point 34mm 10mm; point 0 13mm } }
 }
 component visor-outline {
   param grow=0

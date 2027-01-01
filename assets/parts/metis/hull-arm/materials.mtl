@@ -1,0 +1,61 @@
+# Materials of metis/hull-arm. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl Armor
+Kd 0.0220 0.0278 0.0356
+Ks 0.5 0.5 0.5
+Ns 62.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.75
+Pm 0.3
+d 1
+illum 2
+
+newmtl Copper
+Kd 0.3686 0.1275 0.0399
+Ks 0.5 0.5 0.5
+Ns 435.6
+Ke 0.0000 0.0000 0.0000
+Pr 0.34
+Pm 0.95
+d 1
+illum 2
+
+newmtl Dark
+Kd 0.0060 0.0078 0.0104
+Ks 0.5 0.5 0.5
+Ns 22.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.85
+Pm 0.25
+d 1
+illum 2
+
+newmtl Frame
+Kd 0.0041 0.0055 0.0072
+Ks 0.5 0.5 0.5
+Ns 160.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.6
+Pm 0.4
+d 1
+illum 2
+
+newmtl Hull
+Kd 0.1087 0.1247 0.1480
+Ks 0.5 0.5 0.5
+Ns 202.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.55
+Pm 0.4
+d 1
+illum 2
+
+newmtl Pipe
+Kd 0.1542 0.1701 0.1940
+Ks 0.5 0.5 0.5
+Ns 302.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.45
+Pm 0.7
+d 1
+illum 2

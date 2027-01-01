@@ -5,7 +5,7 @@
   "category": "drive",
   "attach": "fusion.mount",
   "description": "The large exhaust, for three cores or more: four rings, eight struts and a heavier throat. Takes the same plasma port as every block.",
-  "specs": {"mass_kg": 2400, "nozzle": 1},
+  "specs": {"mass_kg": 2400, "nozzle": true},
   "geometry": [
     {"mesh": "mesh.obj"}
   ],

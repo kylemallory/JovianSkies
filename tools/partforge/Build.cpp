@@ -72,10 +72,11 @@ public:
     QString word(int i, const QString& what) { if (i >= count()) throw Error(s_.loc, s_.name + " needs " + what); usedArgs_ = std::max(usedArgs_, i + 1); return text(s_.args[size_t(i)], what); }
     double value(int i, const QString& what) { if (i >= count()) throw Error(s_.loc, s_.name + " needs " + what); usedArgs_ = std::max(usedArgs_, i + 1); return number(s_.args[size_t(i)], what); }
     Value any(const Expr& e) { return eval(e, sc_, anchor_); }
-    // A spec's figure: a number, a vector, or text in quotes (a bare word is more likely a mistyped name)
+    // A spec's figure: a number, a vector, true or false, or text in quotes (any other bare word is more likely a mistyped name)
     Value figure(const QString& k, const Expr& e) {
         used_.insert(k);
         const Value v = any(e);
+        if (v.t == Value::Str && e.op != Expr::Const && (v.s == "true" || v.s == "false")) { Value b(v.s == "true" ? 1. : 0.); b.t = Value::Bool; return b; }
         if (v.t != Value::Vec && !(v.t == Value::Str && e.op == Expr::Const)) return Value(number(e, k));
         return v;
     }

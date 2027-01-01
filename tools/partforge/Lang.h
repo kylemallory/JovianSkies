@@ -29,8 +29,8 @@ struct Error : std::runtime_error {
 };
 
 struct Value {
-    enum Type { None, Num, Vec, Str } t = None;
-    std::vector<double> n;   // Num: 1 entry; Vec: 2 or more
+    enum Type { None, Num, Vec, Str, Bool } t = None;   // Bool: only a spec's true or false
+    std::vector<double> n;   // Num: 1 entry; Vec: 2 or more; Bool: 0 or 1
     QString s;
     Value() = default;
     Value(double v) : t(Num), n{v} {}

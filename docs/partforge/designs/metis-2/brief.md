@@ -78,7 +78,7 @@ Each has a hull designed for it (`draw.py`), from above and from the front. The 
 
 ## Budget
 
-Today 88,482 triangles, of which the pod is 29,260. Aim lower. New arm about 1,200, tank about 300.
+About 30,000 triangles for the whole ship, 10,000 to 15,000 of them inside the pod (Kyle, 2026-12-31). The mockup was 83,980; it is now 31,690, with 12,260 for the pod, its cabin and the pilot.
 
 ## Not checked
 
@@ -132,6 +132,8 @@ A full turn at eye level from the pod's middle, with the parts cut from their me
 | Today | 104 deg | guns | 42 deg | sight ring | 146 of 360 |
 | A3 | 116 | hull's inner tips | 38 | roots of the arms | 154 |
 | C3 | 116 | hull's inner tips | 38 | roots of the arms | 154 |
+| 2026-12-31 | 3, accepted | Kyle: "I'm good with this" | The mockup as it stands in `3-concept-models/`. |
+| 2026-12-31 | 4, started | a budget of about 30,000 triangles; the pod's nodes are stars that tie the spars together | Kyle's figures, and Kyle's idea for the nodes. Each was a ball, a hub and a cap, 184 triangles; now 12 |
 
 At eye level A3 and C3 are equal. C3's engines are further out of the way, but behind the hull. Left out: the pod's own frame and rings, and anything above or below eye level.
 
@@ -151,3 +153,15 @@ Kyle, 2026-12-31: "take A3 forward with slimmer arm roots", the radiators pulled
 - **New: a shield plate** on the spar between core and pod. The tanks shield the pilot only while they are full, and there is a gap between them. Not in the balance yet: a guess of 300 to 800 kg in all.
 - Guesses: root width of 0.45 m as the least, the shield's weight, and how the services cross the pivots.
 - **From the flight session:** firing a gun pushes the ship back in the game but never turns it, so the recoil slide is for looks; build it so it can move later. The game doesn't model radiation from the cores, so the shield adds weight and something to see, but changes no dose. The square pod mount is fine.
+
+## Stage 3: the mockup (`3-concept-models/`)
+
+`make.py` writes `metis-2.forge` and builds the ship, `check.py` measures it, and `shoot.sh` photographs it. Kyle reviews it in the hangar.
+
+- **Rounds:** blunt ("a brick"), a wedge ("still not aggressive enough"), a blade ("too aggressive, let's go midway"), then midway with Kyle's front edge. By then the hull was a patchwork, so it was redrawn: each arm is one thin blade with one straight leading edge, and the tanks and engine stand through it. Kyle: "a big improvement", but not the dome over the engine's front.
+- **Now:** no dome; the engine and hull may run into each other. The side profile is Kyle's green line, 19.5 degrees above and below, with a 39 degree bevel at the edge. The boom's mouth is 0.2 m further forward, clear of the edge. Only the starboard arm has a mouth; life support is shut inside the port arm.
+- **Measured:** 117 degrees clear ahead and 42 aft at eye level; head on, 78% of an arm meets a shot at 45 degrees or more; balance 0.63 m behind the pod full and 0.68 m dry with a guessed 400 kg of shield a side, past what the flight session has accepted (about 0.59). The engines moved 0.2 m out, as the spar ran through them.
+- **Front thruster:** on the corner at (4.8, 0, 2.14), its back in the hull, so it has no aft jet.
+- **Colour comes later.** The forge nicks long painted seams across flat plates (see below), so the mockup is plain.
+
+**Forge bug, fixed in stage 4:** a `paint` region's edge across a large flat face left needle triangles of the wrong colour beside the seam.

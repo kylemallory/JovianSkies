@@ -288,7 +288,7 @@ void Out::write(const Ship& s) {
 }
 
 namespace {
-struct Pal { const char* name; const char* color; float metal, rough; const char* emissive; float escale; int display; };
+struct Pal { const char* name; const char* color; float metal, rough; const char* emissive; float escale; int display; float opacity = 1; };
 const Pal kPalette[] = {
     {"Hull", "#5d636b", 0.4f, 0.55f, nullptr, 0, -1},
     {"HullLight", "#a9aeb4", 0.35f, 0.5f, nullptr, 0, -1},
@@ -299,7 +299,8 @@ const Pal kPalette[] = {
     {"Copper", "#a2643b", 0.95f, 0.34f, nullptr, 0, -1},
     {"Tungsten", "#4a4d52", 0.8f, 0.5f, nullptr, 0, -1},
     {"Pipe", "#6d7279", 0.7f, 0.45f, nullptr, 0, -1},
-    {"Glass", "#0c1820", 0.9f, 0.05f, "#3a2a10", 0.25f, -1},
+    {"Glass", "#0c1820", 0.9f, 0.05f, "#3a2a10", 0.25f, -1, 0.35f},
+    {"TintedGlass", "#06090c", 0.9f, 0.08f, nullptr, 0, -1, 0.9f},   // looks about 65% opaque: the eye reads a tenth of the light as a third
     {"Ring", "#8a8f96", 0.85f, 0.35f, nullptr, 0, -1},
     {"Radiator", "#101215", 0.15f, 0.9f, nullptr, 0, -1},
     {"Accent", "#000000", 0, 1, "#e9a84c", 1.4f, -1},
@@ -327,6 +328,7 @@ void Out::palette() {
     for (const Pal& p : kPalette) {
         J m = J::obj();
         m.set("name", p.name); m.set("color", p.color); m.set("metal", p.metal); m.set("rough", p.rough);
+        if (p.opacity < 1) m.set("opacity", p.opacity);
         if (p.emissive) { m.set("emissive", p.emissive); m.set("emissiveScale", p.escale); }
         if (p.display >= 0) m.set("display", p.display);
         mats.push(m);
@@ -334,7 +336,7 @@ void Out::palette() {
         auto v = [](const QVector3D& c) { return QByteArray::number(c.x(), 'f', 4) + " " + QByteArray::number(c.y(), 'f', 4) + " " + QByteArray::number(c.z(), 'f', 4); };
         mtl += "\nnewmtl " + QByteArray(p.name) + "\nKd " + v(kd) + "\nKs 0.5 0.5 0.5\nNs " +
                QByteArray::number((1 - p.rough) * (1 - p.rough) * 1000, 'f', 1) + "\nKe " + v(ke) +
-               "\nPr " + QByteArray::number(p.rough) + "\nPm " + QByteArray::number(p.metal) + "\nd 1\nillum 2\n";
+               "\nPr " + QByteArray::number(p.rough) + "\nPm " + QByteArray::number(p.metal) + "\nd " + QByteArray::number(p.opacity) + "\nillum 2\n";
     }
     j.set("materials", mats);
     writeFile("palette.json", j.dump() + "\n");

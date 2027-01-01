@@ -5,7 +5,7 @@
   "category": "drive",
   "attach": "fusion.mount",
   "description": "Sprays water into the plasma of any fusion core and shapes the exhaust with magnets. Nothing solid touches it. Feeds from one to three cores.",
-  "specs": {"mass_kg": 650, "nozzle": 1},
+  "specs": {"mass_kg": 650, "nozzle": true},
   "geometry": [
     {"mesh": "mesh.obj"}
   ],

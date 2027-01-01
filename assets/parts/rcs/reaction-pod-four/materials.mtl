@@ -1,0 +1,51 @@
+# Materials of rcs/reaction-pod-four. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl RcsArc
+Kd 0.0004 0.0023 0.0046
+Ks 0.5 0.5 0.5
+Ns 250.0
+Ke 0.1595 0.6829 1.4000
+Pr 0.5
+Pm 0
+d 1
+illum 2
+
+newmtl RcsRim
+Kd 0.2716 0.3021 0.3392
+Ks 0.5 0.5 0.5
+Ns 672.4
+Ke 0.0000 0.0000 0.0000
+Pr 0.18
+Pm 0.95
+d 1
+illum 2
+
+newmtl RcsSeam
+Kd 0.0127 0.0161 0.0210
+Ks 0.5 0.5 0.5
+Ns 302.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.45
+Pm 0.6
+d 1
+illum 2
+
+newmtl RcsShell
+Kd 0.2195 0.2428 0.2674
+Ks 0.5 0.5 0.5
+Ns 608.4
+Ke 0.0000 0.0000 0.0000
+Pr 0.22
+Pm 0.5
+d 1
+illum 2
+
+newmtl RcsThroat
+Kd 0.0658 0.0478 0.0356
+Ks 0.5 0.5 0.5
+Ns 490.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.3
+Pm 0.9
+d 1
+illum 2

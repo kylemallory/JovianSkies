@@ -61,7 +61,8 @@ jovian-skies --assets assets --profile-sheet ships.png # every ship to scale, si
   - `Ke`: emission.
   - `map_Kd`: an albedo texture. It multiplies `Kd`, so a white `Kd` shows the texture as painted.
   - Inside the game the material is named `<part id>/<name>`, e.g. `acme/wing/ScorchedPaint`.
-- **Glass.** It is drawn only from outside (from the seat you look through it). Put glass in a separate OBJ and mark that piece `"visible": "exterior"`.
+- **See-through materials.** `opacity` in `palette.json` is the share of the light behind a pane that it blocks: `Glass` 0.35, `TintedGlass` 0.9 (light, not looks: blocking 90% of the light looks about 65% opaque). Leave it out for a solid material. Only palette materials can be see-through.
+- **Canopy glass.** It is drawn only from outside (from the seat you look through it). Put glass in a separate OBJ and mark that piece `"visible": "exterior"`.
 - **Cockpit screens.** `Display0`–`Display15` are live screens; the ship file's `"screens"` say which is which (below). Their UVs map the screen image (0..1). Interior-only geometry uses `"visible": "interior"`.
 - **Skins** are declared per ship. Each one swaps materials and can define new ones with textures:
 

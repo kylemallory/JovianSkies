@@ -215,6 +215,29 @@ static void testFolderLayout() {
     CHECK(idErr);
 }
 
+// "opacity" in the palette makes a material glass; out of range is an error
+static void testGlass() {
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    auto load = [&](Library& lib, const QByteArray& opacity) {
+        QFile f(tmp.filePath("palette.json"));
+        if (f.open(QIODevice::WriteOnly)) f.write(R"({"materials": [{"name": "Hull", "color": "#808080"}, {"name": "Tint", "color": "#101010", "opacity": )" + opacity + "}]}");
+        f.close();
+        lib.load(tmp.path());
+        return lib.errors().filter("opacity").isEmpty();
+    };
+    Library lib, none, over;
+    CHECK(load(lib, "0.65"));
+    bool seen = false;
+    for (const Material& m : lib.materials()) {
+        if (m.name == "Hull") CHECK(!m.glass());
+        if (m.name == "Tint") { seen = true; CHECK(m.glass() && std::abs(m.opacity - 0.65f) < 1e-6f); }
+    }
+    CHECK(seen);
+    CHECK(!load(none, "0"));
+    CHECK(!load(over, "1.5"));
+}
+
 static void testContributedPart() {
     QTemporaryDir tmp;
     CHECK(tmp.isValid());
@@ -839,6 +862,7 @@ int main() {
     testMtl();
     testJoints();
     testLibrary();
+    testGlass();
     testContributedPart();
     testFolderLayout();
     testOverlayFolders();
