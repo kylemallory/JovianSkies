@@ -43,8 +43,9 @@ part "concept/metis-arm" {{ name "Metis 2 arm, left"; category structure; use ar
 part "concept/metis-arm-boom" {{ name "Metis 2 arm, with the boom's bay"; category structure; use arm bay=1 }}
 part "concept/metis-shield" {{   # the radiation shield: dark leaded glass over the whole engine, from the thrust ring forward. It rises out of the hull above and below, and its front rakes down to the slope, inside the leading edge
   name "Metis 2 engine cover"; category structure
-  turn TintedGlass name=glass sides=32 open=1 {{ point 0.927 -2.28; point 0.927 1.16; point 0.22 1.735; point 0 1.775 }}      # close round the engine
+  turn TintedGlass name=glass sides=32 open=1 {{ point 0.927 -2.28; point 0.927 0.98; point 0.09 1.74 }}      # close round the engine: bits of it may poke through
   turn Armor name=hoop sides=32 at=(0, 0, -2.28) {{ point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07; point 0.902 0 }}
+  turn Armor name=brow sides=32 at=(0, 0, 0.95) {{ point 0.902 0; point 0.947 0; point 0.947 0.045; point 0.902 0.06; point 0.902 0 }}
 }}
 part "concept/metis-tank" {{   # 1,850 kg of water: 1.0 m across, 2.7 m long
   name "Metis 2 water tank"; category structure
@@ -86,7 +87,7 @@ def ship(src):
     for k in "LR":
         a = f"arm_{k}"; new.append({"id": a, "parent": "body", "part": "concept/metis-arm" + ("-boom" if k == "R" else ""), **({"mirror": "x"} if k == "R" else {})})
         def add(i, part, pos, rot=None, parent=a): new.append({"id": f"{i}_{k}", "parent": parent, "part": part, "pos": pos, **({"rot": rot} if rot else {})})
-        add("fittings", "concept/metis-fittings", [0, 0, 0]); add("shield", "concept/metis-shield", [E, 0, 0]); add("nacelle", "fusion/spindle-core", [E, 0, EZ], [0, 0, -90]); add("nozzle", "fusion/nozzle-small", [E, 0, EZ])
+        add("fittings", "concept/metis-fittings", [0, 0, 0]); add("shield", "concept/metis-shield", [E, 0, 0]); add("nacelle", "fusion/spindle-core", [E, 0, EZ]); add("nozzle", "fusion/nozzle-small", [E, 0, EZ])
         add("tank_dorsal", "concept/metis-tank", [2.6, .9, TZ]); add("tank_ventral", "concept/metis-tank", [2.6, -.9, TZ], [0, 0, 180]); add("coilgun", "weapons/coil-lance", [5.26, -.42, -.15]); add("rcs_fore", "rcs/reaction-pod", list(TOOTH))
         add("radiator", "cooling/droplet-emitter", [5.3, 0, -.05])
         for i in ("struts", "collector"): n = copy.deepcopy(keep[f"radiator_{i}_{k}"]); new.append(n)
