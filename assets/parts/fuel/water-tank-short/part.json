@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "fuel/water-tank-short",
+  "name": "Water tank, short",
+  "category": "tank",
+  "attach": "tank.water",
+  "description": "A foil-wrapped water tank, 1.0 m across and 2.7 m long. Four straddle the pod, so the balance hardly moves as they drain.",
+  "specs": {"mass_kg": 120, "capacity_kg": 1850},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

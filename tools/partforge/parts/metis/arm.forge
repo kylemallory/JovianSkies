@@ -16,10 +16,10 @@ part "metis/hull-arm-boom" {
 }
 component arm-part {
   param bay=0
-  category structure; attach "structure.arm"; spec mass_kg=950; triangles 1500
+  category structure; attach "structure.arm"; spec mass_kg=1010; triangles 1500
   use arm bay=(bay)
   use arm-fittings
-  socket core type="fusion.core" at=(4.0m, 0, -2.25m)
+  socket core type="fusion.plasma" at=(4.0m, 0, -2.25m)
   socket nozzle type="fusion.mount" at=(4.0m, 0, -2.25m)
   socket shield type="structure.shield" at=(4.0m, 0, 0)
   socket tank_dorsal type="tank.water" at=(2.6m, 0.9m, -0.55m)

@@ -1,0 +1,41 @@
+# Materials of fuel/water-tank-short. Names in assets/palette.json use the palette in the game; the others are this part's own.
+
+newmtl Armor
+Kd 0.0220 0.0278 0.0356
+Ks 0.5 0.5 0.5
+Ns 62.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.75
+Pm 0.3
+d 1
+illum 2
+
+newmtl Dark
+Kd 0.0060 0.0078 0.0104
+Ks 0.5 0.5 0.5
+Ns 22.5
+Ke 0.0000 0.0000 0.0000
+Pr 0.85
+Pm 0.25
+d 1
+illum 2
+
+newmtl Foil
+Kd 0.4535 0.4762 0.5114
+Ks 0.5 0.5 0.5
+Ns 490.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.3
+Pm 0.9
+d 1
+illum 2
+
+newmtl FusionWater
+Kd 0.0242 0.1604 0.4647
+Ks 0.5 0.5 0.5
+Ns 360.0
+Ke 0.0000 0.0000 0.0000
+Pr 0.4
+Pm 0.3
+d 1
+illum 2

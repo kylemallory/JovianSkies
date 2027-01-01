@@ -1,0 +1,38 @@
+# What the new Metis's arms carry besides engines and weapons. Each mounts on a socket of metis/hull-arm, except the rear thrusters' mount.
+import "../lib/fusion.forge"
+
+part "fuel/water-tank-short" {
+  name "Water tank, short"; category tank; attach "tank.water"
+  description "A foil-wrapped water tank, 1.0 m across and 2.7 m long. Four straddle the pod, so the balance hardly moves as they drain."
+  spec mass_kg=120 capacity_kg=1850
+  triangles 300
+  turn Foil name=shell sides=16 open=1 { point 0 -1.345; point 0.33 -1.22; point 0.5 -0.845; point 0.5 0.845; point 0.33 1.22; point 0 1.345 }
+  repeat 2 as=i { turn Armor name=strap sides=16 open=1 at=(0, 0, i * 1.24 - 0.62) { point 0.508 -0.06; point 0.508 0.06 } }
+  turn FusionWater name=water-mark sides=16 open=1 { point 0.505 0.72; point 0.505 0.79 }      # blue for water, as on the engines
+  turn Dark name=outlet sides=8 open=1 at=(0, 0, -1.43) { point 0 0; point 0.12 0; point 0.13 0.12 }
+  loft FusionWater name=pipe sides=6 steps=1 up=(1, 0, 0) open=both { key at=(0, 0, -1.40) size=0.055; key at=(0, -0.03, -1.52) size=0.055; key at=(0, -0.15, -1.58) size=0.055; key at=(0, -0.55, -1.58) size=0.055 }      # down into the arm
+}
+part "metis/engine-glass" {
+  name "Engine shield, glass"; category structure; attach "structure.shield"
+  description "Dark leaded glass all round the engine: it stops the core's radiation, and shows the engine through the hull."
+  spec mass_kg=400
+  triangles 300
+  turn TintedGlass name=glass sides=24 open=1 { point 0.927 -2.28; point 0.927 -0.40; point 0.825 0.66; point 0.74 0.70 }      # out of the dark band between the engine's front rings, widening aft
+  turn Armor name=hoop sides=24 open=1 at=(0, 0, -2.28) { point 0.902 0; point 0.952 0; point 0.952 0.07; point 0.902 0.07 }
+}
+part "metis/thruster-mount" {      # origin: the back of an avionics bay. The thruster's middle is 0.45 m behind it
+  name "Rear thruster mount"; category structure; attach "structure.mount"
+  description "Holds a thruster clear of the sight ring, off the back of an avionics bay."
+  spec mass_kg=25
+  loft Armor name=mount sides=4 power=20 flat=1 steps=1 up=(0, 1, 0) { key at=(0, 0, 0.02) size=(0.34, 0.195); key at=(0, 0, -0.04) size=(0.34, 0.195); key at=(0, 0, -0.28) size=(0.165, 0.15) }
+  block Dark name=seat size=(0.27, 0.25, 0.03) at=(0, 0, -0.29)
+  socket rcs type="rcs.block" at=(0, 0, -0.45) rot=(0, 90, 0)      # mounting face forward: its outboard jet points aft, and none points forward
+}
+part "metis/life-support" {      # shut inside the left arm, so it is plain
+  name "Life support"; category crew; attach "crew.life-support"
+  description "Air, water and heat for one pilot: clears carbon dioxide and moisture, and splits water for oxygen."
+  spec mass_kg=300
+  block HullLight name=case size=(0.5, 0.5, 1.8) at=(0, 0, -0.95)
+  block Dark name=vent size=(0.4, 0.4, 0.05) at=(0, 0, -0.04)
+  block FusionWater name=water size=(0.51, 0.09, 0.3) at=(0, 0.1, -1.5)
+}

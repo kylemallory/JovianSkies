@@ -1,0 +1,12 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/life-support",
+  "name": "Life support",
+  "category": "crew",
+  "attach": "crew.life-support",
+  "description": "Air, water and heat for one pilot: clears carbon dioxide and moisture, and splits water for oxygen.",
+  "specs": {"mass_kg": 300},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ]
+}

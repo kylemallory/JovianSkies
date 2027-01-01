@@ -1,0 +1,15 @@
+{
+  "format": "sj-part/1",
+  "id": "metis/thruster-mount",
+  "name": "Rear thruster mount",
+  "category": "structure",
+  "attach": "structure.mount",
+  "description": "Holds a thruster clear of the sight ring, off the back of an avionics bay.",
+  "specs": {"mass_kg": 25},
+  "geometry": [
+    {"mesh": "mesh.obj"}
+  ],
+  "sockets": [
+    {"id": "rcs", "type": "rcs.block", "pos": [0, 0, -0.45], "rot": [0, 90, 0]}
+  ]
+}
