@@ -161,6 +161,11 @@ private:
     std::map<QString, GLuint> textures_;
     std::vector<QMatrix4x4> poses_;
     GpuMesh plume_[3], puff_, sheet_[2], flash_, planet_, ring_;
+    // The droplet sheets of a ship model: from each emitter outboard to its collector, radiators deployed (ship frame)
+    struct RadSheet { QVector3D at; float length = 0; int side = 0; };   // side 0: toward +X, 1: toward -X
+    const sj::asset::ShipModel* radSheetsFor_ = nullptr;
+    std::vector<RadSheet> radSheets_;
+    const std::vector<RadSheet>& radSheets(const sj::asset::ShipModel& model);
     GLuint texJupiter_ = 0, texIo_ = 0, texMoon_[3] = {0, 0, 0};   // Europa, Ganymede, Callisto
     TerrainRenderer terrain_;
     int terrainDetail_ = 2;        // 0 off, 1 low, 2 medium, 3 high

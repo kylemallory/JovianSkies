@@ -411,6 +411,32 @@ QMatrix4x4 Renderer::viewRotation(const Quat& q) {
                       float(b.x), float(b.y), float(b.z), 0, 0, 0, 0, 1);
 }
 
+// Where a ship's droplet sheets run: each emitter (part cooling/droplet-emitter) to the nearest collector on its side
+// (cooling/droplet-collector) with the radiators deployed. Worked out once per model, from its assembly.
+const std::vector<Renderer::RadSheet>& Renderer::radSheets(const asset::ShipModel& model) {
+    if (radSheetsFor_ == &model) return radSheets_;
+    radSheetsFor_ = &model;
+    radSheets_.clear();
+    std::vector<double> ch = model.defaults();
+    if (const int i = model.channelIndex("radiator.extension"); i >= 0) ch[size_t(i)] = model.def->channels[size_t(i)].max;
+    std::vector<QMatrix4x4> g;
+    model.pose(QMatrix4x4(), ch, g);
+    std::vector<QVector3D> emitters, collectors;
+    for (const auto& n : model.nodes) {
+        if (size_t(n.group) >= g.size()) continue;
+        const QVector3D p = (g[size_t(n.group)] * n.inGroup).map(QVector3D());
+        if (n.part == "cooling/droplet-emitter") emitters.push_back(p);
+        else if (n.part == "cooling/droplet-collector") collectors.push_back(p);
+    }
+    for (const QVector3D& e : emitters) {
+        float best = 1e9f;
+        for (const QVector3D& c : collectors)
+            if ((c.x() > 0) == (e.x() > 0)) best = std::min(best, std::fabs(c.x() - e.x()));
+        if (best < 1e8f && best > 0.1f) radSheets_.push_back({e, best, e.x() > 0 ? 0 : 1});
+    }
+    return radSheets_;
+}
+
 QMatrix4x4 Renderer::shipProjection(float fovDeg, float aspect) {
     QMatrix4x4 p; p.perspective(fovDeg, aspect, 0.05f, 2.0e5f); return p;
 }
@@ -1440,10 +1466,10 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
             drawFx(puff_, pm, 3, QVector3D(0.8f, 0.9f, 1.0f), 0.35f + 0.65f * lv);
         }
         if (m.radExt > 0.97f && m.model == metis_)   // the droplet sheet is drawn for the Metis's emitters only, for now
-            for (int i = 0; i < 2; ++i) {
-                const float sx = i == 0 ? 1.f : -1.f;
-                drawFx(sheet_[i], m.bodyM * T(sx * float(metis::kRadEmitterX), float(metis::kRadEmitterY), 0), 2, {},
-                       0.35f + 0.65f * m.radLoad, i == 0 ? 0.0f : 1.0f);
+            for (const RadSheet& r : radSheets(*m.model)) {
+                QMatrix4x4 sm = m.bodyM * T(r.at.x(), r.at.y(), r.at.z());
+                sm.scale(r.length / float(metis::kRadLength), 1, 1);   // the sheet mesh is kRadLength long; this ship's may differ
+                drawFx(sheet_[r.side], sm, 2, {}, 0.35f + 0.65f * m.radLoad, r.side == 0 ? 0.0f : 1.0f);
             }
     }
     for (const Explosion& e : w.explosions) {   // fireballs

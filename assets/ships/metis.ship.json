@@ -6,18 +6,26 @@
   "flyable": true,
   "description": "The crew pod sits in a three-axis gimbal at the centre of mass, inside a crescent thrust body. The pilot aims the pod; the flight computer swings the body so the drives point where thrust is commanded.",
   "specs": {
-    "mass_dry_kg": 12000,
+    "mass_dry_kg": 15100,
     "propellant_kg": 8000,
-    "span_m": 10.6,
-    "note": "The game flies the Metis from core/ShipDesign.h until its data-built spec (flight block + part specs) is switched on."
+    "span_m": 10.6
   },
   "flight": {
-    "resupply_boom": {"stowed": {"boom.base_bend": -90}, "out": {"boom.base_swivel": 45.39, "boom.base_bend": 96.64, "boom.extension": 0.73, "boom.tip_swivel": 83.49, "boom.tip_bend": -45.77}},
     "control": "gimbal",
     "gimbal_root": "gimbal_outer",
     "cockpit": "pod",
-    "eye": [0, 0, -0.2],
-    "g_limits": {"x_pos": 9, "x_neg": 4, "z_pos": 5, "z_neg": 2.5, "y": 3},
+    "eye": [
+      0,
+      0,
+      -0.2
+    ],
+    "g_limits": {
+      "x_pos": 9,
+      "x_neg": 4,
+      "z_pos": 5,
+      "z_neg": 2.5,
+      "y": 3
+    },
     "heat_capacity_J": 4000000000.0,
     "waste_idle_W": 2000000.0,
     "waste_drive_W": 15000000.0,
@@ -29,15 +37,20 @@
     "body_rate_max_deg_s": 200,
     "align_tolerance_deg": 5,
     "coilgun_align_deg": 0.7,
-    "coilgun_timeout_s": 4
+    "coilgun_timeout_s": 4,
+    "resupply_boom": {
+      "stowed": {},
+      "out": {
+        "boom.base_swivel": -67.14,
+        "boom.base_bend": -44.71,
+        "boom.extension": 0.445,
+        "boom.tip_swivel": 175.22,
+        "boom.tip_bend": -54.04,
+        "boom.tip_roll": 19.4
+      }
+    }
   },
   "channels": [
-    {"name": "boom.base_swivel", "min": -60, "max": 60, "default": 0, "note": "Resupply boom: base hinge swivel, deg (more lays it across the hull)"},
-    {"name": "boom.base_bend", "min": -90, "max": 100, "default": -90, "note": "Resupply boom: base hinge bend, deg (the stowed pose is the default)"},
-    {"name": "boom.extension", "min": 0, "max": 1, "default": 0, "note": "Resupply boom: telescope, 0 retracted to 1 extended"},
-    {"name": "boom.tip_swivel", "min": -180, "max": 180, "default": 0, "note": "Resupply boom: tip hinge swivel, deg"},
-    {"name": "boom.tip_bend", "min": -90, "max": 90, "default": 0, "note": "Resupply boom: tip hinge bend, deg"},
-    {"name": "boom.tip_roll", "min": -60, "max": 60, "default": 0, "note": "Resupply boom: the coupling's roll on its neck, deg"},
     {
       "name": "gimbal.pitch",
       "min": -40,
@@ -45,8 +58,20 @@
       "default": 0,
       "note": "Outer ring about X, deg (game: pod attitude relative to the body)"
     },
-    {"name": "gimbal.yaw", "min": -30, "max": 30, "default": 0, "note": "Yaw yoke about Y, deg"},
-    {"name": "gimbal.roll", "min": -90, "max": 90, "default": 0, "note": "Pod about Z, deg"},
+    {
+      "name": "gimbal.yaw",
+      "min": -30,
+      "max": 30,
+      "default": 0,
+      "note": "Yaw yoke about Y, deg"
+    },
+    {
+      "name": "gimbal.roll",
+      "min": -90,
+      "max": 90,
+      "default": 0,
+      "note": "Pod about Z, deg"
+    },
     {
       "name": "radiator.extension",
       "min": 0,
@@ -54,10 +79,83 @@
       "default": 1,
       "note": "Droplet radiators: 0 stowed, 1 deployed"
     },
-    {"name": "control.pitch", "min": -1, "max": 1, "default": 0, "note": "Stick fore and aft (game: the commanded pitch over its top rate)"},
-    {"name": "control.roll", "min": -1, "max": 1, "default": 0, "note": "Stick sideways (game: the commanded roll)"},
-    {"name": "control.yaw", "min": -1, "max": 1, "default": 0, "note": "Stick twist (game: the commanded yaw)"},
-    {"name": "control.throttle", "min": 0, "max": 1, "default": 0, "note": "Throttle lever (game: the main drive's throttle)"}
+    {
+      "name": "control.pitch",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "note": "Stick fore and aft (game: the commanded pitch over its top rate)"
+    },
+    {
+      "name": "control.roll",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "note": "Stick sideways (game: the commanded roll)"
+    },
+    {
+      "name": "control.yaw",
+      "min": -1,
+      "max": 1,
+      "default": 0,
+      "note": "Stick twist (game: the commanded yaw)"
+    },
+    {
+      "name": "control.throttle",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "note": "Throttle lever (game: the main drive's throttle)"
+    },
+    {
+      "name": "boom.carriage",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "note": "Resupply boom: its carriage, 0 in the hull to 1 out"
+    },
+    {
+      "name": "boom.base_swivel",
+      "min": -180,
+      "max": 180,
+      "default": 0,
+      "note": "Resupply boom: base hinge swivel, deg"
+    },
+    {
+      "name": "boom.base_bend",
+      "min": -60,
+      "max": 60,
+      "default": 0,
+      "note": "Resupply boom: base hinge bend, deg (0: straight out of the port)"
+    },
+    {
+      "name": "boom.extension",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "note": "Resupply boom: telescope, 0 retracted to 1 extended"
+    },
+    {
+      "name": "boom.tip_swivel",
+      "min": -180,
+      "max": 180,
+      "default": 0,
+      "note": "Resupply boom: tip hinge swivel, deg"
+    },
+    {
+      "name": "boom.tip_bend",
+      "min": -90,
+      "max": 90,
+      "default": 0,
+      "note": "Resupply boom: tip hinge bend, deg"
+    },
+    {
+      "name": "boom.tip_roll",
+      "min": -60,
+      "max": 60,
+      "default": 0,
+      "note": "Resupply boom: the coupling's roll on its neck, deg"
+    }
   ],
   "skins": [
     {
@@ -87,7 +185,12 @@
           "texture": "skins/wear.png"
         }
       ],
-      "swap": {"Hull": "HullWorn", "HullLight": "HullWorn", "Armor": "ArmorWorn", "Pipe": "PipeWorn"}
+      "swap": {
+        "Hull": "HullWorn",
+        "HullLight": "HullWorn",
+        "Armor": "ArmorWorn",
+        "Pipe": "PipeWorn"
+      }
     },
     {
       "id": "livery",
@@ -109,24 +212,77 @@
           "texture": "skins/wear.png"
         }
       ],
-      "swap": {"Hull": "Paint", "HullLight": "Paint", "Armor": "ArmorWorn"}
+      "swap": {
+        "Hull": "Paint",
+        "HullLight": "Paint",
+        "Armor": "ArmorWorn"
+      }
     }
   ],
   "nodes": [
-    {"id": "body", "note": "Body frame: origin at the gimbal centre, +Z thrust."},
-    {"id": "arm_L", "parent": "body", "part": "metis/crescent-arm"},
-    {"id": "nacelle_L", "parent": "arm_L", "part": "thruster/fusion", "socket": "nacelle"},
-    {"id": "nozzle_L", "parent": "nacelle_L", "part": "thruster/magnetic-nozzle", "socket": "nozzle"},
-    {"id": "rcs_fore_L", "parent": "nacelle_L", "part": "rcs/reaction-pod", "socket": "rcs"},
-    {"id": "tank_dorsal_L", "parent": "arm_L", "part": "fuel/water-tank", "socket": "tank_dorsal"},
+    {
+      "id": "body",
+      "note": "Body frame: origin at the gimbal centre, +Z thrust."
+    },
+    {
+      "id": "arm_L",
+      "parent": "body",
+      "part": "metis/hull-arm"
+    },
+    {
+      "id": "shield_L",
+      "parent": "arm_L",
+      "part": "metis/engine-glass",
+      "socket": "shield"
+    },
+    {
+      "id": "nacelle_L",
+      "parent": "arm_L",
+      "part": "fusion/spindle-core",
+      "socket": "core"
+    },
+    {
+      "id": "nozzle_L",
+      "parent": "arm_L",
+      "part": "fusion/nozzle-small",
+      "socket": "nozzle"
+    },
+    {
+      "id": "tank_dorsal_L",
+      "parent": "arm_L",
+      "part": "fuel/water-tank-short",
+      "socket": "tank_dorsal"
+    },
     {
       "id": "tank_ventral_L",
       "parent": "arm_L",
-      "part": "fuel/water-tank",
+      "part": "fuel/water-tank-short",
       "socket": "tank_ventral"
     },
-    {"id": "coilgun_L", "parent": "arm_L", "part": "weapons/coil-lance", "socket": "coilgun"},
-    {"id": "radiator_L", "parent": "arm_L", "part": "cooling/droplet-emitter", "socket": "radiator"},
+    {
+      "id": "coilgun_L",
+      "parent": "arm_L",
+      "part": "weapons/coil-lance",
+      "socket": "coilgun"
+    },
+    {
+      "id": "rcs_fore_L",
+      "parent": "arm_L",
+      "part": "rcs/reaction-pod-four",
+      "socket": "rcs"
+    },
+    {
+      "id": "radiator_L",
+      "parent": "arm_L",
+      "part": "cooling/droplet-emitter",
+      "socket": "radiator"
+    },
+    {
+      "id": "life_support_L",
+      "parent": "arm_L",
+      "part": "metis/life-support",
+      "socket": "life_support"
+    },
     {
       "id": "radiator_struts_L",
       "parent": "radiator_L",
@@ -134,7 +290,11 @@
       "socket": "deploy",
       "joint": {
         "type": "stretch",
-        "axis": [1, 0, 0],
+        "axis": [
+          1,
+          0,
+          0
+        ],
         "channel": "radiator.extension",
         "min": 0.01,
         "max": 1,
@@ -148,7 +308,11 @@
       "socket": "deploy",
       "joint": {
         "type": "prismatic",
-        "axis": [1, 0, 0],
+        "axis": [
+          1,
+          0,
+          0
+        ],
         "channel": "radiator.extension",
         "scale": 4.5,
         "min": 0,
@@ -156,20 +320,60 @@
         "maxRate": 2.25
       }
     },
-    {"id": "yoke_post_L", "parent": "arm_L", "part": "cockpit/gimbal/yoke-post", "socket": "yoke"},
-    {"id": "arm_R", "parent": "body", "part": "metis/crescent-arm", "mirror": "x"},
-    {"id": "nacelle_R", "parent": "arm_R", "part": "thruster/fusion", "socket": "nacelle"},
-    {"id": "nozzle_R", "parent": "nacelle_R", "part": "thruster/magnetic-nozzle", "socket": "nozzle"},
-    {"id": "rcs_fore_R", "parent": "nacelle_R", "part": "rcs/reaction-pod", "socket": "rcs"},
-    {"id": "tank_dorsal_R", "parent": "arm_R", "part": "fuel/water-tank", "socket": "tank_dorsal"},
+    {
+      "id": "arm_R",
+      "parent": "body",
+      "part": "metis/hull-arm-boom",
+      "mirror": "x"
+    },
+    {
+      "id": "shield_R",
+      "parent": "arm_R",
+      "part": "metis/engine-glass",
+      "socket": "shield"
+    },
+    {
+      "id": "nacelle_R",
+      "parent": "arm_R",
+      "part": "fusion/spindle-core",
+      "socket": "core"
+    },
+    {
+      "id": "nozzle_R",
+      "parent": "arm_R",
+      "part": "fusion/nozzle-small",
+      "socket": "nozzle"
+    },
+    {
+      "id": "tank_dorsal_R",
+      "parent": "arm_R",
+      "part": "fuel/water-tank-short",
+      "socket": "tank_dorsal"
+    },
     {
       "id": "tank_ventral_R",
       "parent": "arm_R",
-      "part": "fuel/water-tank",
+      "part": "fuel/water-tank-short",
       "socket": "tank_ventral"
     },
-    {"id": "coilgun_R", "parent": "arm_R", "part": "weapons/coil-lance", "socket": "coilgun"},
-    {"id": "radiator_R", "parent": "arm_R", "part": "cooling/droplet-emitter", "socket": "radiator"},
+    {
+      "id": "coilgun_R",
+      "parent": "arm_R",
+      "part": "weapons/coil-lance",
+      "socket": "coilgun"
+    },
+    {
+      "id": "rcs_fore_R",
+      "parent": "arm_R",
+      "part": "rcs/reaction-pod-four",
+      "socket": "rcs"
+    },
+    {
+      "id": "radiator_R",
+      "parent": "arm_R",
+      "part": "cooling/droplet-emitter",
+      "socket": "radiator"
+    },
     {
       "id": "radiator_struts_R",
       "parent": "radiator_R",
@@ -177,7 +381,11 @@
       "socket": "deploy",
       "joint": {
         "type": "stretch",
-        "axis": [1, 0, 0],
+        "axis": [
+          1,
+          0,
+          0
+        ],
         "channel": "radiator.extension",
         "min": 0.01,
         "max": 1,
@@ -191,7 +399,11 @@
       "socket": "deploy",
       "joint": {
         "type": "prismatic",
-        "axis": [1, 0, 0],
+        "axis": [
+          1,
+          0,
+          0
+        ],
         "channel": "radiator.extension",
         "scale": 4.5,
         "min": 0,
@@ -199,35 +411,295 @@
         "maxRate": 2.25
       }
     },
-    {"id": "yoke_post_R", "parent": "arm_R", "part": "cockpit/gimbal/yoke-post", "socket": "yoke"},
-    {"id": "sight_ring", "parent": "body", "part": "cockpit/gimbal/sight-ring", "pos": [0, 0, -3.15]},
-    {"id": "rcs_aft_L", "parent": "sight_ring", "part": "rcs/reaction-pod", "socket": "rcs_L"},
     {
-      "id": "rcs_aft_R",
-      "parent": "sight_ring",
+      "id": "rcs_mount_top",
+      "parent": "body",
+      "part": "metis/thruster-mount",
+      "pos": [
+        0,
+        1.67,
+        -3.46
+      ]
+    },
+    {
+      "id": "rcs_aft_top",
+      "parent": "rcs_mount_top",
       "part": "rcs/reaction-pod",
-      "socket": "rcs_R",
-      "mirror": "x"
+      "socket": "rcs"
+    },
+    {
+      "id": "rcs_mount_bottom",
+      "parent": "body",
+      "part": "metis/thruster-mount",
+      "pos": [
+        0,
+        -1.67,
+        -3.46
+      ]
+    },
+    {
+      "id": "rcs_aft_bottom",
+      "parent": "rcs_mount_bottom",
+      "part": "rcs/reaction-pod",
+      "socket": "rcs"
+    },
+    {
+      "id": "boom_cage",
+      "parent": "body",
+      "part": "carriage/small-cage",
+      "pos": [
+        -2.265,
+        0,
+        1.397
+      ],
+      "rot": [
+        0,
+        10,
+        0
+      ],
+      "note": "The resupply boom, on its carriage inside the right arm"
+    },
+    {
+      "id": "boom_sled",
+      "parent": "boom_cage",
+      "part": "carriage/small-sled",
+      "socket": "sled",
+      "joint": {
+        "type": "prismatic",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "boom.carriage",
+        "scale": 1.86,
+        "min": 0,
+        "max": 1.86
+      }
+    },
+    {
+      "id": "boom_mount",
+      "parent": "boom_sled",
+      "part": "boom/fighter-mount",
+      "socket": "mount"
+    },
+    {
+      "id": "boom_base_fork",
+      "parent": "boom_mount",
+      "part": "boom/fighter-fork",
+      "socket": "pivot",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "boom.base_swivel",
+        "scale": 1,
+        "min": -180,
+        "max": 180
+      }
+    },
+    {
+      "id": "boom_tube_1",
+      "parent": "boom_base_fork",
+      "part": "boom/fighter-tube-1",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "channel": "boom.base_bend",
+        "scale": 1,
+        "min": -60,
+        "max": 60
+      }
+    },
+    {
+      "id": "boom_tube_2",
+      "parent": "boom_tube_1",
+      "part": "boom/fighter-tube-2",
+      "joint": {
+        "type": "prismatic",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "boom.extension",
+        "scale": 0.85,
+        "min": 0,
+        "max": 0.85
+      }
+    },
+    {
+      "id": "boom_tube_3",
+      "parent": "boom_tube_2",
+      "part": "boom/fighter-tube-3",
+      "joint": {
+        "type": "prismatic",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "boom.extension",
+        "scale": 0.85,
+        "min": 0,
+        "max": 0.85
+      }
+    },
+    {
+      "id": "boom_tube_4",
+      "parent": "boom_tube_3",
+      "part": "boom/fighter-tube-4",
+      "joint": {
+        "type": "prismatic",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "boom.extension",
+        "scale": 0.85,
+        "min": 0,
+        "max": 0.85
+      }
+    },
+    {
+      "id": "boom_tube_5",
+      "parent": "boom_tube_4",
+      "part": "boom/fighter-tube-5",
+      "joint": {
+        "type": "prismatic",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "boom.extension",
+        "scale": 0.85,
+        "min": 0,
+        "max": 0.85
+      }
+    },
+    {
+      "id": "boom_tip_fork",
+      "parent": "boom_tube_5",
+      "part": "boom/tip-fork",
+      "socket": "tip",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "boom.tip_swivel",
+        "scale": 1,
+        "min": -180,
+        "max": 180
+      }
+    },
+    {
+      "id": "boom_tip_tongue",
+      "parent": "boom_tip_fork",
+      "part": "boom/tip-tongue",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "channel": "boom.tip_bend",
+        "scale": 1,
+        "min": -90,
+        "max": 90
+      }
+    },
+    {
+      "id": "boom_coupling",
+      "parent": "boom_tip_tongue",
+      "part": "boom/fighter-coupling",
+      "socket": "coupling",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "boom.tip_roll",
+        "scale": 1,
+        "min": -60,
+        "max": 60
+      }
+    },
+    {
+      "id": "sight_ring",
+      "parent": "body",
+      "part": "cockpit/gimbal/sight-ring",
+      "pos": [
+        0,
+        0,
+        -3.15
+      ]
     },
     {
       "id": "gimbal_outer",
       "parent": "body",
       "part": "cockpit/gimbal/outer-ring",
-      "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "gimbal.pitch", "maxRate": 300}
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "channel": "gimbal.pitch",
+        "maxRate": 300
+      }
     },
     {
       "id": "gimbal_yaw",
       "parent": "gimbal_outer",
       "part": "cockpit/gimbal/yaw-yoke",
-      "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "gimbal.yaw", "maxRate": 300}
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "channel": "gimbal.yaw",
+        "maxRate": 300
+      }
     },
     {
       "id": "pod",
       "parent": "gimbal_yaw",
       "part": "cockpit/gimbal/pod",
-      "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "gimbal.roll", "maxRate": 300}
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "gimbal.roll",
+        "maxRate": 300
+      }
     },
-    {"id": "repeater_L", "parent": "pod", "part": "weapons/plasma-claw", "socket": "repeater_L"},
+    {
+      "id": "repeater_L",
+      "parent": "pod",
+      "part": "weapons/plasma-claw",
+      "socket": "repeater_L"
+    },
     {
       "id": "repeater_R",
       "parent": "pod",
@@ -242,45 +714,303 @@
       "socket": "interior",
       "visible": "interior"
     },
-    {"id": "cabin", "parent": "pod", "socket": "interior", "pos": [ 0, 0, -0.2 ], "visible": "interior", "note": "The seat, controls and pilot about the eye, 0.2 m behind the cage's centre for leg room. The displays stay with the cage"},
-    {"id": "seat", "parent": "cabin", "part": "cockpit/flight-seat-pod"},
-    {"id": "stick_mount", "parent": "cabin", "pos": [ -0.33, -0.452, 0.25 ], "rot": [ 0, 0, -3 ], "scale": 0.8},
-    {"id": "stick_pitch", "parent": "stick_mount", "pos": [ 0, 0.02, 0 ], "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "control.pitch", "scale": 8, "min": -8, "max": 8}},
-    {"id": "stick_roll", "parent": "stick_pitch", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "control.roll", "scale": 8, "min": -8, "max": 8}},
-    {"id": "stick", "parent": "stick_roll", "part": "cockpit/stick-grip", "joint": {"type": "revolute", "axis": [0, 1, 0], "channel": "control.yaw", "scale": 10, "min": -10, "max": 10}},
-    {"id": "glove", "parent": "stick", "part": "cockpit/glove", "visible": "first-person"},
-    {"id": "sleeve", "parent": "cabin", "part": "cockpit/sleeve", "visible": "first-person"},
-    {"id": "throttle_mount", "parent": "cabin", "pos": [ 0.33, -0.452, 0.25 ], "rot": [ 0, 0, 3 ], "scale": 0.8},
-    {"id": "throttle", "parent": "throttle_mount", "part": "cockpit/throttle-lever", "pos": [ 0, 0.032, 0 ], "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "control.throttle", "scale": 0.112, "offset": -0.056, "min": -0.056, "max": 0.056}},
-    {"id": "throttle_arm", "parent": "throttle", "part": "cockpit/throttle-arm", "visible": "first-person"},
-    {"id": "upper_arm", "parent": "cabin", "part": "cockpit/upper-arm", "visible": "first-person"},
-    {"id": "pilot", "parent": "cabin", "part": "cockpit/pilot-pod", "visible": "pilot"},
-    {"id": "display_left", "parent": "interior", "part": "cockpit/display-left", "pos": [ 0.4207, -0.2366, 0.638 ], "rot": [ 0, 8, 0 ], "visible": "interior"},
-    {"id": "display_right", "parent": "interior", "part": "cockpit/display-right", "pos": [ -0.4207, -0.2366, 0.638 ], "rot": [ 0, -8, 0 ], "visible": "interior"},
-    {"id": "cage_fittings", "parent": "interior", "part": "cockpit/gimbal/cage-fittings", "visible": "interior"},
-    {"id": "boom_mount", "parent": "body", "part": "boom/fighter-mount", "pos": [-2.75, 1.05, 0.6], "note": "The resupply boom (design note Refuelling 2b): swivel, bend, telescope, swivel, bend, roll"},
-    {"id": "boom_base_fork", "parent": "boom_mount", "part": "boom/fighter-fork", "socket": "pivot", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.base_swivel", "scale": 1, "min": -60, "max": 60}},
-    {"id": "boom_tube_1", "parent": "boom_base_fork", "part": "boom/fighter-tube-1", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.base_bend", "scale": 1, "min": -90, "max": 100}},
-    {"id": "boom_tube_2", "parent": "boom_tube_1", "part": "boom/fighter-tube-2", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
-    {"id": "boom_tube_3", "parent": "boom_tube_2", "part": "boom/fighter-tube-3", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
-    {"id": "boom_tube_4", "parent": "boom_tube_3", "part": "boom/fighter-tube-4", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
-    {"id": "boom_tube_5", "parent": "boom_tube_4", "part": "boom/fighter-tube-5", "joint": {"type": "prismatic", "axis": [0, 0, 1], "channel": "boom.extension", "scale": 0.85, "min": 0, "max": 0.85}},
-    {"id": "boom_tip_fork", "parent": "boom_tube_5", "part": "boom/tip-fork", "socket": "tip", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_swivel", "scale": 1, "min": -180, "max": 180}},
-    {"id": "boom_tip_tongue", "parent": "boom_tip_fork", "part": "boom/tip-tongue", "joint": {"type": "revolute", "axis": [1, 0, 0], "channel": "boom.tip_bend", "scale": 1, "min": -90, "max": 90}},
-    {"id": "boom_coupling", "parent": "boom_tip_tongue", "part": "boom/fighter-coupling", "socket": "coupling", "joint": {"type": "revolute", "axis": [0, 0, 1], "channel": "boom.tip_roll", "scale": 1, "min": -60, "max": 60}}
+    {
+      "id": "cabin",
+      "parent": "pod",
+      "socket": "interior",
+      "pos": [
+        0,
+        0,
+        -0.2
+      ],
+      "visible": "interior",
+      "note": "The seat, controls and pilot about the eye, 0.2 m behind the cage's centre for leg room. The displays stay with the cage"
+    },
+    {
+      "id": "seat",
+      "parent": "cabin",
+      "part": "cockpit/flight-seat-pod"
+    },
+    {
+      "id": "stick_mount",
+      "parent": "cabin",
+      "pos": [
+        -0.33,
+        -0.452,
+        0.25
+      ],
+      "rot": [
+        0,
+        0,
+        -3
+      ],
+      "scale": 0.8
+    },
+    {
+      "id": "stick_pitch",
+      "parent": "stick_mount",
+      "pos": [
+        0,
+        0.02,
+        0
+      ],
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "channel": "control.pitch",
+        "scale": 8,
+        "min": -8,
+        "max": 8
+      }
+    },
+    {
+      "id": "stick_roll",
+      "parent": "stick_pitch",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "control.roll",
+        "scale": 8,
+        "min": -8,
+        "max": 8
+      }
+    },
+    {
+      "id": "stick",
+      "parent": "stick_roll",
+      "part": "cockpit/stick-grip",
+      "joint": {
+        "type": "revolute",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "channel": "control.yaw",
+        "scale": 10,
+        "min": -10,
+        "max": 10
+      }
+    },
+    {
+      "id": "glove",
+      "parent": "stick",
+      "part": "cockpit/glove",
+      "visible": "first-person"
+    },
+    {
+      "id": "sleeve",
+      "parent": "cabin",
+      "part": "cockpit/sleeve",
+      "visible": "first-person"
+    },
+    {
+      "id": "throttle_mount",
+      "parent": "cabin",
+      "pos": [
+        0.33,
+        -0.452,
+        0.25
+      ],
+      "rot": [
+        0,
+        0,
+        3
+      ],
+      "scale": 0.8
+    },
+    {
+      "id": "throttle",
+      "parent": "throttle_mount",
+      "part": "cockpit/throttle-lever",
+      "pos": [
+        0,
+        0.032,
+        0
+      ],
+      "joint": {
+        "type": "prismatic",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "channel": "control.throttle",
+        "scale": 0.112,
+        "offset": -0.056,
+        "min": -0.056,
+        "max": 0.056
+      }
+    },
+    {
+      "id": "throttle_arm",
+      "parent": "throttle",
+      "part": "cockpit/throttle-arm",
+      "visible": "first-person"
+    },
+    {
+      "id": "upper_arm",
+      "parent": "cabin",
+      "part": "cockpit/upper-arm",
+      "visible": "first-person"
+    },
+    {
+      "id": "pilot",
+      "parent": "cabin",
+      "part": "cockpit/pilot-pod",
+      "visible": "pilot"
+    },
+    {
+      "id": "display_left",
+      "parent": "interior",
+      "part": "cockpit/display-left",
+      "pos": [
+        0.4207,
+        -0.2366,
+        0.638
+      ],
+      "rot": [
+        0,
+        8,
+        0
+      ],
+      "visible": "interior"
+    },
+    {
+      "id": "display_right",
+      "parent": "interior",
+      "part": "cockpit/display-right",
+      "pos": [
+        -0.4207,
+        -0.2366,
+        0.638
+      ],
+      "rot": [
+        0,
+        -8,
+        0
+      ],
+      "visible": "interior"
+    },
+    {
+      "id": "cage_fittings",
+      "parent": "interior",
+      "part": "cockpit/gimbal/cage-fittings",
+      "visible": "interior"
+    }
   ],
   "screens": [
-    {"id": "cockpit.left", "display": 0, "size": [768, 480], "task": "systems"},
-    {"id": "cockpit.center", "display": 1, "size": [400, 318], "task": "ship"},
-    {"id": "cockpit.right", "display": 2, "size": [768, 480], "task": "targeting"},
-    {"id": "cockpit.top", "display": 3, "size": [1024, 192], "task": "status"}
+    {
+      "id": "cockpit.left",
+      "display": 0,
+      "size": [
+        768,
+        480
+      ],
+      "task": "systems"
+    },
+    {
+      "id": "cockpit.center",
+      "display": 1,
+      "size": [
+        400,
+        318
+      ],
+      "task": "ship"
+    },
+    {
+      "id": "cockpit.right",
+      "display": 2,
+      "size": [
+        768,
+        480
+      ],
+      "task": "targeting"
+    },
+    {
+      "id": "cockpit.top",
+      "display": 3,
+      "size": [
+        1024,
+        192
+      ],
+      "task": "status"
+    }
   ],
   "shots": [
-    {"id": "cockpit", "name": "Into the pod", "from": {"yaw": 0, "pitch": 4, "dist": 7, "look": "pod"}, "to": {"yaw": -18, "pitch": 8, "dist": 2.6, "look": "pod"}, "seconds": 4},
-    {"id": "claws", "name": "Plasma claws", "from": {"yaw": 30, "pitch": -35, "dist": 2.8, "look": [0, -0.98, 0.7]}, "to": {"yaw": -30, "pitch": -30, "dist": 2.4, "look": [0, -0.98, 0.7]}, "seconds": 5},
-    {"id": "lance", "name": "Coil lance", "from": {"yaw": -110, "pitch": 15, "dist": 3.5, "look": "coilgun_L"}, "to": {"yaw": -40, "pitch": 8, "dist": 3, "look": [4.85, -0.15, 1.6]}, "seconds": 5},
-    {"id": "drive", "name": "Fusion drive and nozzle", "from": {"yaw": -120, "pitch": 12, "dist": 4.5, "look": "nozzle_L"}, "to": {"yaw": -165, "pitch": 8, "dist": 3.5, "look": "nozzle_L"}, "seconds": 4},
-    {"id": "gimbal", "name": "The pod in its gimbal", "from": {"yaw": -55, "pitch": 18, "dist": 6, "look": "pod"}, "to": {"yaw": -100, "pitch": 30, "dist": 5, "look": "pod"}, "seconds": 5},
-    {"id": "hero", "name": "The SJ-2 Metis", "from": {"yaw": 40, "pitch": 15, "dist": 10}, "to": {"yaw": -40, "pitch": 8, "dist": 8.5}, "seconds": 6}
+    {
+      "id": "cockpit",
+      "name": "Into the pod",
+      "from": {
+        "yaw": 0,
+        "pitch": 4,
+        "dist": 7,
+        "look": "pod"
+      },
+      "to": {
+        "yaw": -18,
+        "pitch": 8,
+        "dist": 2.6,
+        "look": "pod"
+      },
+      "seconds": 4
+    },
+    {
+      "id": "drive",
+      "name": "Fusion drive and nozzle",
+      "from": {
+        "yaw": -120,
+        "pitch": 12,
+        "dist": 4.5,
+        "look": "nozzle_L"
+      },
+      "to": {
+        "yaw": -165,
+        "pitch": 8,
+        "dist": 3.5,
+        "look": "nozzle_L"
+      },
+      "seconds": 4
+    },
+    {
+      "id": "gimbal",
+      "name": "The pod in its gimbal",
+      "from": {
+        "yaw": -55,
+        "pitch": 18,
+        "dist": 6,
+        "look": "pod"
+      },
+      "to": {
+        "yaw": -100,
+        "pitch": 30,
+        "dist": 5,
+        "look": "pod"
+      },
+      "seconds": 5
+    },
+    {
+      "id": "hero",
+      "name": "The SJ-2 Metis",
+      "from": {
+        "yaw": 40,
+        "pitch": 15,
+        "dist": 10
+      },
+      "to": {
+        "yaw": -40,
+        "pitch": 8,
+        "dist": 8.5
+      },
+      "seconds": 6
+    }
   ]
 }

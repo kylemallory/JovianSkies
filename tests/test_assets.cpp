@@ -133,8 +133,8 @@ static void testLibrary() {
         CHECK(m->def->flyable);
         for (const char* ch : {"gimbal.pitch", "gimbal.yaw", "gimbal.roll", "radiator.extension"}) CHECK(m->channelIndex(ch) >= 0);
         // body, outer, yaw, pod, struts x2, collectors x2, the controls (stick pitch, roll, twist and the throttle), and the
-        // resupply boom's nine (two swivels, two bends, four tubes, the coupling's roll)
-        CHECK(m->groups.size() == 21);
+        // resupply boom's nine (two swivels, two bends, four tubes, the coupling's roll), and the carriage's sled
+        CHECK(m->groups.size() == 22);
         for (const char* ch : {"control.pitch", "control.roll", "control.yaw", "control.throttle"}) CHECK(m->channelIndex(ch) >= 0);
         int displays = 0, exterior = 0, firstPerson = 0, pilot = 0;
         for (const auto& g : m->groups)
@@ -492,6 +492,8 @@ static void testResupplyBoom() {
             for (int k = 0; k < sj::kBoomChannels; ++k) c[size_t(k)] = b.lo[size_t(k)] + (b.hi[size_t(k)] - b.lo[size_t(k)]) * rnd();
             std::vector<double> ch = m->defaults();
             for (int k = 0; k < sj::kBoomChannels; ++k) { const int i = m->channelIndex(sj::boomChannelName(k)); if (i >= 0) ch[size_t(i)] = c[size_t(k)]; }
+            // The core's chain is rooted with the carriage out (the boom moves only then): pose the mesh the same way
+            if (const int ci = m->channelIndex(sj::kCarriageChannel); ci >= 0) ch[size_t(ci)] = m->def->channels[size_t(ci)].max;
             std::vector<QMatrix4x4> g;
             m->pose(QMatrix4x4(), ch, g);
             const QMatrix4x4 F = g[size_t(m->nodes[size_t(faceNode)].group)] * m->nodes[size_t(faceNode)].inGroup * face->xf;
@@ -519,8 +521,10 @@ static void testResupplyBoom() {
             CHECK(miss < 0.005 && aimErr < 0.5);
             sj::BoomPose far = b.out;
             const double shortBy = sj::boomSolve(b, far, out.p + sj::Vec3{0, 0, 8}, {0, 0, 1}, 20);
-            std::printf("  metis 8 m ahead of out: %.2f m short\n", shortBy);
-            CHECK(shortBy > 6 && shortBy < 8 && far[sj::kExtension] > 0.99);
+            // Fully extended and short by about the distance the straight boom can't cover from its shoulder
+            const double straightShort = sj::norm(out.p + sj::Vec3{0, 0, 8} - sj::boomMount(b)) - sj::boomStraightReach(b, 1);
+            std::printf("  metis 8 m ahead of out: %.2f m short (straight from the shoulder: %.2f)\n", shortBy, straightShort);
+            CHECK(shortBy > straightShort - 0.5 && shortBy < 8 && far[sj::kExtension] > 0.99);
             // Roll: our coupling against one turned 180 about Y and then 50 degrees: the error is the 50, wrapped to the nearest petal
             const sj::Quat theirs = got.q * sj::Quat::fromAxisAngle({0, 1, 0}, sj::kPi) * sj::Quat::fromAxisAngle({0, 0, 1}, 50 * sj::kDeg);
             const double re = sj::boomRollError(got.q, theirs);
@@ -636,9 +640,10 @@ static void testScreens() {
     CHECK(opErr && brErr && pwErr);
 }
 
-// The Metis built from its ship file (part specs, node transforms, flight block) against the one built in code from
-// the ShipDesign constants. Prints the comparison; checks what must agree exactly (capacities, thrust, weapons) and
-// that mass and inertia are close. The game keeps flying the code-built Metis until the data-built one is switched on.
+// The Metis as the game flies it, from its ship file (the new Metis of 2026-12-31). The code-built Metis in ShipDesign
+// stays only for the core tests, so this checks the ship on its own terms: the same capacities and drive power as
+// before (the balance of the game), its balance on the thrust line, RCS that can push and turn every way with no jet
+// fired into the hull's length (none forward from the rear pods, none aft from the front ones), and clear lines of fire.
 static void testMetisSpecFromData() {
     Library lib;
     CHECK(lib.load(SJ_ASSET_DIR));
@@ -651,28 +656,41 @@ static void testMetisSpecFromData() {
     for (const QString& p : problems) std::printf("    note: %s\n", qPrintable(p));
     const sj::ShipSpec& c = sj::metis::spec();
     CHECK(d.control == sj::ControlStyle::Gimbal);
-    CHECK(d.propMax == c.propMax && d.jacketMax == c.jacketMax && d.jetPower == c.jetPower);
-    CHECK(d.drives.size() == c.drives.size() && d.rcs.size() == c.rcs.size());
-    CHECK(d.coilguns.muzzles.size() == 2 && d.repeaters.muzzles.size() == 2 && d.radCapacity == c.radCapacity);
-    for (size_t i = 0; i < d.drives.size() && i < c.drives.size(); ++i) CHECK(sj::norm(d.drives[i] - c.drives[i]) < 0.1);
-    for (size_t i = 0; i < d.coilguns.muzzles.size(); ++i) CHECK(sj::norm(d.coilguns.muzzles[i] - c.coilguns.muzzles[i]) < 0.05);
-    const sj::MassProps a = sj::massProps(c, c.propMax, 1.0, {24, 24}), b = sj::massProps(d, d.propMax, 1.0, {24, 24});
-    std::printf("    Metis, full: mass %.0f (code) vs %.0f (data) kg; CoM z %.2f vs %.2f m\n", a.mass, b.mass, a.com.z, b.com.z);
-    std::printf("    inertia pitch/yaw/roll: %.0f / %.0f / %.0f (code) vs %.0f / %.0f / %.0f (data) kg m^2; pod %.0f vs %.0f\n",
-                a.inertia.m[0][0], a.inertia.m[1][1], a.inertia.m[2][2], b.inertia.m[0][0], b.inertia.m[1][1], b.inertia.m[2][2], a.podInertia, b.podInertia);
-    std::printf("    bound %.1f vs %.1f m; core %.2f vs %.2f m\n", c.boundRadius, d.boundRadius, c.coreRadius, d.coreRadius);
-    CHECK(std::fabs(b.mass - a.mass) < 0.1 * a.mass);
-    for (int k = 0; k < 3; ++k) CHECK(std::fabs(b.inertia.m[k][k] - a.inertia.m[k][k]) < 0.25 * a.inertia.m[k][k]);
-    // The hull is the parts' surfaces: a line across the nacelle meets it; open space stays open; both repeaters' lines
-    // straight ahead are clear of the ship (the sight ring's opening is open, not its bounding box)
+    CHECK(d.propMax == c.propMax && d.jacketMax == c.jacketMax && d.jetPower == c.jetPower && d.radCapacity == c.radCapacity);
+    CHECK(d.drives.size() == 2 && d.coilguns.muzzles.size() == 2 && d.repeaters.muzzles.size() == 2);
+    const sj::MassProps full = sj::massProps(d, d.propMax, 1.0, {24, 24}), dry = sj::massProps(d, 0, 1.0, {24, 24});
+    std::printf("    Metis: %.0f kg full, %.0f dry; inertia pitch/yaw/roll %.0f / %.0f / %.0f kg m^2; bound %.1f m; %zu RCS jets\n",
+                full.mass, dry.mass, full.inertia.m[0][0], full.inertia.m[1][1], full.inertia.m[2][2], d.boundRadius, d.rcs.size());
+    // Balance: the drives push along +Z, so the thrust line is their mean x, y. Up and down the centre of mass must be
+    // within 5 cm of it: the two drives sit either side, so only the RCS can hold a pitch torque. Sideways, throttling one
+    // drive against the other trims it, so 10 cm is allowed.
+    sj::Vec3 line;
+    for (const sj::Vec3& p : d.drives) line = line + p * (1.0 / double(d.drives.size()));
+    for (const sj::MassProps* mp : {&full, &dry}) CHECK(std::fabs(mp->com.y - line.y) < 0.05 && std::fabs(mp->com.x - line.x) < 0.1);
+    // RCS: some jet pushes along each axis both ways, and some jet turns the ship about each axis both ways
+    for (int k = 0; k < 6; ++k) {
+        sj::Vec3 ax; (k % 3 == 0 ? ax.x : k % 3 == 1 ? ax.y : ax.z) = k < 3 ? 1 : -1;
+        bool push = false, turn = false;
+        for (const sj::Thruster& t : d.rcs) {
+            push |= sj::dot(t.force, ax) > 0.7;
+            turn |= sj::dot(sj::cross(t.pos - full.com, t.force), ax) > 0.5;
+        }
+        CHECK(push && turn);
+    }
+    for (const sj::Thruster& t : d.rcs) {
+        if (t.pos.z < full.com.z - 2) CHECK(t.force.z > -0.5);   // rear pods: no jet exhausting forward, along the hull
+        if (t.pos.z > full.com.z + 2) CHECK(t.force.z < 0.5);    // front pods: none exhausting aft, into it
+    }
+    // The hull is the parts' surfaces: a line across the ship meets it; open space stays open; both repeaters' lines
+    // straight ahead are clear of the ship
     auto crosses = [&](sj::Vec3 a, sj::Vec3 b) {
         for (double t = 0; t <= 1; t += 0.005) if (d.inHull(a + (b - a) * t, 1.0)) return true;
         return false;
     };
-    CHECK(crosses({sj::metis::kNacelleX, 3, 0}, {sj::metis::kNacelleX, -3, 0}));
+    CHECK(crosses({-8, line.y, 0}, {8, line.y, 0}));
     CHECK(!d.inHull(sj::Vec3{0, 5, 0}, 1.0));
     for (const sj::Vec3& mz : d.repeaters.muzzles) CHECK(!crosses(mz + sj::Vec3{0, 0, 0.3}, mz + sj::Vec3{0, 0, 25}));
-    CHECK(!crosses({0, 0, sj::metis::kSightRingZ - 1}, {0, 0, sj::metis::kSightRingZ + 1}));   // through the middle of the ring
+    for (const sj::Vec3& mz : d.coilguns.muzzles) CHECK(!crosses(mz + sj::Vec3{0, 0, 0.3}, mz + sj::Vec3{0, 0, 25}));
 }
 
 // Every ship file builds a ShipSpec, or says what it lacks (printed: the hull clean-up list for roadmap item 1)
