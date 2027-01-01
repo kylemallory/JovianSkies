@@ -1020,6 +1020,13 @@ static void testTargetSelection() {
 // Close-quarters aids as pure logic: the thrust limit, a tap's nudge, a hold ramping to the cap near a target (full far
 // away), RCS alone for small requests, and the dampeners stopping drift, holding still, and damping sideways drift under thrust.
 static void testFlightAssistLogic() {
+    // The dampeners let go: on death, when the held target goes, or past 2.5 km; with no target yet they wait
+    CHECK(dampenerCut(true, true, true, 2000) == nullptr);
+    CHECK(dampenerCut(true, false, false, 1e18) == nullptr);
+    CHECK(dampenerCut(false, true, true, 100) != nullptr);
+    CHECK(dampenerCut(true, true, false, 1e18) != nullptr);
+    CHECK(dampenerCut(true, true, true, 2600) != nullptr);
+    CHECK(dampenerCut(true, false, true, 2600) != nullptr);   // a newly locked target already too far
     AssistInput in;
     in.aMax = 12;
     in.input = {0, 0, 1};

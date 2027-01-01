@@ -52,4 +52,10 @@ AssistOutput flightAssist(const AssistInput& in) {
     return out;
 }
 
+const char* dampenerCut(bool alive, bool hadTarget, bool hasTarget, double range) {
+    if (!alive) return "you died";
+    if (hasTarget) return range > kDampMaxRange ? "target beyond 2.5 km" : nullptr;
+    return hadTarget ? "target lost" : nullptr;
+}
+
 } // namespace sj

@@ -36,8 +36,14 @@ inline constexpr double kCloseAccel = 2.0;       // m/s^2: the cap at the target
 inline constexpr double kRcsFineAccel = 1.0;     // m/s^2: up to this the RCS jets carry it alone
 inline constexpr double kDampDeadband = 0.02;    // m/s: still enough
 inline constexpr double kDampTime = 1.5;         // s: the dampeners' time constant
+inline constexpr double kDampMaxRange = 2500;    // m: beyond this the dampeners let go of the target
 
 double proximityCap(double range, double aMax);  // the shaped cap for a long hold at this range
 AssistOutput flightAssist(const AssistInput& in);
+
+// Why the dampeners switch themselves off, or nullptr to stay on: the pilot died, the target they were holding to is
+// gone (destroyed, or no longer targetable), or it is beyond kDampMaxRange. Switched on with no target, they wait
+// for one (hadTarget false); they let go only of a target they held.
+const char* dampenerCut(bool alive, bool hadTarget, bool hasTarget, double range);
 
 } // namespace sj

@@ -3,6 +3,7 @@
 
 #include "app/GameWindow.h"
 
+#include "core/FlightAssist.h"
 #include "core/Bodies.h"
 #include "core/Constants.h"
 
@@ -275,10 +276,20 @@ void GameWindow::registerCommands() {
               });
     c.addNumber("ship.exhaust_kms", "Drive exhaust velocity: low for thrust, high for economy.", Type::Float, 50, 300, 10,
                 [this] { return exhaustKms_; }, [this](double x) { exhaustKms_ = x; }, 0, "km/s");
-    c.addBool("ship.dampeners", "Relative dampeners: with a target locked, hold still against it when not thrusting; thrust moves you relative to it.",
+    c.addBool("ship.dampeners", "Relative dampeners: with a target locked, hold still against it when not thrusting; thrust moves you relative to it. "
+              "They switch off if the target is lost or beyond 2.5 km, or you die.",
               [this] { return dampeners_; }, [this](bool b) {
                   if (b == dampeners_) return;
+                  if (b) {   // not onto a target already too far, nor while dead
+                      const bool has = world_.focusValid();
+                      const double range = has ? norm(world_.focusPos() - world_.ship.bodyOrigin()) : 1e18;
+                      if (const char* why = sj::dampenerCut(world_.self.alive, false, has, range)) {
+                          toast(QString("Dampeners: ") + why, 2.5);
+                          return;
+                      }
+                  }
                   dampeners_ = b;
+                  dampTarget_ = b && world_.focusValid() ? world_.focusId : sj::kNoTarget;
                   toast(b ? (world_.focusValid() ? "Dampeners on: holding to " + QString::fromStdString(world_.remote(world_.focusId)->name)
                                                  : QString("Dampeners on: lock a target to hold to it"))
                           : QString("Dampeners off"), 2.5);

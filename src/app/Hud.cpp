@@ -2314,7 +2314,8 @@ void chip(QPainter& p, const QRectF& r, const QString& k, const QString& v, int 
     p.setBrush(Qt::NoBrush);
     p.setFont(mono(10));
     p.setPen(kSub);
-    p.drawText(QRectF(r.left() + 8, r.top() + 4, r.width() - 14, 13), Qt::AlignLeft | Qt::AlignVCenter, k);
+    p.drawText(QRectF(r.left() + 8, r.top() + 4, r.width() - 14, 13), Qt::AlignLeft | Qt::AlignVCenter,
+               QFontMetricsF(p.font()).elidedText(k, Qt::ElideRight, r.width() - 14));
     p.setFont(fitFont(v, 13, r.width() - 14));
     p.setPen(valueTone(lv));
     p.drawText(QRectF(r.left() + 8, r.top() + 17, r.width() - 14, 18), Qt::AlignLeft | Qt::AlignVCenter, v);
@@ -2416,9 +2417,20 @@ void taskSystems(QPainter& p, const QSizeF& a, const HudContext& c) {
     if (t.burning) drive = "BURN " + fmt(t.throttle * 100, 0) + "%";
     else if (t.rcsOnly) drive = "RCS";
     else if (t.hasCmd) drive = "ALIGN " + fmt(t.alignErrDeg, 0) + "°";
+    // Dampeners on: the drive flies relative to the target, named on the chip's value line. The label reads DAMPENED TO
+    // off the main drive (holding still against it, or moving on the RCS) and REL and the throttle while burning.
+    // Switched on with no target yet: amber until one is locked.
+    QString driveKey = "DRIVE";
+    int driveLv = 0;
+    if (c.dampenOn) {
+        if (w.focusValid()) {
+            driveKey = t.burning ? "REL " + drive : QString("DAMPENED TO");
+            drive = QString::fromStdString(w.remote(w.focusId)->name).toUpper();
+        } else { driveKey = "DAMPENERS"; drive = "NO TARGET"; driveLv = 1; }
+    }
     const QString rads = s.radExt > 0.98 ? "DEPLOYED" : s.radExt < 0.02 ? "STOWED" : "MOVING";
     struct Ch { QString k, v; int lv; };
-    std::vector<Ch> chips{{noGuns ? "GUNS" : "COIL", noGuns ? QString("NONE") : coil, lCoil}, {"DRIVE", drive, 0}, {"RADIATORS", rads, s.radExt < 0.02 ? 1 : 0}};
+    std::vector<Ch> chips{{noGuns ? "GUNS" : "COIL", noGuns ? QString("NONE") : coil, lCoil}, {driveKey, drive, driveLv}, {"RADIATORS", rads, s.radExt < 0.02 ? 1 : 0}};
     if (s.spec->control != ControlStyle::Fixed)
         chips.push_back({s.spec->control == ControlStyle::Turret ? "TURRET [Z]" : "GIMBAL [Z]", t.gimbalLocked ? "LOCKED" : "FREE", t.gimbalLocked ? 1 : 0});
     chips.push_back({"RCS JETS", QString::number(jetsFiring(s)), 0});

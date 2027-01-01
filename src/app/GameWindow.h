@@ -194,6 +194,7 @@ private:
     bool dampeners_ = false, proximityAssist_ = true;
     double thrustLimit_ = 1, inputHeld_ = 0;
     sj::Vec3 lastInput_;
+    int dampTarget_ = sj::kNoTarget; // what the dampeners hold to (sj::kNoTarget: none yet); they let go if it goes
     bool assistDamping_ = false, assistShaped_ = false;
     int coilTrigger_ = 0;
     QPointF wheelAcc_;           // wheel notches not yet whole (fine-grained wheels, touchpads), x the second wheel

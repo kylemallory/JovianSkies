@@ -449,6 +449,16 @@ Controls GameWindow::buildControls(double dt) {
     c.thrustCmd = cmd;
     {   // Close-quarters aids: the thrust limit, proximity shaping and the dampeners (core/FlightAssist)
         const Ship& s = world_.ship;
+        if (dampeners_) {   // they let go on death, when the target they hold goes, or past 2.5 km (core/FlightAssist)
+            const bool has = world_.focusValid();
+            const double range = has ? norm(world_.focusPos() - s.bodyOrigin()) : 1e18;
+            if (const char* why = dampenerCut(world_.self.alive, dampTarget_ != kNoTarget, has, range)) {
+                dampeners_ = false;
+                dampTarget_ = kNoTarget;
+                toast(QString("Dampeners off: ") + why, 3);
+                qInfo("dampeners off: %s", why);
+            } else if (has) dampTarget_ = world_.focusId;   // a newly locked target, in range, is held to
+        }
         if (norm(cmd) > 1e-6 && norm(cmd - lastInput_) < 1e-6) inputHeld_ += dt; else inputHeld_ = 0;
         lastInput_ = cmd;
         AssistInput in;
