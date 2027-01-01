@@ -34,7 +34,6 @@ component arm {{
     if (bay) {{ box size=(0.62, 0.62, 1.1) chamfer=25mm at=(2.361, 0, 0.855) rot=(0, -10, 0) }}      # the boom's sleeve
     cut {{ sphere r=2.17 }}      # the gimbal rings' sweep, with a little room
     cut {{ revolve at=({E}, 0, 0) {{ {"; ".join(f"point {r:.3f} {z:.3f}" for z, r in CORE)} }} }}
-    cut {{ use shield-room at=({E}, 0, 0) }}
     cut {{ capsule r=0.53 length=1.69 at=(2.6, 0.9, {TZ}); capsule r=0.53 length=1.69 at=(2.6, -0.9, {TZ}) }}
     if (bay) {{ cut {{ box size=(0.54, 0.54, 2.4) at=(2.449, 0, 0.348) rot=(0, -10, 0) }} }}
     if (1 - bay) {{ cut {{ box size=(0.54, 0.54, 1.84) at=(2.52, 0, -0.1) rot=(0, -10, 0) }} }}
@@ -42,11 +41,11 @@ component arm {{
 }}
 part "concept/metis-arm" {{ name "Metis 2 arm, left"; category structure; use arm }}
 part "concept/metis-arm-boom" {{ name "Metis 2 arm, with the boom's bay"; category structure; use arm bay=1 }}
-component shield-room {{ cylinder r=0.955 length=2.75 at=(0, 0, -0.675); common {{ box size=(3, 3, 6) at=(-1.90, 0, 0) }} }}
-part "concept/metis-shield" {{   # a curved plate round the engine's inner side, the hull's backbone too
-  name "Metis 2 shield"; category structure
-  body Armor detail=20mm tolerance=3mm {{ cylinder r=0.95 length=3.0 at=(0, 0, -0.55); cut {{ cylinder r=0.87 length=8 }}; cut {{ extrude depth=6 rot=(0, -90, 0) {{ point 0.07 0.83; point 0.07 2; point 1.6 2; point 1.6 0.2; point 0.36 0.68 }}; extrude depth=6 rot=(0, -90, 0) {{ point 0.07 -0.83; point 0.36 -0.68; point 1.6 -0.2; point 1.6 -2; point 0.07 -2 }} }}; common {{ box size=(3, 3, 6) at=(-1.90, 0, 0) }} }}
-  repeat 2 as=i {{ block HullLight size=(0.15, 0.05, 2.10) at=(-0.40, if(i, 0.74, -0.74), -1.0) rot=(0, 0, if(i, -62, 62)) }}      # its rims, closing the gap to the engine
+part "concept/metis-shield" {{   # the radiation shield: dark leaded glass over the whole engine, from the thrust ring forward. It rises out of the hull above and below, and its front rakes down to the slope, inside the leading edge
+  name "Metis 2 engine cover"; category structure
+  turn TintedGlass name=glass sides=32 open=1 {{ point 1.03 -2.28; point 1.03 0.98; point 0.10 1.74 }}
+  turn Armor name=hoop sides=32 at=(0, 0, -2.28) {{ point 1.005 0; point 1.055 0; point 1.055 0.07; point 1.005 0.07; point 1.005 0 }}
+  turn Armor name=brow sides=32 at=(0, 0, 0.95) {{ point 1.005 0; point 1.05 0; point 1.05 0.045; point 1.005 0.06; point 1.005 0 }}
 }}
 part "concept/metis-tank" {{   # 1,850 kg of water: 1.0 m across, 2.7 m long
   name "Metis 2 water tank"; category structure
