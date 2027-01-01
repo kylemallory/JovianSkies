@@ -250,7 +250,9 @@ private:
     std::vector<sj::Vec3> dust_;
     sj::Vec3 dustShift_;
     // Hangar viewer
-    bool hangar_ = false, hangarAnim_ = true, hangarSpin_ = true;
+    bool hangar_ = false, hangarAnim_ = false, hangarSpin_ = false;   // still by default: inspecting wants a ship that holds still
+    bool hangarLook_ = false, hangarPan_ = false;   // the drag under way: look round in place (right button), pan (middle, or Shift+left)
+    double hangarAnimT_ = 0;   // s of joint sweep played: it pauses where it is when the sweep is turned off
     int hangarIdx_ = 0, hangarSkin_ = 0;
     double hangarAngle_ = 0;
     sj::Vec3 hangarFocus_;   // what the hangar camera orbits, in the ship's frame (m; set by hangar.camera)
@@ -263,6 +265,9 @@ private:
     static constexpr double kShotFadeOut = 0.25, kShotFadeIn = 0.4;   // s
     // Places the hangar camera: yaw/pitch in degrees (0 = dead ahead, 90 = from the right), distance in m, about a point in
     // the ship's frame (eye: the pilot's eye)
+    sj::Quat hangarTurntable() const;   // the showcase ship's frame (the ship's attitude turned on the turntable)
+    sj::Vec3 hangarEyeOffset(double yaw, double pitch) const;   // the hangar camera from its look point, world frame (m)
+    void flyHangar(double dt);
     void setHangarCamera(const sj::asset::ShotCamera& k);
     QString startHangarShot(int index);
     QVector3D shotTarget(const sj::asset::ShotCamera& k) const;   // the point a shot camera looks at, ship frame

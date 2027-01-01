@@ -6,7 +6,9 @@
 #include "core/Bodies.h"
 #include "core/Constants.h"
 
+#include <QClipboard>
 #include <QDir>
+#include <QGuiApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QHostInfo>
@@ -43,9 +45,11 @@ bind HOME view.home; bind PGUP "inc ship.exhaust_kms 10"; bind PGDN "inc ship.ex
 bind = "view.zoom -5"; bind + "view.zoom -5"; bind - "view.zoom 5"
 bind X "toggle ship.dampeners"; bind MWHEELLEFT "inc ship.thrust_limit 5"; bind MWHEELRIGHT "inc ship.thrust_limit -5"
 bind ] "inc ship.thrust_limit 10"; bind [ "inc ship.thrust_limit -10"
-bind hangar:RIGHT hangar.next; bind hangar:D hangar.next; bind hangar:] hangar.next
-bind hangar:LEFT hangar.prev; bind hangar:A hangar.prev; bind hangar:[ hangar.prev
-bind hangar:S hangar.skin.next; bind hangar:J "toggle hangar.animate"; bind hangar:SPACE "toggle hangar.spin"
+bind hangar:RIGHT hangar.next; bind hangar:] hangar.next; bind hangar:LEFT hangar.prev; bind hangar:[ hangar.prev
+bind hangar:L hangar.skin.next; bind hangar:J "toggle hangar.animate"; bind hangar:SPACE "toggle hangar.spin"; bind hangar:G hangar.rest
+bind hangar:W +hangar.fly.forward; bind hangar:S +hangar.fly.back; bind hangar:A +hangar.fly.left; bind hangar:D +hangar.fly.right
+bind hangar:R +hangar.fly.up; bind hangar:F +hangar.fly.down; bind hangar:SHIFT +hangar.fly.slow; bind hangar:CTRL +hangar.fly.fast
+bind hangar:P hangar.camera.copy
 bind hangar:HOME view.home; bind hangar:H "toggle ui.hud"; bind hangar:F1 "toggle ui.help"
 bind hangar:PGDN "hangar.shot next"; bind hangar:PGUP "hangar.shot prev"; bind hangar:1 "hangar.shot 1"; bind hangar:2 "hangar.shot 2"; bind hangar:3 "hangar.shot 3"
 bind hangar:4 "hangar.shot 4"; bind hangar:5 "hangar.shot 5"; bind hangar:6 "hangar.shot 6"; bind hangar:7 "hangar.shot 7"; bind hangar:8 "hangar.shot 8"; bind hangar:9 "hangar.shot 9"
@@ -286,6 +290,7 @@ void GameWindow::registerCommands() {
                 [this](const QString& v) {
                     const auto ships = lib_.ships();
                     for (size_t i = 0; i < ships.size(); ++i) if (ships[i]->def->id == v) hangarIdx_ = int(i);
+                    hangarChannels_.clear();   // a new ship starts with its joints at rest
                     hangarSkin_ = 0;
                     if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4;
                     hangarFocus_ = Vec3{};
@@ -366,6 +371,20 @@ void GameWindow::registerCommands() {
         for (size_t i = 0; i < m->def->shots.size(); ++i)
             l << QString("%1  %2  %3%4").arg(i + 1).arg(m->def->shots[i].id, m->def->shots[i].name, int(i) == hangarShot_ ? "  (playing)" : "");
         return l.join('\n');
+    });
+    c.addCommand("hangar.rest", "", "Stop the joint sweep and put every joint (the gimbal, the boom...) back at rest.", [this](const QStringList&) {
+        hangarAnim_ = false;
+        hangarChannels_.clear();   // the frame loop refills it with the ship's defaults
+        return QString();
+    });
+    c.addCommand("hangar.camera.copy", "", "Copy the hangar view to the clipboard as a hangar.camera command, to send or replay.",
+                 [this](const QStringList&) {
+        const double yaw = std::fmod((kPi - orbitYaw_ - 2.4) / kDeg + 720.0, 360.0), pitch = (orbitPitch_ + 0.3) / kDeg;
+        const QString line = QString("hangar.camera %1 %2 %3 %4 %5 %6").arg(yaw, 0, 'f', 1).arg(pitch, 0, 'f', 1).arg(chaseDist_, 0, 'f', 2)
+                                 .arg(hangarFocus_.x, 0, 'f', 2).arg(hangarFocus_.y, 0, 'f', 2).arg(hangarFocus_.z, 0, 'f', 2);
+        QGuiApplication::clipboard()->setText(line);
+        toast("View copied: " + line);
+        return line;
     });
     c.addCommand("hangar.camera.print", "", "Print the hangar camera as a shot camera, for a ship file's \"shots\".", [this](const QStringList&) {
         const double yaw = std::fmod((kPi - orbitYaw_ - 2.4) / kDeg + 720.0, 360.0), pitch = (orbitPitch_ + 0.3) / kDeg;
@@ -990,6 +1009,10 @@ void GameWindow::registerCommands() {
         c.addAction(a, "Thrust relative to your aim while held.");
     for (const char* a : {"aim.left", "aim.right", "aim.up", "aim.down", "roll.left", "roll.right"}) c.addAction(a, "Turn the aim while held.");
     c.addAction("match", "Match velocity with the reference frame while held.");
+    for (const char* a : {"hangar.fly.forward", "hangar.fly.back", "hangar.fly.left", "hangar.fly.right", "hangar.fly.up", "hangar.fly.down"})
+        c.addAction(a, "Move the hangar camera while held (W goes where it looks).");
+    c.addAction("hangar.fly.slow", "Move the hangar camera slowly (0.3 m/s) while held.");
+    c.addAction("hangar.fly.fast", "Move the hangar camera fast (15 m/s) while held.");
     c.addAction("fire", "Fire the plasma repeaters while held.");
     c.addAction("freelook", "Look around while held; release to re-aim.", [this](bool down) { if (!down) endFreeLook(); });
     // A tap of the eject key refuses an exchange offer that's waiting (design note "Ship-to-ship exchange"); held, it ejects
