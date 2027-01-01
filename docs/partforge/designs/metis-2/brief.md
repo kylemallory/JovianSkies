@@ -78,7 +78,7 @@ Each has a hull designed for it (`draw.py`), from above and from the front. The 
 
 ## Budget
 
-Today 88,482 triangles, of which the pod is 29,260. Aim lower. New arm about 1,200, tank about 300.
+About 30,000 triangles for the whole ship, 10,000 to 15,000 of them inside the pod (Kyle, 2026-12-31). The mockup was 83,980; it is now 31,690, with 12,260 for the pod, its cabin and the pilot.
 
 ## Not checked
 
@@ -132,6 +132,8 @@ A full turn at eye level from the pod's middle, with the parts cut from their me
 | Today | 104 deg | guns | 42 deg | sight ring | 146 of 360 |
 | A3 | 116 | hull's inner tips | 38 | roots of the arms | 154 |
 | C3 | 116 | hull's inner tips | 38 | roots of the arms | 154 |
+| 2026-12-31 | 3, accepted | Kyle: "I'm good with this" | The mockup as it stands in `3-concept-models/`. |
+| 2026-12-31 | 4, started | a budget of about 30,000 triangles; the pod's nodes are stars that tie the spars together | Kyle's figures, and Kyle's idea for the nodes. Each was a ball, a hub and a cap, 184 triangles; now 12 |
 
 At eye level A3 and C3 are equal. C3's engines are further out of the way, but behind the hull. Left out: the pod's own frame and rings, and anything above or below eye level.
 
