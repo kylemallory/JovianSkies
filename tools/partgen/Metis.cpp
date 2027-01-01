@@ -296,10 +296,34 @@ void buildMetis(Out& out) {
             side(face, -0.015f, -0.046f, 0.015f, -0.046f, {0, -1, 0}); side(face, -0.015f, -0.046f, -w, lo, {-1, 0, 0}); side(face, 0.015f, -0.046f, w, lo, {1, 0, 0});
             p.add("Frame", face, m, Vis::Interior);
         }
-        for (const QVector3D& v : P.verts) {
-            p.add("Foil", gen::cylinderZ(0.026f, 0.010f, 0.02f, 6, true), orientZ(v * (R + 0.062f), v));   // the node's bolt
-            p.add("Frame", gen::cylinderZ(0.028f, 0.042f, 0.02f, 8, true), orientZ(v * (R - 0.045f), v), Vis::Interior);   // node hub, inside
-            p.add("Pipe", gen::cylinderZ(0.004f, 0.016f, 0.008f, 6, false), orientZ(v * (R - 0.058f), v), Vis::Interior);  // its cap, mid grey
+        // A star at each node ties its three spars together (Kyle's idea; it was a ball and a hub): a point along each
+        // spar, a valley in each corner between them and a raised middle. Six triangles outside, six inside
+        for (size_t vi = 0; vi < P.verts.size(); ++vi) {
+            const QVector3D v = P.verts[vi], at = v * (R + 0.01f);
+            struct Spar { QVector3D dir, up; float angle; };
+            std::vector<Spar> spars;
+            const QVector3D ex = QVector3D::crossProduct(v, std::fabs(v.y()) < 0.9f ? QVector3D(0, 1, 0) : QVector3D(1, 0, 0)).normalized(), ey = QVector3D::crossProduct(v, ex);
+            for (auto [ei, ej] : P.edges) {
+                if (size_t(ei) != vi && size_t(ej) != vi) continue;
+                const QVector3D w = P.verts[size_t(ei) == vi ? size_t(ej) : size_t(ei)];
+                const QVector3D dir = (w - v).normalized();
+                spars.push_back({dir, ((v + w) / 2).normalized(), std::atan2(QVector3D::dotProduct(dir, ey), QVector3D::dotProduct(dir, ex))});
+            }
+            std::sort(spars.begin(), spars.end(), [](const Spar& a, const Spar& b) { return a.angle < b.angle; });
+            auto star = [&](const char* mat, float height, float rise, float reach, float valley, Vis vis) {   // height: the spars' face, out from their line
+                const float s = height > 0 ? 1.f : -1.f;
+                MeshData d;
+                const QVector3D mid = at + v * (height + s * rise);
+                for (size_t k = 0; k < spars.size(); ++k) {
+                    const Spar &a = spars[k], &b = spars[(k + 1) % spars.size()];
+                    const QVector3D ta = at + a.dir * reach + a.up * (height + s * 0.0015f), tb = at + b.dir * reach + b.up * (height + s * 0.0015f);
+                    const QVector3D dip = at + (a.dir + b.dir).normalized() * valley + v * (height - s * 0.006f);
+                    d.tri(mid, ta, dip, v * s); d.tri(mid, dip, tb, v * s);
+                }
+                p.add(mat, d, QMatrix4x4(), vis);
+            };
+            star("Foil", 0.055f, 0.010f, 0.085f, 0.030f, Vis::Always);
+            star("Frame", -0.046f, 0.008f, 0.085f, 0.034f, Vis::Interior);
         }
         {   // A dim cyan line round the forward pane, on the inner edge of its frame: the gunsight window reads at a glance
             size_t fwd = 0;
