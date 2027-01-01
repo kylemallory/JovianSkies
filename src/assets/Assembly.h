@@ -25,6 +25,7 @@
 #include <QJsonObject>
 #include <QVector3D>
 #include <QMatrix4x4>
+#include <QPointF>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -119,6 +120,17 @@ struct ShotDef {
     double seconds = 0;          // the move from "from" to "to"; 0 = a still shot
 };
 
+// One entry of the ship map (docs/ship-parts.md, "Components"): a group of nodes that works, and later takes damage,
+// as one, with its outline as the SHIP screen draws it from above. Outlines may be moved or narrowed for legibility,
+// so hits come from the nodes, never the outline.
+struct ComponentDef {
+    QString id;                  // stable: damage state is keyed by it
+    QString kind;                // drive, core, shield, tank, radiator, rcs, gun, gimbal, cockpit, life_support, boom, structure
+    QStringList nodes;
+    bool damageable = false;
+    std::vector<std::vector<QPointF>> outline;   // closed loops of (x, z), body frame, m, filled together as one even-odd path
+};
+
 struct ShipDef {
     QString id, name, cls, description, file;
     bool flyable = false;
@@ -129,6 +141,7 @@ struct ShipDef {
     std::vector<NodeDef> nodes;
     std::vector<ScreenDef> screens;
     std::vector<ShotDef> shots;   // the hangar's close-up views, in order
+    std::vector<ComponentDef> components;   // the ship map, in drawing order (lowest first)
 };
 
 // An assembled ship: rigid groups ready for upload.

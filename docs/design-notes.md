@@ -4,6 +4,15 @@ Living record of design decisions and parked ideas. Newest decisions at the top 
 
 ## Decisions
 
+### 2026-12-31: The ship map (Kyle, with part forge)
+
+Kyle asked for a component map of each ship (all its parts, especially those that can take damage) and a new SHIP view drawn from it; part forge makes each ship's map from its 2D mockups, the game draws it.
+
+- **The hull holds still, seen from above, nose up;** the pod, its guns and the gimbal turn inside it, and the aim line shows the pod's heading (a dot when it looks straight up or down). The old view turned the hull round the pod. Kyle approved part forge's draft, which holds still: labels, tank levels and small parts stay in place and readable.
+- **Outlines are flat `[x, z]` loops per ship** (format in `docs/ship-parts.md`, "Components"), not 3D and not per part: from above some parts hide others, so each ship's map moves or narrows them. So outlines are for reading only, and hits come from the nodes.
+- **Live now:** the water in the tanks, coilgun rounds, the drives' flames, RCS jets firing, the radiators (glowing with their load when out), the aim. Colouring parts by their state (cyan, amber, red, lost) waits for the damage milestone; the draft's limits (amber 60%, red 30%) are placeholders.
+- **Not in the format yet:** hit points, armour, effects, repair. Those belong to the damage milestone's own note.
+
 ### 2026-12-31: The resupply boom stows inside the hull, on a carriage (Kyle)
 
 - **Why the boom moves off the tank.** The boom's base is the junction for every ship system it supplies: propellant, water, oxygen, ammunition. All of those live in the hull, not in one tank, so the base belongs in the hull too.

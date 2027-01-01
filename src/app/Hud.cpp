@@ -1,4 +1,5 @@
 #include "app/Hud.h"
+#include "assets/Assembly.h"
 
 #include "core/Constants.h"
 #include "core/LifeSupport.h"
@@ -530,6 +531,161 @@ void drawBodyDiagram(QPainter& p, const Ship& s, const QRectF& area, const QColo
     p.drawLine(ctr, ctr + QPointF(0, -mark * 0.87 * k));
     label(p, ctr + QPointF(5, -mark * 0.87 * k + 2), "AIM", kAmber, 10);
     p.restore();
+}
+
+// The ship map (design note "The ship map"): the hull from above, nose up, holding still, drawn from the ship file's
+// components in their order; the pod, its guns and the gimbal turn inside it with the pod's attitude. Live: the water
+// in the tanks, coilgun rounds, the drives' flames, the RCS jets firing, the radiators, and the aim. Each component's
+// loops are one even-odd path (the cores' and nozzles' inner loops are openings). Returns false when the hull has no
+// map, so the caller can draw the older diagram.
+bool drawShipMap(QPainter& p, const HudContext& c, const QRectF& area, const QColor& tint) {
+    using namespace sty;
+    const asset::ShipModel* m = c.shipModel;
+    if (!m || m->def->components.empty()) return false;
+    const Ship& s = c.world->ship;
+    const auto& comps = m->def->components;
+    // Each component moves as its first node's group does between the rest pose and now, with only the pod's joints
+    // set from the ship (the boom is drawn where it stows; the radiators as drawn)
+    std::vector<double> ch = m->defaults();
+    std::vector<QMatrix4x4> rest, now;
+    m->pose(QMatrix4x4(), ch, rest);
+    const Quat rel = s.q.conj() * s.qPod;
+    auto set = [&](const char* name, double v) { const int i = m->channelIndex(name); if (i >= 0) ch[size_t(i)] = v; };
+    if (s.spec->control == ControlStyle::Turret) {
+        const Vec3 d = rel.rotate({0, 0, 1});
+        set("turret.yaw", std::atan2(d.x, d.z) / kDeg);
+        set("turret.pitch", -std::atan2(d.y, std::hypot(d.x, d.z)) / kDeg);
+    } else {
+        const Vec3 g = eulerXYZ(rel);
+        set("gimbal.pitch", g.x / kDeg); set("gimbal.yaw", g.y / kDeg); set("gimbal.roll", g.z / kDeg);
+    }
+    m->pose(QMatrix4x4(), ch, now);
+    auto nodeInfo = [&](const QString& id) -> const asset::ShipModel::NodeInfo* {
+        for (const auto& n : m->nodes) if (n.id == id) return &n;
+        return nullptr;
+    };
+    std::vector<QMatrix4x4> move(comps.size());
+    for (size_t i = 0; i < comps.size(); ++i) {
+        if (comps[i].nodes.isEmpty() || comps[i].kind == "boom") continue;
+        const auto* n = nodeInfo(comps[i].nodes.first());
+        if (!n || size_t(n->group) >= now.size()) continue;
+        // Flat top-down outlines can't tip over, so the map turns them only in its plane: to the heading their part
+        // now has, about its node, moved to where that node now is (the aim line shows the pod's true direction)
+        const QMatrix4x4 M = now[size_t(n->group)] * rest[size_t(n->group)].inverted();
+        const QVector3D o = (rest[size_t(n->group)] * n->inGroup).map(QVector3D()), o2 = M.map(o);
+        QVector3D f = M.mapVector({0, 0, 1});
+        if (std::hypot(f.x(), f.z()) < 0.3f) { const QVector3D r = M.mapVector({1, 0, 0}); f = QVector3D(-r.z(), 0, r.x()); }   // nose up or down: the right side's heading
+        const float turn = float(std::atan2(f.x(), f.z()) / kDeg);
+        QMatrix4x4 T;
+        T.translate(o2.x(), 0, o2.z());
+        T.rotate(turn, 0, 1, 0);
+        T.translate(-o.x(), 0, -o.z());
+        move[i] = T;
+    }
+    // Fit the whole map, at rest, into the area: nose up, the ship's left (+x) on the left
+    QRectF box;
+    for (const auto& cp : comps) for (const auto& loop : cp.outline) for (const QPointF& q : loop) box = box.isNull() ? QRectF(q, QSizeF(1e-6, 1e-6)) : box.united(QRectF(q, QSizeF(1e-6, 1e-6)));
+    const double k = std::min(area.width() / box.width(), area.height() / box.height()) * 0.96;
+    const QPointF ctr = area.center(), mid = box.center();
+    auto S = [&](double x, double z) { return QPointF(ctr.x() - (x - mid.x()) * k, ctr.y() - (z - mid.y()) * k); };
+    auto SV = [&](const Vec3& v) { return S(v.x, v.z); };
+    p.save();
+    p.setClipRect(area);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor water(70, 140, 220);
+    const double radLoad = std::min(1.0, (s.heat > 0 ? s.tel.reject : s.tel.waste) / std::max(1.0, s.tel.reject));   // as the renderer's sheets
+    const double wf = s.spec->propMax > 0 ? std::clamp(s.prop / s.spec->propMax, 0.0, 1.0) : 0;
+    QPointF podAt = S(0, 0);
+    for (size_t i = 0; i < comps.size(); ++i) {
+        const auto& cp = comps[i];
+        QPainterPath path;
+        path.setFillRule(Qt::OddEvenFill);
+        for (const auto& loop : cp.outline) {
+            QPolygonF poly;
+            for (const QPointF& q : loop) { const QVector3D v = move[i].map(QVector3D(float(q.x()), 0, float(q.y()))); poly << S(v.x(), v.z()); }
+            poly << poly.first();
+            path.addPolygon(poly);
+        }
+        QColor fill = tint, edge = tint;
+        fill.setAlpha(cp.kind == "structure" || cp.kind == "gimbal" ? 28 : 55);
+        if (cp.kind == "radiator") {   // glowing with the load when out; dim when stowed
+            fill = s.radExt > 0.98 ? QColor(255, 120, 50, 60 + int(120 * std::clamp(radLoad, 0.0, 1.0))) : QColor(255, 120, 50, 25);
+            edge = s.radExt > 0.98 ? QColor(255, 140, 70) : QColor(255, 140, 70, 110);
+        }
+        p.setPen(Qt::NoPen);
+        p.setBrush(fill);
+        p.drawPath(path);
+        if (cp.kind == "tank") {   // the water, from the back of the tank up to its level
+            const QRectF b = path.boundingRect();
+            p.save();
+            p.setClipPath(path, Qt::IntersectClip);
+            p.fillRect(QRectF(b.left(), b.bottom() - b.height() * wf, b.width(), b.height() * wf), alpha(water, 200));
+            p.restore();
+        }
+        p.setPen(QPen(edge, 1.3));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(path);
+        if (cp.kind == "cockpit") podAt = path.boundingRect().center();
+        const char* tag = cp.kind == "core" ? "CORE" : cp.kind == "life_support" ? "LIFE" : cp.kind == "boom" ? "BOOM" : nullptr;
+        if (tag) {
+            p.setFont(mono(9, true));
+            const QRectF b = path.boundingRect();
+            const QRectF t(b.center().x() - 20, b.center().y() - 7, 40, 14);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(8, 16, 22, 210));
+            p.drawRect(t.adjusted(6, 1, -6, -1));
+            p.setPen(kWh);
+            p.drawText(t, Qt::AlignCenter, tag);
+        }
+    }
+    // The coilguns' rounds, above each muzzle
+    p.setFont(mono(11, true));
+    for (size_t i = 0; i < s.spec->coilguns.muzzles.size() && i < s.ammo.size(); ++i) {
+        const QPointF q = SV(s.spec->coilguns.muzzles[i]);
+        p.setPen(s.ammo[i] == 0 ? kRd : kWh);
+        p.drawText(QRectF(q.x() - 20, q.y() - 20, 40, 14), Qt::AlignCenter, QString::number(s.ammo[i]));
+    }
+    // Drives burning: a flame behind each, as long as the throttle
+    if (s.tel.burning)
+        for (const Vec3& d : s.spec->drives) {
+            const QPointF a = SV(d), b = SV(d + Vec3{0, 0, -(1.5 + 3.0 * s.tel.throttle)});
+            QLinearGradient g(a, b);
+            g.setColorAt(0, QColor(230, 245, 255, 230));
+            g.setColorAt(1, QColor(120, 200, 255, 0));
+            p.setPen(Qt::NoPen);
+            p.setBrush(g);
+            p.drawPolygon(QPolygonF() << a + QPointF(-0.7 * k, 0) << a + QPointF(0.7 * k, 0) << b);
+        }
+    // RCS jets firing
+    const auto& th = s.spec->rcs;
+    for (size_t i = 0; i < th.size() && i < s.tel.rcsLevel.size(); ++i) {
+        const double lv = s.tel.rcsLevel[i];
+        if (lv < 0.03) continue;
+        const QPointF a = SV(th[i].pos), b = SV(th[i].pos - th[i].force * (0.5 + 1.5 * lv));
+        p.setPen(QPen(kAmber, 2));
+        p.drawLine(a, b);
+        p.setBrush(kAmber);
+        p.drawEllipse(a, 2 + 1.5 * lv, 2 + 1.5 * lv);
+    }
+    // The aim: from the pod along its nose, seen from above (short when the pod looks up or down)
+    const Vec3 fwd = rel.rotate({0, 0, 1});
+    const double L = 0.32 * std::min(area.width(), area.height());
+    const QPointF tip = podAt + QPointF(-fwd.x, -fwd.z) * L;
+    p.setPen(QPen(kAmber, 2));
+    p.drawLine(podAt, tip);
+    const double ang = std::atan2(tip.y() - podAt.y(), tip.x() - podAt.x());
+    if (std::hypot(fwd.x, fwd.z) > 0.15)
+        p.drawPolygon(QPolygonF() << tip << tip - QPointF(std::cos(ang - 0.4), std::sin(ang - 0.4)) * 9 << tip - QPointF(std::cos(ang + 0.4), std::sin(ang + 0.4)) * 9);
+    p.setBrush(kWh);
+    p.setPen(Qt::NoPen);
+    p.drawEllipse(podAt, 3, 3);
+    label(p, tip + QPointF(6, 4), "AIM", kAmber, 10);
+    p.setFont(mono(10));
+    p.setPen(kSub);
+    p.drawText(QRectF(area.left() + 2, area.top(), 20, 14), Qt::AlignLeft, "L");
+    p.drawText(QRectF(area.right() - 22, area.top(), 20, 14), Qt::AlignRight, "R");
+    p.restore();
+    return true;
 }
 
 constexpr double kHintShown = 15, kHintFade = 2;   // s of wall clock: the controls hint, then its fade
@@ -1275,7 +1431,8 @@ static void gimbalTag(QPainter& p, const QSizeF& a, const Ship& s, double top) {
 void taskShipAim(QPainter& p, const QSizeF& area, const HudContext& c) {
     if (!c.world->self.alive) return;
     screenTitle(p, area, "YOUR SHIP vs. YOUR AIM");
-    drawBodyDiagram(p, c.world->ship, QRectF(6, 44, area.width() - 12, area.height() - 54));
+    const QRectF mapArea(6, 44, area.width() - 12, area.height() - 54);
+    if (!drawShipMap(p, c, mapArea, QColor(175, 185, 195))) drawBodyDiagram(p, c.world->ship, mapArea);
     gimbalTag(p, area, c.world->ship, 46);
 }
 
@@ -2702,7 +2859,9 @@ void taskShip(QPainter& p, const QSizeF& a, const HudContext& c) {
     panelHeader(p, a, "SHIP", "POD vs AIM // " + QString::fromStdString(s.spec->name).toUpper(), lv);
     if (!w.self.alive) return;
     const double lw = 74;   // the thrust lever's column on the right
-    drawBodyDiagram(p, s, QRectF(10, 48, a.width() - 20 - lw, a.height() - 58), lv == 2 ? kRd : lv == 1 ? kAm : kCy);
+    const QRectF mapArea(10, 48, a.width() - 20 - lw, a.height() - 58);
+    const QColor tone = lv == 2 ? kRd : lv == 1 ? kAm : kCy;
+    if (!drawShipMap(p, c, mapArea, tone)) drawBodyDiagram(p, s, mapArea, tone);
     gimbalTag(p, QSizeF(a.width() - lw, a.height()), s, 52);
     // The thrust limit lever (second wheel, [ and ]): a tall bar filled to the limit, amber below full; under it the
     // dampeners' switch, and FINE while proximity shaping holds the thrust back

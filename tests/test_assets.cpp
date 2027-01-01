@@ -224,6 +224,56 @@ static void testFolderLayout() {
     CHECK(nozErr);
 }
 
+// The ship map ("components"): read in order with its loops; an unknown node or kind, a repeated id, or a damageable
+// component without nodes or an outline is an error. The Metis has one.
+static void testComponents() {
+    QTemporaryDir tmp;
+    CHECK(tmp.isValid());
+    auto put = [&](const QString& rel, const QByteArray& data) {
+        const QString path = tmp.filePath(rel);
+        QDir().mkpath(QFileInfo(path).path());
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly)) f.write(data);
+    };
+    put("palette.json", R"({"materials": [{"name": "Hull", "color": "#808080"}]})");
+    put("parts/hull/box/part.json", R"({"format": "sj-part/1", "name": "Box", "geometry": [{"shape": "box", "size": [1, 1, 1], "material": "Hull"}]})");
+    auto ship = [&](const QByteArray& components) {
+        put("ships/box.ship.json", R"({"format": "sj-ship/1", "id": "box", "name": "Box", "nodes": [{"id": "a", "part": "hull/box"},
+            {"id": "b", "parent": "a", "part": "hull/box", "pos": [0, 0, 2]}], "components": )" + components + "}");
+    };
+    ship(R"([{"id": "core", "kind": "core", "nodes": ["a"], "damageable": true,
+              "outline": [[[-1, -1], [1, -1], [1, 1], [-1, 1]], [[-0.5, -0.5], [0.5, -0.5], [0, 0.5]]]},
+             {"id": "frame", "kind": "structure", "nodes": ["b"]}])");
+    Library lib;
+    CHECK(lib.load(tmp.path()));
+    const ShipModel* m = lib.ship("box");
+    CHECK(m && m->def->components.size() == 2);
+    if (m && m->def->components.size() == 2) {
+        const ComponentDef& c = m->def->components[0];
+        CHECK(c.id == "core" && c.kind == "core" && c.damageable && c.nodes == QStringList{"a"});
+        CHECK(c.outline.size() == 2 && c.outline[0].size() == 4 && c.outline[1][2] == QPointF(0, 0.5));
+        CHECK(!m->def->components[1].damageable && m->def->components[1].outline.empty());
+    }
+    auto fails = [&](const QByteArray& components, const char* word) {
+        ship(components);
+        Library bad;
+        const bool ok = bad.load(tmp.path());
+        bool named = false;
+        for (const QString& e : bad.errors()) named |= e.contains(word);
+        return !ok && named;
+    };
+    CHECK(fails(R"([{"id": "x", "kind": "core", "nodes": ["nope"]}])", "nope"));
+    CHECK(fails(R"([{"id": "x", "kind": "engine", "nodes": ["a"]}])", "kind"));
+    CHECK(fails(R"([{"id": "x", "kind": "core", "nodes": ["a"]}, {"id": "x", "kind": "tank", "nodes": ["b"]}])", "two components"));
+    CHECK(fails(R"([{"id": "x", "kind": "core", "nodes": ["a"], "damageable": true}])", "outline"));
+    CHECK(fails(R"([{"id": "x", "kind": "core", "nodes": ["a"], "outline": [[[0, 0], [1, 0]]]}])", "3 points"));
+    // The Metis: every damageable component has nodes and an outline (the loader's check), ids are unique
+    Library game;
+    CHECK(game.load(SJ_ASSET_DIR));
+    const ShipModel* metis = game.ship("metis");
+    CHECK(metis && metis->def->components.size() >= 20);
+}
+
 // "opacity" in the palette makes a material glass; out of range is an error
 static void testGlass() {
     QTemporaryDir tmp;
@@ -890,6 +940,7 @@ int main() {
     testJoints();
     testLibrary();
     testGlass();
+    testComponents();
     testContributedPart();
     testFolderLayout();
     testOverlayFolders();

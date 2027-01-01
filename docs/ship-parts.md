@@ -231,6 +231,21 @@ The hull for hits and contact is each part's exterior bounding box. Parts on joi
 | `scale` | a number or `[x, y, z]` |
 | `mirror` | `"x"`, `"y"` or `"z"`: mirrors in the local frame first (left and right copies of one part) |
 
+**Components.** `"components"` is the ship map: what the SHIP screen draws, and what the damage milestone will point at. Each entry:
+
+```json
+{ "id": "core_L", "kind": "core", "nodes": ["nacelle_L"], "damageable": true,
+  "outline": [ [[x, z], [x, z], ...], [[x, z], ...] ] }
+```
+
+- `id`: unique and stable. Damage state will be keyed by it, over the network too.
+- `kind`: `drive`, `core`, `shield`, `tank`, `radiator`, `rcs`, `gun`, `gimbal`, `cockpit`, `life_support`, `boom` or `structure`.
+- `nodes`: the assembly nodes that belong to it; each must exist. Hits come from these, never from the outline.
+- `damageable`: it can take damage. It then needs `nodes` and an `outline`.
+- `outline`: closed loops of `[x, z]` in the body frame (metres), seen from above, nose up. A component's loops are filled together as one even-odd path, so inner loops are openings. Components are drawn in the order listed, lowest first. Outlines are drawn for legibility: parts that hide each other from above may be moved apart or narrowed, and the radiators drawn short.
+- **What moves:** the hull holds still. Components under the gimbal (or turret) turn in the map's plane to their heading and move to where their first node is. The boom is always drawn where it stows.
+- The map is per ship, written by the ship's generator (the Metis's: `docs/partforge/designs/metis-2/4-refined/ship.py`). Hulls without one get the older diagram.
+
 **Shots.** `"shots"` lists the hangar's close-up views of the ship, in order. Players step through them with Page Down / Page Up or 1–9; `hangar.shot <next|prev|n|id>` does the same from the console. Each shot fades in, eases from its `from` camera to its `to` camera over `seconds`, and holds there. In the hangar the lights and the exposure are fixed, so every shot is lit the same way.
 
 ```json

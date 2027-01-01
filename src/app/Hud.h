@@ -18,7 +18,10 @@
 
 class QPainter;
 
+namespace sj::asset { struct ShipModel; }
+
 struct HudContext {
+    const sj::asset::ShipModel* shipModel = nullptr;   // the flown hull's assembled model: its ship map (components) for SHIP
     const sj::World* world = nullptr;
     QMatrix4x4 viewProj;      // ship pass, camera-relative metres
     sj::Vec3 camPos;

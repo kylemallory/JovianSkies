@@ -1055,6 +1055,7 @@ QString GameWindow::statusNowText(const sj::nav::Gate& g0) const {
 HudContext GameWindow::hudContext(const CameraState& cam) const {
     HudContext hc;
     hc.world = &world_;
+    hc.shipModel = world_.ship.spec ? lib_.ship(QString::fromStdString(world_.ship.spec->id)) : nullptr;
     hc.viewProj = Renderer::shipProjection(cam.fovDeg, cam.aspect) * Renderer::viewRotation(cam.q);
     hc.camPos = cam.pos;
     hc.size = uiSize();   // drawn through a painter scaled by uiScale()

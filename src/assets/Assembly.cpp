@@ -567,6 +567,35 @@ void Library::loadShip(const QString& file) {
         s->nodes.push_back(d);
     }
     if (s->nodes.empty()) c.err("no nodes");
+    static const QStringList kKinds{"drive", "core", "shield", "tank", "radiator", "rcs", "gun", "gimbal", "cockpit", "life_support", "boom", "structure"};
+    for (const QJsonValue& v : o.value("components").toArray()) {
+        const QJsonObject co = v.toObject();
+        ComponentDef d;
+        d.id = co.value("id").toString();
+        const QString where = "component \"" + d.id + "\"";
+        if (d.id.isEmpty()) { c.err("component without an \"id\""); continue; }
+        d.kind = co.value("kind").toString();
+        if (!kKinds.contains(d.kind)) c.err(where + ": \"kind\" must be one of " + kKinds.join(", "));
+        for (const QJsonValue& nv : co.value("nodes").toArray()) {
+            const QString n = nv.toString();
+            if (std::none_of(s->nodes.begin(), s->nodes.end(), [&](const NodeDef& nd) { return nd.id == n; })) c.err(where + ": no node \"" + n + "\"");
+            d.nodes << n;
+        }
+        d.damageable = co.value("damageable").toBool(false);
+        for (const QJsonValue& lv : co.value("outline").toArray()) {
+            std::vector<QPointF> loop;
+            for (const QJsonValue& pv : lv.toArray()) {
+                const QJsonArray pa = pv.toArray();
+                if (pa.size() != 2) { c.err(where + ": outline points must be [x, z]"); break; }
+                loop.push_back(QPointF(pa[0].toDouble(), pa[1].toDouble()));
+            }
+            if (loop.size() < 3) c.err(where + ": an outline loop needs 3 points or more");
+            d.outline.push_back(std::move(loop));
+        }
+        if (d.damageable && (d.nodes.isEmpty() || d.outline.empty())) c.err(where + ": a damageable component needs \"nodes\" and an \"outline\"");
+        for (const ComponentDef& e : s->components) if (e.id == d.id) c.err(where + ": two components with this id");
+        s->components.push_back(std::move(d));
+    }
     for (const ShotDef& sh : s->shots)
         for (const ShotCamera* k : {&sh.from, &sh.to}) {
             if (k->node.isEmpty()) continue;
