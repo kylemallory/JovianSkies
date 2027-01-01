@@ -8,6 +8,8 @@
 
 #include <QClipboard>
 #include <QDir>
+#include <QStandardPaths>
+#include <cstdio>
 #include <QGuiApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -53,6 +55,7 @@ bind hangar:KP_5 "hangar.view front"; bind hangar:KP_1 "hangar.view top"; bind h
 bind hangar:KP_8 "hangar.rotate pitch 22.5"; bind hangar:KP_2 "hangar.rotate pitch -22.5"; bind hangar:KP_4 "hangar.rotate yaw -22.5"
 bind hangar:KP_6 "hangar.rotate yaw 22.5"; bind hangar:KP_7 "hangar.rotate roll -22.5"; bind hangar:KP_9 "hangar.rotate roll 22.5"
 bind hangar:KP_PLUS "hangar.zoom 1"; bind hangar:KP_MINUS "hangar.zoom -1"; bind hangar:KP_0 "toggle hangar.ortho"; bind hangar:KP_PERIOD "toggle hangar.plain"
+bind hangar:V "cycle hangar.style"; bind hangar:N hangar.note
 bind hangar:P hangar.camera.copy; bind hangar:M "toggle hangar.move"; bind hangar:TAB "toggle ui.hud"
 bind hangar:HOME view.home; bind hangar:H "toggle ui.hud"; bind hangar:F1 "toggle ui.help"
 bind hangar:PGDN "hangar.shot next"; bind hangar:PGUP "hangar.shot prev"; bind hangar:1 "hangar.shot 1"; bind hangar:2 "hangar.shot 2"; bind hangar:3 "hangar.shot 3"
@@ -404,6 +407,22 @@ void GameWindow::registerCommands() {
         hangarShot_ = hangarShotNext_ = -1;
         chaseDist_ = std::clamp(chaseDist_ * std::pow(0.88, n), 0.05, 400.0);
         return QString();
+    });
+    c.addChoice("hangar.style", "How the hangar ship is drawn.",
+                [] { return QVector<Option>{{"shaded", "Shaded"}, {"flat", "Flat (faceted)"}, {"clay", "Clay"}, {"edges", "Clay with edges"}, {"wireframe", "Wireframe"}}; },
+                [this] { static const char* n[] = {"shaded", "flat", "clay", "edges", "wireframe"}; return QString(n[std::clamp(hangarStyle_, 0, 4)]); },
+                [this](const QString& v) { const QStringList n{"shaded", "flat", "clay", "edges", "wireframe"}; if (n.contains(v)) hangarStyle_ = int(n.indexOf(v)); });
+    c.addCommand("hangar.note", "[text]", "Note the hangar view (ship, camera, pose, joints) as one JSON line: written at once to the log, "
+                 "the console and hangar-notes.jsonl in the game's data folder, so whoever is watching sees it arrive.", [this](const QStringList& a) {
+        const QString line = hangarNote(a.join(' '));
+        std::fprintf(stderr, "hangar.note %s\n", qPrintable(line));   // straight to the log, unbuffered
+        std::fflush(stderr);
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        QDir().mkpath(dir);
+        QFile f(dir + "/hangar-notes.jsonl");
+        if (f.open(QIODevice::Append | QIODevice::Text)) { f.write(line.toUtf8() + '\n'); f.flush(); }
+        toast("Noted");
+        return line;
     });
     c.addCommand("hangar.rest", "", "Stop the joint sweep and put every joint (the gimbal, the boom...) back at rest.", [this](const QStringList&) {
         hangarAnim_ = false;

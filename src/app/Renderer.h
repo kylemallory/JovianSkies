@@ -56,7 +56,8 @@ struct RenderInput {
     bool hangar = false;              // draw only the showcase ships (not the pilots)
     bool holdControls = false;        // pose the cockpit stick and throttle at heldControls instead of as commanded
     QVector4D heldControls;           // pitch, roll, yaw (-1..1), throttle (0..1)
-    bool plainBackground = false;     // an even off-white backdrop instead of the sky (the hangar)
+    bool plainBackground = false;
+    int shipStyle = 0;                // the showcase: 0 shaded, 1 flat, 2 clay, 3 clay with edges, 4 wireframe     // an even off-white backdrop instead of the sky (the hangar)
     bool lockExposure = false;        // hold the eye adaptation where it is (hangar shots: a steady aperture)
     float fade = 1;                   // the finished image scaled toward black: 0 black, 1 full (fades between hangar shots)
     std::vector<ShipDraw> showcase;

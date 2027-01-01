@@ -8,6 +8,10 @@
 #include "core/Ephemeris.h"
 #include "core/TimeWarp.h"
 
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QCursor>
 #include <QHostInfo>
 #include <QKeyEvent>
@@ -1351,6 +1355,7 @@ void GameWindow::paintGL() {
         in.cam = camera();
         in.hangar = true;
         in.plainBackground = hangarPlain_;
+        in.shipStyle = hangarStyle_;
         // Shots hold the exposure (a steady aperture as the camera passes bright and dark parts) and fade between each other
         in.lockExposure = hangarShot_ >= 0 || hangarShotNext_ >= 0;
         if (hangarShotNext_ >= 0) in.fade = float(std::clamp(hangarFadeOut_ / kShotFadeOut, 0.0, 1.0));
@@ -1821,7 +1826,7 @@ void GameWindow::drawHangar(QPainter& p) {
     f.setPixelSize(12); f.setBold(false); p.setFont(f); p.setPen(dim);
     p.drawText(QRect(x, panel.bottom() - 94, w, 90), Qt::TextWordWrap,
                QString("←/→ ship (%1/%2)   L skin   PgUp/PgDn close-ups   J joints %3   G joints to rest   Space spin   M moves: %4   WASD R/F move (Shift slow, Ctrl fast)   "
-                       "%5   middle-drag pan   wheel zoom   P copy view   Home reset   Tab panel   Esc menu   ` console   "
+                       "%5   middle-drag pan   wheel zoom   P copy view   N note   V style   Home reset   Tab panel   Esc menu   ` console   "
                        "Keypad: 5 front  1 top  3 side  8/2 pitch  4/6 yaw  7/9 roll  +/- zoom  0 ortho  . backdrop")
                    .arg(hangarIdx_ + 1).arg(lib_.ships().size()).arg(hangarAnim_ ? "on" : "off").arg(hangarMoveShip_ ? "the ship" : "the camera")
                    .arg(hangarMoveShip_ ? "drag orbits the hangar's centre" : "drag orbit   right-drag look"));
@@ -2100,6 +2105,53 @@ void GameWindow::flyHangar(double dt) {
     if (hangarMoveShip_) hangarShipOff_ += world_.ship.q.conj().rotate(move);   // W pushes the ship away along the view
     else hangarFocus_ += hangarTurntable().conj().rotate(move);
     hangarShot_ = hangarShotNext_ = -1;   // taking the camera ends a shot where it stands
+}
+
+// Everything needed to see or rebuild the hangar view, as one line of JSON: the ship, where the camera is and looks, how
+// the ship has been moved and turned, the joints, and a command line that puts the camera back.
+QString GameWindow::hangarNote(const QString& text) const {
+    const auto* m = hangarShip();
+    QJsonObject o;
+    o["note"] = text;
+    o["time"] = QDateTime::currentDateTime().toString(Qt::ISODateWithMs);
+    o["ship"] = m ? m->def->id : QString();
+    if (m && !m->skins.empty()) o["skin"] = m->skins[size_t(std::clamp(hangarSkin_, 0, int(m->skins.size()) - 1))].id;
+    auto arr = [](Vec3 v) { return QJsonArray{std::round(v.x * 1000) / 1000, std::round(v.y * 1000) / 1000, std::round(v.z * 1000) / 1000}; };
+    const double yaw = std::fmod((kPi - orbitYaw_ - 2.4) / kDeg + 720.0, 360.0), pitch = (orbitPitch_ + 0.3) / kDeg;
+    const CameraState c = camera();
+    const Vec3 origin = world_.ship.pos + world_.ship.q.rotate(hangarShipOff_);
+    const Quat toShip = hangarTurntable().conj();
+    QJsonObject cam;
+    cam["yaw_deg"] = std::round(yaw * 10) / 10;
+    cam["pitch_deg"] = std::round(pitch * 10) / 10;
+    cam["dist_m"] = std::round(chaseDist_ * 1000) / 1000;
+    cam["look_ship"] = arr(toShip.rotate((c.pos + c.q.rotate({0, 0, 1}) * chaseDist_) - origin));   // ship frame: x left, y up, z forward
+    cam["eye_ship"] = arr(toShip.rotate(c.pos - origin));
+    cam["forward_ship"] = arr(toShip.rotate(c.q.rotate({0, 0, 1})));
+    cam["up_ship"] = arr(toShip.rotate(c.q.rotate({0, 1, 0})));
+    cam["ortho"] = hangarOrtho_;
+    o["camera"] = cam;
+    QJsonObject sh;
+    const Quat q = hangarShipQ_ * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_);
+    sh["offset_m"] = arr(hangarShipOff_);
+    sh["turn_quat"] = QJsonArray{std::round(q.w * 1e4) / 1e4, std::round(q.x * 1e4) / 1e4, std::round(q.y * 1e4) / 1e4, std::round(q.z * 1e4) / 1e4};
+    o["ship_pose"] = sh;
+    if (m) {
+        QJsonObject j;
+        for (size_t i = 0; i < m->def->channels.size(); ++i)
+            j[m->def->channels[i].name] = std::round((i < hangarChannels_.size() ? hangarChannels_[i] : m->def->channels[i].def) * 100) / 100;
+        o["joints"] = j;
+    }
+    static const char* kStyles[] = {"shaded", "flat", "clay", "edges", "wireframe"};
+    o["style"] = kStyles[std::clamp(hangarStyle_, 0, 4)];
+    o["backdrop"] = hangarPlain_ ? "plain" : "sky";
+    o["moves"] = hangarMoveShip_ ? "ship" : "camera";
+    if (norm(hangarShipOff_) < 1e-6 && q.w > 0.99999 && !hangarMoveShip_) {   // the camera alone can be replayed
+        const Vec3 f = hangarFocus_;
+        o["replay"] = QString("hangar.open %1; hangar.camera %2 %3 %4 %5 %6 %7").arg(o["ship"].toString()).arg(yaw, 0, 'f', 1).arg(pitch, 0, 'f', 1)
+                          .arg(chaseDist_, 0, 'f', 3).arg(f.x, 0, 'f', 3).arg(f.y, 0, 'f', 3).arg(f.z, 0, 'f', 3);
+    }
+    return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
 }
 
 void GameWindow::setHangarCamera(const sj::asset::ShotCamera& k) {

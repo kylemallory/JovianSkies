@@ -34,6 +34,27 @@ QMatrix4x4 pose(const Vec3& rel, const Quat& q) {
 }
 
 
+// Polygon mode (wireframe) is desktop OpenGL, outside the ES-compatible function set the renderer uses: loaded from the context
+#ifndef GL_LINE
+#define GL_LINE 0x1B01
+#endif
+#ifndef GL_FILL
+#define GL_FILL 0x1B02
+#endif
+#ifndef GL_POLYGON_OFFSET_LINE
+#define GL_POLYGON_OFFSET_LINE 0x2A02
+#endif
+void polygonMode(GLenum face, GLenum mode) {
+    using Fn = void (QOPENGLF_APIENTRYP)(GLenum, GLenum);
+    static Fn fn = nullptr;
+    static bool looked = false;
+    if (!looked) {
+        looked = true;
+        if (auto* ctx = QOpenGLContext::currentContext()) fn = reinterpret_cast<Fn>(ctx->getProcAddress("glPolygonMode"));
+    }
+    if (fn) fn(face, mode);
+}
+
 const char* kMeshVS = R"(#version 330 core
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec2 aUv;
 uniform mat4 uModel; uniform mat4 uViewProj; uniform mat3 uNormalMat;
@@ -52,6 +73,8 @@ in vec3 vPos; in vec3 vN; in vec2 vUv; out vec4 frag;
 uniform vec3 uColor; uniform float uMetal; uniform float uRough; uniform vec3 uEmissive;
 uniform float uGlass;   // 0: opaque. Otherwise the share of the light behind a pane it blocks, seen straight on
 uniform sampler2D uAlbedo; uniform int uUseTex;
+// Drawing style (the hangar): 0 shaded, 1 flat (faceted, no textures), 2 clay (faceted grey), 3 clay with edges, 9 a line colour
+uniform int uStyle; uniform vec3 uWire;
 // Lights: the Sun (shadowed), Jupiter, Io's day side below (a bright hemisphere), faint fill, the drive plume.
 uniform vec3 uSunDir; uniform vec3 uSunE; uniform vec3 uJupDir; uniform vec3 uJupE;
 uniform vec3 uUp; uniform vec3 uIoE; uniform vec3 uFillE; uniform vec3 uPointPos; uniform vec3 uPointCol;
@@ -72,23 +95,26 @@ float sunShadow(vec3 P, vec3 N) {
     return s / 9.0;
 }
 void main() {
-    vec3 N = normalize(vN); vec3 V = normalize(-vPos);
+    if (uStyle == 9) { frag = vec4(uWire, 1.0); return; }
+    vec3 N = uStyle >= 1 ? normalize(cross(dFdx(vPos), dFdy(vPos))) : normalize(vN); vec3 V = normalize(-vPos);
     if (dot(N, V) < 0.0) N = -N;
     vec3 base = uColor;
-    if (uUseTex == 1) base *= pow(texture(uAlbedo, vUv).rgb, vec3(2.2));   // paint and wear multiply the colour
-    vec3 diff = base * (1.0 - uMetal); vec3 spec = mix(vec3(0.04), base, uMetal);
-    float sh = mix(256.0, 6.0, uRough);
+    if (uUseTex == 1 && uStyle == 0) base *= pow(texture(uAlbedo, vUv).rgb, vec3(2.2));   // paint and wear multiply the colour
+    float metal = uMetal, rough = uRough;
+    if (uStyle >= 2) { base = vec3(0.16); metal = 0.0; rough = 0.8; }   // clay: every part the same, to read the forms
+    vec3 diff = base * (1.0 - metal); vec3 spec = mix(vec3(0.04), base, metal);
+    float sh = mix(256.0, 6.0, rough);
     vec3 c = lit(N, V, uSunDir, uSunE * sunShadow(vPos, N), diff, spec, sh) + lit(N, V, uJupDir, uJupE, diff, spec, sh);
     float g = clamp(0.5 - 0.5 * dot(N, uUp), 0.0, 1.0);               // facing Io
     vec3 R = reflect(-V, N); float rg = clamp(0.5 - 0.5 * dot(R, uUp), 0.0, 1.0);
-    c += uIoE * (g * diff + rg * spec * (1.0 - uRough));
+    c += uIoE * (g * diff + rg * spec * (1.0 - rough));
     c += uFillE * (diff + spec * 0.3);
     vec3 Lp = uPointPos - vPos; float d2 = dot(Lp, Lp);
     c += lit(N, V, Lp * inversesqrt(max(d2, 1e-12)), uPointCol / (1.0 + d2 * 0.02), diff, spec, sh);
     c += uEmissive;
     // Glass: premultiplied, so its reflections add and the tint dims what's behind; at grazing angles it is all mirror (Fresnel)
     float a = 1.0;
-    if (uGlass > 0.0) a = mix(uGlass, 1.0, pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0));
+    if (uGlass > 0.0 && uStyle < 2) a = mix(uGlass, 1.0, pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0));
     frag = vec4(any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : min(c, vec3(6.0e4)), a);
 }
 )";
@@ -1235,9 +1261,31 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     std::vector<DisplayDraw> displays;
     glass_.clear();
     meshProg_.setUniformValue("uGlass", 0.0f);
+    meshProg_.setUniformValue("uStyle", 0);
     for (const ShipInst& m : ships) drawShip(*m.model, m.bodyM, channelsFor(m), 0, m.cockpit, m.cockpit ? &displays : nullptr, false, m.pilot);
+    // The showcase in its drawing style. The style stays set through the glass pass below (the showcase is its only glass);
+    // wireframe keeps the polygons as lines until after it.
+    const int style = in.showcase.empty() ? 0 : in.shipStyle;
+    const QVector3D wire = in.plainBackground ? QVector3D(0.01f, 0.025f, 0.06f) : QVector3D(0.05f, 0.1f, 0.15f);
+    if (style == 4) polygonMode(GL_FRONT_AND_BACK, GL_LINE);
+    meshProg_.setUniformValue("uStyle", style == 4 ? 9 : style);
+    meshProg_.setUniformValue("uWire", wire);
     for (const ShipDraw& sd : in.showcase)
         if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr, false, sd.pilot);
+    if (style == 3) {   // clay with edges: the triangles' outlines over the solid
+        const size_t glassBefore = glass_.size();
+        polygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        glEnable(GL_POLYGON_OFFSET_LINE);
+        glPolygonOffset(-1.0f, -1.0f);
+        meshProg_.setUniformValue("uStyle", 9);
+        meshProg_.setUniformValue("uWire", QVector3D(0.004f, 0.005f, 0.007f));
+        for (const ShipDraw& sd : in.showcase)
+            if (sd.model) drawShip(*sd.model, pose(sd.pos - cam, sd.q), sd.channels, sd.skin, false, nullptr, false, sd.pilot);
+        glass_.resize(glassBefore);   // the outline pass adds no glass of its own
+        glDisable(GL_POLYGON_OFFSET_LINE);
+        polygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        meshProg_.setUniformValue("uStyle", 3);
+    }
 
     screenRects_.clear();
     for (const DisplayDraw& d : displays) {   // where each cockpit screen lands in the view (NDC), so the HUD can keep off it
@@ -1304,6 +1352,10 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         glDisable(GL_BLEND);
         glass_.clear();
     }
+
+    polygonMode(GL_FRONT_AND_BACK, GL_FILL);   // (after wireframe's glass)
+    meshProg_.bind();
+    meshProg_.setUniformValue("uStyle", 0);
 
     // ---------------- Lens flare: is the Sun on screen, and not behind a ship or a planet? ----------------
     {

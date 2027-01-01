@@ -256,7 +256,9 @@ private:
     bool hangarMoveShip_ = false;   // the move keys move the ship, and drags orbit the hangar's centre (hangar.move)
     sj::Vec3 hangarShipOff_;        // the ship moved from the hangar's centre, in the hangar's frame (m)
     sj::Quat hangarShipQ_;          // the ship turned in the hangar (number pad), in the hangar's frame
-    bool hangarOrtho_ = false, hangarPlain_ = false;   // orthographic view; an off-white backdrop instead of the sky   // s of joint sweep played: it pauses where it is when the sweep is turned off
+    bool hangarOrtho_ = false, hangarPlain_ = false;
+    int hangarStyle_ = 0;   // drawing style: 0 shaded, 1 flat, 2 clay, 3 clay with edges, 4 wireframe (hangar.style)
+    QString hangarNote(const QString& text) const;   // the hangar's state as one JSON line (hangar.note)   // orthographic view; an off-white backdrop instead of the sky   // s of joint sweep played: it pauses where it is when the sweep is turned off
     int hangarIdx_ = 0, hangarSkin_ = 0;
     double hangarAngle_ = 0;
     sj::Vec3 hangarFocus_;   // what the hangar camera orbits, in the ship's frame (m; set by hangar.camera)
