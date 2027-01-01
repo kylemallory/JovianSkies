@@ -10,9 +10,9 @@
     {"mesh": "mesh.obj"}
   ],
   "sockets": [
-    {"id": "core", "type": "fusion.plasma", "pos": [4, 0, -2.25]},
-    {"id": "nozzle", "type": "fusion.mount", "pos": [4, 0, -2.25]},
-    {"id": "shield", "type": "structure.shield", "pos": [4, 0, 0]},
+    {"id": "core", "type": "fusion.plasma", "pos": [4, -0.06, -2.25]},
+    {"id": "nozzle", "type": "fusion.mount", "pos": [4, -0.06, -2.25]},
+    {"id": "shield", "type": "structure.shield", "pos": [4, -0.06, 0]},
     {"id": "tank_dorsal", "type": "tank.water", "pos": [2.6, 0.9, -0.55]},
     {"id": "tank_ventral", "type": "tank.water", "pos": [2.6, -0.9, -0.55], "rot": [0, 0, 180]},
     {"id": "coilgun", "type": "weapon.coilgun", "pos": [5.26, -0.42, -0.15]},

@@ -4,6 +4,8 @@ usage: ship.py <folder>      writes <folder>/ships/metis-2 (for the hangar) and 
 import copy, json, os, sys
 root = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../../../../..")
 BAY = 1.67, -3.46      # the back of each avionics bay on the sight ring: how far above and below the middle, and how far aft
+BOOM = {"carriage": (0, 1, "its carriage, 0 in the hull to 1 out"), "base_swivel": (-180, 180, "base hinge swivel, deg"), "base_bend": (-60, 60, "base hinge bend, deg (0: straight out of the port)"),
+        "extension": (0, 1, "telescope, 0 retracted to 1 extended"), "tip_swivel": (-180, 180, "tip hinge swivel, deg"), "tip_bend": (-90, 90, "tip hinge bend, deg"), "tip_roll": (-60, 60, "the coupling's roll on its neck, deg")}
 
 def ship(src):
     s = copy.deepcopy(src); keep = {n["id"]: n for n in s["nodes"]}; out = []
@@ -22,11 +24,21 @@ def ship(src):
     for i, k in (("top", 1), ("bottom", -1)):
         new.append({"id": "rcs_mount_" + i, "parent": "body", "part": "metis/thruster-mount", "pos": [0, k * BAY[0], BAY[1]]})
         new.append({"id": "rcs_aft_" + i, "parent": "rcs_mount_" + i, "part": "rcs/reaction-pod", "socket": "rcs"})
-    J = lambda i, p, part, sock="", pos=None: new.append({"id": i, "parent": p, "part": part, **({"socket": sock} if sock else {}), **({"pos": pos} if pos else {})})
-    new.append({"id": "boom_cage", "parent": "body", "part": "carriage/small-cage", "pos": [-2.265, 0, 1.397], "rot": [0, 10, 0]})
-    J("boom_sled", "boom_cage", "carriage/small-sled", "sled"); J("boom_mount", "boom_sled", "boom/fighter-mount", "mount"); J("boom_base_fork", "boom_mount", "boom/fighter-fork", "pivot"); J("boom_tube_1", "boom_base_fork", "boom/fighter-tube-1")
-    for i in range(2, 6): J(f"boom_tube_{i}", f"boom_tube_{i - 1}", f"boom/fighter-tube-{i}")
-    J("boom_tip_fork", "boom_tube_5", "boom/tip-fork", "tip"); J("boom_tip_tongue", "boom_tip_fork", "boom/tip-tongue"); J("boom_coupling", "boom_tip_tongue", "boom/fighter-coupling", "coupling")
+    X, Z = [1, 0, 0], [0, 0, 1]
+    def J(i, p, part, sock="", joint=None):
+        n = {"id": i, "parent": p, "part": part}
+        if sock: n["socket"] = sock
+        if joint: kind, axis, ch, scale, lo, hi = joint; n["joint"] = {"type": kind, "axis": axis, "channel": "boom." + ch, "scale": scale, "min": lo, "max": hi}
+        new.append(n)
+    new.append({"id": "boom_cage", "parent": "body", "part": "carriage/small-cage", "pos": [-2.265, 0, 1.397], "rot": [0, 10, 0], "note": "The resupply boom, on its carriage inside the right arm"})
+    J("boom_sled", "boom_cage", "carriage/small-sled", "sled", ("prismatic", Z, "carriage", 1.86, 0, 1.86)); J("boom_mount", "boom_sled", "boom/fighter-mount", "mount")
+    J("boom_base_fork", "boom_mount", "boom/fighter-fork", "pivot", ("revolute", Z, "base_swivel", 1, *BOOM["base_swivel"][:2]))
+    J("boom_tube_1", "boom_base_fork", "boom/fighter-tube-1", "", ("revolute", X, "base_bend", 1, *BOOM["base_bend"][:2]))
+    for i in range(2, 6): J(f"boom_tube_{i}", f"boom_tube_{i - 1}", f"boom/fighter-tube-{i}", "", ("prismatic", Z, "extension", 0.85, 0, 0.85))
+    J("boom_tip_fork", "boom_tube_5", "boom/tip-fork", "tip", ("revolute", Z, "tip_swivel", 1, -180, 180)); J("boom_tip_tongue", "boom_tip_fork", "boom/tip-tongue", "", ("revolute", X, "tip_bend", 1, -90, 90))
+    J("boom_coupling", "boom_tip_tongue", "boom/fighter-coupling", "coupling", ("revolute", Z, "tip_roll", 1, -60, 60))
+    s["channels"] = [c for c in s["channels"] if not c["name"].startswith("boom.")] + [{"name": "boom." + k, "min": a, "max": b, "default": 0, "note": "Resupply boom: " + note} for k, (a, b, note) in BOOM.items()]
+    s["flight"]["resupply_boom"] = {"stowed": {}, "out": {"boom.extension": 0.8}}      # stowed: straight, inside the arm. Out: straight ahead
     at = next(i for i, n in enumerate(out) if n["id"] == "body") + 1; s["nodes"] = out[:at] + new + out[at:]; return s
 
 out = os.path.abspath(sys.argv[1]); src = json.load(open(root + "/assets/ships/metis.ship.json"))
