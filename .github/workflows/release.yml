@@ -74,7 +74,7 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          VERSION="$(git describe --always --dirty)"
+          VERSION="$(git describe --match "v*" --always --dirty)"
           cmake --install build-release --prefix build-release/deploy
           # No opengl32sw.dll: Qt's software fallback is Mesa 11 (OpenGL 3.0), which can't run our 3.3 shaders
           windeployqt --release --no-translations --no-opengl-sw build-release/deploy/jovian-skies.exe
@@ -123,7 +123,7 @@ jobs:
           ctest --test-dir build-release --output-on-failure
       - name: Package
         run: |
-          VERSION="$(git describe --always --dirty)"
+          VERSION="$(git describe --match "v*" --always --dirty)"
           APP="build-release/Jovian Skies.app"
           macdeployqt "$APP"
           # Not notarised (that needs a paid Apple Developer ID): an ad-hoc signature, which Apple Silicon requires to run

@@ -164,7 +164,7 @@ if(SJ_BUILD_APP)
     endif()
   endif()
   # Build id (git commit) so games refuse to join a different build.
-  execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+  execute_process(COMMAND git describe --match "v*" --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                   OUTPUT_VARIABLE SJ_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
   if(NOT SJ_BUILD_ID)
     set(SJ_BUILD_ID "dev")

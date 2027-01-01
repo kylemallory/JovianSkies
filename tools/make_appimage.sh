@@ -17,7 +17,7 @@ ctest --test-dir build-release --output-on-failure
 rm -rf build-release/AppDir
 DESTDIR="$PWD/build-release/AppDir" cmake --install build-release
 mkdir -p dist
-VERSION="$(git describe --always --dirty 2>/dev/null || echo dev)"
+VERSION="$(git describe --match "v*" --always --dirty 2>/dev/null || echo dev)"
 export VERSION LINUXDEPLOY_OUTPUT_VERSION="$VERSION"
 export APPIMAGE_EXTRACT_AND_RUN=1
 # The offscreen platform as well as X11: --server and --headless run with no display (a home server, a terminal)
