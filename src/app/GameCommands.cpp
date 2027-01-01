@@ -49,6 +49,10 @@ bind hangar:RIGHT hangar.next; bind hangar:] hangar.next; bind hangar:LEFT hanga
 bind hangar:L hangar.skin.next; bind hangar:J "toggle hangar.animate"; bind hangar:SPACE "toggle hangar.spin"; bind hangar:G hangar.rest
 bind hangar:W +hangar.fly.forward; bind hangar:S +hangar.fly.back; bind hangar:A +hangar.fly.left; bind hangar:D +hangar.fly.right
 bind hangar:R +hangar.fly.up; bind hangar:F +hangar.fly.down; bind hangar:SHIFT +hangar.fly.slow; bind hangar:CTRL +hangar.fly.fast
+bind hangar:KP_5 "hangar.view front"; bind hangar:KP_1 "hangar.view top"; bind hangar:KP_3 "hangar.view left"
+bind hangar:KP_8 "hangar.rotate pitch 22.5"; bind hangar:KP_2 "hangar.rotate pitch -22.5"; bind hangar:KP_4 "hangar.rotate yaw -22.5"
+bind hangar:KP_6 "hangar.rotate yaw 22.5"; bind hangar:KP_7 "hangar.rotate roll -22.5"; bind hangar:KP_9 "hangar.rotate roll 22.5"
+bind hangar:KP_PLUS "hangar.zoom 1"; bind hangar:KP_MINUS "hangar.zoom -1"; bind hangar:KP_0 "toggle hangar.ortho"; bind hangar:KP_PERIOD "toggle hangar.plain"
 bind hangar:P hangar.camera.copy; bind hangar:M "toggle hangar.move"; bind hangar:TAB "toggle ui.hud"
 bind hangar:HOME view.home; bind hangar:H "toggle ui.hud"; bind hangar:F1 "toggle ui.help"
 bind hangar:PGDN "hangar.shot next"; bind hangar:PGUP "hangar.shot prev"; bind hangar:1 "hangar.shot 1"; bind hangar:2 "hangar.shot 2"; bind hangar:3 "hangar.shot 3"
@@ -374,6 +378,33 @@ void GameWindow::registerCommands() {
     });
     c.addBool("hangar.move", "The move keys move the ship (on) or the camera (off). Moving the ship, drags orbit the hangar's centre.",
               [this] { return hangarMoveShip_; }, [this](bool b) { hangarMoveShip_ = b; });
+    c.addBool("hangar.ortho", "Draw the hangar orthographic (no perspective), for true side, top and front views.",
+              [this] { return hangarOrtho_; }, [this](bool b) { hangarOrtho_ = b; });
+    c.addBool("hangar.plain", "An even off-white backdrop in the hangar instead of the sky.", [this] { return hangarPlain_; }, [this](bool b) { hangarPlain_ = b; });
+    c.addCommand("hangar.view", "<front|top|left>", "Put the hangar ship back at the centre, square, and look at it from straight ahead "
+                 "(down the barrel), from above (nose up the screen) or from its left side (nose to the right).", [this](const QStringList& a) {
+        const QString w = a.value(0, "front");
+        if (w != "front" && w != "top" && w != "left") return QString("usage: hangar.view <front|top|left>");
+        hangarPreset(w);
+        return QString();
+    }).complete = [](int, const QString&) { return QStringList{"front", "top", "left"}; };
+    c.addCommand("hangar.rotate", "<pitch|yaw|roll> <deg>", "Turn the hangar ship about its own axes: pitch (positive: nose up), "
+                 "yaw (positive: nose right), roll (positive: clockwise as the pilot sees it).", [this](const QStringList& a) {
+        const int axis = a.value(0) == "pitch" ? 0 : a.value(0) == "yaw" ? 1 : a.value(0) == "roll" ? 2 : -1;
+        bool ok = false;
+        const double deg = a.value(1).toDouble(&ok);
+        if (axis < 0 || !ok) return QString("usage: hangar.rotate <pitch|yaw|roll> <deg>");
+        rotateHangarShip(axis, deg);
+        return QString();
+    });
+    c.addCommand("hangar.zoom", "<steps>", "Move the hangar camera closer (positive) or farther (negative), about 12% a step.", [this](const QStringList& a) {
+        bool ok = false;
+        const double n = a.value(0).toDouble(&ok);
+        if (!ok) return QString("usage: hangar.zoom <steps>");
+        hangarShot_ = hangarShotNext_ = -1;
+        chaseDist_ = std::clamp(chaseDist_ * std::pow(0.88, n), 0.05, 400.0);
+        return QString();
+    });
     c.addCommand("hangar.rest", "", "Stop the joint sweep and put every joint (the gimbal, the boom...) back at rest.", [this](const QStringList&) {
         hangarAnim_ = false;
         hangarChannels_.clear();   // the frame loop refills it with the ship's defaults
@@ -645,7 +676,7 @@ void GameWindow::registerCommands() {
         orbitYaw_ = orbitPitch_ = 0;
         hangarShot_ = hangarShotNext_ = -1;
         hangarFocus_ = Vec3{};
-        if (hangar_) { hangarAngle_ = 0; hangarShipOff_ = Vec3{}; if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4; }
+        if (hangar_) { hangarAngle_ = 0; hangarShipOff_ = Vec3{}; hangarShipQ_ = Quat{}; if (const auto* m = hangarShip()) chaseDist_ = m->radius * 2.4; }
         return QString();
     });
     c.addCommand("net.list", "", "List the games found on the LAN.", [this](const QStringList&) {

@@ -34,7 +34,10 @@ struct RenderQuality {
 };
 
 // Camera attitude uses the ship convention: +Z forward, +Y up, +X left.
-struct CameraState { sj::Vec3 pos; sj::Quat q; float fovDeg = 60; float aspect = 1.6f; };
+struct CameraState {
+    sj::Vec3 pos; sj::Quat q; float fovDeg = 60; float aspect = 1.6f;
+    float orthoHalf = 0;   // > 0: ships drawn orthographic, this many metres from the view's centre to its top (the hangar)
+};
 
 // A ship drawn from its assembly alone (the hangar showcase): no effects, no physics.
 struct ShipDraw {
@@ -53,6 +56,7 @@ struct RenderInput {
     bool hangar = false;              // draw only the showcase ships (not the pilots)
     bool holdControls = false;        // pose the cockpit stick and throttle at heldControls instead of as commanded
     QVector4D heldControls;           // pitch, roll, yaw (-1..1), throttle (0..1)
+    bool plainBackground = false;     // an even off-white backdrop instead of the sky (the hangar)
     bool lockExposure = false;        // hold the eye adaptation where it is (hangar shots: a steady aperture)
     float fade = 1;                   // the finished image scaled toward black: 0 black, 1 full (fades between hangar shots)
     std::vector<ShipDraw> showcase;

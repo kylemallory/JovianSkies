@@ -254,7 +254,9 @@ private:
     bool hangarLook_ = false, hangarPan_ = false;   // the drag under way: look round in place (right button), pan (middle, or Shift+left)
     double hangarAnimT_ = 0;
     bool hangarMoveShip_ = false;   // the move keys move the ship, and drags orbit the hangar's centre (hangar.move)
-    sj::Vec3 hangarShipOff_;        // the ship moved from the hangar's centre, in the hangar's frame (m)   // s of joint sweep played: it pauses where it is when the sweep is turned off
+    sj::Vec3 hangarShipOff_;        // the ship moved from the hangar's centre, in the hangar's frame (m)
+    sj::Quat hangarShipQ_;          // the ship turned in the hangar (number pad), in the hangar's frame
+    bool hangarOrtho_ = false, hangarPlain_ = false;   // orthographic view; an off-white backdrop instead of the sky   // s of joint sweep played: it pauses where it is when the sweep is turned off
     int hangarIdx_ = 0, hangarSkin_ = 0;
     double hangarAngle_ = 0;
     sj::Vec3 hangarFocus_;   // what the hangar camera orbits, in the ship's frame (m; set by hangar.camera)
@@ -270,6 +272,8 @@ private:
     sj::Quat hangarTurntable() const;   // the showcase ship's frame (the ship's attitude turned on the turntable)
     sj::Vec3 hangarEyeOffset(double yaw, double pitch) const;   // the hangar camera from its look point, world frame (m)
     void flyHangar(double dt);
+    void rotateHangarShip(int axis, double deg);   // axis 0 pitch, 1 yaw, 2 roll (the view's axes)
+    void hangarPreset(const QString& which);       // front, top or left
     void setHangarCamera(const sj::asset::ShotCamera& k);
     QString startHangarShot(int index);
     QVector3D shotTarget(const sj::asset::ShotCamera& k) const;   // the point a shot camera looks at, ship frame

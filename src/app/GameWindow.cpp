@@ -67,11 +67,20 @@ int unshifted(int k) {
     default: return k;
     }
 }
-// A key event's bind name: a number-pad digit as KP_n (NumLock on), else the key (unshifted)
-QString keyNameOf(const QKeyEvent* e) {
+// A number-pad key's own code (KP_0..KP_9 with NumLock on, KP_PLUS, KP_MINUS, KP_PERIOD), or 0 for any other key
+int keypadCode(const QKeyEvent* e) {
+    if (!(e->modifiers() & Qt::KeypadModifier)) return 0;
     const int k = e->key();
-    if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9) return cmd::keyName(cmd::kKeypad + (k - Qt::Key_0));
-    return cmd::keyName(unshifted(k));
+    if (k >= Qt::Key_0 && k <= Qt::Key_9) return cmd::kKeypad + (k - Qt::Key_0);
+    if (k == Qt::Key_Plus) return cmd::kKeypadPlus;
+    if (k == Qt::Key_Minus) return cmd::kKeypadMinus;
+    if (k == Qt::Key_Period || k == Qt::Key_Comma || k == Qt::Key_Delete) return cmd::kKeypadPeriod;   // a comma in some locales
+    return 0;
+}
+// A key event's bind name: a number-pad key as KP_..., else the key (unshifted)
+QString keyNameOf(const QKeyEvent* e) {
+    if (const int kp = keypadCode(e)) return cmd::keyName(kp);
+    return cmd::keyName(unshifted(e->key()));
 }
 } // namespace
 
@@ -494,6 +503,7 @@ CameraState GameWindow::camera() const {
         const Vec3 focus = hangarMoveShip_ ? s.pos : s.pos + s.q.rotate(hangarShipOff_) + hangarTurntable().rotate(hangarFocus_);
         cam.pos = focus + hangarEyeOffset(orbitYaw_, orbitPitch_);
         cam.fovDeg = 45;
+        if (hangarOrtho_) cam.orthoHalf = float(chaseDist_ * std::tan(22.5 * kDeg));   // frames the look point as the 45-degree view does
         return cam;
     }
     if (cockpit_) {
@@ -1340,6 +1350,7 @@ void GameWindow::paintGL() {
         in.dt = float(dt);
         in.cam = camera();
         in.hangar = true;
+        in.plainBackground = hangarPlain_;
         // Shots hold the exposure (a steady aperture as the camera passes bright and dark parts) and fade between each other
         in.lockExposure = hangarShot_ >= 0 || hangarShotNext_ >= 0;
         if (hangarShotNext_ >= 0) in.fade = float(std::clamp(hangarFadeOut_ / kShotFadeOut, 0.0, 1.0));
@@ -1382,7 +1393,7 @@ void GameWindow::paintGL() {
             ShipDraw sd;
             sd.model = m;
             sd.pos = world_.ship.pos + world_.ship.q.rotate(hangarShipOff_);
-            sd.q = world_.ship.q * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_);
+            sd.q = hangarTurntable();
             sd.channels = hangarChannels_;
             sd.skin = std::min(hangarSkin_, int(m->skins.size()) - 1);
             in.showcase.push_back(sd);
@@ -1578,10 +1589,9 @@ void GameWindow::keyPressEvent(QKeyEvent* e) {
         if (k >= Qt::Key_1 && k <= Qt::Key_9) { cmd_.print(cmd_.execute(QString("net.join %1; ui.net 0").arg(k - Qt::Key_0))); return; }
         if (k == Qt::Key_L) { cmd_.print(cmd_.execute("net.leave")); return; }
     }
-    // A number-pad digit (NumLock on) runs its KP_n bind; unbound, it acts as the plain digit
+    // A number-pad key runs its KP_ bind; unbound, it acts as the plain key
     const int mods = modsOf(e->modifiers());
-    if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9
-        && cmd_.keyEvent(sj::cmd::keyName(sj::cmd::kKeypad + (k - Qt::Key_0)), true, bindContext(), mods)) return;
+    if (const int kp = keypadCode(e); kp && cmd_.keyEvent(sj::cmd::keyName(kp), true, bindContext(), mods)) return;
     const QString name = sj::cmd::keyName(unshifted(k));
     if (!name.isEmpty()) cmd_.keyEvent(name, true, bindContext(), mods);
 }
@@ -1591,8 +1601,7 @@ void GameWindow::keyReleaseEvent(QKeyEvent* e) {
     if (bindCapture_.active()) { bindCapture_.keyRelease(keyNameOf(e)); afterBindCapture(); return; }
     if (swallowRelease_.remove(keyNameOf(e))) return;
     const int k = e->key();
-    if ((e->modifiers() & Qt::KeypadModifier) && k >= Qt::Key_0 && k <= Qt::Key_9
-        && cmd_.keyEvent(sj::cmd::keyName(sj::cmd::kKeypad + (k - Qt::Key_0)), false, bindContext())) return;
+    if (const int kp = keypadCode(e); kp && cmd_.keyEvent(sj::cmd::keyName(kp), false, bindContext())) return;
     const QString name = sj::cmd::keyName(unshifted(k));
     if (!name.isEmpty()) cmd_.keyEvent(name, false, bindContext());
 }
@@ -1806,13 +1815,14 @@ void GameWindow::drawHangar(QPainter& p) {
     }
     std::sort(rows.begin(), rows.end());
     for (const auto& r : rows) {
-        if (y > panel.bottom() - 94) { line("…", dim, 12); break; }
+        if (y > panel.bottom() - 112) { line("…", dim, 12); break; }
         line(r.first.leftJustified(10, ' ') + r.second, text, 12, false, Qt::TextSingleLine);
     }
     f.setPixelSize(12); f.setBold(false); p.setFont(f); p.setPen(dim);
-    p.drawText(QRect(x, panel.bottom() - 76, w, 72), Qt::TextWordWrap,
+    p.drawText(QRect(x, panel.bottom() - 94, w, 90), Qt::TextWordWrap,
                QString("←/→ ship (%1/%2)   L skin   PgUp/PgDn close-ups   J joints %3   G joints to rest   Space spin   M moves: %4   WASD R/F move (Shift slow, Ctrl fast)   "
-                       "%5   middle-drag pan   wheel zoom   P copy view   Home reset   Tab panel   Esc menu   ` console")
+                       "%5   middle-drag pan   wheel zoom   P copy view   Home reset   Tab panel   Esc menu   ` console   "
+                       "Keypad: 5 front  1 top  3 side  8/2 pitch  4/6 yaw  7/9 roll  +/- zoom  0 ortho  . backdrop")
                    .arg(hangarIdx_ + 1).arg(lib_.ships().size()).arg(hangarAnim_ ? "on" : "off").arg(hangarMoveShip_ ? "the ship" : "the camera")
                    .arg(hangarMoveShip_ ? "drag orbits the hangar's centre" : "drag orbit   right-drag look"));
 }
@@ -2041,7 +2051,33 @@ const std::vector<sj::nav::Gate>& GameWindow::currentGates() const {
     return gates_;
 }
 
-Quat GameWindow::hangarTurntable() const { return world_.ship.q * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_); }
+Quat GameWindow::hangarTurntable() const { return world_.ship.q * hangarShipQ_ * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_); }
+
+// Pitches, yaws or rolls the showcase ship about its own axes (x left, y up, z forward): positive is nose up, nose right,
+// and clockwise as the pilot sees it. The camera holds still, even when it looks at a point off the ship's centre.
+void GameWindow::rotateHangarShip(int axis, double deg) {
+    const Vec3 origin = world_.ship.pos + world_.ship.q.rotate(hangarShipOff_);
+    const Vec3 focusW = origin + hangarTurntable().rotate(hangarFocus_);
+    const Vec3 a = axis == 0 ? Vec3{-1, 0, 0} : axis == 1 ? Vec3{0, -1, 0} : Vec3{0, 0, 1};
+    hangarShipQ_ = (hangarShipQ_ * Quat::fromAxisAngle({0, 1, 0}, hangarAngle_) * Quat::fromAxisAngle(a, deg * kDeg)).normalized();
+    hangarAngle_ = 0;   // the turntable's turn is folded in
+    if (!hangarMoveShip_) hangarFocus_ = hangarTurntable().conj().rotate(focusW - origin);
+    hangarShot_ = hangarShotNext_ = -1;
+}
+
+// The preset views: the ship back at the centre, square to the hangar, seen from straight ahead, above, or its left side
+void GameWindow::hangarPreset(const QString& which) {
+    hangarShipQ_ = Quat{};
+    hangarShipOff_ = Vec3{};
+    hangarAnim_ = false;
+    sj::asset::ShotCamera k;
+    k.dist = hangarShip() ? hangarShip()->radius * 2.4 : 30;
+    if (which == "top") { k.yaw = 180; k.pitch = 90; }
+    else if (which == "left") { k.yaw = 90; k.pitch = 0; }   // nose to the right of the screen
+    else { k.yaw = 0; k.pitch = 0; }
+    hangarShot_ = hangarShotNext_ = -1;
+    setHangarCamera(k);
+}
 
 Vec3 GameWindow::hangarEyeOffset(double yaw, double pitch) const {
     const Quat qc = world_.ship.q * Quat::fromAxisAngle({0, 1, 0}, yaw + 2.4) * Quat::fromAxisAngle({1, 0, 0}, pitch + 0.3);
@@ -2071,7 +2107,7 @@ void GameWindow::setHangarCamera(const sj::asset::ShotCamera& k) {
     hangarAngle_ = 0;
     // The hangar camera's orbit carries fixed offsets (2.4 rad of yaw and 0.3 of pitch: its opening three-quarter view)
     orbitYaw_ = kPi - k.yaw * kDeg - 2.4;
-    orbitPitch_ = std::clamp(k.pitch, -89.0, 89.0) * kDeg - 0.3;
+    orbitPitch_ = std::clamp(k.pitch, -90.0, 90.0) * kDeg - 0.3;
     chaseDist_ = std::clamp(k.dist, 0.05, 400.0);
     const QVector3D f = shotTarget(k);
     hangarFocus_ = Vec3{f.x(), f.y(), f.z()};

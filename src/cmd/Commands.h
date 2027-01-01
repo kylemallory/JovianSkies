@@ -149,6 +149,7 @@ QString keyName(int qtKey);
 // The number pad's digits, KP_0..KP_9: Qt reports them as the main row's digits with a keypad modifier, so they get codes
 // of their own here (kKeypad + digit). GameWindow sends them as KP_n, falling back to the plain digit when KP_n is unbound
 inline constexpr int kKeypad = 0x7e000000;
+inline constexpr int kKeypadPlus = kKeypad + 10, kKeypadMinus = kKeypad + 11, kKeypadPeriod = kKeypad + 12;   // KP_PLUS, KP_MINUS, KP_PERIOD
 int keyCode(const QString& name);   // 0 if unknown
 // Mouse buttons by number, in Qt's order: MOUSE1 left, 2 right, 3 middle, 4 back, 5 forward, then the extras (a many-button
 // mouse's others). Empty for no button. The wheels are keys too, one press per notch: MWHEELUP, MWHEELDOWN, and a

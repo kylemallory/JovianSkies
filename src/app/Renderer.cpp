@@ -906,7 +906,13 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     const Ship& s = w.ship;
     const Vec3 cam = in.cam.pos;
     const QMatrix4x4 viewRot = viewRotation(in.cam.q);
-    const QMatrix4x4 vp = shipProjection(in.cam.fovDeg, in.cam.aspect) * viewRot;
+    QMatrix4x4 proj = shipProjection(in.cam.fovDeg, in.cam.aspect);
+    if (in.cam.orthoHalf > 0) {   // orthographic: depth reaches well behind the camera, so moving it along the view changes nothing
+        const float h = in.cam.orthoHalf;
+        proj.setToIdentity();
+        proj.ortho(-h * in.cam.aspect, h * in.cam.aspect, -h, h, -1000.0f, 1000.0f);
+    }
+    const QMatrix4x4 vp = proj * viewRot;
     viewProj_ = vp;
 
     // Every ship in view: ours, other players', and the practice drone, each drawn as its own hull (its ShipModel, with
@@ -1058,7 +1064,8 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     glViewport(0, 0, fbW, fbH);
     glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    if (in.plainBackground) glClearColor(0.20f, 0.193f, 0.182f, 1.0f);   // linear: a dull off-white once exposed (about 182 of 255 on screen)
+    else glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_PROGRAM_POINT_SIZE);
 
@@ -1067,7 +1074,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
     TerrainLighting terrainLight;
     // ---------------- Background: sky and Sun, then the planet and moons (kilometres) ----------------
     const float tanY = std::tan(in.cam.fovDeg * 0.5f * float(kDeg));
-    {
+    if (!in.plainBackground) {   // (an orthographic view keeps the sky in perspective: it's a backdrop at infinity)
         glDisable(GL_DEPTH_TEST);
         skyProg_.bind();
         QMatrix3x3 v2w;
@@ -1338,6 +1345,7 @@ void Renderer::renderScene(const RenderInput& in, int fbW, int fbH, QOpenGLFrame
         sunFlare_ += (target - sunFlare_) * std::clamp(in.dt / 0.2f, 0.0f, 1.0f);
     }
 
+    if (in.plainBackground || in.cam.orthoHalf > 0) sunNdc_ = QVector3D(0, 0, -2);   // no Sun in view: no flare
     // ---------------- Additive effects ----------------
     glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);
     glDepthMask(GL_FALSE);
