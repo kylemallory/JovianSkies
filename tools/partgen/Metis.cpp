@@ -626,7 +626,6 @@ void buildMetis(Out& out) {
         screen(3, 0.f, 34.f, 0.82f, 0.56f, 0.105f);   // near the top of the 80 deg view
         // The seat, the stick and throttle, the pilot's arms and the whole pilot are part forge parts (cockpit/flight-seat
         // and the rest), mounted as ship nodes about the eye so the controls can move with what is commanded
-        p.add("Ring", box(0.5f, 0.01f, 0.3f), T(0, -1.05f, 0.62f) * rotX(-20));   // deck plate under the feet
         out.write(p);
         out.write(cage);
     }

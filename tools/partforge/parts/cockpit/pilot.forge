@@ -24,8 +24,8 @@ component figure {
   let rs=(-0.19m, -0.242m, -0.056m) re=(-0.36m, -0.40m, -0.08m)
   let ls=(0.19m, -0.242m, -0.056m)  le=(0.36m, -0.40m, -0.08m)
   let hip=(0, -0.663m, 8mm) lean=8
-  let rh=(-0.095m, -0.67m, 0.035m) rk=(-0.14m, -0.60m, 0.43m) ra=(-0.14m, -0.92m, 0.55m)
-  let lh=(0.095m, -0.67m, 0.035m)  lk=(0.14m, -0.60m, 0.43m)  la=(0.14m, -0.92m, 0.55m)
+  let rh=(-0.095m, -0.67m, 0.035m) rk=(-0.14m, -0.453m, 0.372m) ra=(-0.11m, -0.77m, 0.50m)
+  let lh=(0.095m, -0.67m, 0.035m)  lk=(0.14m, -0.453m, 0.372m)  la=(0.11m, -0.77m, 0.50m)      # knees up and feet on the lower pane: the Metis pod ends 1.05 m from the eye there
 
   use hands as=on fine=1.6mm twin=(twin)
   body SuitCloth name=suit detail=6mm tolerance=3mm facet=0 {
@@ -42,7 +42,7 @@ component figure {
     paint SuitStrap { group at=(hip) rot=(-lean, 0, 0) { use harness-form } }
   }
   group at=(hip) rot=(-lean, 0, 0) { use chest-kit }
-  use boot at=(ra) knee=(rk - ra)
-  use boot at=(la) knee=(lk - la)
+  use boot at=(ra) knee=(rk - ra) tilt=38
+  use boot at=(la) knee=(lk - la) tilt=38
   group at=(0, -0.165m, -62mm) rot=(0, look, 0) { use helmet }
 }

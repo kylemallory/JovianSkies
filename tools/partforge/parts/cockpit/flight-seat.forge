@@ -72,10 +72,10 @@ component seat {
     key at=(0, -1.03m, 0.06m) size=(0.17m, 0.20m); key at=(0, -0.98m, 0.06m) size=(0.12m, 0.15m); key at=(0, -0.85m, 0.05m) size=(0.15m, 0.17m)
   }
   mirror x {
-    loft SeatFrame name=boom sides=4 power=20 steps=1 up=(0, 1, 0) open=both { key at=(0.09m, -0.99m, 0.18m) size=(20mm, 16mm); key at=(0.14m, -1.02m, 0.50m) size=(16mm, 14mm) }
-    group at=(0.14m, -0.92m, 0.55m) rot=(-20, 0, 0) {
-      block SeatShell name=tread size=(0.12m, 16mm, 0.27m) at=(0, -0.102m, 0.045m) chamfer=5mm
-      block SeatFrame name=heel-stop size=(0.12m, 46mm, 14mm) at=(0, -0.08m, -0.113m)
+    loft SeatFrame name=boom sides=4 power=20 steps=1 up=(0, 1, 0) open=both { key at=(0.09m, -0.99m, 0.18m) size=(20mm, 16mm); key at=(0.11m, -0.905m, 0.485m) size=(16mm, 14mm) }
+    group at=(0.11m, -0.77m, 0.50m) rot=(-38, 0, 0) {      # the pilot's ankle, as in pilot.forge
+      block SeatShell name=tread size=(0.11m, 16mm, 0.27m) at=(0, -0.102m, 0.045m) chamfer=5mm
+      block SeatFrame name=heel-stop size=(0.11m, 46mm, 14mm) at=(0, -0.08m, -0.113m)
     }
   }
   use stick-base fine=0 at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8
