@@ -8,15 +8,23 @@ material SeatShell   color="#2b2f35" metal=0.5 rough=0.5
 material SeatFrame   color="#5d646d" metal=0.75 rough=0.4
 material SeatPad     color="#1a1c1f" metal=0 rough=0.9
 material SeatPiping  color="#a8481c" metal=0 rough=0.7
+material SeatBottle  color="#c9ccd0" metal=0.2 rough=0.5
 material SeatHandle  color="#c79a1e" metal=0.1 rough=0.5
 
-component seat-part { category cockpit; attach "cockpit.interior"; spec mass_kg=0; triangles 1900 }
+component seat-part { category cockpit; attach "cockpit.interior"; spec mass_kg=0; triangles 2000 }
 
 part "cockpit/flight-seat" {
   name "Flight seat"
   description "Flight seat with a side-stick base on the right armrest and a throttle track on the left. The grips are separate."
   use seat-part
   use seat
+  use track at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8
+}
+part "cockpit/flight-seat-pod" {
+  name "Flight seat, Metis pod"
+  description "The flight seat with its footrests further out and higher, to fit the SJ-2's spherical pod."
+  use seat-part
+  use seat pod=1
   use track at=(0.33m, -0.452m, 0.25m) rot=(0, 0, 3) scale=0.8
 }
 part "cockpit/flight-seat-twin" {
@@ -28,6 +36,7 @@ part "cockpit/flight-seat-twin" {
 }
 
 component seat {
+  param pod=0      # 1: the footrests further out and higher, for the Metis pod
   let hip=(0, -0.663m, 8mm) lean=8
 
   # ---- Back: +Y runs up the spine, +Z out of the backrest ----
@@ -46,6 +55,10 @@ component seat {
     block SeatPad name=head-pad size=(0.20m, 0.17m, 56mm) at=(0, 0.735m, -0.16m) chamfer=16mm
     mirror x { block SeatFrame name=rail size=(30mm, 0.94m, 34mm) at=(0.115m, 0.35m, -0.25m) }
     turn SeatFrame name=reel sides=8 at=(-0.08m, 0.56m, -0.25m) dir=(1, 0, 0) { point 0 0; point 36mm 0; point 36mm 0.16m; point 0 0.16m }
+    # Emergency oxygen, strapped between the rails
+    turn SeatBottle name=oxygen sides=10 at=(0, 0.06m, -0.29m) dir=(0, 1, 0) { point 0 0; point 34mm 0; point 47mm 18mm; point 47mm 0.29m; point 30mm 0.325m; point 0 0.325m }
+    turn SeatFrame name=oxygen-valve sides=6 at=(0, 0.38m, -0.29m) dir=(0, 1, 0) { point 0 0; point 15mm 0; point 15mm 45mm; point 0 45mm }
+    repeat 2 as=i { block SeatFrame name=oxygen-strap size=(0.25m, 22mm, 0.105m) at=(0, 0.13m + i * 0.17m, -0.288m) }
   }
 
   # ---- Pan. Seen from the side: x is forward, y up ----
@@ -69,13 +82,13 @@ component seat {
 
   # ---- Pedestal, and a boom to each footrest ----
   loft SeatFrame name=pedestal sides=8 corner=30mm steps=1 up=(0, 0, 1) open=both {
-    key at=(0, -1.03m, 0.06m) size=(0.17m, 0.20m); key at=(0, -0.98m, 0.06m) size=(0.12m, 0.15m); key at=(0, -0.85m, 0.05m) size=(0.15m, 0.17m)
+    key at=(0, if(pod, -1.01m, -1.03m), 0.06m) size=(0.17m, 0.20m); key at=(0, -0.98m, 0.06m) size=(0.12m, 0.15m); key at=(0, -0.85m, 0.05m) size=(0.15m, 0.17m)
   }
   mirror x {
-    loft SeatFrame name=boom sides=4 power=20 steps=1 up=(0, 1, 0) open=both { key at=(0.09m, -0.99m, 0.18m) size=(20mm, 16mm); key at=(0.11m, -0.905m, 0.485m) size=(16mm, 14mm) }
-    group at=(0.11m, -0.77m, 0.50m) rot=(-38, 0, 0) {      # the pilot's ankle, as in pilot.forge
-      block SeatShell name=tread size=(0.11m, 16mm, 0.27m) at=(0, -0.102m, 0.045m) chamfer=5mm
-      block SeatFrame name=heel-stop size=(0.11m, 46mm, 14mm) at=(0, -0.08m, -0.113m)
+    loft SeatFrame name=boom sides=4 power=20 steps=1 up=(0, 1, 0) open=both { key at=(0.09m, -0.99m, 0.18m) size=(20mm, 16mm); key at=(if(pod, 0.11m, 0.14m), if(pod, -0.905m, -1.02m), if(pod, 0.685m, 0.50m)) size=(16mm, 14mm) }
+    group at=(if(pod, 0.11m, 0.14m), if(pod, -0.77m, -0.92m), if(pod, 0.70m, 0.55m)) rot=(if(pod, -38, -20), 0, 0) {      # the pilot's ankle, as in pilot.forge
+      block SeatShell name=tread size=(if(pod, 0.11m, 0.12m), 16mm, 0.27m) at=(0, -0.102m, 0.045m) chamfer=5mm
+      block SeatFrame name=heel-stop size=(if(pod, 0.11m, 0.12m), 46mm, 14mm) at=(0, -0.08m, -0.113m)
     }
   }
   use stick-base fine=0 at=(-0.33m, -0.452m, 0.25m) rot=(0, 0, -3) scale=0.8
